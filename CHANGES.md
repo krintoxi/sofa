@@ -8,6 +8,50 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
 
 
+## 1.5.47 (2026-11-28)
+
+**Copies made ahead, for a TV that can't play a show as it is.** A household's Raspberry Pi 3 box stuttered on a show in
+1080p HEVC 10-bit and took 12 to 15 seconds to start each episode. The box's reports said why: a Pi 3 plays no HEVC, so
+every episode was converted while it played. Their Sofa computer, an iMac from 2011 that also serves a website,
+managed 0.78× real time at 720p, and anything under 1× makes the box wait for more. Now Sofa converts the next
+episodes ahead, and they play on the box as they are.
+
+- **What gets a copy:** when a device needs an episode converted because of its picture (its codec, bit depth or size),
+  the next two unwatched episodes of that show are queued. That happens only with **Convert new files automatically**
+  on (Server → Converting), the switch for converting in the background. A Sofa Box's own Sofa has it off. For a whole
+  show, **Manage → Copies for the TV** on its page queues every unwatched episode; they're made a few at a time, as
+  room allows, and the same button stops them.
+- **The copy:** H.264 at the size the computer converts to live (720p on a slow one), with every sound track in the
+  original order. It's kept in Sofa's own data folder (`data/ahead`). The original is never touched, and nothing is
+  written to a USB drive. Subtitles still come from the original.
+- **Playing:** a device that would have had the episode converted live gets the copy as it is, so it starts at once
+  and doesn't wait. That holds only when:
+  - the copy was checked (H.264, the same length as the original);
+  - the original hasn't changed since;
+  - the device plays the copy as it is.
+
+  Picking another sound track repackages the copy, not the original. Picture subtitles drawn on the video still
+  convert the original live. A device that plays the original keeps the original.
+- **Room:** 20 GB of copies at most, and never less than 5 GB left free on the disk. An episode that doesn't fit waits
+  until a watched one goes.
+- **Going:** a copy goes once anyone has watched the episode to the end (another profile watching it later has it
+  converted live, as before), after two weeks unplayed, or when the original changes or leaves the library.
+- **Priority:** ffmpeg runs at the lowest priority the system has, so everything else on the computer comes first.
+  While someone watches something converted live, the copy is paused, not restarted, and carries on afterwards. Sofa's
+  other background work waits for an idle computer, but a computer that's never idle would never make a copy.
+- **Server → Converting** shows how many copies are ready and their size, what's coming, the one being made, and what
+  waits for room.
+- **Checked:**
+  - Real HEVC 10-bit episodes and the Pi 3's own capabilities, on Python 3.12 and on Apple's Python 3.9 (`tests/test_ahead.py`).
+  - On the household's iMac, read-only and at the lowest priority: 20 s of the show through the same ffmpeg command,
+    to a file in /tmp that was then deleted. H.264 High 720p, 8-bit, at 0.77×, so an episode's copy takes about
+    1.3× its length.
+- **Not yet:**
+  - this version on that iMac, and a Pi 3 playing a copy;
+  - the first episode watched still converts live, and its next ones are made after.
+- **A fix found on the way:** under Apple's Python 3.9 a converter started with a lower priority through Python
+  (`preexec_fn`) crashed before it began. Copies start through `nice` instead.
+
 ## 1.5.46 (2026-11-27)
 
 Every option under Server, gone through in a browser at desk and TV size, and what a household's Sofa logged.

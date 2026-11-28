@@ -4233,11 +4233,25 @@ function srvConvert(d) {
         ${(c.rows || []).some(r => r.state === "done" || r.state === "failed") ? `<button class="btn" data-conv-clear="1">Clear finished</button>` : ""}</div></div>
     <div class="panel">${srvSwitch("auto_convert", d.settings.auto_convert, "Convert new files automatically", "Anything new that needs it is converted a minute or two after it arrives.")}
       ${srvSwitch("keep_originals", d.settings.keep_originals, "Keep the originals", "Moves each original to <code>" + esc(d.library.folders.originals) + "</code> instead of deleting it. Turn off to save space once you trust the results.")}</div>
+    ${srvAhead(d.ahead)}
     <div class="panel"><h2>Live conversion</h2><p class="hint">For files that haven't been converted yet.</p>
       <div class="toggle"><div><b>At the same time</b><span>How many people can watch converted video at once. ${c.hardware ? "A graphics chip's encoder handles 3 or 4 easily." : "Each one uses a processor core."}</span></div>
         <select class="mini-select" data-setting-select="max_transcodes">${[1, 2, 3, 4, 6].map(n => `<option value="${n}"${+d.settings.max_transcodes === n ? " selected" : ""}>${n}</option>`).join("")}</select></div></div>
     <div class="panel wide"><h2>Queue</h2><ul class="list">${rows || `<li class="empty-row">Nothing queued.</li>`}</ul></div>
   </div>`;
+}
+// Copies made ahead (sofa/ahead.py): what's ready for a TV that can't play a show as it is, and what's coming
+function srvAhead(a) {
+  if (!a) return "";
+  const pct = Math.round((a.progress || 0) * 100);
+  return `<div class="panel"><h2>Copies for the TV</h2>
+    <p class="hint">For a TV box that can't play a show's files as they are (HEVC on a Raspberry Pi 3, say): the next episodes are converted ahead, at the lowest priority, and play without waiting. Each goes once it's been watched. A whole show: <b>Manage</b> on its page.</p>
+    <div class="stats"><div class="stat"><b>${a.ready || 0}</b><span>ready${a.bytes ? " · " + bytes(a.bytes) : ""}</span></div>
+      <div class="stat"><b>${(a.queued || 0) + (a.making ? 1 : 0)}</b><span>coming</span></div></div>
+    ${a.making ? `<p class="hint">Making one now: ${pct}%${a.paused ? ". Paused while someone watches something converted live" : ""}.</p>` : ""}
+    ${a.waiting_room ? `<p class="hint">${plural(a.waiting_room, "episode")} waiting for room: copies stop at 20 GB, and never leave less than 5 GB free on this computer's disk.</p>` : ""}
+    ${a.failed ? `<p class="hint">${a.failed === 1 ? "A copy" : a.failed + " copies"} didn't work (the Activity tab says why).</p>` : ""}
+    ${a.on_usb ? `<p class="hint">Sofa's data folder is on a removable drive, so no copies are made.</p>` : ""}</div>`;
 }
 function srvDownloads(d) {
   const x = d.downloads || { rows: [] };
@@ -5515,14 +5529,29 @@ function manageDialog(id) {
   const d = openDialog(`<h2>Manage</h2><p class="fileline">${esc(name)}${x.file ? " · " + esc(x.file) : ""}</p>
     <div class="manage-list">
       <button data-m="pictures">${icon("i-image")}<span><b>Take new pictures from the video${isShow ? "s" : ""}</b><small>Replaces pictures Sofa took itself (like ones from the very start). Covers stay.</small></span></button>
+      ${isShow ? `<button data-m="ahead">${icon("i-tv")}<span><b>Copies for the TV</b><small>For a box or TV that can't play these files as they are: the episodes are converted ahead, a few at a time, at the lowest priority, and play without waiting. Each goes once it's been watched.</small></span></button>` : ""}
       <button data-m="move">${icon("i-next-arrow")}<span><b>Move ${isShow ? "the whole show" : "it"} somewhere else</b><small>${isShow ? "To Shows or to an Adult category." : "It's in the wrong place, or it's actually a movie, an episode or adult."}</small></span></button>
       ${(isShow || x.kind === "movie") && (LIB.places || []).filter(p => p.connected).length > 1 ? `<button data-m="drive">${icon("i-sofa")}<span><b>Move it to another drive</b><small>Make room here, or keep a whole show on one drive.</small></span></button>` : ""}
       <button data-m="delete" class="danger">${icon("i-trash")}<span><b>Delete ${isShow ? "the whole show" : "it"}</b><small>It goes to the Deleted folder first, so you can still get it back.</small></span></button>
     </div><div class="form-error" role="alert"></div>
     <div class="actions"><button class="btn ghost" data-dismiss="1">Close</button></div>`);
+  let ahead = null;                    // the show's copies for the TV: asked for already? (then the button stops them)
+  if (isShow) api("/api/admin/ahead/" + encodeURIComponent(x.id)).then(s => {
+    ahead = s; const b = $('[data-m="ahead"]', d); if (!b || !s.whole) return;
+    b.querySelector("b").textContent = "No more copies for the TV";
+    b.querySelector("small").textContent = `${s.ready} ready${s.bytes ? " (" + bytes(s.bytes) + ")" : ""}, ${s.coming} coming. Stopping deletes the copies; the show plays as before.`;
+  }).catch(() => {});
   d.addEventListener("click", async e => {
     const b = e.target.closest("[data-m]"); if (!b) return;
     const err = $(".form-error", d);
+    if (b.dataset.m === "ahead") {
+      try {
+        const off = !!(ahead && ahead.whole), r = await api("/api/admin/ahead", off ? { show: x.id, on: false } : { show: x.id });
+        closeDialog();
+        toast(off ? "The copies for the TV are deleted." : r.queued ? `${plural(r.queued, "episode")} queued. Each plays as it is on the TV once its copy is ready.` : "Every episode is watched or has its copy already.");
+      } catch (ex) { err.textContent = ex.message; }
+      return;
+    }
     if (b.dataset.m === "pictures") {
       try { await api("/api/admin/pictures", { id: owner }); closeDialog(); toast("Taking new pictures. They show up in a minute or two."); [20000, 60000].forEach(t => setTimeout(reloadLibrary, t)); }
       catch (ex) { err.textContent = ex.message; }

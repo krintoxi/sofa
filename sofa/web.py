@@ -24,7 +24,7 @@ from . import (archive, __version__, acme, apps, artwork, auth, awake, backup, c
                outside,
                kids, machine, net, optimize, organizer, places, previews, report, screens, store, tls, trickplay, updater, upnp,
                discovery, pairing, sharing, slow, together, travel, tuners, uploads)
-from . import details, disc, freeadult, freefilms, history, toplists
+from . import ahead, details, disc, freeadult, freefilms, history, toplists
 from .library import LIBRARY
 
 CLIENT_DIR = os.path.join(config.APP_DIR, "client")
@@ -821,7 +821,7 @@ class Handler(BaseHTTPRequestHandler):
             if f.endswith(".m3u8"):   # start at the beginning, not the "live" end of a playlist still being written
                 data = data.replace(b"#EXTM3U\n", b"#EXTM3U\n#EXT-X-START:TIME-OFFSET=0,PRECISE=YES\n", 1)
             return self.send_body(data, ctype, headers={"Cache-Control": "no-cache"})
-        m = re.match(r"^/media/([^/]+)/(file|stream|travel\.mp4|preview\.mp4|subs/(\d+)\.vtt|trick\.json|trick/(\d{1,3})\.jpg)$", path)
+        m = re.match(r"^/media/([^/]+)/(file|ahead|stream|travel\.mp4|preview\.mp4|subs/(\d+)\.vtt|trick\.json|trick/(\d{1,3})\.jpg)$", path)
         item = self.visible_item(m.group(1), u) if m else None
         if not item:
             return self.send_body("Not found", status=404)
@@ -846,6 +846,12 @@ class Handler(BaseHTTPRequestHandler):
         if kind == "travel.mp4":                     # a travel copy, to keep on this device
             f = travel.copy_path(item)
             return self.send_file(f, download=download_name(item, ".mp4")) if f else self.send_body("Not ready", status=404)
+        if kind == "ahead":                          # a copy made ahead for a TV that can't play the original (sofa/ahead.py)
+            f = None if config.demo_on() else ahead.served(item["id"])
+            if not f:
+                return self.send_body("Not found", status=404)
+            media.note_direct(item, u["name"])
+            return self.send_file(f)
         if kind == "file":
             if (qs.get("download") or [""])[0] == "1":
                 return self.send_file(item["path"], download=download_name(item, os.path.splitext(item["path"])[1].lower()))
@@ -1115,15 +1121,25 @@ class Handler(BaseHTTPRequestHandler):
                 trickplay.want(item)
             base = "/media/%s/" % item["id"]
             tracks = media.subtitle_tracks(item, p["info"])
-            out = {"mode": p["mode"], "duration": p["duration"], "why": p.get("why") or [], "max_height": p.get("max_height"),
+            original, copy = p, None
+            if p["mode"] == "transcode" and not trailer:
+                # a copy made ahead (sofa/ahead.py) plays as it is here: no converting while it plays. Otherwise,
+                # someone at home who had this converted for its picture gets the next episodes made ahead.
+                copy = ahead.ready(item, caps, p)
+                if copy:
+                    p = media.plan(dict(item, path=copy, ext="mp4"), caps)
+                elif not (u.get("visitor") or u.get("guest")) and ahead.picture_is_why(p, caps):
+                    threading.Thread(target=ahead.want_next, args=(item, caps, u["name"], LIBRARY), daemon=True).start()
+            out = {"mode": p["mode"], "duration": p["duration"] or original["duration"], "why": p.get("why") or [],
+                   "max_height": p.get("max_height"), "ahead": bool(copy),
                    "audio": media.audio_tracks(p["info"], item), "error": media.last_error(item["id"]),
                    "markers": intros.for_player(item["id"]),
                    "intro_status": "looking" if item["kind"] == "episode" and not intros.for_player(item["id"]) else None,
-                   "url": base + ("file" if p["mode"] == "direct" else "stream?mode=" + p["mode"]),
+                   "url": base + ("ahead" if copy else "file" if p["mode"] == "direct" else "stream?mode=" + p["mode"]),
                    "subtitles": [{"label": t["label"] or "Subtitles", "lang": t["lang"] or "und", "code": t.get("code"),
                                   "forced": t.get("forced"), "sdh": t.get("sdh"),
                                   "url": "%ssubs/%d.vtt" % (base, i)} for i, t in enumerate(tracks)],
-                   "picture_subtitles": media.picture_subtitles(p["info"])}
+                   "picture_subtitles": media.picture_subtitles(original["info"])}
             if p["mode"] == "unsupported":
                 out["message"] = ("This file needs converting to play here, and ffmpeg isn't installed on the "
                                   "server yet. An admin can install it from the Server page.")
@@ -1142,6 +1158,8 @@ class Handler(BaseHTTPRequestHandler):
             if not media.tool("ffmpeg"):
                 return self.error(503, "This server can't convert video yet (ffmpeg isn't installed).")
             mode = (qs.get("mode") or ["remux"])[0]
+            # (another sound track picked while a copy made ahead plays: the copy is repackaged, not the original)
+            item = ahead.swap(item, media.caps_from(qs), self.burn_param(qs))
             try:
                 sid = media.hls_start(item, mode if mode in ("remux", "transcode") else "remux",
                                       max(0.0, float((qs.get("t") or ["0"])[0] or 0)), u["name"],
@@ -1199,7 +1217,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/admin/disc":              # Save this disc: the drives, what's in them, how a save is going
             return self.json(dict(_disc_status(), here=self.network() == "local"))     # (here: at the Sofa computer itself)
         if path == "/api/admin/convert":
-            return self.json(optimize.status(LIBRARY))
+            return self.json(dict(optimize.status(LIBRARY), ahead=ahead.status()))
+        m = re.match(r"^/api/admin/ahead/(.+)$", path)
+        if m:                                          # a show's copies made ahead, for its page
+            return self.json(ahead.show_state(m.group(1), LIBRARY))
         if path == "/api/admin/duplicates":
             return self.json({"groups": slow.cached("duplicates-%s" % LIBRARY.generated, 300, lambda: housekeeping.duplicates(LIBRARY), wait=25, default=[])})
         if path == "/api/admin/sessions":
@@ -1815,6 +1836,13 @@ class Handler(BaseHTTPRequestHandler):
                 auth.set_adult(user["id"], True)
             store.log("account", "%s added %s \"%s\"" % (u["name"], "admin" if data.get("admin") else "viewer", user["name"]))
             return self.json({"ok": True})
+        if path == "/api/admin/ahead":                  # a whole show made ahead for TVs that can't play it, or no more
+            show = str(data.get("show") or "")
+            if not LIBRARY.find(show):
+                return self.error(404, "That show isn't in the library.")
+            if data.get("on") is False:
+                return self.json({"ok": True, "removed": ahead.stop_show(show, LIBRARY)})
+            return self.json({"ok": True, "queued": ahead.want_show(show, u["name"], LIBRARY)})
         if path == "/api/admin/convert":
             if data.get("all"):
                 n = optimize.enqueue(optimize.candidates(LIBRARY), "requested by %s" % u["name"])
@@ -2298,6 +2326,7 @@ def _admin_status():
                     "problems_unlogged": store.problems_unlogged[0]},
         "machine": machine.status(),
         "convert": optimize.status(),
+        "ahead": ahead.status(),
         "update": updater.status(),
         "encoder": media.encoder_label(),
         "streams": media.active_streams(),
