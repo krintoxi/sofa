@@ -119,6 +119,8 @@ def is_playstation(name):
 
 def pad_kind(name):
     """Which kind a controller is, by its name: for the TV (its buttons' names) and the games."""
+    if name.startswith("Sofa phone controller"):          # a phone (boxpad): A B X Y, laid out like an Xbox controller
+        return "phone"
     if re.search(r"xbox|microsoft|x-box", name, re.I):
         return "xbox"
     if is_playstation(name):

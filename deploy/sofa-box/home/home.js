@@ -689,8 +689,8 @@
 
   // ---------------------------------------------------------------- Games: the small ones in the page, and games
   // that run on the box itself (installed from the list when asked, played offline with a controller)
-  const PAD_NAMES = { xbox: "Xbox controller", playstation: "PlayStation controller", nintendo: "Nintendo controller", "8bitdo": "8BitDo controller", generic: "Controller" };
-  const PAD_HOME = { xbox: "the Xbox button", playstation: "the PS button" };
+  const PAD_NAMES = { xbox: "Xbox controller", playstation: "PlayStation controller", nintendo: "Nintendo controller", "8bitdo": "8BitDo controller", phone: "Phone", generic: "Controller" };
+  const PAD_HOME = { xbox: "the Xbox button", playstation: "the PS button", phone: "the phone's Home" };
   // a game's own picture (games/icons/), or its emoji
   function gameIc(g) { return g.icon ? `<img decoding="async" class="game-ic" src="/box/games/${esc(g.icon)}" alt="">` : esc(g.emoji || g.name[0]); }
   // The Games page is a store, in Spotlight's way: behind it, the game the remote is on (its picture, taken from the
@@ -800,7 +800,7 @@
     if (d.btLook) return sh("gp-pads", null, { app: { name: "", color: "var(--a)", input: "#i-games" }, title: pads.length ? "Another controller" : "Connect a controller",
       meta: pads.length ? `Ready: every game here works with it. To come back from a game, hold ${PAD_HOME[pads[0].kind] || "Home"} for a second. Another one: put it in pairing mode, then OK.`
         : "Put it in pairing mode, then OK here: the box finds it and knows which kind it is. A cable works as soon as it's in.",
-      chips: ["Xbox: hold the pair button on top", "PlayStation: Create and the PS button", "8BitDo: the pair button"],
+      chips: ["Xbox: hold the pair button on top", "PlayStation: Create and the PS button", "8BitDo: the pair button", "A phone: its remote, then Controller"],
       ok: "Look for controllers" });
     if (d.bt) return sh("gp-bt:" + d.bt, null, { app: { name: "", color: "var(--a)", input: "#i-games" }, title: (el.querySelector("b") || {}).textContent || "Controller",
       meta: (el.querySelector("small") || {}).textContent || "", ok: "Pair" });

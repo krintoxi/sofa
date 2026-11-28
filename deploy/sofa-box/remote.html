@@ -213,6 +213,71 @@
   @media (max-height: 700px) { .key { height: 50px; } .bar .key { height: 44px; } main { gap: 12px; } }
   @media (max-height: 600px) { .pad { width: min(64vw, 240px); } .pad-hint { display: none; } }
   @media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; animation: none !important; } }
+
+  /* The Controller tab: the phone as a game controller (boxpad.py on the box). It takes the whole screen; held
+     sideways it's a controller in two hands, upright it still works. Every control answers on touch. */
+  body.padmode header, body.padmode nav.tabs, body.padmode .tip, body.padmode .assistant { display: none !important; }
+  body.padmode { overflow: hidden; }
+  #tab-pad { position: fixed; inset: 0; z-index: 5; display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); gap: 8px; touch-action: none;
+    padding: calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 8px) calc(env(safe-area-inset-left) + 10px);
+    background: radial-gradient(90% 70% at 50% 120%, rgba(255,46,136,.10), transparent 60%), var(--bg); -webkit-touch-callout: none; }
+  .gp-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .gp-side, .gp-mid { display: flex; gap: 6px; align-items: center; }
+  .gp-sh { min-width: 58px; height: 40px; border-radius: 12px; font-weight: 800; font-size: 13px; letter-spacing: .04em; color: var(--mist);
+    background: var(--bg2); box-shadow: inset 0 0 0 1px var(--line2); }
+  .gp-sh.t { border-radius: 12px 12px 18px 18px; height: 44px; }
+  .gp-sm { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--bg2); color: var(--mist);
+    box-shadow: inset 0 0 0 1px var(--line2); font-size: 15px; font-weight: 800; }
+  .gp-sm svg { width: 20px; height: 20px; }
+  .gp-sm.home { width: 48px; height: 48px; color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--a); }
+  .gp-who { font: 800 12px/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .08em; padding: 6px 8px; border-radius: 8px;
+    color: var(--a2); background: rgba(232,255,58,.08); box-shadow: inset 0 0 0 1px rgba(232,255,58,.25); white-space: nowrap; }
+  .gp-who.off { color: #ffb3b5; background: rgba(255,90,95,.08); box-shadow: inset 0 0 0 1px rgba(255,90,95,.3); }
+  .gp-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; min-height: 0; }
+  .gp-zone { position: relative; border-radius: 22px; min-height: 0; overflow: hidden; background: rgba(255,255,255,.02);
+    box-shadow: inset 0 0 0 1px var(--line); }
+  .gp-zone > .hint { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; pointer-events: none;
+    font: 700 11px/1.4 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .18em; color: rgba(255,255,255,.18); }
+  .gp-stick { margin-left: 14px; }                    /* (clear of the edge Safari takes for going back) */
+  .gp-base { position: absolute; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%; pointer-events: none;
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,.14), 0 0 0 1px rgba(0,0,0,.4); background: rgba(255,255,255,.03); }
+  .gp-knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #3a3a46, #1d1d24); box-shadow: 0 0 0 2px var(--a), 0 6px 18px rgba(0,0,0,.5); }
+  .gp-look .gp-knob { box-shadow: 0 0 0 2px var(--a2), 0 6px 18px rgba(0,0,0,.5); }
+  .gp-dpad { position: absolute; left: 50%; top: 50%; width: 150px; height: 150px; margin: -75px 0 0 -75px; pointer-events: none; }
+  .gp-dpad i { position: absolute; width: 50px; height: 50px; background: var(--bg3); box-shadow: inset 0 0 0 1px var(--line2); }
+  .gp-dpad i:nth-child(1) { left: 50px; top: 0; border-radius: 10px 10px 0 0; } .gp-dpad i:nth-child(2) { left: 50px; bottom: 0; border-radius: 0 0 10px 10px; }
+  .gp-dpad i:nth-child(3) { left: 0; top: 50px; border-radius: 10px 0 0 10px; } .gp-dpad i:nth-child(4) { right: 0; top: 50px; border-radius: 0 10px 10px 0; }
+  .gp-dpad i:nth-child(5) { left: 50px; top: 50px; }
+  .gp-dpad i.on { background: var(--a); }
+  .gp-click { position: absolute; bottom: 10px; width: 40px; height: 40px; border-radius: 50%; font: 800 11px/1 ui-monospace, Menlo, monospace;
+    color: var(--mist); background: var(--bg2); box-shadow: inset 0 0 0 1px var(--line2); }
+  .gp-stick .gp-click { left: 10px; } .gp-right .gp-click { right: 10px; }
+  .gp-right { display: grid; grid-template-columns: 1fr auto; gap: 10px; min-height: 0; }
+  .gp-face { position: relative; width: 186px; height: 186px; align-self: center; }
+  .gp-face button { position: absolute; width: 64px; height: 64px; border-radius: 50%; font-size: 24px; font-weight: 800; color: var(--c);
+    background: var(--bg2); box-shadow: inset 0 0 0 2px var(--c); }
+  .gp-face [data-b="3"] { left: 61px; top: 0; --c: #E8FF3A; } .gp-face [data-b="0"] { left: 61px; bottom: 0; --c: #3DDC84; }
+  .gp-face [data-b="2"] { left: 0; top: 61px; --c: #3BA3FF; } .gp-face [data-b="1"] { right: 0; top: 61px; --c: #FF5A5F; }
+  #tab-pad .on { color: #0B0B0E !important; background: var(--c, var(--a)) !important; transform: scale(.94); }
+  .gp-sh.on, .gp-sm.on, .gp-click.on { --c: var(--a); color: #fff !important; }
+  .gp-msg { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 10px); transform: translateX(-50%); max-width: 80vw; text-align: center;
+    font-size: 13px; color: #ffb3b5; pointer-events: none; }
+  .gp-away { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px;
+    text-align: center; background: var(--bg); }
+  .gp-away svg { width: 56px; height: 56px; color: var(--a); }
+  .gp-away b { font-size: 18px; max-width: 30ch; } .gp-away p { margin: 0; color: var(--mist); max-width: 40ch; font-size: 14px; }
+  .gp-away .btn { min-width: 240px; text-align: center; text-decoration: none; }
+  @media (orientation: portrait) {                   /* upright: View, Home and Menu on a row of their own, the shoulders under them */
+    .gp-top { flex-wrap: wrap; row-gap: 8px; }
+    .gp-mid { order: -1; flex-basis: 100%; justify-content: center; }
+    .gp-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+    .gp-right { grid-template-columns: minmax(0, 1fr) auto; }
+    .gp-look { min-height: 150px; }
+    .gp-stick { margin-left: 0; }
+  }
+  @media (max-height: 340px) { .gp-face { width: 156px; height: 156px; } .gp-face button { width: 54px; height: 54px; font-size: 20px; }
+    .gp-face [data-b="3"], .gp-face [data-b="0"] { left: 51px; } .gp-face [data-b="2"], .gp-face [data-b="1"] { top: 51px; } }
 </style>
 </head>
 <body>
@@ -233,6 +298,7 @@
   <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8.5M6.6 6.4a8 8 0 1 0 10.8 0" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z" fill="currentColor"/></symbol>
   <symbol id="i-touchpad" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 15h18M12 15v5" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-gamepad" viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 4.8 6.4l-1.2 4A2.6 2.6 0 0 1 16 18.6L14.2 16H9.8L8 18.6a2.6 2.6 0 0 1-4.6-1.2l-1.2-4A5 5 0 0 1 7 7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M7.5 10.2v3.2M5.9 11.8h3.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="10.6" r="1.1" fill="currentColor"/><circle cx="18" cy="12.8" r="1.1" fill="currentColor"/></symbol>
   <symbol id="wifi" viewBox="0 0 24 24"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.5 16a5 5 0 0 1 7 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="19" r="1.4" fill="currentColor"/></symbol>
 </svg>
 <header><svg><use href="#skull"/></svg><b id="name">Sofa Box</b><span class="dot" id="dot"><i></i><span id="dotText">Connected</span></span>
@@ -297,6 +363,37 @@
     <div class="touch" id="touch"><i class="dot" id="touchDot"></i>Move one finger to move the pointer (it starts in the middle of the TV). Tap to click.<br>Two fingers scroll. Press and hold for a right click.</div>
   </section>
 
+  <!-- The phone as a game controller (boxpad.py): ✕ goes back to the remote -->
+  <section id="tab-pad" hidden aria-label="Game controller">
+    <div class="gp-top">
+      <div class="gp-side"><button class="gp-sh t" data-b="6">LT</button><button class="gp-sh" data-b="4">LB</button></div>
+      <div class="gp-mid">
+        <button class="gp-sm" id="gpExit" aria-label="Back to the remote">✕</button>
+        <button class="gp-sm" data-b="8" aria-label="View"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="11" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="9" y="10" width="11" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+        <button class="gp-sm home" data-b="16" aria-label="Home (hold it to leave a game)"><svg><use href="#home"/></svg></button>
+        <button class="gp-sm" data-b="9" aria-label="Menu"><svg><use href="#menu"/></svg></button>
+        <button class="gp-sm" id="gpMode" aria-label="Stick or D-pad">✚</button>
+        <span class="gp-who off" id="gpWho">…</span>
+      </div>
+      <div class="gp-side"><button class="gp-sh" data-b="5">RB</button><button class="gp-sh t" data-b="7">RT</button></div>
+    </div>
+    <div class="gp-main">
+      <div class="gp-zone gp-stick" id="gpStick"><span class="hint" id="gpStickHint">MOVE</span><button class="gp-click" data-b="10">LS</button></div>
+      <div class="gp-right">
+        <div class="gp-zone gp-look" id="gpLook"><span class="hint">LOOK</span><button class="gp-click" data-b="11">RS</button></div>
+        <div class="gp-face" id="gpFace"><button data-b="3">Y</button><button data-b="2">X</button><button data-b="1">B</button><button data-b="0">A</button></div>
+      </div>
+    </div>
+    <div class="gp-msg" id="gpMsg" role="status"></div>
+    <div class="gp-away" id="gpAway" hidden>
+      <svg><use href="#i-gamepad"/></svg>
+      <b>The controller talks to the box straight, over your Wi-Fi.</b>
+      <p>This remote comes through the internet, which is too slow for a game. On the box's Wi-Fi, it opens on the box itself.</p>
+      <a class="btn" id="gpGo" href="#">Open the controller</a>
+      <button class="btn ghost" id="gpAwayBack" type="button">Back to the remote</button>
+    </div>
+  </section>
+
   <section id="tab-wifi" hidden>
     <p class="lede" id="wifiLede">Wi-Fi for the box.</p>
     <div class="list" id="nets"><p>Looking…</p></div>
@@ -325,6 +422,7 @@
   <button data-tab="remote" aria-current="true"><svg><use href="#remote"/></svg>Remote</button>
   <button data-tab="type"><svg><use href="#kbd"/></svg>Keyboard</button>
   <button data-tab="touch"><svg><use href="#i-touchpad"/></svg>Touchpad</button>
+  <button data-tab="pad"><svg><use href="#i-gamepad"/></svg>Controller</button>
   <button data-tab="wifi"><svg><use href="#wifi"/></svg>Wi-Fi</button>
 </nav>
 
@@ -337,7 +435,7 @@
   const buzz = () => { try { navigator.vibrate && navigator.vibrate(8); } catch (e) {} };
   let music = null;                        // what an app on the box plays (the mini player), from the last state
   const key = k => { buzz(); return post("api/key", { k }).then(r => { if (r.status === 401) showPairing(); }).catch(() => offline(true)); };
-  let tab = "remote", wifiSsid = null, sentTz = false, ready = false;     // a new box takes its time zone from the phone
+  let tab = location.hash === "#pad" ? "pad" : "remote", wifiSsid = null, sentTz = false, ready = false;     // a new box takes its time zone from the phone
   let onItsWifi = false, joining = null;     // this phone is on the box's own Wi-Fi; the home Wi-Fi the box is going to
   let asking = null, failedAt = 0;           // the password sheet: "form" | "going"; the failed join it last told of
   const typed = { ssid: null, password: "" };  // the last password sent, to put right if it was wrong
@@ -361,7 +459,8 @@
 
   function show(name) {
     tab = name;
-    ["remote", "type", "touch", "wifi"].forEach(t => { $("tab-" + t).hidden = t !== name; });
+    ["remote", "type", "touch", "pad", "wifi"].forEach(t => { $("tab-" + t).hidden = t !== name; });
+    if (window.SofaPhonePad) window.SofaPhonePad[name === "pad" ? "open" : "close"]();
     document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === name));
     if (name === "type") setTimeout(() => $("typing").focus(), 50);
     if (name === "wifi") loadWifi();
@@ -371,7 +470,8 @@
   // eight letters (four numbers could be guessed at from the internet).
   function showPairing(typing) {
     ready = false; $("pairing").hidden = false; $("tabs").hidden = true;
-    ["remote", "type", "touch", "wifi"].forEach(t => { $("tab-" + t).hidden = true; });
+    ["remote", "type", "touch", "pad", "wifi"].forEach(t => { $("tab-" + t).hidden = true; });
+    if (window.SofaPhonePad) window.SofaPhonePad.close();
     const away = typing === "word", c = $("code");
     $("pairHow").textContent = "The TV shows a code now. Scan it with your phone's camera, or type the " + (away ? "eight letters" : "four numbers") + " under it.";
     if (away && c.maxLength !== 9) {
@@ -403,6 +503,7 @@
       if (r.status >= 500) return offline(true);         // (through the relay: the box is off, or not online)
       const s = await r.json();
       onItsWifi = !!s.hotspot;
+      if (window.SofaPhonePad) window.SofaPhonePad.home(s.pad_home || null);
       const j = s.joining;
       if (j && j.state === "joining") joining = j.ssid;      // (the TV may have started it)
       offline(false);
@@ -721,6 +822,176 @@
 
   // (not on the box's own Wi-Fi: this page stops working once the box joins yours, so it's no app to keep)
   state().then(() => { if (ready && !onItsWifi) setTimeout(tip, 1500); }); setInterval(state, 4000);
+})();
+</script>
+<script>
+/* The Controller tab: this phone as a game controller for the box (boxpad.py). One WebSocket; the whole state goes
+   whenever it changes (a button at once, the sticks at most once a frame), every quarter second while anything is
+   held (so the box knows the phone is still there), and every 15 s when nothing is. Everything is let go when the page is hidden, the phone locks or a touch is
+   taken away: nothing stays held on the TV. */
+(function () {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const root = $("tab-pad"), who = $("gpWho"), msg = $("gpMsg"), stickZone = $("gpStick"), lookZone = $("gpLook");
+  const st = { b: 0, a: [0, 0, 0, 0] };
+  const roles = new Map();                 // a touch (pointerId) -> what it does: {btn: i} | {stick: "l"|"r", ...} | {dpad: true}
+  let ws = null, open = false, tries = 0, retry = 0, beat = 0, dirty = false, everOpen = false, wake = null;
+  let dpad = localStorage.getItem("sofa.padDpad") === "1";
+  const UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15;
+  const buzz = () => { try { navigator.vibrate && navigator.vibrate(8); } catch (e) {} };
+
+  let sentAt = 0;
+  function send() {
+    dirty = false;
+    if (ws && ws.readyState === 1) { ws.send(JSON.stringify({ b: st.b, a: st.a.map(Math.round) })); sentAt = Date.now(); }
+  }
+  // while something is held, four times a second (a box that hears nothing for a second lets go); idle, now and then
+  const held = () => st.b !== 0 || st.a.some(v => Math.round(v) !== 0);
+  function keepAlive() { if (held() || Date.now() - sentAt > 15000) send(); }
+  function frame() { if (dirty) send(); if (open) requestAnimationFrame(frame); }
+  function buttons() {                      // the buttons held now, from every touch
+    let b = 0;
+    roles.forEach(r => { if (r.btn != null) b |= 1 << r.btn; if (r.dirs) r.dirs.forEach(d => { b |= 1 << d; }); });
+    root.querySelectorAll("[data-b]").forEach(el => el.classList.toggle("on", !!(b >> +el.dataset.b & 1)));
+    if (b !== st.b) { if ((b & ~st.b) !== 0) buzz(); st.b = b; send(); }
+  }
+  function sticks() {
+    let l = [0, 0], r = [0, 0];
+    roles.forEach(x => { if (x.stick === "l") l = x.v; else if (x.stick === "r") r = x.v; });
+    const a = [l[0], l[1], r[0], r[1]];
+    if (a.some((v, i) => Math.round(v) !== Math.round(st.a[i]))) { st.a = a; dirty = true; }
+  }
+  function letGo() {                        // nothing held, now
+    roles.forEach(r => { if (r.base) r.base.remove(); });
+    roles.clear(); drawDpad([]); st.a = [0, 0, 0, 0]; buttons(); send();
+  }
+
+  // the D-pad (in place of the left stick): its directions by the angle from its middle, eight ways
+  function dpadDirs(x, y) {
+    const rc = stickZone.getBoundingClientRect(), dx = x - (rc.left + rc.width / 2), dy = y - (rc.top + rc.height / 2);
+    if (Math.hypot(dx, dy) < 14) return [];
+    const ang = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360, out = [];
+    if (ang > 202.5 && ang < 337.5) out.push(UP); if (ang > 22.5 && ang < 157.5) out.push(DOWN);
+    if (ang > 112.5 && ang < 247.5) out.push(LEFT); if (ang < 67.5 || ang > 292.5) out.push(RIGHT);
+    return out;
+  }
+  function drawDpad(dirs) {
+    const cross = stickZone.querySelector(".gp-dpad"); if (!cross) return;
+    [UP, DOWN, LEFT, RIGHT].forEach((d, i) => cross.children[i].classList.toggle("on", dirs.includes(d)));
+  }
+  function setMode() {
+    $("gpMode").textContent = dpad ? "◎" : "✚";
+    $("gpMode").setAttribute("aria-label", dpad ? "Use the stick" : "Use the D-pad");
+    $("gpStickHint").hidden = dpad;
+    const old = stickZone.querySelector(".gp-dpad"); if (old) old.remove();
+    if (dpad) stickZone.insertAdjacentHTML("beforeend", `<div class="gp-dpad"><i></i><i></i><i></i><i></i><i></i></div>`);
+  }
+
+  // a stick: where the thumb first lands is its middle (it follows the thumb past the rim)
+  function stickAt(r, x, y) {
+    const R = r.stick === "l" ? 52 : 40;
+    let dx = x - r.ox, dy = y - r.oy;
+    const d = Math.hypot(dx, dy);
+    if (d > R) { r.ox += dx * (1 - R / d); r.oy += dy * (1 - R / d); dx = x - r.ox; dy = y - r.oy; }
+    r.v = [dx / R * 100, dy / R * 100];
+    const z = r.zone.getBoundingClientRect();
+    r.base.style.left = (r.ox - z.left) + "px"; r.base.style.top = (r.oy - z.top) + "px";
+    r.base.firstChild.style.transform = `translate(${dx}px, ${dy}px)`;
+  }
+  function faceAt(x, y) {                   // a thumb rolled over A B X Y presses the one under it
+    const el = document.elementFromPoint(x, y), b = el && el.closest("#gpFace [data-b]");
+    return b ? +b.dataset.b : null;
+  }
+
+  root.addEventListener("pointerdown", e => {
+    if (e.target.closest("#gpExit,#gpMode")) return;
+    e.preventDefault();
+    try { root.setPointerCapture(e.pointerId); } catch (err) {}
+    const b = e.target.closest("[data-b]");
+    let r;
+    if (b) r = { btn: +b.dataset.b, face: !!b.closest("#gpFace") };
+    else if (e.target.closest("#gpStick") && dpad) { r = { dirs: dpadDirs(e.clientX, e.clientY), dpad: true }; drawDpad(r.dirs); }
+    else if (e.target.closest("#gpStick,#gpLook")) {
+      const zone = e.target.closest("#gpStick,#gpLook");
+      r = { stick: zone === stickZone ? "l" : "r", zone, ox: e.clientX, oy: e.clientY, v: [0, 0] };
+      for (const [id, o] of roles) if (o.stick === r.stick) { if (o.base) o.base.remove(); roles.delete(id); }   // (one thumb per stick)
+      r.base = document.createElement("div"); r.base.className = "gp-base"; r.base.innerHTML = `<div class="gp-knob"></div>`;
+      zone.appendChild(r.base); stickAt(r, e.clientX, e.clientY);
+    }
+    if (!r) return;
+    roles.set(e.pointerId, r); buttons(); sticks();
+  });
+  root.addEventListener("pointermove", e => {
+    const r = roles.get(e.pointerId); if (!r) return;
+    if (r.stick) { stickAt(r, e.clientX, e.clientY); sticks(); }
+    else if (r.dpad) { r.dirs = dpadDirs(e.clientX, e.clientY); drawDpad(r.dirs); buttons(); }
+    else if (r.face) { const f = faceAt(e.clientX, e.clientY); if (f != null && f !== r.btn) { r.btn = f; buttons(); } }
+  });
+  const up = e => {
+    const r = roles.get(e.pointerId); if (!r) return;
+    if (r.base) r.base.remove();
+    if (r.dpad) drawDpad([]);
+    roles.delete(e.pointerId); buttons(); sticks(); send();
+  };
+  root.addEventListener("pointerup", up); root.addEventListener("pointercancel", up); root.addEventListener("lostpointercapture", up);
+  root.addEventListener("contextmenu", e => e.preventDefault());
+  $("gpMode").addEventListener("click", () => { letGo(); dpad = !dpad; localStorage.setItem("sofa.padDpad", dpad ? "1" : "0"); setMode(); });
+  $("gpExit").addEventListener("click", () => { const t = document.querySelector('#tabs [data-tab="remote"]'); if (t) t.click(); });
+
+  function status(text, ok) { who.textContent = text; who.classList.toggle("off", !ok); }
+  function connect() {
+    clearTimeout(retry);
+    if (!open) return;
+    const url = new URL("api/pad", location.href).href.replace(/^http/, "ws");     // (relative, as every other call)
+    let s;
+    try { s = new WebSocket(url); } catch (e) { return later(); }
+    ws = s; status("…", false);
+    s.onopen = () => { tries = 0; everOpen = true; msg.textContent = ""; send(); };
+    s.onmessage = e => {
+      let m = {}; try { m = JSON.parse(e.data); } catch (err) {}
+      if (m.n) status("P" + m.n, true);
+      if (m.error) { msg.textContent = m.error; status("—", false); }
+    };
+    s.onclose = () => { if (ws === s) { ws = null; status("…", false); later(); } };
+  }
+  function later() {
+    if (!open) return;
+    tries++;
+    if (!everOpen && tries >= 3) msg.textContent = "The controller works when this phone is on the same Wi-Fi as the box.";
+    retry = setTimeout(connect, Math.min(5000, 500 * tries));
+  }
+
+  let padHome = null;                      // through the relay: the controller's address at home (from the box)
+  $("gpAwayBack").addEventListener("click", () => { const t = document.querySelector('#tabs [data-tab="remote"]'); if (t) t.click(); });
+  window.SofaPhonePad = {
+    home(u) {
+      padHome = u; $("gpGo").href = u || "#";
+      if (open) { $("gpAway").hidden = !u; if (u && ws) { const s = ws; ws = null; try { s.close(); } catch (e) {} } }
+    },
+    open() {
+      if (open) return;
+      open = true; document.body.classList.add("padmode"); setMode();
+      $("gpAway").hidden = !padHome;
+      if (padHome) return;                  // (the card: the controller opens at home)
+      connect();
+      beat = setInterval(keepAlive, 250); requestAnimationFrame(frame);
+      // Android: the whole screen, held sideways; every phone: the screen kept on while playing (where it can)
+      try { const f = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+        if (f) f.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock("landscape")).catch(() => {}); } catch (e) {}
+      try { if (navigator.wakeLock) navigator.wakeLock.request("screen").then(w => { wake = w; }).catch(() => {}); } catch (e) {}
+    },
+    close() {
+      if (!open) return;
+      letGo(); open = false; document.body.classList.remove("padmode");
+      clearInterval(beat); clearTimeout(retry); tries = 0;
+      if (ws) { const s = ws; ws = null; try { s.close(); } catch (e) {} }
+      try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {}
+      try { if (wake) wake.release(); } catch (e) {} wake = null;
+    }
+  };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) letGo(); else if (open && !ws) connect(); });
+  window.addEventListener("pagehide", letGo);
+  window.addEventListener("blur", letGo);
 })();
 </script>
 </body>

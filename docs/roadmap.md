@@ -125,8 +125,8 @@ In order. Each one ends with a line in the tested-on table.
 - The **Google TV** build on a real, low-cost Google TV device (GitHub already works it on an Android TV emulator),
   and its package registered before Google's developer verification reaches every country in 2027.
 - **Google's arm64 Chrome** on the Pi 4 and Pi 5 for the DRM apps where Raspberry Pi OS's Chromium falls short.
-- **Games:** your phone as a controller, a light and a full tier per game, freeing the home screen's graphics memory
-  while a native game runs.
+- **Games:** a light and a full tier per game, freeing the home screen's graphics memory while a native game runs.
+  (Your phone as a controller came in Sofa Box OS 1.1.108.)
 - The phone remote's relay encrypted end to end, and moved to its own machine.
 - **Subtitle downloads**, a **caption editor**, and the Roku channel brought level with the Fire TV app.
 - **Watch together on the Sofa Box and in the Fire TV app's own player:** both players would report where they are to

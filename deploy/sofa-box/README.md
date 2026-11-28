@@ -190,6 +190,8 @@ There's nothing to install from an app store: **the box serves the remote itself
     going). Then **Back**, **Home**, **Menu**, play/pause and skip, and volume.
   - **Keyboard** types into the box: a search, an address, a password.
   - **Touchpad** is a mouse, for the odd website that needs one.
+  - **Controller** makes the phone a game controller: sticks or a D-pad, A B X Y, bumpers, triggers, View, Menu
+    and Home. Up to four phones play at once, each its own player. At home only, on the box's Wi-Fi.
   - **Wi-Fi** changes the box's network.
 - **Several phones** can be remotes at once. Settings → **Forget phones** makes them all scan again.
 - **Good to know:**

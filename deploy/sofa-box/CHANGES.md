@@ -11,6 +11,53 @@ GitHub builds the card and makes the release by itself.
 
 
 
+## 1.1.108
+
+**A phone is a game controller.** The phone remote has a fifth tab, **Controller**: the phone becomes a controller
+of the usual layout (A B X Y, two bumpers, two triggers, two sticks, a D-pad, View, Menu and Home), for every game on
+the box and for Home itself. Up to four phones at once, each a player of its own.
+
+- **It's a controller to the box, not a page of buttons.** Each phone gets a controller of its own on the box
+  (`boxpad.py`): a HID device through the kernel's uhid, the way a Bluetooth controller arrives. The box handles it
+  exactly as it handles a wired controller:
+  - on Home and in Sofa, its buttons are the remote's keys;
+  - a native game gets its own controls (`games.json`);
+  - the box's own games read each phone straight as a player of its own, with A B X Y named as on the phone.
+
+  The TV says "Phone controller 1 connected", and the Games page lists it. (A box whose /dev/uhid isn't open falls
+  back to uinput. There, the browser's games see only the last phone, as the browser takes every uinput device for
+  one. The installer now opens uhid to the box's user, as it does uinput.)
+- **On the phone:** it takes the whole screen, and works held sideways or upright.
+  - **Left side:** a stick that starts wherever the thumb lands, or a D-pad (✚ switches, and it's remembered).
+  - **Right side:** a drag area for looking round, and A B X Y. A thumb rolled from one button to the next presses
+    that one.
+  - **Along the top:** LT LB, View, Home, Menu, RB RT. LS and RS sit in the stick areas' corners.
+  - **The rest:** P1 to P4 says which player the phone is, and ✕ goes back to the remote. On Android the phone goes
+    full screen, turns sideways and keeps its screen on.
+- **Quick.** One WebSocket per phone (`/api/pad`). A button goes the moment it's touched, the sticks once a frame
+  at most. On this computer's loopback a touch reached the box in 16 to 18 ms (median of 50). Wi-Fi adds its own
+  time, not measured yet.
+- **Nothing stays held.** A phone that goes quiet for a second lets go of everything on the box: the Wi-Fi dropped,
+  the phone locked, the page went to the background. That is long before Home held 4 s would start the TV's screen
+  again. A phone back within a minute gets its controller back with its number, so the game keeps its player. While
+  something is held the phone says so four times a second; idle, every 15 s.
+- **From the TV's QR code** the remote comes through the relay, and a controller can't go that way. There the tab
+  has one button, **Open the controller**, which opens it on the box itself over the home Wi-Fi, signed in by the
+  phone's own link.
+- **Who can use it:** a paired phone, on the home network, from the remote's own page. The socket checks all three.
+- **Checked:**
+  - In headless Chrome held sideways and driven by touch (`tests/test_box_phone_pad.py`).
+  - On a Debian 13 stand-in, the box's system, with real uhid and uinput devices:
+    - the box's Chromium (156) reads each phone as a standard gamepad, with every button where the games expect it;
+    - two phones were players 1 and 2 in Gloamwell and in Neon Brawler, each with its own stick and buttons;
+    - the box's controller daemon takes a phone and turns A, the D-pad, B and the stick into OK, the arrows and Back.
+- **Not tried yet:**
+  - a real phone over Wi-Fi, iPhone Safari, Android Chrome, or a Pi;
+  - the secure (https) remote at home carrying the controller;
+  - a phone set to open only https pages, which may refuse the relay's button (it opens an http address);
+  - the first three seconds: the controller daemon looks for new controllers every 3 s, so on Home a phone's first
+    presses can go unheard; in a game they count at once.
+
 ## 1.1.107
 
 - **Edge Music's new mark on Home.** Edge Music changed its logo to a diamond split down its edge: a chevron and

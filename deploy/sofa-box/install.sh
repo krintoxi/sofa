@@ -178,9 +178,12 @@ if [ -f /etc/bluetooth/main.conf ]; then          # controllers that pair again 
     fi
   done
 fi
-echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' > /etc/udev/rules.d/60-sofa-box-uinput.rules
+# uhid too: a phone as a game controller (boxpad.py) is a HID device of its own, so the browser's games tell phones apart
+printf '%s\n' 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' \
+  'KERNEL=="uhid", GROUP="input", MODE="0660", OPTIONS+="static_node=uhid"' > /etc/udev/rules.d/60-sofa-box-uinput.rules
 udevadm control --reload 2>/dev/null || true
 [ -e /dev/uinput ] && chgrp input /dev/uinput && chmod 660 /dev/uinput || true
+[ -e /dev/uhid ] && chgrp input /dev/uhid && chmod 660 /dev/uhid || true
 echo "options bluetooth disable_ertm=1" > /etc/modprobe.d/sofa-box-controllers.conf      # older Xbox controller firmware
 SYSTEMCTL="$(command -v systemctl)"
 cat > /etc/sudoers.d/sofa-box <<EOF

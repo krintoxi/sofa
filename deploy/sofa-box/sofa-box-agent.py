@@ -42,6 +42,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import boxos  # noqa: E402  (Sofa Box OS: apps, store, files, the browser's tabs)
 import boxservers  # noqa: E402  (the servers it plays from: Sofa at home, on the internet, on the box; Jellyfin, Emby, Plex)
 import boxmusic  # noqa: E402  (Edge Music, for the box's own app at /box/music/)
+import boxpad  # noqa: E402  (a phone as a game controller: the phone remote's Controller tab)
 
 PORT = int(os.environ.get("SOFA_BOX_PORT", "8091"))
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -2943,7 +2944,7 @@ GAME_FILE = os.environ.get("SOFA_BOX_GAME_FILE") or os.path.join(
     os.environ.get("XDG_RUNTIME_DIR") or "/run/user/%d" % os.getuid(), "sofa-box-game")
 GAME_DIRS = [d for d in (os.environ.get("SOFA_BOX_GAMES_BIN"),) if d] or ["/usr/games", "/usr/bin", "/usr/local/games"]
 GAME_DATA = os.environ.get("SOFA_BOX_GAME_DATA") or os.path.join(os.path.expanduser("~"), ".local", "share", "sofa-box", "games")
-PAD_KINDS = {"xbox": "Xbox", "playstation": "PlayStation", "nintendo": "Nintendo", "8bitdo": "8BitDo", "generic": "controller"}
+PAD_KINDS = {"xbox": "Xbox", "playstation": "PlayStation", "nintendo": "Nintendo", "8bitdo": "8BitDo", "phone": "phone", "generic": "controller"}
 
 
 def _apt_why(out):
@@ -5627,7 +5628,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/box/api/pads":                     # the controller daemon: the controllers connected now
             for name in games.heard_pads(data.get("pads")):
                 kind = next(p["kind"] for p in games.pads if p["name"] == name)
-                toast("%s connected: ready for games." % ("Your %s controller" % PAD_KINDS[kind] if kind != "generic" else name or "A controller"))
+                toast("%s connected: ready for games." % (name.replace("Sofa phone controller", "Phone controller") if kind == "phone" else
+                                                          "Your %s controller" % PAD_KINDS[kind] if kind != "generic" else name or "A controller"))
             return self.send('{"ok":true}')
         if path == "/box/api/browser":                     # the Browser page's start
             return self.send(json.dumps(browser_start()))
@@ -5762,6 +5764,29 @@ class RemoteHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.route()
 
+    def pad(self, relayed):
+        """The phone as a controller (boxpad): a WebSocket, from a paired phone on the home network only. A socket can't
+        carry X-Sofa-Remote, so the page must come from this address itself (Origin is the remote's own)."""
+        origin = urllib.parse.urlsplit(self.headers.get("Origin") or "").netloc
+        if relayed:
+            return self.send('{"error":"The controller works on the same Wi-Fi as the box."}', status=403)
+        if not origin or origin != (self.headers.get("Host") or ""):
+            return self.send('{"error":"from the remote only"}', status=403)
+        if not phone.valid(self.token()):
+            return self.send('{"error":"not paired"}', status=401)
+        key = self.headers.get("Sec-WebSocket-Key") or ""
+        if (self.headers.get("Upgrade") or "").lower() != "websocket" or len(key) != 24:
+            return self.send('{"error":"a WebSocket"}', status=400)
+        self.close_connection = True
+        self.send_response(101)
+        self.send_header("Upgrade", "websocket")
+        self.send_header("Connection", "Upgrade")
+        self.send_header("Sec-WebSocket-Accept", boxpad.accept(key))
+        self.end_headers()
+        self.wfile.flush()
+        box_wake()
+        boxpad.serve(phone_pads, phone.key_for(self.token()) or self.token(), self.rfile, self.wfile, self.connection)
+
     def route(self):
         if not self.home_network():
             return self.send("Phones at home only.", "text/plain; charset=utf-8", 403)
@@ -5804,6 +5829,8 @@ class RemoteHandler(BaseHTTPRequestHandler):
                                          "icons": [{"src": "icon.png", "sizes": "180x180", "type": "image/png"},
                                                    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}]}),
                              "application/manifest+json")
+        if path == "/api/pad":                              # the Controller tab: this phone as a game controller
+            return self.pad(relayed)
         if self.command == "POST" and self.headers.get("X-Sofa-Remote") != "1":
             return self.send('{"error":"missing X-Sofa-Remote"}', status=400)
         data = json.loads(self.body() or b"{}") if self.command == "POST" else {}
@@ -5832,6 +5859,9 @@ class RemoteHandler(BaseHTTPRequestHandler):
                 m = now_playing()
                 return self.send(json.dumps({"paired": True, "name": settings().get("boot_text") or "Sofa Box",
                                              "key": phone.key_for(self.token()),        # (its own link: ?k=, see PhoneRemote)
+                                             # through the relay the controller can't reach the box (its socket is at
+                                             # home only): where it can, on the home network, signed in by the link
+                                             "pad_home": pad_home(self.token()) if relayed else None,
                                              "music": m and {k: m.get(k) for k in ("title", "artist", "name", "playing", "can", "front")},
                                              "playing": {k: p.get(k) for k in ("title", "sub", "t", "d", "paused")} if p else None,
                                              "front": browser.front_app() if browser and browser.connected() else None,
@@ -5910,7 +5940,14 @@ class InputQueue:
 
 
 remote_input = InputQueue()
+phone_pads = boxpad.Pads()                           # the phones that are game controllers now (boxpad)
 INPUT_PATHS = ("/api/key", "/api/text", "/api/pointer", "/api/volume")
+
+
+def pad_home(token):
+    """The Controller tab's address on the home network, with the phone's own link (it signs the phone in there)."""
+    home, key = phone.home_url(None), phone.key_for(token)
+    return "%s/?k=%s#pad" % (home, key) if home and key else None
 
 
 def phone_key(name):
