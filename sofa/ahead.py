@@ -429,6 +429,19 @@ def run_once(library, busy=None):
     return None
 
 
+def may_run():
+    """Not while Sofa's converter has a file in hand (one heavy job at a time). Only that: the converter also keeps a
+    note while it waits for an idle computer, and on a computer that's never idle (an iMac serving a website) that
+    note is there all day: taken for "converting", it kept every copy from starting."""
+    try:
+        from . import optimize
+        if optimize._current.get("path"):
+            return False
+    except Exception:
+        pass
+    return bool(media.tool("ffmpeg")) and not _usb_data()
+
+
 def _loop(library):
     swept = 0.0
     while True:
@@ -438,14 +451,8 @@ def _loop(library):
             except Exception as exc:
                 store.log("error", "Tidying the copies made ahead: %s" % exc)
             swept = time.time()
-        busy_optimize = False
-        try:
-            from . import optimize
-            busy_optimize = bool(optimize._current)
-        except Exception:
-            pass
         made = None
-        if not busy_optimize and media.tool("ffmpeg") and not _usb_data():
+        if may_run():
             try:
                 made = run_once(library)
             except Exception as exc:

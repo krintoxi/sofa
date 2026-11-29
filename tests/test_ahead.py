@@ -168,6 +168,15 @@ class CopiesAhead(unittest.TestCase):
         ahead.sweep(LIB, now=time.time() + (ahead.UNUSED_DAYS + 1) * 86400)   # two weeks unplayed: it goes
         self.assertFalse(os.path.exists(ahead.file_of(self.eps[2]["id"])))
 
+    def test_the_converter_waiting_for_an_idle_computer_holds_nothing_up(self):
+        """On the household's iMac (never idle: it serves a website) the converter waits for an idle moment all day,
+        with nothing to convert. 1.5.47 took that for "converting", and no copy ever started there."""
+        from sofa import optimize
+        with mock.patch.dict(optimize._current, {"waiting": True}, clear=True):
+            self.assertTrue(ahead.may_run())
+        with mock.patch.dict(optimize._current, {"path": "/x.mkv", "progress": 0.3}, clear=True):
+            self.assertFalse(ahead.may_run())
+
     def test_room(self):
         gb = ahead.GB
         self.assertTrue(ahead.room_for(2 * gb, free=12 * gb, total=0))           # the iMac today: 12 GB free

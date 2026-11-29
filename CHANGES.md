@@ -8,6 +8,14 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
 
 
+## 1.5.48 (2026-11-28)
+
+- **Copies made ahead start on a computer that's never idle.** Sofa's converter waits for an idle moment before
+  converting. While it waits, it keeps a note, and on a household's iMac that also serves a website the note is
+  there all day, with nothing to convert. 1.5.47 took the note for "converting" and never started a copy there. Now
+  only a file actually being converted holds the copies up. (Seen on that iMac within an hour of installing 1.5.47:
+  19 episodes queued, none started.)
+
 ## 1.5.47 (2026-11-28)
 
 **Copies made ahead, for a TV that can't play a show as it is.** A household's Raspberry Pi 3 box stuttered on a show in
