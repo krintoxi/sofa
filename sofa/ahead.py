@@ -357,6 +357,22 @@ def make(row, item, busy=None, tick=0.5):
 
 # ---------------------------------------------------------------- the worker
 
+def _read(library):
+    """The library has been read since Sofa started (until then every episode looks gone: Sofa 1.5.47 dropped the
+    whole queue on each start)."""
+    return bool(getattr(library, "generated", 1))
+
+
+def _gone(row, item, now):
+    """This row's episode has left: it isn't in the library while its file is still there, or the original changed.
+    A file that can't be reached at all (a USB drive asleep or unplugged) isn't taken for gone, for two weeks."""
+    if item:
+        return not _fresh(row, item)
+    if os.path.exists(row["path"]):
+        return True
+    return now - max(row["used"] or 0, row["finished"] or 0, row["added"] or 0) > UNUSED_DAYS * 86400
+
+
 def _drop(item_id):
     store.ex("DELETE FROM ahead WHERE item = ?", item_id)
     for p in (file_of(item_id), file_of(item_id) + ".part"):
@@ -372,6 +388,8 @@ def sweep(library, now=None):
     _table()
     now = now or time.time()
     gone = 0
+    if not _read(library):
+        return 0
     with _lock:
         making = _current.get("item")
     for row in store.q("SELECT * FROM ahead"):
@@ -379,7 +397,7 @@ def sweep(library, now=None):
             continue
         item = library.item(row["item"]) if hasattr(library, "item") else library.items.get(row["item"])
         stale = row["state"] == "ready" and now - max(row["used"] or 0, row["finished"] or 0) > UNUSED_DAYS * 86400
-        if not item or not _fresh(row, item) or watched(row["item"]) or stale:
+        if _gone(row, item, now) or watched(row["item"]) or stale:
             _drop(row["item"])
             gone += row["state"] == "ready"
     known = {os.path.basename(file_of(r["item"])) for r in store.q("SELECT item FROM ahead WHERE state = 'ready'")}
@@ -403,10 +421,14 @@ def _label(item):
 def run_once(library, busy=None):
     """The next copy that has room, made now. Returns the item id made (or that failed), or None."""
     _table()
+    if not _read(library):
+        return None
     for row in store.q("SELECT * FROM ahead WHERE state = 'queued' ORDER BY added, rowid"):
         item = library.item(row["item"]) if hasattr(library, "item") else library.items.get(row["item"])
-        if not item or not _fresh(row, item) or watched(row["item"]):
+        if _gone(row, item, time.time()) or watched(row["item"]):
             _drop(row["item"])
+            continue
+        if not item:                                 # (its drive is away: later)
             continue
         info = media.probe(item["path"]) or {}
         if not room_for(_estimate(info, row["height"])):

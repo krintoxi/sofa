@@ -8,6 +8,15 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
 
 
+## 1.5.49 (2026-11-28)
+
+- **Copies made ahead survive a restart.** Right after Sofa starts, its library takes a few seconds to read. The copies'
+  tidying ran at once, found no episodes, and dropped every one queued. Seen on a household's iMac: 19 episodes
+  queued, Sofa updated, none left. Nothing is tidied or started now until the library has been read.
+- **A USB drive that's away keeps its copies.** An episode whose file can't be reached at all (its drive asleep or
+  unplugged) isn't taken for gone. Its copy and its place in the queue stay for two weeks. One whose file is there
+  but no longer in the library still goes.
+
 ## 1.5.48 (2026-11-28)
 
 - **Copies made ahead start on a computer that's never idle.** Sofa's converter waits for an idle moment before

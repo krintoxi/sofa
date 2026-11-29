@@ -177,6 +177,27 @@ class CopiesAhead(unittest.TestCase):
         with mock.patch.dict(optimize._current, {"path": "/x.mkv", "progress": 0.3}, clear=True):
             self.assertFalse(ahead.may_run())
 
+    def test_nothing_is_dropped_before_the_library_is_read(self):
+        """Seen on the household's iMac: 19 episodes queued, Sofa restarted, all 19 gone. Right after a start the
+        library hasn't been read yet, and every episode looked gone."""
+        ahead.enqueue(self.eps[1:3], "show", "test", 360)
+        empty = mock.Mock(generated=0, items={}, item=lambda i: None)
+        self.assertEqual(ahead.sweep(empty), 0)
+        self.assertIsNone(ahead.run_once(empty, busy=lambda: False))
+        self.assertEqual(self.queued(), [self.eps[1]["id"], self.eps[2]["id"]])
+
+    def test_a_drive_that_is_away_keeps_its_queue(self):
+        ahead.enqueue([self.eps[1]], "show", "test", 360)
+        away = mock.Mock(generated=1, items={}, item=lambda i: None)      # the episode isn't in the library now
+        store.ex("UPDATE ahead SET path = ? WHERE item = ?", "/Volumes/asleep/Night Boat - S01E02.mkv", self.eps[1]["id"])
+        ahead.sweep(away)
+        self.assertEqual(self.queued(), [self.eps[1]["id"]])               # its file can't be reached: kept
+        ahead.sweep(away, now=time.time() + (ahead.UNUSED_DAYS + 1) * 86400)
+        self.assertEqual(self.queued(), [])                                # two weeks away: it goes
+        ahead.enqueue([self.eps[2]], "show", "test", 360)
+        ahead.sweep(away)                                                  # its file is there, not in the library
+        self.assertEqual(self.queued(), [])
+
     def test_room(self):
         gb = ahead.GB
         self.assertTrue(ahead.room_for(2 * gb, free=12 * gb, total=0))           # the iMac today: 12 GB free
