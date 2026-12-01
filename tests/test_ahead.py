@@ -148,11 +148,17 @@ class CopiesAhead(unittest.TestCase):
             on = time.time() - t0[0] < 1.0                           #  takes a while to start ffmpeg)
             seen.append((on, dict(ahead._current)))
             return on
+        pauses, real = [], ahead._pause
+
+        def pause(proc, on):                                         # (seen as it happens: a fast machine can finish
+            pauses.append(on)                                        #  the copy before the next look shows it)
+            real(proc, on)
         ahead.enqueue([self.eps[2]], "next", "test", 360)
-        self.assertEqual(ahead.run_once(LIB, busy=busy), self.eps[2]["id"])
+        with mock.patch.object(ahead, "_pause", pause):
+            self.assertEqual(ahead.run_once(LIB, busy=busy), self.eps[2]["id"])
         self.assertEqual(store.q1("SELECT state FROM ahead WHERE item = ?", self.eps[2]["id"])["state"], "ready")
-        self.assertTrue(any(on and cur.get("paused") is False for on, cur in seen) or any(cur.get("paused") for _, cur in seen))
-        self.assertTrue(any(cur.get("paused") for _, cur in seen), "paused while someone watched")
+        self.assertTrue(any(on for on, _ in seen), "someone watched while the copy was made")
+        self.assertEqual(pauses[0], True, "paused while someone watched")
         if os.name != "nt":                                         # the lowest priority, through nice (see _lowest)
             self.assertEqual(ahead._lowest(["ffmpeg"])[0][1:], ["-n", "19", "ffmpeg"])
 
