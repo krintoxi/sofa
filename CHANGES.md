@@ -8,6 +8,16 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
 
 
+## 1.5.50 (2026-12-01)
+
+- **An empty file in the Inbox waits; it isn't filed.** A copy into the Inbox can make a file's name before its data
+  arrives. If the copy stopped there, Sofa used to file the empty file as a movie that couldn't play. When the real
+  file came later, Sofa took it for a different file with the same name and sent it to Needs Review. Seen on a
+  household's iMac: eight movies showed in the library with nothing in them. An empty video now counts as still
+  arriving. After a day it goes to Needs Review with a note to copy it again.
+- **The real file replaces an empty one.** When a video arrives for a place in the library that holds an empty file of
+  the same name, the real one takes its place.
+
 ## 1.5.49 (2026-11-28)
 
 - **Copies made ahead survive a restart.** Right after Sofa starts, its library takes a few seconds to read. The copies'

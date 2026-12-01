@@ -23,6 +23,7 @@ import time
 from . import config, fileops, languages, media, metadata, music, naming, places, sidecars, store
 
 SETTLE_SECONDS = 30
+EMPTY_WAIT = 24 * 3600      # an empty video in the Inbox is a copy that hasn't begun; after a day it goes to Needs Review
 
 # Link mode (link_entry): a USB drive sorted the way the Inbox sorts, without moving anything. Where the Inbox would
 # move a video into the library, a link to it goes into the drive's own folders on this computer (places.py, a
@@ -234,11 +235,26 @@ def _footprint(path):
     return total, newest
 
 
+def _empty_video(path):
+    """A video file with nothing in it yet: the name a copy makes before its data comes."""
+    try:
+        return os.path.splitext(path)[1].lower() in naming.VIDEO_EXT and os.path.getsize(path) == 0
+    except OSError:
+        return False
+
+
 def _still_arriving(path):
     for d, _dirs, files in os.walk(path) if os.path.isdir(path) else [(os.path.dirname(path), [], [os.path.basename(path)])]:
         for f in files:
             if os.path.splitext(f)[1].lower() in naming.PARTIAL_EXT:
                 return True
+            p = os.path.join(d, f)
+            if _empty_video(p):                        # (a copy that has made the name but not yet the data)
+                try:
+                    if time.time() - os.path.getmtime(p) < EMPTY_WAIT:
+                        return True
+                except OSError:
+                    pass
     return False
 
 
@@ -423,6 +439,10 @@ def _handle(entry, hint=None):
         store.log("review", "Nothing to play in \"%s\"; it goes to Needs Review" % os.path.basename(entry), {"entry": entry})
     for v in sorted(videos):
         is_audio = os.path.splitext(v)[1].lower() in music.AUDIO_EXT
+        if _empty_video(v) and not _link_tree():       # (empty a day on: never filed as a title that can't play)
+            _to_review(v, "%s is empty (0 bytes): its copy into the Inbox never finished. Copy it again."
+                       % ("A private file" if hint == "adult" else os.path.basename(v)), private=hint == "adult")
+            continue
         if not is_audio and _is_sample(v):
             if _link_tree():
                 continue
@@ -717,6 +737,12 @@ _filed_now = []        # (original path, new path) of the videos filed from the 
 def _move(src, dest, message, private=False, why=None):
     if _link_tree():
         return _link(src, dest)
+    if os.path.exists(dest) and os.path.getsize(dest) == 0 and os.path.getsize(src) > 0:
+        os.remove(dest)                              # (an empty file from a copy that never finished: the real one takes its place)
+        if private:
+            store.log_private("inbox", "A private video replaced an empty file of the same name", {"file": dest})
+        else:
+            store.log("inbox", "Replaced an empty file with the real one: %s" % os.path.basename(dest), {"file": dest})
     if os.path.exists(dest):
         if os.path.getsize(dest) == os.path.getsize(src):
             return _to_review(src, "Already in the library: %s" % os.path.relpath(dest, os.path.dirname(config.path("shows"))),

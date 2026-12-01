@@ -1,5 +1,6 @@
 """Files dropped in the Inbox end up in the right place, with their subtitles, and junk set aside."""
 import os
+import time
 import unittest
 
 from tests import LIBRARY, video
@@ -60,6 +61,36 @@ class Inbox(unittest.TestCase):
         found = [os.path.join(d, f) for d, _s, fs in os.walk(config.path("adult")) for f in fs if f.endswith(".mp4")]
         self.assertTrue(found, "nothing was filed in Adult")
         self.assertFalse(any(f.endswith("Some.Scene.2021.mp4") for d, _s, fs in os.walk(config.path("movies")) for f in fs))
+
+
+class EmptyFiles(unittest.TestCase):
+    """Seen on a household's iMac: a copy into the Inbox made its files' names, then stopped. The empty files were
+    filed as movies that couldn't play, and the real ones, when they came, went to Needs Review as name clashes."""
+
+    def old(self, path):
+        t = time.time() - organizer.EMPTY_WAIT - 60
+        os.utime(path, (t, t))
+
+    def test_an_empty_video_is_still_arriving(self):
+        p = drop("Heat.1995.1080p.mkv", size=0)
+        self.assertTrue(organizer._still_arriving(p))
+        self.old(p)
+        self.assertFalse(organizer._still_arriving(p))
+
+    def test_a_day_on_an_empty_video_goes_to_review_not_the_library(self):
+        p = drop("Ronin.1998.1080p.mkv", size=0)
+        self.old(p)
+        organizer._handle(p)
+        self.assertFalse(exists("Movies/Ronin (1998)/Ronin (1998).mkv"))
+        self.assertTrue(exists("Needs Review/From Inbox/Ronin.1998.1080p.mkv"))
+
+    def test_the_real_file_replaces_an_empty_one_in_the_library(self):
+        empty = video(os.path.join(LIBRARY, "Movies", "Collateral (2004)", "Collateral (2004).mkv"), 0)
+        p = drop("Collateral.2004.1080p.mkv", size=4096)
+        organizer._handle(p)
+        self.assertEqual(os.path.getsize(empty), 4096)
+        self.assertFalse(exists("Needs Review/From Inbox/Collateral.2004.1080p.mkv"))
+        self.assertFalse(exists("Needs Review/Duplicates/Collateral.2004.1080p.mkv"))
 
 
 if __name__ == "__main__":
