@@ -259,10 +259,10 @@ class InThePage(unittest.TestCase):
         if not store.q1("SELECT 1 FROM users WHERE name = 'pages-other'"):
             auth.create_user("pages-other", "password123")
         p = self.open("#/server/people")
+        self.until("[...document.querySelectorAll('[data-user-pass]')].some(b => b.dataset.userName === 'pages-other')")
         p.value("window.prompt = () => 'another-password-9'; [...document.querySelectorAll('[data-user-pass]')]"
-                ".find(b => b.dataset.userName === 'pages-other').click(); 1")
-        self.until("document.querySelector('#toast.on') && /pages-other signs in with the new password/.test(document.querySelector('#toast').textContent)",
-                   timeout=40)                                       # (a password's hash takes a while on a slow machine)
+                ".find(b => b.dataset.userName === 'pages-other').click(); 1")   # (once People has drawn its list)
+        self.until("document.querySelector('#toast.on') && /pages-other signs in with the new password/.test(document.querySelector('#toast').textContent)")
         row = store.q1("SELECT * FROM users WHERE name = 'pages-other'")
         self.assertTrue(auth.check_password("another-password-9", row["password"] if "password" in row.keys() else row["pw"]))
 
