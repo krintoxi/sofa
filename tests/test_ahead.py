@@ -141,10 +141,11 @@ class CopiesAhead(unittest.TestCase):
 
     def test_paused_while_someone_watches_something_converted_and_finished_after(self):
         """Paused, not restarted: on an old Mac an episode's copy takes longer than the episode."""
-        seen, t0 = [], time.time()
+        seen, t0 = [], []
 
-        def busy():                                                  # someone watching for the first second
-            on = time.time() - t0 < 1.0
+        def busy():                                                  # someone watching for the copy's first second
+            t0[:] = t0 or [time.time()]                              # (counted from the first look: a slow machine
+            on = time.time() - t0[0] < 1.0                           #  takes a while to start ffmpeg)
             seen.append((on, dict(ahead._current)))
             return on
         ahead.enqueue([self.eps[2]], "next", "test", 360)
