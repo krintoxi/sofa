@@ -88,7 +88,8 @@ class DrivesAMacHides(unittest.TestCase):
         root = tempfile.mkdtemp()
         for name in ("Recovery", "Films"):
             os.makedirs(os.path.join(root, name))
-        text = self.MOUNT.replace("/Volumes", root)
+        text = self.MOUNT.replace("/Volumes/Recovery", os.path.join(root, "Recovery")).replace(
+            "/Volumes/Films", os.path.join(root, "Films"))               # (the paths as this system writes them)
         from sofa import windows
         with mock.patch.object(places, "_mount_text", return_value=text), mock.patch.object(windows, "ON", False), \
                 mock.patch.object(places, "_drive_folders", return_value=[root]):
@@ -258,8 +259,9 @@ class InThePage(unittest.TestCase):
         if not store.q1("SELECT 1 FROM users WHERE name = 'pages-other'"):
             auth.create_user("pages-other", "password123")
         p = self.open("#/server/people")
+        self.until("[...document.querySelectorAll('[data-user-pass]')].some(b => b.dataset.userName === 'pages-other')")
         p.value("window.prompt = () => 'another-password-9'; [...document.querySelectorAll('[data-user-pass]')]"
-                ".find(b => b.dataset.userName === 'pages-other').click(); 1")
+                ".find(b => b.dataset.userName === 'pages-other').click(); 1")   # (once People has drawn its list)
         self.until("document.querySelector('#toast.on') && /pages-other signs in with the new password/.test(document.querySelector('#toast').textContent)")
         row = store.q1("SELECT * FROM users WHERE name = 'pages-other'")
         self.assertTrue(auth.check_password("another-password-9", row["password"] if "password" in row.keys() else row["pw"]))
