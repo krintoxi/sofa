@@ -370,6 +370,140 @@ class Checks(unittest.TestCase):
         self.assertEqual(imager.check(self.doc, schema), [])
 
 
+class EdgeVentureOS(unittest.TestCase):
+    """EdgeVenture OS's installed images in a list of their own, and the rule that a test build is never listed."""
+
+    BASE = "https://example.org/downloads/edgeventure-os/"
+    ICON = "https://example.org/icon.png"
+    SITE = "https://example.org/edgeventure-os"
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+
+    def image(self, name, raw):
+        path = os.path.join(self.dir, name)
+        with open(path, "wb") as f:
+            f.write(lzma.compress(raw, format=lzma.FORMAT_XZ))
+        return path
+
+    def build(self, *paths, **kw):
+        return imager.edgeventure_os(list(paths), self.BASE, self.ICON, self.SITE, kw.get("day", "2026-12-01"))
+
+    def test_each_chip_has_a_name_a_line_and_a_device_of_its_own(self):
+        pc_raw, arm_raw = b"p" * 4096 + bytes(8192), b"a" * 2048 + bytes(8192)
+        pc = self.image("edgeventure-os-installed-1.2.3-amd64.img.xz", pc_raw)
+        arm = self.image("edgeventure-os-installed-1.2.3-arm64.img.xz", arm_raw)
+        doc = self.build(arm, pc)
+        self.assertEqual(imager.check(doc), [])
+        self.assertEqual([e["name"] for e in doc["os_list"]],
+                         ["EdgeVenture OS 1.2.3 for a PC", "EdgeVenture OS 1.2.3 for an Arm computer"])
+        one, two = doc["os_list"]
+        self.assertEqual(one["devices"], ["edgeventure-os-x86_64"])
+        self.assertEqual(one["architecture"], "x86_64")
+        self.assertEqual(two["devices"], ["edgeventure-os-arm64"])
+        self.assertEqual(two["architecture"], "armv8")
+        self.assertEqual(one["url"], self.BASE + "edgeventure-os-installed-1.2.3-amd64.img.xz")
+        self.assertEqual(one["extract_size"], len(pc_raw))
+        self.assertEqual(one["extract_sha256"], sha(pc_raw))
+        self.assertEqual(one["image_download_size"], os.path.getsize(pc))
+        self.assertEqual(two["extract_sha256"], sha(arm_raw))
+        for e in doc["os_list"]:
+            self.assertNotIn("\n", e["description"])
+            self.assertIn("UEFI", e["description"])
+            self.assertEqual(e["init_format"], "none")
+            self.assertEqual(e["release_date"], "2026-12-01")
+        self.assertIn("not a Raspberry Pi", two["description"])
+        # Devices of their own, never a Raspberry Pi's or Sofa Box OS's.
+        tags = [t for d in doc["imager"]["devices"] for t in d["tags"]]
+        self.assertEqual(tags, ["edgeventure-os-x86_64", "edgeventure-os-arm64"])
+        self.assertFalse(set(tags) & set(imager.BOARD_TAGS + imager.PC_TAGS + imager.DVD_TAGS))
+
+    def test_one_chip_alone_and_the_newest_version_first(self):
+        old = self.image("edgeventure-os-installed-1.2.3-amd64.img.xz", b"o" * 4096 + bytes(4096))
+        new = self.image("edgeventure-os-installed-1.3.0-amd64.img.xz", b"n" * 4096 + bytes(4096))
+        doc = self.build(old, new)
+        self.assertEqual(imager.check(doc), [])
+        self.assertEqual([e["name"] for e in doc["os_list"]],
+                         ["EdgeVenture OS 1.3.0 for a PC", "EdgeVenture OS 1.2.3 for a PC"])
+        self.assertEqual([d["tags"] for d in doc["imager"]["devices"]], [["edgeventure-os-x86_64"]])
+
+    def test_a_test_build_is_never_listed(self):
+        for name in ("edgeventure-os-installed-1.2.3-amd64-TEST.img.xz",
+                     "edgeventure-os-installed-1.2.3-arm64-test.img.xz"):
+            with self.assertRaises(imager.ListError) as e:
+                self.build(self.image(name, b"t" * 4096 + bytes(4096)))
+            self.assertIn("test build", str(e.exception))
+        for name in ("x-TEST.img", "x-Test.IMG.XZ", "edgeventure-os-installed-1.2.3-amd64-TEST.img"):
+            self.assertTrue(imager.is_test_build(name), name)
+        for name in ("edgeventure-os-installed-1.2.3-amd64.img.xz", "TEST.img", "contest.img", "x-TEST.iso"):
+            self.assertFalse(imager.is_test_build(name), name)
+
+    def test_check_refuses_any_list_that_names_a_test_build(self):
+        doc = self.build(self.image("edgeventure-os-installed-1.2.3-amd64.img.xz", b"p" * 4096 + bytes(4096)))
+        doc["os_list"][0]["url"] = self.BASE + "edgeventure-os-installed-1.2.3-amd64-TEST.img.xz"
+        self.assertTrue(any("test build" in b for b in imager.check(doc)), imager.check(doc))
+        # Sofa Box OS's own list too.
+        cards = Cards()
+        self.addCleanup(cards.close)
+        sofa = imager.build([cards.version("1.1.54", b"c" * 4096 + bytes(4096))], {}, cards.measure)
+        self.assertEqual(imager.check(sofa), [])
+        sofa["os_list"][0]["url"] = sofa["os_list"][0]["url"].replace(".img.xz", "-TEST.img.xz")
+        self.assertTrue(any("test build" in b for b in imager.check(sofa)))
+
+    def test_only_images_named_as_ours_over_https(self):
+        good = self.image("edgeventure-os-installed-1.2.3-amd64.img.xz", b"p" * 4096 + bytes(4096))
+        for name in ("edgeventure-os-1.2.3-amd64.img.xz", "edgeventure-os-installed-1.2.3-riscv64.img.xz",
+                     "edgeventure-os-installed-1.2.3-amd64.img"):
+            with self.assertRaises(imager.ListError):
+                self.build(self.image(name, b"x" * 4096 + bytes(4096)))
+        with self.assertRaises(imager.ListError):
+            imager.edgeventure_os([good], "http://example.org/", self.ICON, self.SITE)
+        with self.assertRaises(imager.ListError):
+            imager.edgeventure_os([], self.BASE, self.ICON, self.SITE)
+        with self.assertRaises(imager.ListError):
+            self.build(good, good)
+
+    def test_check_keeps_edgeventure_os_under_its_own_devices(self):
+        doc = self.build(self.image("edgeventure-os-installed-1.2.3-amd64.img.xz", b"p" * 4096 + bytes(4096)))
+        doc["os_list"][0]["architecture"] = "armv8"
+        self.assertTrue(any("architecture" in b for b in imager.check(doc)))
+        doc = self.build(self.image("edgeventure-os-installed-1.2.3-arm64.img.xz", b"p" * 4096 + bytes(4096)))
+        doc["os_list"][0]["name"] = "Sofa Box OS 1.2.3"
+        self.assertTrue(any("not named EdgeVenture OS" in b for b in imager.check(doc)))
+
+    def test_sofa_box_os_list_never_carries_it(self):
+        cards = Cards()
+        self.addCleanup(cards.close)
+        doc = imager.build([cards.version("1.1.54", b"c" * 4096 + bytes(4096))], {}, cards.measure)
+        text = json.dumps(doc)
+        self.assertNotIn("EdgeVenture", text)
+        self.assertNotIn("edgeventure-os", text)
+
+    def test_the_command_line(self):
+        pc = self.image("edgeventure-os-installed-1.2.3-amd64.img.xz", b"p" * 4096 + bytes(4096))
+        out = os.path.join(self.dir, "edgeventure-os.rpi-imager-manifest")
+        args = ["edgeventure-os", "--image", pc, "--base-url", self.BASE, "--icon", self.ICON, "--website", self.SITE,
+                "--out", out]
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(imager.main(args), 0)
+        self.assertIn("EdgeVenture OS 1.2.3 for a PC", err.getvalue())
+        with open(out, encoding="utf-8") as f:
+            doc = json.load(f)
+        self.assertEqual(imager.check(doc), [])
+        self.assertRegex(doc["os_list"][0]["release_date"], r"^\d{4}-\d{2}-\d{2}$")
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertEqual(imager.main(["check", out]), 0)
+        self.assertIn("right", said.getvalue())
+        test = self.image("edgeventure-os-installed-1.2.3-amd64-TEST.img.xz", b"t" * 4096 + bytes(4096))
+        other = os.path.join(self.dir, "no.rpi-imager-manifest")
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(imager.main(["edgeventure-os", "--image", test, "--base-url", self.BASE, "--icon", self.ICON,
+                                          "--website", self.SITE, "--out", other]), 1)
+        self.assertIn("test build", err.getvalue())
+        self.assertFalse(os.path.exists(other))
+
+
 class RaspberryPisList(unittest.TestCase):
     """The sublist Raspberry Pi's own list in Imager would read from us (os_list alone, the stable card only), its own
     checks, and the preview laid out as their list would show it."""

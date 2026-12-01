@@ -21,7 +21,7 @@ struct ContentView: View {
             .padding(.bottom, 24)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .frame(minWidth: 640, idealWidth: 680, minHeight: 660, idealHeight: 700)
+        .frame(minWidth: 680, idealWidth: 700, minHeight: 660, idealHeight: 700)
         .background(SofaBackdrop())
         .foregroundStyle(Color.paper)
         .font(SofaFonts.text(14))
@@ -42,7 +42,8 @@ private struct Header: View {
                     Text("Sofa").font(SofaFonts.display(30, .extraBold)).tracking(-0.9).foregroundStyle(Color.amber)
                     Text("Box Imager").font(SofaFonts.display(30, .bold)).tracking(-0.9)
                 }
-                Text("Writes Sofa Box OS, Linux and Windows installers to SD cards, USB sticks and DVDs, and reads every byte back.")
+                Text("Writes Sofa Box OS, EdgeVenture OS, Linux and Windows installers to SD cards, USB sticks and DVDs, and reads every byte back.")
+                    .fixedSize(horizontal: false, vertical: true)
                     .font(SofaFonts.text(13.5))
                     .foregroundStyle(Color.mist)
             }
@@ -67,6 +68,8 @@ private struct ChooseView: View {
             case .sofaBox:
                 TargetSwitch()
                 Step(number: 1, title: "Sofa Box OS") { CardPicker() }
+            case .edgeventureOS:
+                Step(number: 1, title: "EdgeVenture OS") { OSPicker() }
             case .linux:
                 Step(number: 1, title: "The system") { SystemPicker() }
             case .windows:
@@ -97,6 +100,7 @@ private struct ChooseView: View {
     private var footnote: String {
         switch model.mode {
         case .sofaBox: return "Nothing is set on the \(model.target.word): the box sets itself up on the TV."
+        case .edgeventureOS: return "Written byte for byte, then read back and checked. Not tried on a real PC yet."
         case .linux: return "Written exactly as the project publishes it, checked against its own SHA-256 list."
         case .windows:
             return model.toDisc ? "Burned exactly as Microsoft made the ISO, then read back against it."
@@ -107,20 +111,20 @@ private struct ChooseView: View {
     }
 }
 
-/// What to write: Sofa Box OS, another Linux, Windows, or an image of your own.
+/// What to write: Sofa Box OS, EdgeVenture OS, another Linux, Windows, or an image of your own.
 private struct ModeSwitch: View {
     @EnvironmentObject var model: ImagerModel
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             ForEach(Mode.allCases) { m in
                 let on = model.mode == m
                 Button { model.mode = m } label: {
-                    HStack(spacing: 7) {
-                        Image(systemName: m.symbol).font(.system(size: 13, weight: .semibold))
-                        Text(m.choice).font(SofaFonts.text(14, .semibold))
+                    HStack(spacing: 5) {
+                        Image(systemName: m.symbol).font(.system(size: 12, weight: .semibold))
+                        Text(m.choice).font(SofaFonts.text(13, .semibold)).lineLimit(1).fixedSize()
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 10)
                     .padding(.vertical, 8)
                     .foregroundStyle(on ? Color.amberInk : Color.soft)
                     .background(Capsule().fill(on ? Color.amber : Color.slate2))
@@ -309,6 +313,65 @@ private struct ElevenSwitches: View {
             }
         }
         .padding(.top, 2)
+    }
+}
+
+/// EdgeVenture OS: its image file from this Mac (there's no download of it yet), or an entry from a list when one
+/// was given.
+private struct OSPicker: View {
+    @EnvironmentObject var model: ImagerModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            switch model.osList {
+            case .none: EmptyView()
+            case .loading: Text("Getting the list of EdgeVenture OS images…").foregroundStyle(Color.mist)
+            case .failed(let why): Text(why).foregroundStyle(Color.alert).fixedSize(horizontal: false, vertical: true)
+            case .loaded(let list):
+                ForEach(list.all) { c in
+                    let on = model.osCard == c
+                    Button { model.osCard = c } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: on ? "largecircle.fill.circle" : "circle")
+                                .foregroundStyle(on ? Color.amber : Color.mist)
+                            Text(c.name).font(SofaFonts.text(14, .semibold)).foregroundStyle(Color.paper)
+                            Text("\(ByteSize.text(c.downloadSize)) download · \(ByteSize.text(c.extractSize)) on the stick")
+                                .font(SofaFonts.text(13)).foregroundStyle(Color.mist)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(model.isWriting)
+                }
+            }
+            HStack(spacing: 10) {
+                Button(model.osFile.url == nil ? "Choose Image File…" : "Choose Another…") { model.chooseOSFile() }
+                    .buttonStyle(SofaButtonStyle())
+                    .disabled(model.isWriting)
+                if let u = model.osFile.url {
+                    Text(u.lastPathComponent).font(SofaFonts.text(13, .medium))
+                        .foregroundStyle(model.osCard == nil ? Color.soft : Color.mist)
+                        .lineLimit(1).truncationMode(.middle)
+                }
+            }
+            switch model.osFile {
+            case .none:
+                Text("The image file from this Mac: edgeventure-os-installed-….img, or the same packed (.img.xz). For a PC (x86-64) or an Arm computer that starts by UEFI.")
+                    .font(SofaFonts.text(13)).foregroundStyle(Color.mist).fixedSize(horizontal: false, vertical: true)
+            case .reading:
+                HStack(spacing: 10) {
+                    SofaProgress(fraction: nil).frame(width: 120)
+                    Text("Reading the file…").foregroundStyle(Color.mist)
+                }
+            case .failed(_, let why):
+                Text(why).foregroundStyle(Color.alert).fixedSize(horizontal: false, vertical: true)
+            case .read(_, let image):
+                if model.osCard == nil {
+                    Text(image.summary).font(SofaFonts.text(13, .medium)).foregroundStyle(Color.soft)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
     }
 }
 
@@ -839,6 +902,8 @@ private struct DoneView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             Text(model.mode == .windows ? windowsNext
+                 : model.mode == .edgeventureOS
+                 ? "Take the stick out and put it in the computer. Start the computer from the stick: as it starts, press its start menu key (often F12, F11, F10, F8 or Esc). It must start by UEFI. At its first start EdgeVenture OS grows to fill the stick and asks you to choose a password."
                  : model.mode == .linux ? (model.word == "card"
                     ? "Take the card out and put it in the Pi, then plug the Pi into its power. Raspberry Pi OS sets itself up on its first start."
                     : "Take the stick out and put it in the PC. Start the PC from the stick: as it starts, press its start menu key (often F12, F11, F10, F8 or Esc). If it doesn't start, turn Secure Boot off in the PC's settings and try again.")

@@ -45,7 +45,8 @@ public final class WriteJob: @unchecked Sendable {     // its state is behind `l
     public convenience init(card: Card, disk: DiskDescription, opener: DiskOpener = AuthOpener(),
                             source: @escaping () throws -> PackedSource) {
         self.init(title: card.name, needs: card.extractSize, disk: disk, opener: opener) { _ in
-            .card(card, source: source)
+            try TestBuild.refuse(card.url.lastPathComponent)
+            return .card(card, source: source)
         }
     }
 
@@ -170,6 +171,8 @@ public func plainWords(_ error: Error) -> String {
     case let e as WindowsStickError: return e.description
     case let e as WindowsMedia.DetectError: return e.description
     case let e as ReadError: return e.description
+    case let e as TestBuildError: return e.description
+    case let e as EdgeVentureOSError: return e.description
     default: return error.localizedDescription
     }
 }
@@ -196,8 +199,23 @@ extension WriteJob {
         var packed = false
         if case .packedImage = kind { packed = true }
         return WriteJob(title: url.lastPathComponent, needs: bytes, disk: disk, opener: opener) { _ in
-            WritePlan(name: url.lastPathComponent, size: bytes, sha256: nil, packed: packed, downloads: false) {
+            // The last gate: a test build is never written, however it was chosen.
+            try TestBuild.refuse(url.lastPathComponent)
+            return WritePlan(name: url.lastPathComponent, size: bytes, sha256: nil, packed: packed, downloads: false) {
                 packed ? try FileSource(url: url) as PackedSource : RandomAccessSource(try FileRandomAccess(url: url))
+            }
+        }
+    }
+
+    /// An EdgeVenture OS image from this Mac, written whole (or unpacked, for `.xz`) and read back against what was
+    /// read. The file is read again here, so what's written is what was shown: ours, for the chip shown, no test build.
+    public static func edgeVentureOS(_ url: URL, image: EdgeVentureOSImage, disk: DiskDescription,
+                                     opener: DiskOpener = AuthOpener()) -> WriteJob {
+        WriteJob(title: image.title, needs: image.bytes, disk: disk, opener: opener) { _ in
+            let now = try EdgeVentureOS.read(try FileRandomAccess(url: url), name: url.lastPathComponent)
+            guard now == image else { throw EdgeVentureOSError.changed }
+            return WritePlan(name: image.title, size: image.bytes, sha256: nil, packed: image.packed, downloads: false) {
+                image.packed ? try FileSource(url: url) as PackedSource : RandomAccessSource(try FileRandomAccess(url: url))
             }
         }
     }

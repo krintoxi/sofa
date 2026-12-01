@@ -1,6 +1,6 @@
 // swift-tools-version:5.9
-// Sofa Box Imager: EdgeVenture's own app for writing disks: Sofa Box OS, other Linux systems, Windows installers and
-// images of your own, to SD cards, USB sticks and DVDs. The app is macOS 13 or newer; the shared core also builds on
+// Sofa Box Imager: EdgeVenture's own app for writing disks: Sofa Box OS, EdgeVenture OS, other Linux systems, Windows
+// installers and images of your own, to SD cards, USB sticks and DVDs. The app is macOS 13 or newer; the shared core also builds on
 // Windows and Linux.
 import PackageDescription
 

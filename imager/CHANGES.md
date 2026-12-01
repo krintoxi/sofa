@@ -4,6 +4,38 @@ The Mac app in this folder. Each build on `main` replaces the zip on the
 [`sofa-box-imager` release](https://github.com/krintoxi/sofa/releases/tag/sofa-box-imager). Its version is `VERSION`
 here. Until 0.3.0 its changes were written up with Sofa Box OS's, in `deploy/sofa-box/CHANGES.md`.
 
+## 0.5.0
+
+**Every system we make is in the Imager now: EdgeVenture OS joins Sofa Box OS.** The window has a fifth choice,
+**EdgeVenture OS**, beside Sofa Box OS, Linux, Windows and Your own image.
+
+- **EdgeVenture OS, from its image file.** Its installed image is a whole disk for a PC (x86-64) or an Arm computer
+  that starts by UEFI (not a Raspberry Pi): an `.img`, or the same packed (`.img.xz`). Choose the file and the Imager
+  reads its partition table first: it must be ours (a GPT with our `esp` and `root` partitions), the chip is told from
+  the root partition's type, and a file whose name says one chip while the disk inside is for the other is refused.
+  Then it's written to a stick or a drive byte for byte and read back, like everything else. The system grows to fill
+  the stick at its first start. There is no download of it yet, so nothing is fetched: the file comes from this Mac.
+- **From a list later.** EdgeVenture OS's images can sit in a list of their own, in the same format as Sofa Box OS's,
+  under tags of their own (`edgeventure-os-x86_64`, `edgeventure-os-arm64`). No such list is published, and the app has
+  no address for one: it reads one only when given (`--edgeventure-os-list FILE-or-URL`, or the
+  `EDGEVENTURE_OS_IMAGER_LIST` environment variable), and then offers its entries above the file button, downloaded
+  and checked against the list's SHA-256. `tools/sofa-box-imager-list.py edgeventure-os` makes such a list from packed
+  images on this computer. Sofa Box OS's own list is unchanged and never carries it.
+- **A test build is never written.** A file whose name ends in `-TEST.img` or `-TEST.img.xz` (any case) is a build for
+  our own test machines, with a way in that a real one must never have. The Imager refuses it everywhere: as an
+  EdgeVenture OS image, as Your own image, as an entry in any list (left out), again as the write starts (before
+  anything on the disk is unmounted), and `--inspect` says so and fails. The list tool refuses to list one, and its
+  `check` refuses any list that names one. The rule goes by the name: a test build that was renamed isn't recognised.
+- **`--ours`** prints each system of ours with its own name, one line about it, and what it's written to: Sofa Box OS
+  for a Raspberry Pi, for a PC and on a DVD, and EdgeVenture OS for a PC and for an Arm computer. It reads nothing from
+  the network. `--for edgeventure-os` opens the window on the new choice, and `--inspect FILE` says when a file is an
+  EdgeVenture OS image, its version and its chip.
+- The window's smallest width is 680 points (it was 640), so the five choices fit on one line.
+- **What was tried**: a real x86-64 image (3.08 GB) written by the app's own job to a plain file attached as a disk
+  1 GB bigger, through the raw device, read back, and compared byte for byte with the image by a reader apart from the
+  writer. **What wasn't**: a real stick, a real PC or Arm computer starting from one, a real Arm64 image (no clean one
+  exists yet; the Arm64 path is tested with made-up disks), and a real packed image.
+
 ## 0.4.3
 
 **The shared core builds and passes its tests on Windows**, on GitHub's Windows machines (Intel and Arm). The Mac app

@@ -312,6 +312,26 @@ final class WindowTests: XCTestCase {
                      out.appendingPathComponent("20-own-image.png"))
             try draw(ContentView().environmentObject(fileModel(.discOnly)), size, look,
                      out.appendingPathComponent("21-own-image-dvd-only.png"))
+            // EdgeVenture OS: from its image file; from a list, when one is given; a test build; done
+            try draw(ContentView().environmentObject(osModel()), size, look, out.appendingPathComponent("24-edgeventure-os.png"))
+            let osEmpty = osModel()
+            osEmpty.osFile = .none
+            try draw(ContentView().environmentObject(osEmpty), size, look, out.appendingPathComponent("25-edgeventure-os-empty.png"))
+            let osTest = osModel()
+            let testFile = URL(fileURLWithPath: "/Users/someone/Downloads/edgeventure-os-installed-1.2.3-amd64-TEST.img")
+            osTest.osFile = .failed(testFile, TestBuildError.neverWritten(testFile.lastPathComponent).description)
+            try draw(ContentView().environmentObject(osTest), size, look, out.appendingPathComponent("26-edgeventure-os-test-build.png"))
+            let osListed = osModel()
+            osListed.osFile = .none
+            osListed.osList = .loaded(Self.osList)
+            osListed.osCard = Self.osList.newest
+            try draw(ContentView().environmentObject(osListed), size, look, out.appendingPathComponent("27-edgeventure-os-list.png"))
+            let osConfirm = osModel()
+            osConfirm.confirming = true
+            try draw(ConfirmView().environmentObject(osConfirm), CGSize(width: 480, height: 420), look,
+                     out.appendingPathComponent("28-edgeventure-os-confirm.png"))
+            try draw(ContentView().environmentObject(osModel(.done(card: "EdgeVenture OS 1.2.3 (x86-64)", disk: "SanDisk Ultra"))),
+                     size, look, out.appendingPathComponent("29-edgeventure-os-done.png"))
             // Windows 7 on a DVD
             let w7 = windowsModel()
             var seven = Self.eleven
@@ -341,6 +361,79 @@ final class WindowTests: XCTestCase {
                                      installBytes: 8_161_000_000, installIsSolid: false, volumeName: "CCCOMA_X64FRE_EN-US_DV9",
                                      biosBoot: true, bootmgrBytes: 484_000, uefi: .onTheISO("efi/boot/bootx64.efi"),
                                      fileBytes: 9_040_000_000, fileCount: 1073, hasUnattend: false)
+
+    static let osImage = EdgeVentureOSImage(chip: .x86_64, version: "1.2.3", bytes: 3_076_521_984, packed: false)
+    static let osList: CardList = {
+        func card(_ name: String, _ file: String) -> Card {
+            Card(name: name, summary: "", url: URL(string: "https://example.org/downloads/" + file)!,
+                 downloadSize: 912_000_000, extractSize: 3_076_521_984,
+                 extractSHA256: String(repeating: "ef", count: 32), releaseDate: "2026-12-01", website: nil)
+        }
+        return CardList(newest: card("EdgeVenture OS 1.2.3 for a PC", "edgeventure-os-installed-1.2.3-amd64.img.xz"),
+                        others: [card("EdgeVenture OS 1.2.3 for an Arm computer", "edgeventure-os-installed-1.2.3-arm64.img.xz")],
+                        earlierTitle: "", earlier: [], skipped: [])
+    }()
+
+    private func osModel(_ phase: ImagerModel.Phase = .choosing) -> ImagerModel {
+        let m = model(phase)
+        m.mode = .edgeventureOS
+        m.osFile = .read(URL(fileURLWithPath: "/Users/someone/Downloads/edgeventure-os-installed-1.2.3-amd64.img"), Self.osImage)
+        m.offered = [Self.stick]
+        m.diskName = "disk7"
+        return m
+    }
+
+    /// EdgeVenture OS: its image file from this Mac, or an entry from a list when one was given. A file that was
+    /// refused (a test build, another system's image) writes nothing.
+    func testEdgeVentureOSWritesTheFileOrTheListsEntry() {
+        let m = osModel()
+        XCTAssertEqual(Mode.allCases.map(\.choice), ["Sofa Box OS", "EdgeVenture OS", "Linux", "Windows", "Your own image"])
+        XCTAssertEqual(Mode.named("edgeventure-os"), .edgeventureOS)
+        XCTAssertEqual(m.word, "stick")
+        XCTAssertFalse(m.burns)
+        XCTAssertEqual(m.item?.name, "EdgeVenture OS 1.2.3 (x86-64)")
+        XCTAssertEqual(m.item?.needs, 3_076_521_984)
+        XCTAssertTrue(m.canGo)
+        XCTAssertNil(m.osList, "no list unless one is given")
+        XCTAssertNotNil(m.makeJob(for: Self.stick))
+        // A test build's file, as the window holds it once it's refused: nothing to write.
+        let test = URL(fileURLWithPath: "/Users/someone/Downloads/edgeventure-os-installed-1.2.3-amd64-TEST.img")
+        m.osFile = .failed(test, TestBuildError.neverWritten(test.lastPathComponent).description)
+        XCTAssertNil(m.item)
+        XCTAssertFalse(m.canGo)
+        XCTAssertNil(m.makeJob(for: Self.stick))
+        m.osFile = .none
+        XCTAssertFalse(m.canGo)
+        // From a list: the entry chosen is what's written, at its unpacked size.
+        m.osList = .loaded(Self.osList)
+        m.osCard = Self.osList.others[0]
+        XCTAssertEqual(m.item?.name, "EdgeVenture OS 1.2.3 for an Arm computer")
+        XCTAssertTrue(m.canGo)
+        // Sofa Box OS's own choice is untouched by it.
+        m.mode = .sofaBox
+        XCTAssertEqual(m.item?.name, "Sofa Box OS 1.1.54")
+    }
+
+    /// The list as it would come: read for EdgeVenture OS's own entries, a test build left out.
+    func testEdgeVentureOSListAsItComes() throws {
+        func entry(_ name: String, _ file: String) -> [String: Any] {
+            ["name": name, "description": "x", "url": "https://example.org/" + file, "extract_size": 3_076_521_984,
+             "image_download_size": 912_000_000, "extract_sha256": String(repeating: "ef", count: 32),
+             "release_date": "2026-12-01", "devices": ["edgeventure-os-x86_64"]]
+        }
+        let m = model()
+        m.mode = .edgeventureOS
+        m.use(osListData: try JSONSerialization.data(withJSONObject: ["os_list": [
+            entry("EdgeVenture OS 1.2.3 for a PC, test", "edgeventure-os-installed-1.2.3-amd64-TEST.img.xz"),
+            entry("EdgeVenture OS 1.2.3 for a PC", "edgeventure-os-installed-1.2.3-amd64.img.xz"),
+        ]]), local: false)
+        guard case .loaded(let list)? = m.osList else { return XCTFail("\(String(describing: m.osList))") }
+        XCTAssertEqual(list.all.map(\.name), ["EdgeVenture OS 1.2.3 for a PC"])
+        XCTAssertEqual(m.osCard, list.newest)
+        m.use(osListData: Data("{}".utf8), local: false)
+        XCTAssertEqual(m.osList, .failed(CardListError.notJSON.description))
+        XCTAssertNil(m.osCard)
+    }
 
     private func linuxModel(_ phase: ImagerModel.Phase = .choosing) -> ImagerModel {
         let m = model(phase)

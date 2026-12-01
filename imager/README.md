@@ -4,7 +4,8 @@ EdgeVenture's own app for writing disks, from the Mac. It began with Sofa Box OS
 3 B+, 4 or 5, to a USB stick for a PC (since 0.2.0, [below](#for-a-pc-a-usb-stick)), or burned to a DVD for a PC
 (since 0.3.0, [below](#on-a-dvd)). Since 0.4.0 it's a universal imager: **other Linux systems** from their projects'
 own sites ([below](#linux)), **Windows 7, 8.1, 10 and 11 installers** from an ISO you bring ([below](#windows)), and
-**your own image** ([below](#your-own-image)). It does one thing each time: pick what to write, pick the card or stick,
+**your own image** ([below](#your-own-image)). Since 0.5.0 it writes every system we make: **EdgeVenture OS** too, from
+its image file ([below](#edgeventure-os)). It does one thing each time: pick what to write, pick the card or stick,
 confirm, and it writes it, reads every byte back to check it, and ejects it.
 
 **Where it stands (version 0.4.0, 2026-11-14):**
@@ -24,6 +25,9 @@ confirm, and it writes it, reads every byte back to check it, and ejects it.
 - **For a PC**, it writes a USB stick of 8 GB or more, once the list has a PC's Sofa Box OS (the card workflow
   builds one beside every card from the change that brought 0.2.0). Like the SD card, it has never written a
   real stick, and no real PC has started from one yet.
+- **EdgeVenture OS** (0.5.0) is written from its image file on this Mac: it has no download yet. A real x86-64 image
+  has been written to a disk image through the raw device and compared byte for byte; no real stick has been written
+  with it and no real PC has started from one (see [EdgeVenture OS](#edgeventure-os)).
 - **On a DVD**, it burns a blank DVD-R or DVD+R in a DVD burner on the Mac, once the list has a PC's DVD. It has
   never burned a real disc: there's no DVD burner here (see [On a DVD](#on-a-dvd)).
 
@@ -40,9 +44,9 @@ too, with nothing from another tool.
 |---|---|
 | ![Linux](../docs/images/imager-linux.png) | ![Windows, with both Windows 11 switches ticked](../docs/images/imager-windows.png) |
 
-| Windows 7 on a DVD |
-|---|
-| ![Windows 7, burned to a DVD as it is](../docs/images/imager-windows-dvd.png) |
+| Windows 7 on a DVD | EdgeVenture OS, from its image file |
+|---|---|
+| ![Windows 7, burned to a DVD as it is](../docs/images/imager-windows-dvd.png) | ![EdgeVenture OS](../docs/images/imager-edgeventure-os.png) |
 
 (Drawn by the tests with made-up disks, not photographed from a real write.)
 
@@ -72,9 +76,10 @@ open "build/Sofa Box Imager.app"
 
 `swift run SofaBoxImager` also opens it, without building the app bundle.
 
-Two read-only checks from Terminal, which open no window and never open a disk:
+Read-only checks from Terminal, which open no window and never open a disk:
 
 ```
+"build/Sofa Box Imager.app/Contents/MacOS/SofaBoxImager" --ours       # each system of ours, and what it's written to
 "build/Sofa Box Imager.app/Contents/MacOS/SofaBoxImager" --versions   # the versions it would offer
 "build/Sofa Box Imager.app/Contents/MacOS/SofaBoxImager" --disks      # every disk, offered or not, and why not
 "build/Sofa Box Imager.app/Contents/MacOS/SofaBoxImager" --systems    # the Linux list, as found on each site now
@@ -198,6 +203,51 @@ restarts; Settings → This box → Install on this computer puts it on the PC's
 in QEMU with Secure Boot on and on an older PC, and installs from it onto a blank drive, before it's published.
 `--for dvd` opens the window on a DVD and makes `--versions` and `--disks` answer for one (`--disks`: the burners).
 
+## EdgeVenture OS
+
+Every system we make is in the window: Sofa Box OS (for a Raspberry Pi, for a PC, on a DVD), and **EdgeVenture OS**, our
+desktop system as an installed image. `--ours` prints them all:
+
+| System | Written to | From |
+|---|---|---|
+| Sofa Box OS for a Raspberry Pi | SD card | our list (the stable version, the newest, earlier ones) |
+| Sofa Box OS for a PC | USB stick | our list |
+| Sofa Box OS for a PC, on a DVD | DVD | our list |
+| EdgeVenture OS for a PC (x86-64, UEFI) | USB stick or drive | its image file on this Mac |
+| EdgeVenture OS for an Arm computer (UEFI, not a Raspberry Pi) | USB stick or drive | its image file on this Mac |
+
+An EdgeVenture OS installed image is a whole disk: a GPT with an EFI partition named `esp` and the system's partition
+named `root`, Debian 13 underneath, as an `.img` or packed as an `.img.xz`. It has no download yet, so the Imager fetches
+nothing: **Choose Image File…** takes it from this Mac.
+
+1. **The file is read first** (`EdgeVentureOS.read`): its partition table, from the file's first sectors (from the first
+   bytes unpacked, for an `.img.xz`). It must have our two partitions, and the root partition's type says which chip it's
+   for. A file whose name says one chip (`…-amd64.img`) while the disk inside is for the other is refused. Any other
+   disk image is sent to **Your own image**.
+2. **It's written whole**, byte for byte, and read back against what was read from the file, as
+   [every write is](#what-a-write-does). Just before the write the file is read again: one that changed since it was
+   chosen writes nothing.
+3. **Nothing is set on the stick.** At its first start EdgeVenture OS grows to fill the stick and asks for a password.
+
+**A test build is never written.** A file whose name ends in `-TEST.img` or `-TEST.img.xz` is a build for our own test
+machines. The Imager refuses it here, under Your own image, in any list, and again as a write starts; `--inspect` says so
+and fails. The rule goes by the file's name, so a test build that was renamed isn't recognised.
+
+**From a list, later.** The images can sit in a list of their own, in the same format as [the list](#the-list), under
+tags of their own (`edgeventure-os-x86_64`, `edgeventure-os-arm64`). None is published and the app has no address for
+one. Given one (`--edgeventure-os-list FILE-or-URL`, or the `EDGEVENTURE_OS_IMAGER_LIST` environment variable), it offers
+that list's entries above the file button, downloads the one chosen and checks it against the list's SHA-256.
+`tools/sofa-box-imager-list.py edgeventure-os` makes such a list from packed images
+([how](../docs/raspberry-pi-imager.md#later-every-edgeventure-os-and-distro-in-one-list)).
+
+`--for edgeventure-os` opens the window on it; `--inspect FILE` says when a file is an EdgeVenture OS image, its version
+and its chip.
+
+What was tried: a real x86-64 image (3.08 GB), written by the app's own job to a plain file attached as a disk 1 GB
+bigger, through the raw device, then compared byte for byte with the image
+(`RealEdgeVentureOSTests`, run when asked). What wasn't: a real stick, a real computer starting from one, and a real
+Arm64 or packed image (those paths are tested with made-up disks).
+
 ## Linux
 
 **Linux**, the second choice at the top, offers a short list we keep:
@@ -289,7 +339,8 @@ unpacked is read from the xz file's own index). It's looked at first (`ImageInsp
 Windows, which makes it properly; an ISO with no partition table only starts from a DVD, and is refused for a stick with
 that reason; anything that isn't a disk image is refused. It's written whole and read back against what was read from
 the file. Or, with "On a DVD", an ISO (one that's also a disk, or one made for DVDs only) is burned to a blank DVD as it
-is, the same way as a Windows ISO.
+is, the same way as a Windows ISO. A test build (a file whose name ends in `-TEST.img` or `-TEST.img.xz`) is refused
+here too ([why](#edgeventure-os)).
 
 ## The list
 
@@ -324,16 +375,17 @@ from anywhere the list says, because it's checked against the list's SHA-256.
 
 ## What's tested, and where
 
-`swift test` runs 163 tests on a Mac; six more run only when asked. None writes a disk it didn't attach itself: the
+`swift test` runs 178 tests on a Mac; seven more run only when asked. None writes a disk it didn't attach itself: the
 tests that write attach a RAM disk, check with DiskArbitration that the device they got is a disk image of
 exactly the size they asked for, and only then touch it. On Linux and on Windows `swift test` runs the shared core's tests
-(`ImagerKitTests`, 128), all but three: the check that makes the test disks afresh with macOS's own tools (it needs
+(`ImagerKitTests`, 138), all but three: the check that makes the test disks afresh with macOS's own tools (it needs
 macOS, and runs on the Macs), and the speed test and the disks' maker, which run only when asked.
 
 | What | Tests | How |
 |---|---|---|
 | Which disks may be written | `ImagerKitTests/DiskPolicyTests` (22) | Made-up disks. This Mac's internal SSD, APFS container and a RAM disk are copied from what macOS really said; the card readers are written from Apple's documented values. Every combination of inside / removable / ejectable / card / image / APFS is checked against the rule. |
 | On a DVD | `ImagerKitTests/BurningTests` (2), `ImagerMacTests/BurnTests` (6) | Which burner and disc can take it (no disc, a CD, a disc that isn't blank, too small); hdiutil's progress lines; DiscRecording's own dictionaries for a drive, with and without a disc; the whole `BurnJob` with a stand-in for hdiutil: downloaded, checked, burned with exactly `burn FILE -device PATH -noaddpmap -nooptimizeimage -verifyburn -eject -puppetstrings`, a second burn not downloading again; a download that isn't the list's is never burned; no burner, no disc, and a failed burn each say so; an ISO from this Mac burned where it is with the same arguments (no download, no copy), and refused when it changed since it was chosen, is gone, or is bigger than the disc. |
+| Our systems, EdgeVenture OS, test builds | `ImagerKitTests/OurSystemsTests` (10) | Each system has its own name and one line, and the table covers every Sofa Box OS choice and both EdgeVenture OS chips. A test build is told by its name's end, in any case, and nothing else is (`TEST.img`, `contest.img`, an `.iso`). Made-up disks with an EdgeVenture OS image's shape: read for each chip, the version from the name; a name and a disk that disagree, another Linux's GPT, an MBR disk, noise and a disk cut short are each refused; a test build's name refuses a perfectly good disk before it's read; a packed one (made by the real `xz`, `scripts/edgeventure-os-fixture.py`) read through our unpacker. GUIDs as a disk keeps them, and a table that points past what was read gives nothing. In a list: only its own tags, a test build left out of every list, and Sofa Box OS's choices never showing it. |
 | The list | `ImagerKitTests/CardListTests` (12) | A list made by `tools/sofa-box-imager-list.py`'s own `build()` and `check()` (1.1.54's sizes and SHA-256 are the real card's, the other versions invented); the list as it was first published on 2026-11-10; and one opening with a stable version, followed by two "(testing)" ones; one with a PC's images, read for a Pi and for a PC; one with a DVD's `.iso`, read for a DVD only. |
 | Unpacking | `ImagerKitTests/XZDecoderTests` (15) | Each test on each unpacker: ours everywhere, and Apple's on the Mac. Files made by `xz -T0 -6` as the box's card is: one stream of 9 blocks, and two streams with zero padding between. Files made by `xz` 5.8.4 with each of its options (`scripts/xz-fixtures.py`): CRC32, CRC64, SHA-256 and no check; `lc=1,lp=3,pb=4`; a 4 KiB dictionary; ten blocks; `-9e`; chunks stored as they are, with and without a dictionary reset; streams with different checks back to back. Damage, a short file, bad padding and trailing junk are all caught; an x86 filter is named and refused; a bit flipped 1,286 ways (643 places, two bits each, across four files) never gives other bytes without an error; CRC32's and CRC64's check values. |
 | SHA-256 | `ImagerKitTests/SHA256Tests` (4) | Ours: FIPS 180-4's examples (a million "a"s among them), any pieces giving the same digest, and on the Mac the same digest as CryptoKit at every length from 0 to 1,100 bytes. |
@@ -343,9 +395,9 @@ macOS, and runs on the Macs), and the speed test and the disks' maker, which run
 | Writing and checking | `ImagerKitTests/CardWriterTests` (14) | A plain file as the disk. Only whole-sector writes at megabyte offsets; the first megabyte last; nothing past the card but the disk's last megabyte; a wrong download, a card that reads back wrong, Stop and a card that never answers each leave the first megabyte blank. Our unpacker's pieces (up to 2 MiB) written in one call or in odd sizes give the same card. |
 | Downloading | `ImagerKitTests/DownloadTests` (9) | A web server inside the test: a whole download, carrying on after a drop, a server that ignores or mangles the range, the wrong size, giving up, and download-to-checked-card in one go. |
 | Finding disks | `ImagerMacTests/DiskListTests` (7) | The Mac running the tests: its startup disk is found and refused; a RAM disk is seen as a disk image and refused; the volumes on a disk are found, unmounted, and refused a mount while a write is on; `authopen` with no one to type a password opens nothing. |
-| The whole write | `ImagerMacTests/WriteJobTests` (5) | The app's own `WriteJob` on a RAM disk with a volume on it: unmount, open the raw device, write, read back, eject. Two things differ from the app: the RAM disk is opened directly (it belongs to the user, so no password), and the policy is told to accept that one RAM disk. Also: a disk that changed since it was confirmed, a disk that turns out to be another once open, and the real policy refusing the RAM disk before anything is unmounted. |
+| The whole write | `ImagerMacTests/WriteJobTests` (8), `RealEdgeVentureOSTests` (1, when asked) | An EdgeVenture OS image from a file, through the app's own job onto a bigger RAM disk: what's on the disk is the file. A test build is never written, as an EdgeVenture OS image, as an image of the owner's own or from a list: each job stops before anything is unmounted and the disk keeps its volume. A file that changed since it was chosen writes nothing. When asked (`SOFA_IMAGER_EDGEVENTURE_OS_IMAGE=<the .img>`, and `SOFA_IMAGER_EDGEVENTURE_OS_SHA256` for its known sum): a real image written to a plain file attached as a disk 1 GB bigger, then compared byte for byte by a reader apart from the writer. And as before: The app's own `WriteJob` on a RAM disk with a volume on it: unmount, open the raw device, write, read back, eject. Two things differ from the app: the RAM disk is opened directly (it belongs to the user, so no password), and the policy is told to accept that one RAM disk. Also: a disk that changed since it was confirmed, a disk that turns out to be another once open, and the real policy refusing the RAM disk before anything is unmounted. |
 | The password hand-over | `ImagerMacTests/AuthOpenTests` (6) | A stand-in for `authopen` (`Tests/FakeAuthOpen`) that takes its arguments and sends back an open file as `authopen` does: the 32-byte authorization arrives whole, the file opens for reading and writing, a helper that fails after opening isn't trusted, and the helper inherits nothing of the app's but its three standard streams. |
-| The app | `SofaBoxImagerTests/WindowTests` (12 + 1) | What's chosen is what's written, in each of the four choices (a Linux entry not found yet writes nothing, the Windows 11 switches are off until ticked and only Windows 11's, an account switch with no name stops the write, a Windows ISO is never written whole); progress in words ("card", "stick", "Writing" for what isn't downloaded, and a DVD's stages); For a PC, the list read again for a PC's images; On a DVD, a burner with a blank DVD is what's chosen and nothing else is; the colours match Sofa's style sheet and its fonts load; the app's own words never include Raspberry Pi's imager's name, and nothing in it writes a user, SSH or Wi-Fi setting. `SOFA_IMAGER_SNAPSHOTS=<folder>` draws every screen to a PNG, with the Mac set to light and to dark. |
+| The app | `SofaBoxImagerTests/WindowTests` (14 + 1) | EdgeVenture OS writes its image file, or the entry chosen from a list when one was given; a refused file (a test build) leaves nothing to write; its list as it comes, a test build left out. What's chosen is what's written, in each of the other four choices (a Linux entry not found yet writes nothing, the Windows 11 switches are off until ticked and only Windows 11's, an account switch with no name stops the write, a Windows ISO is never written whole); progress in words ("card", "stick", "Writing" for what isn't downloaded, and a DVD's stages); For a PC, the list read again for a PC's images; On a DVD, a burner with a blank DVD is what's chosen and nothing else is; the colours match Sofa's style sheet and its fonts load; the app's own words never include Raspberry Pi's imager's name, and nothing in it writes a user, SSH or Wi-Fi setting. `SOFA_IMAGER_SNAPSHOTS=<folder>` draws every screen to a PNG, with the Mac set to light and to dark. |
 | Windows ISOs | `ImagerKitTests/WindowsStickTests` (21) | Made-up Windows ISOs with Microsoft's layout (bootmgr, boot/bcd, efi/, sources/ with an install.wim in Microsoft's format, long names, a folder bigger than a cluster), put in UDF 1.02 by macOS's own `hdiutil makehybrid` (made once and committed; see "The test disks" below). The UDF reader reads back every file of the folder the ISO was made from; Windows 11, 10, 7 and ARM64 are told apart; the WIM's table and XML are read; split parts each fit their limit, hold every resource exactly once and byte for byte, carry the same GUID, the part numbers and the XML, with the metadata in the first part only; a solid group stays whole; every file of the finished stick read back as on the ISO by a FAT32 reader written for the tests, and on the Mac also by macOS's own FAT driver, which must agree with it on every file, and checked by macOS's `fsck_msdos`; the MBR, the boot sector and its backup, and the run of BOOTMGR they point at; the same ISO gives the same stick byte for byte; Windows 7's loader copied out of a FAT12 `efisys.bin` made by `newfs_msdos`; the switches' `autounattend.xml` (only what's ticked, never a disk setting, Windows 11 only) and account names Windows would refuse. |
 | The boot code | `ImagerKitTests/BootCodeTests` (4) | `imager/boot/*.S` assembled again with clang (Xcode's on the Mac, the Swift toolchain's on Linux): the bytes are `BootCode`'s exactly; the MBR fits in 440 bytes; the BPB and the partition table are laid out as the FAT32 specification says. |
 | What a file is | `ImagerKitTests/ImageInspectorTests` (6) | An ISO with an isohybrid MBR or a GPT, one without (a DVD's only), MBR and GPT disk images and a bare boot sector, noise, packed `.img.xz` (its unpacked size from the xz index), Windows. |
@@ -592,6 +644,8 @@ Until a build reaches owners, Windows owners use the list in Raspberry Pi's own 
 
 ## Not in this version
 
+- A download of EdgeVenture OS: its installed image isn't published, so it's written from a file on this Mac.
+- Telling a test build that was renamed: the rule goes by the file's name.
 - No settings for the card. On purpose: the box sets itself up on the TV, and this app never makes a user.
   (A user made by Raspberry Pi's imager stopped the TV screen before Sofa Box OS 1.1.56;
   [docs/raspberry-pi-imager.md](../docs/raspberry-pi-imager.md) has the story, and what settings of our own
@@ -619,20 +673,22 @@ Resources/Info.plist          the app bundle's Info.plist (version filled in by 
 scripts/build-app.sh          builds "Sofa Box Imager.app" (Apple silicon and Intel) and zips it
 scripts/xz-fixtures.py        remakes the xz test files with the real xz
 scripts/disk-fixtures.sh      remakes the test disks with macOS's own hdiutil and newfs_msdos (on a Mac)
+scripts/edgeventure-os-fixture.py  remakes the packed made-up disk with an EdgeVenture OS image's shape
 Sources/ImagerKit/            no disks, no AppKit: CardList (the list), DiskPolicy (which disks), XZ (our xz
                               unpacker, CRC32 and CRC64), XZDecoder (Apple's, the Mac's for now), SHA256 (ours),
                               LiteXML (the editions list's XML), Download (HTTPS with carry-on), CardWriter (write, check, CardPipeline, WritePlan),
                               SofaTheme (the look, as numbers), Catalog (the Linux list), ImageInspector (what a
                               file is), UDF, WIM (reading and splitting), FAT (FAT12 reading, the FAT32 stick),
                               BootCode (our MBR and boot sector), WindowsMedia (the Windows stick, the switches),
+                              OurSystems (each system of ours, EdgeVenture OS's image, GPT, the test-build rule),
                               RandomAccess (files and layouts read anywhere, streamed), FileIO (open, read, write
                               and flush at a place: the Mac's and Linux's calls, and Windows' own)
 Sources/ImagerMac/            macOS: DiskList (DiskArbitration, IOKit), DiskOps (unmount, eject, refuse mounts,
                               authopen, stay awake), WriteJob (one disk, start to finish)
 boot/                         the boot code's sources (assembly), assembled with clang
 Sources/CAuthOpen/            C: runs authopen and receives the open disk from it; the disk's flush and size
-Sources/SofaBoxImager/        the app: SwiftUI window, Sofa's look (Theme), its model, the --versions, --disks,
-                              --systems and --inspect reports
+Sources/SofaBoxImager/        the app: SwiftUI window, Sofa's look (Theme), its model, the --ours, --versions,
+                              --disks, --systems and --inspect reports
 CHANGES.md                    what's new in each version
 Tests/                        see "What's tested, and where"; Tests/FakeAuthOpen is the stand-in for authopen
 ```

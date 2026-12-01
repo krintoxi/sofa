@@ -3,15 +3,17 @@ import Foundation
 import ImagerKit
 import ImagerMac
 
-/// What the window writes: Sofa Box OS (from our list), another Linux (from its project's own site), Windows (from the
-/// owner's ISO), or an image file of the owner's own.
+/// What the window writes: Sofa Box OS (from our list), EdgeVenture OS (from its image file, or a list when one is
+/// given), another Linux (from its project's own site), Windows (from the owner's ISO), or an image file of the
+/// owner's own.
 enum Mode: String, CaseIterable, Identifiable {
-    case sofaBox, linux, windows, file
+    case sofaBox, edgeventureOS, linux, windows, file
 
     var id: String { rawValue }
     var choice: String {
         switch self {
         case .sofaBox: return "Sofa Box OS"
+        case .edgeventureOS: return "EdgeVenture OS"
         case .linux: return "Linux"
         case .windows: return "Windows"
         case .file: return "Your own image"
@@ -20,6 +22,7 @@ enum Mode: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .sofaBox: return "sofa"
+        case .edgeventureOS: return "desktopcomputer"
         case .linux: return "terminal"
         case .windows: return "square.grid.2x2"
         case .file: return "doc"
@@ -27,6 +30,7 @@ enum Mode: String, CaseIterable, Identifiable {
     }
     static func named(_ text: String) -> Mode? {
         switch text.lowercased() {
+        case "edgeventure-os", "edgeventureos", "edgeventure", "evos": return .edgeventureOS
         case "linux", "systems": return .linux
         case "windows", "win": return .windows
         case "file", "own", "image": return .file
@@ -74,6 +78,21 @@ final class ImagerModel: ObservableObject {
         }
     }
 
+    /// EdgeVenture OS: the image file the owner chose, as it was read.
+    enum OSFileState: Equatable {
+        case none
+        case reading(URL)
+        case read(URL, EdgeVentureOSImage)
+        case failed(URL, String)
+
+        var url: URL? {
+            switch self {
+            case .none: return nil
+            case .reading(let u), .read(let u, _), .failed(let u, _): return u
+            }
+        }
+    }
+
     nonisolated static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
 
     /// Microsoft's own download pages: the Imager never downloads or keeps Windows.
@@ -93,6 +112,11 @@ final class ImagerModel: ObservableObject {
     @Published var skipHardwareChecks = false
     @Published var useLocalAccount = false
     @Published var accountName = ""
+    /// EdgeVenture OS: its image file from this Mac; and, only when a list was given, the list and the entry chosen
+    /// from it (an entry chosen wins over the file; choosing a file lets go of the entry).
+    @Published var osFile: OSFileState = .none { didSet { refreshDisks() } }
+    @Published var osList: ListState?
+    @Published var osCard: Card? { didSet { refreshDisks() } }
     /// Your own image.
     @Published var ownFile: FileState = .none { didSet { refreshDisks() } }
     /// Windows and your own image: burned to a DVD (an ISO, as it is) rather than written to a stick.
@@ -117,6 +141,8 @@ final class ImagerModel: ObservableObject {
 
     let listURL: URL
     let listIsLocal: Bool
+    /// EdgeVenture OS has no list of its own published yet: nil unless one was given.
+    let osListURL: URL?
     /// False in the tests that draw the window with made-up cards and disks: nothing is fetched or looked up.
     let live: Bool
     private var watcher: DiskWatcher?
@@ -171,6 +197,11 @@ final class ImagerModel: ObservableObject {
         if case .read(let u, let k, let n) = ownFile, k.writtenWhole { return (u, k, n) } else { return nil }
     }
 
+    /// EdgeVenture OS's image file, once it's read and is ours.
+    var osImage: (URL, EdgeVentureOSImage)? {
+        if case .read(let u, let i) = osFile { return (u, i) } else { return nil }
+    }
+
     /// The Windows 11 switches as ticked.
     var windowsOptions: WindowsOptions {
         guard windowsMedia?.version == .eleven, !toDisc else { return WindowsOptions() }
@@ -188,6 +219,7 @@ final class ImagerModel: ObservableObject {
     var word: String {
         switch mode {
         case .sofaBox: return target.word
+        case .edgeventureOS: return "stick"
         case .linux: return systemEntry.medium == .sdCard ? "card" : "stick"
         case .windows: return "stick"
         case .file: return "disk"
@@ -196,6 +228,7 @@ final class ImagerModel: ObservableObject {
     var symbol: String {
         switch mode {
         case .sofaBox: return target.symbol
+        case .edgeventureOS: return "externaldrive"
         case .linux: return systemEntry.medium == .sdCard ? "sdcard" : "externaldrive"
         case .windows: return "externaldrive"
         case .file: return "externaldrive"
@@ -206,6 +239,9 @@ final class ImagerModel: ObservableObject {
     var item: (name: String, needs: Int64)? {
         switch mode {
         case .sofaBox: return card.map { ($0.name, $0.extractSize) }
+        case .edgeventureOS:
+            if let c = osCard { return (c.name, c.extractSize) }
+            return osImage.map { ($0.1.title, $0.1.bytes) }
         case .linux: return foundSystem.map { ($0.name, $0.extractSize) }
         case .windows: return windowsMedia.flatMap { $0.refusal == nil ? ($0.title, $0.stickBytesNeeded) : nil }
         case .file: return ownKind.map { ($0.0.lastPathComponent, $0.2) }
@@ -235,7 +271,16 @@ final class ImagerModel: ObservableObject {
         return .raspberryPi
     }
 
-    /// `--for linux`, `--for windows` or `--for file`: the window opens on that. Sofa Box OS otherwise.
+    /// EdgeVenture OS's list, only when one is given: `--edgeventure-os-list FILE-or-URL` or EDGEVENTURE_OS_IMAGER_LIST.
+    nonisolated static func chosenOSListURL() -> URL? {
+        let args = CommandLine.arguments
+        var given = ProcessInfo.processInfo.environment["EDGEVENTURE_OS_IMAGER_LIST"]
+        if let i = args.firstIndex(of: "--edgeventure-os-list"), i + 1 < args.count { given = args[i + 1] }
+        guard let g = given, !g.isEmpty else { return nil }
+        return g.contains("://") ? URL(string: g) : URL(fileURLWithPath: (g as NSString).expandingTildeInPath)
+    }
+
+    /// `--for edgeventure-os`, `--for linux`, `--for windows` or `--for file`: the window opens on that. Sofa Box OS otherwise.
     nonisolated static func chosenMode() -> Mode {
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--for"), i + 1 < args.count, let m = Mode.named(args[i + 1]) { return m }
@@ -256,6 +301,7 @@ final class ImagerModel: ObservableObject {
         self.live = live
         listURL = Self.chosenListURL()
         listIsLocal = listURL.isFileURL
+        osListURL = live ? Self.chosenOSListURL() : nil
         guard live else { return }
         watcher = DiskWatcher { [weak self] in self?.refreshDisks() }
         // A disc going in or out of a burner: looked for every few seconds while On a DVD is chosen
@@ -266,7 +312,59 @@ final class ImagerModel: ObservableObject {
             }
         }
         loadList()
+        loadOSList()
         if mode == .linux { findSystem() }
+    }
+
+    /// EdgeVenture OS's list, when one was given: over HTTPS, or a file on this Mac (which may name files on this Mac).
+    func loadOSList() {
+        guard let url = osListURL else { return }
+        osList = .loading
+        Task {
+            do {
+                use(osListData: try await Self.fetchList(url), local: url.isFileURL)
+            } catch {
+                osList = .failed("Couldn't get the list of EdgeVenture OS images: \(plainWords(error))")
+            }
+        }
+    }
+
+    /// The list as it came (also for the tests that draw the window).
+    func use(osListData data: Data, local: Bool) {
+        do {
+            let parsed = try EdgeVentureOSList.parse(data, allowLocalFiles: local)
+            for s in parsed.skipped { NSLog("Sofa Box Imager: left out of the EdgeVenture OS list: %@", s) }
+            osList = .loaded(parsed)
+            if osImage == nil, osCard == nil { osCard = parsed.newest ?? parsed.all.first }
+        } catch {
+            osList = .failed(plainWords(error))
+            osCard = nil
+        }
+    }
+
+    /// EdgeVenture OS: the image file read (its partition table; a test build is refused by its name).
+    func openOS(_ url: URL) {
+        osCard = nil
+        osFile = .reading(url)
+        Task.detached(priority: .userInitiated) {
+            let result: OSFileState
+            do {
+                result = .read(url, try EdgeVentureOS.read(try FileRandomAccess(url: url), name: url.lastPathComponent))
+            } catch {
+                result = .failed(url, plainWords(error))
+            }
+            await MainActor.run { if self.osFile.url == url { self.osFile = result } }
+        }
+    }
+
+    func chooseOSFile() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose an EdgeVenture OS image: an .img or an .img.xz"
+        panel.prompt = "Choose"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        openOS(url)
     }
 
     private func modeChanged() {
@@ -346,6 +444,7 @@ final class ImagerModel: ObservableObject {
         Task.detached(priority: .userInitiated) {
             let result: FileState
             do {
+                try TestBuild.refuse(url.lastPathComponent)
                 let f = try FileRandomAccess(url: url)
                 let kind = try ImageInspector.inspect(f, name: url.lastPathComponent)
                 var bytes = f.size
@@ -428,6 +527,10 @@ final class ImagerModel: ObservableObject {
         case .sofaBox:
             guard let c = card else { return nil }
             return WriteJob(card: c, disk: disk, opener: opener, source: download(c))
+        case .edgeventureOS:
+            if let c = osCard { return WriteJob(card: c, disk: disk, opener: opener, source: download(c)) }
+            guard let (url, image) = osImage else { return nil }
+            return .edgeVentureOS(url, image: image, disk: disk, opener: opener)
         case .linux:
             guard let c = foundSystem else { return nil }
             return WriteJob(card: c, disk: disk, opener: opener, source: download(c))
@@ -448,6 +551,7 @@ final class ImagerModel: ObservableObject {
         jobTitle = "Writing \(what.name) to “\(disk.displayName)” (\(ByteSize.text(disk.sizeBytes)))"
         phase = .running("Checking the \(word)…", nil)
         let downloads = mode == .sofaBox || mode == .linux
+            || (mode == .edgeventureOS && osCard.map { !$0.url.isFileURL } == true)
         let reporter = StageReporter(word: word, downloads: downloads, building: mode == .windows) { [weak self] text, fraction in
             // A late update never turns a finished write back into a running one.
             guard let self, self.isWriting else { return }

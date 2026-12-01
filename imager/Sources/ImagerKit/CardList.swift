@@ -123,6 +123,7 @@ public enum CardListError: Error, Equatable, CustomStringConvertible {
     case notJSON
     case noCards
     case noneFor(CardTarget)
+    case noEdgeVentureOS
     case tooBig
 
     public var description: String {
@@ -131,6 +132,7 @@ public enum CardListError: Error, Equatable, CustomStringConvertible {
         case .noCards: return "The list of cards has no Sofa Box OS card in it."
         case .noneFor(let t):
             return t == .dvd ? "The list has no Sofa Box OS DVD yet." : "The list has no Sofa Box OS for a \(t.machine) yet."
+        case .noEdgeVentureOS: return "The list has no EdgeVenture OS image in it."
         case .tooBig: return "The list of cards is far bigger than it should be."
         }
     }
@@ -186,6 +188,45 @@ public enum CardListParser {
     /// - Parameter target: the entries for a Raspberry Pi (the default: an entry that names no devices counts as one, as
     ///   lists before the PC's did), for a PC (only an entry that names a PC's tag), or its DVD (only the DVD's).
     public static func parse(_ data: Data, for target: CardTarget = .raspberryPi, allowLocalFiles: Bool = false) throws -> CardList {
+        try parse(data, rule: Rule(target), allowLocalFiles: allowLocalFiles)
+    }
+
+    /// Which of a list's entries are read: the device tags an entry must carry, and what its file must be.
+    public struct Rule {
+        public var tags: Set<String>
+        /// An entry that names no devices counts too (a Raspberry Pi's, as lists before the PC's had them).
+        public var untaggedCounts: Bool
+        /// A disc's `.iso`, downloaded as it is; otherwise a packed image (`.img.xz`).
+        public var burns: Bool
+        /// Why an entry for something else is left out, and what's thrown when nothing is left.
+        public var wrongDevice: String
+        public var none: CardListError
+
+        public init(_ target: CardTarget) {
+            tags = target.tags
+            untaggedCounts = target == .raspberryPi
+            burns = target.burns
+            switch target {
+            case .raspberryPi: wrongDevice = "not for a Raspberry Pi 3, 4 or 5"; none = .noCards
+            case .pc: wrongDevice = "not for a PC"; none = .noneFor(target)
+            case .dvd: wrongDevice = "not a DVD"; none = .noneFor(target)
+            }
+        }
+
+        public init(tags: Set<String>, untaggedCounts: Bool, burns: Bool, wrongDevice: String, none: CardListError) {
+            self.tags = tags
+            self.untaggedCounts = untaggedCounts
+            self.burns = burns
+            self.wrongDevice = wrongDevice
+            self.none = none
+        }
+
+        /// EdgeVenture OS, for either chip: only entries that carry one of its tags.
+        public static let edgeVentureOS = Rule(tags: EdgeVentureOS.tags, untaggedCounts: false, burns: false,
+                                               wrongDevice: "not EdgeVenture OS", none: .noEdgeVentureOS)
+    }
+
+    public static func parse(_ data: Data, rule target: Rule, allowLocalFiles: Bool = false) throws -> CardList {
         guard data.count <= CardListSource.largestList else { throw CardListError.tooBig }
         let raw: RawList
         do {
@@ -224,7 +265,7 @@ public enum CardListParser {
         var others = top
         if let i = newestIndex { others.remove(at: i) }
         guard newest != nil || !earlier.isEmpty else {
-            throw target == .raspberryPi ? CardListError.noCards : CardListError.noneFor(target)
+            throw target.none
         }
         return CardList(newest: newest, others: others,
                         earlierTitle: earlierTitle.isEmpty ? "Earlier versions" : earlierTitle,
@@ -233,7 +274,7 @@ public enum CardListParser {
 
     private struct Skip: Error { let text: String }
 
-    private static func card(_ e: RawEntry, for target: CardTarget, allowLocalFiles: Bool) -> Result<Card, Skip> {
+    private static func card(_ e: RawEntry, for target: Rule, allowLocalFiles: Bool) -> Result<Card, Skip> {
         let name = (e.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         func skip(_ why: String) -> Result<Card, Skip> { .failure(Skip(text: "\(name.isEmpty ? "?" : name): \(why)")) }
         guard !name.isEmpty else { return skip("no name") }
@@ -242,6 +283,8 @@ public enum CardListParser {
         guard scheme == "https" || (allowLocalFiles && scheme == "file") else {
             return skip("the card's address isn't https")
         }
+        // A test build is never offered, whatever list names it.
+        if TestBuild.isOne(url.lastPathComponent) { return skip("a test build, never written") }
         // A card or a stick: a packed image (.img.xz). A DVD: the disc's own file (.iso), downloaded as it is.
         if target.burns {
             guard url.path.lowercased().hasSuffix(".iso") else { return skip("not a disc's .iso") }
@@ -260,13 +303,8 @@ public enum CardListParser {
             return skip("no SHA-256 to check the card against")
         }
         let devices = e.devices ?? []
-        switch target {
-        case .raspberryPi:
-            if !devices.isEmpty, target.tags.isDisjoint(with: devices) { return skip("not for a Raspberry Pi 3, 4 or 5") }
-        case .pc:
-            if target.tags.isDisjoint(with: devices) { return skip("not for a PC") }
-        case .dvd:
-            if target.tags.isDisjoint(with: devices) { return skip("not a DVD") }
+        if target.tags.isDisjoint(with: devices), !(devices.isEmpty && target.untaggedCounts) {
+            return skip(target.wrongDevice)
         }
         let date = e.release_date ?? ""
         let day = date.wholeMatch(#"\d{4}-\d{2}-\d{2}"#) ? date : ""

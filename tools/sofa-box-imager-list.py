@@ -12,6 +12,9 @@ there stops the TV screen starting, and the box sets itself up on the TV. docs/r
     python3 tools/sofa-box-imager-list.py check SUBLIST.json --sublist [--schema os-list-schema.json]
     python3 tools/sofa-box-imager-list.py preview --out PREVIEW.rpi-imager-manifest [--sublist-url URL]
     python3 tools/sofa-box-imager-list.py measure sofa-box-os-1.1.54.img.xz      (a file or an https URL)
+    python3 tools/sofa-box-imager-list.py edgeventure-os --image edgeventure-os-installed-X.Y.Z-amd64.img.xz
+                                              [--image ...-arm64.img.xz] --base-url https://... --icon https://...
+                                              --website https://... --out EDGEVENTURE-OS.rpi-imager-manifest
 
 build reads the releases on GitHub ("box-os-vX.Y.Z", one per version; "sofa-box-stable", which names the version
 marked stable; "sofa-box", the newest card) and lists, top first: the stable version ("(stable)", tried on a real
@@ -28,6 +31,11 @@ the list beside the card on the "sofa-box" release.
 written while no version is marked stable. preview writes a list laid out the way theirs would show it (their boards,
 "Media player OS", our entry reading the sublist), to try in Imager before the request goes in.
 docs/raspberry-pi-imager.md and docs/launch/raspberry-pi-imager-listing.md say what Raspberry Pi asks for.
+
+edgeventure-os writes a list of its own for EdgeVenture OS's installed images (a whole disk for a PC or an Arm computer
+that starts by UEFI), from packed image files on this computer and the address they will be served from. Nothing
+publishes that list: Sofa Box Imager reads one only when it's given (--edgeventure-os-list). A test build (a file
+whose name ends in -TEST.img or -TEST.img.xz) is never listed, and check refuses any list that names one.
 
 Standard library only (Python 3.9+).
 """
@@ -122,6 +130,35 @@ RPI_DEVICES = [
 ]
 BOARD_WORDS = {"pi3-64bit": "3 B+", "pi4-64bit": "4", "pi5-64bit": "5"}       # (how the description names our boards)
 NUMBERED_CARD = re.compile(r"/releases/download/box-os-v(\d+\.\d+\.\d+)/sofa-box-os-\1\.img\.xz$")
+
+
+# ---- EdgeVenture OS's installed images: a list of their own, in the same format, under devices of their own.
+EVOS_DEVICES = [
+    {"name": "A PC (EdgeVenture OS)",
+     "description": "A PC or laptop with an Intel or AMD processor (x86-64) that starts by UEFI: EdgeVenture OS is "
+                    "written to a USB stick or a drive and starts from it",
+     "tags": ["edgeventure-os-x86_64"]},
+    {"name": "An Arm computer (EdgeVenture OS)",
+     "description": "An Arm computer (arm64) that starts by UEFI; not a Raspberry Pi",
+     "tags": ["edgeventure-os-arm64"]},
+]
+EVOS_TAGS = [t for d in EVOS_DEVICES for t in d["tags"]]
+EVOS_IMAGE = re.compile(r"^edgeventure-os-installed-(\d+\.\d+\.\d+)-(amd64|arm64)\.img\.xz$")
+# By the chip in the file's name: the device tag, Imager's word for the architecture, and how the entry is named.
+EVOS_CHIPS = {"amd64": ("edgeventure-os-x86_64", "x86_64", "for a PC",
+                        "Our desktop system, installed: a PC (x86-64, UEFI) starts straight into it. Debian 13 "
+                        "underneath. It grows to fill the stick at its first start."),
+              "arm64": ("edgeventure-os-arm64", "armv8", "for an Arm computer",
+                        "Our desktop system, installed, for an Arm computer that starts by UEFI (not a Raspberry Pi). "
+                        "Debian 13 underneath. It grows to fill the stick at its first start.")}
+# A test build has a way in that a real one must never have: never listed, never written (Sofa Box Imager has the
+# same rule, TestBuild).
+TEST_ENDINGS = ("-test.img", "-test.img.xz")
+
+
+def is_test_build(name):
+    """A test build's file, by the end of its name (any case)."""
+    return str(name).lower().endswith(TEST_ENDINGS)
 
 
 class ListError(Exception):
@@ -555,6 +592,16 @@ def check(doc, schema=None, sublist=False):
         for k in ("url", "icon"):
             if not str(e.get(k, "")).startswith("https://"):
                 bad.append("%s: %s must be https" % (where, k))
+        if is_test_build(urllib.parse.urlparse(str(e.get("url", ""))).path):
+            bad.append("%s: a test build is never listed" % where)
+        ours = set(e.get("devices") or []) & set(EVOS_TAGS)
+        if ours:
+            if len(e.get("devices") or []) != 1:
+                bad.append("%s: an EdgeVenture OS image is for one chip, under its tag alone" % where)
+            elif e.get("architecture") != {t: a for t, a, _, _ in EVOS_CHIPS.values()}[next(iter(ours))]:
+                bad.append("%s: architecture doesn't match its device" % where)
+            if not str(e.get("name", "")).startswith("EdgeVenture OS "):
+                bad.append("%s: under EdgeVenture OS's devices but not named EdgeVenture OS" % where)
         if dvd and not str(e.get("url", "")).endswith(".iso"):
             bad.append("%s: url must be a DVD's .iso" % where)
         elif not dvd and not str(e.get("url", "")).endswith(".img.xz"):
@@ -606,6 +653,57 @@ def check(doc, schema=None, sublist=False):
 
 
 # ---------------------------------------------------------------------------------------------- command line
+def edgeventure_os(images, base_url, icon, website, day=None, measure_fn=None):
+    """EdgeVenture OS's own list, from packed images on this computer (edgeventure-os-installed-X.Y.Z-amd64.img.xz,
+    ...-arm64.img.xz) and the https folder they will be served from. Each is unpacked once for its size and SHA-256.
+    A test build, or a file named any other way, stops it: nothing is listed by guess."""
+    measure_fn = measure_fn or measure
+    if not str(base_url).startswith("https://"):
+        raise ListError("the images' address must be https: %s" % base_url)
+    base = base_url if base_url.endswith("/") else base_url + "/"
+    found = []
+    for path in images:
+        name = os.path.basename(path)
+        if is_test_build(name):
+            raise ListError("%s is a test build: it is never listed or handed out" % name)
+        m = EVOS_IMAGE.match(name)
+        if not m:
+            raise ListError("%s: an EdgeVenture OS image is named edgeventure-os-installed-X.Y.Z-amd64.img.xz "
+                            "(or -arm64)" % name)
+        found.append((_version_key(m.group(1)), m.group(2), m.group(1), path, name))
+    if not found:
+        raise ListError("no EdgeVenture OS image given")
+    if len({(f[1], f[2]) for f in found}) != len(found):
+        raise ListError("the same version and chip was given twice")
+    os_list, used = [], []
+    # The newest version first; a PC's before an Arm computer's.
+    for _, chip, version, path, name in sorted(found, key=lambda f: (tuple(-n for n in f[0]), f[1])):
+        tag, architecture, words, description = EVOS_CHIPS[chip]
+        sums = measure_fn(path)
+        os_list.append({
+            "name": "EdgeVenture OS %s %s" % (version, words),
+            "description": description,
+            "icon": icon,
+            "url": base + urllib.parse.quote(name),
+            "extract_size": sums["extract_size"],
+            "extract_sha256": sums["extract_sha256"],
+            "image_download_size": sums["image_download_size"],
+            "release_date": day or _day_of_file(path),
+            "init_format": INIT_FORMAT,
+            "devices": [tag],
+            "architecture": architecture,
+            "website": website,
+        })
+        used.append(tag)
+    devices = [dict(d, matching_type="exclusive") for d in EVOS_DEVICES if set(d["tags"]) & set(used)]
+    return {"imager": {"devices": devices}, "os_list": os_list}
+
+
+def _day_of_file(path):
+    import datetime
+    return datetime.datetime.fromtimestamp(os.path.getmtime(path), datetime.timezone.utc).strftime("%Y-%m-%d")
+
+
 def _load_json(path, default):
     if path and os.path.exists(path):
         with open(path, encoding="utf-8") as f:
@@ -641,6 +739,14 @@ def main(argv=None):
     v.add_argument("--sublist-url", default=SUBLIST_URL, help="where the sublist is (default: %(default)s)")
     m = sub.add_parser("measure", help="the sizes and SHA-256s of one card")
     m.add_argument("card")
+    o = sub.add_parser("edgeventure-os", help="a list of EdgeVenture OS's installed images, from files on this computer")
+    o.add_argument("--image", action="append", required=True,
+                   help="edgeventure-os-installed-X.Y.Z-amd64.img.xz or ...-arm64.img.xz (give it once per image)")
+    o.add_argument("--base-url", required=True, help="the https folder the images will be served from")
+    o.add_argument("--icon", required=True, help="the https address of EdgeVenture OS's icon")
+    o.add_argument("--website", required=True, help="the https page about it")
+    o.add_argument("--date", help="YYYY-MM-DD (default: each file's own day)")
+    o.add_argument("--out", required=True)
     a = p.parse_args(argv)
     log = lambda s: print(s, file=sys.stderr, flush=True)                           # noqa: E731
     try:
@@ -654,6 +760,14 @@ def main(argv=None):
             if bad:
                 return 1
             print("%s: right" % a.list)
+        elif a.cmd == "edgeventure-os":
+            doc = edgeventure_os(a.image, a.base_url, a.icon, a.website, a.date)
+            bad = check(doc)
+            if bad:
+                raise ListError("the list came out wrong:\n  " + "\n  ".join(bad))
+            _write_json(a.out, doc)
+            for e in doc["os_list"]:
+                log("%s  %s  %s" % (e["release_date"], e["name"], e["url"]))
         elif a.cmd == "preview":
             _write_json(a.out, preview(a.sublist_url))
             print("%s: Raspberry Pi's boards, and %s under %s reading %s" % (a.out, LISTING["name"], LISTING["category"],

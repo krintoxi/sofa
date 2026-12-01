@@ -382,6 +382,23 @@ What it takes:
 
 ## Later: every EdgeVenture OS and distro in one list
 
+**Where it stands (Sofa Box Imager 0.5.0):** our own imager writes every system we make. Sofa Box OS for a Raspberry
+Pi, for a PC and on a DVD come from the list above. EdgeVenture OS, our desktop system as an installed image for a PC
+(x86-64) or an Arm computer that starts by UEFI, is written from its image file: it has no download and no published
+list yet. Its list is ready to be made, though, and is a list of its own, not part of Sofa Box OS's:
+
+    python3 tools/sofa-box-imager-list.py edgeventure-os --image edgeventure-os-installed-X.Y.Z-amd64.img.xz \
+        --image edgeventure-os-installed-X.Y.Z-arm64.img.xz --base-url https://WHERE/THEY/ARE/SERVED/ \
+        --icon https://ITS/ICON.png --website https://ITS/PAGE --out edgeventure-os.rpi-imager-manifest
+
+- Each image is unpacked once for its size and SHA-256. An entry is named "EdgeVenture OS X.Y.Z for a PC" or "for an
+  Arm computer", with one line about it, under a device of its own (`edgeventure-os-x86_64`, `edgeventure-os-arm64`),
+  so neither imager offers it for a Raspberry Pi or mixes it with Sofa Box OS.
+- **A test build is never listed.** A file whose name ends in `-TEST.img` or `-TEST.img.xz` stops the command, `check`
+  refuses any list that names one, and Sofa Box Imager leaves such an entry out and refuses the file itself.
+- Sofa Box Imager reads the list only when it's given one (`--edgeventure-os-list`); publishing a list, and the
+  images it names, is a step of its own.
+
 Each product keeps its own list, made from its own releases like this one. One EdgeVenture list, say on
 edgeventure.uk, then holds one entry per product with `subitems_url` pointing at that product's list.
 
