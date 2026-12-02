@@ -207,9 +207,18 @@ class CopiesAhead(unittest.TestCase):
 
     def test_room(self):
         gb = ahead.GB
-        self.assertTrue(ahead.room_for(2 * gb, free=12 * gb, total=0))           # the iMac today: 12 GB free
-        self.assertFalse(ahead.room_for(8 * gb, free=12 * gb, total=0))          # never under 5 GB free
-        self.assertFalse(ahead.room_for(2 * gb, free=500 * gb, total=19 * gb))   # 20 GB of copies at most
+        self.assertTrue(ahead.room_for(2 * gb, free=20 * gb, total=0))
+        self.assertFalse(ahead.room_for(2 * gb, free=12 * gb, total=0))          # never under 15 GB free: the iMac's
+        self.assertFalse(ahead.room_for(2 * gb, free=500 * gb, total=19 * gb))   # nightly backup needs 10 of them
+        real = ahead.config.get
+        def setting(v):
+            return lambda k: v if k == "ahead_keep_free_gb" else real(k)
+        with mock.patch.object(ahead.config, "get", setting(5)):                 # data/config.json can say less
+            self.assertTrue(ahead.room_for(2 * gb, free=12 * gb, total=0))
+        with mock.patch.object(ahead.config, "get", setting("lots")):            # or something that isn't a number
+            self.assertFalse(ahead.room_for(2 * gb, free=12 * gb, total=0))
+        with mock.patch.object(ahead.config, "get", setting(0)):                 # never under 1 GB, whatever it says
+            self.assertFalse(ahead.room_for(int(11.5 * gb), free=12 * gb, total=0))
         ahead.enqueue([self.eps[3]], "next", "test", 360)
         with mock.patch.object(ahead, "room_for", return_value=False):
             self.assertIsNone(ahead.run_once(LIB, busy=lambda: False))

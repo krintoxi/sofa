@@ -15,7 +15,8 @@ the same file ahead of time, at the computer's lowest priority, is slow too, but
 * **Playing:** a device that would have had the episode converted live gets the copy as it is (`/media/<id>/ahead`),
   so it starts at once and doesn't wait. Only when the copy is checked (length, picture), the original hasn't
   changed, and the copy plays as it is on that device. Picture subtitles drawn on the video still convert live.
-* **Room:** copies stop at 20 GB in all, and never leave less than 5 GB free on the disk.
+* **Room:** copies stop at 20 GB in all, and never leave less than 15 GB free on the disk (`ahead_keep_free_gb` in
+  data/config.json): other work on the same computer needs room too, such as a website's nightly backup.
 * **Going:** a copy goes once anyone has watched the episode to the end (another profile watching it later has it
   converted live, as before), after two weeks unplayed, or when the original changes or leaves the library.
 * **Priority:** ffmpeg runs at the lowest priority the system has, so everything else on the computer comes first
@@ -40,7 +41,7 @@ DIR = os.path.join(config.DATA_DIR, "ahead")
 NEXT = 2                          # episodes queued after the one that needed converting
 GB = 1024 ** 3
 MAX_TOTAL = 20 * GB
-KEEP_FREE = 5 * GB
+KEEP_FREE = 15 * GB                # unless data/config.json says otherwise (ahead_keep_free_gb)
 UNUSED_DAYS = 14
 COPY_AUDIO = ("aac", "mp3", "ac3", "eac3")
 
@@ -231,11 +232,19 @@ def _estimate(info, height):
     return int((bps + 192000 * max(1, len(info.get("audio") or []))) / 8 * float(info.get("duration") or 3600) * 1.1)
 
 
+def keep_free():
+    try:
+        gb = float(config.get("ahead_keep_free_gb"))
+    except (TypeError, ValueError):
+        return KEEP_FREE
+    return int(max(1.0, gb) * GB)
+
+
 def room_for(nbytes, free=None, total=None):
     os.makedirs(DIR, exist_ok=True)
     free = shutil.disk_usage(DIR).free if free is None else free
     total = _total() if total is None else total
-    return free - nbytes >= KEEP_FREE and total + nbytes <= MAX_TOTAL
+    return free - nbytes >= keep_free() and total + nbytes <= MAX_TOTAL
 
 
 # ---------------------------------------------------------------- making a copy
@@ -496,7 +505,7 @@ def status():
             "waiting_room": sum(1 for r in rows if r["state"] == "queued" and r["error"] == "waiting for room"),
             "failed": sum(1 for r in rows if r["state"] == "failed"),
             "making": bool(cur["item"]), "progress": cur["progress"], "paused": bool(cur["paused"]),
-            "on_usb": _usb_data()}
+            "on_usb": _usb_data(), "keep_free_gb": round(keep_free() / GB, 1)}
 
 
 def _stop_at_exit():

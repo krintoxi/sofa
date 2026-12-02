@@ -8,6 +8,13 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
 
 
+## 1.5.51 (2026-12-02)
+
+- **Copies made ahead leave room for everything else.** They used to stop only at 5 GB free. On a household's iMac
+  that also runs a website, the copies of a whole show filled the disk down to 3.5 GB, and the website's nightly
+  database backup, which needs about 10 GB, failed four nights in a row. Copies now never leave less than 15 GB free.
+  A different floor can be set in data/config.json as `ahead_keep_free_gb` (1 GB at the least).
+
 ## 1.5.50 (2026-12-01)
 
 - **An empty file in the Inbox waits; it isn't filed.** A copy into the Inbox can make a file's name before its data

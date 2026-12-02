@@ -117,6 +117,9 @@ DEFAULTS = {
     # Convert MKV, AVI and other files that need live conversion into MP4, once, in the background.
     "auto_convert": True,
     "keep_originals": True,
+    # Copies made ahead (sofa/ahead.py) never leave less than this many GB free on the disk they're on. Other work on
+    # the same computer needs room too: a website's nightly backup, the system's own updates.
+    "ahead_keep_free_gb": 15,
     # The look every device starts with (people can pick their own): street (the Sofa Box's), midnight, cinema,
     # ocean, forest, grape, oled. A Sofa box's TV starts in the box's own theme.
     "theme": "street",

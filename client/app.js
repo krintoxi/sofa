@@ -4249,7 +4249,7 @@ function srvAhead(a) {
     <div class="stats"><div class="stat"><b>${a.ready || 0}</b><span>ready${a.bytes ? " · " + bytes(a.bytes) : ""}</span></div>
       <div class="stat"><b>${(a.queued || 0) + (a.making ? 1 : 0)}</b><span>coming</span></div></div>
     ${a.making ? `<p class="hint">Making one now: ${pct}%${a.paused ? ". Paused while someone watches something converted live" : ""}.</p>` : ""}
-    ${a.waiting_room ? `<p class="hint">${plural(a.waiting_room, "episode")} waiting for room: copies stop at 20 GB, and never leave less than 5 GB free on this computer's disk.</p>` : ""}
+    ${a.waiting_room ? `<p class="hint">${plural(a.waiting_room, "episode")} waiting for room: copies stop at 20 GB, and never leave less than ${a.keep_free_gb ?? 15} GB free on this computer's disk.</p>` : ""}
     ${a.failed ? `<p class="hint">${a.failed === 1 ? "A copy" : a.failed + " copies"} didn't work (the Activity tab says why).</p>` : ""}
     ${a.on_usb ? `<p class="hint">Sofa's data folder is on a removable drive, so no copies are made.</p>` : ""}</div>`;
 }
