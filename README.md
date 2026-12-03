@@ -109,7 +109,7 @@ says so: **[What Sofa can do today](docs/capabilities.md).** In short:
 ## Status
 
 Sofa 1.5.10 and Sofa Box OS 1.1.84, 2026-11-12. **The Sofa Server and the web app are solid** on a Mac or Linux
-computer, used daily on a four-core Intel Core i5 without AVX2 (16 GB of memory, macOS 13), with over 400 automated tests GitHub runs on every change (real ffmpeg, mpv,
+computer, used daily on a four-core Intel Core i5 without AVX2 (24 GB of memory, macOS 13), with over 400 automated tests GitHub runs on every change (real ffmpeg, mpv,
 Chrome and Let's Encrypt's test server). **The Sofa Box has run on one Raspberry Pi 3 Model B+**, the owner's, where
 the setup by iPhone and Fire TV remote, the phone remote, Sofa from the home server, YouTube, an Xbox controller and the
 box's reports have been used for real; the newest card tried there is 1.1.86 (2026-11-15), **the stable card**, and
@@ -190,7 +190,7 @@ For your own shows and movies (the **Sofa Server** and the **Sofa App**):
 - **A computer that stays on**, for the Sofa Server: a Mac, a Windows 10 or 11 PC
   ([On Windows](docs/install.md#on-windows)), a Linux computer, or anything that runs Docker (a NAS; see
   [In Docker](docs/install.md#in-docker)). The processor can be x86-64, with or without AVX2, 64-bit ARM or Apple
-  silicon, and it needn't be new: Sofa runs daily on four Intel cores without AVX2 (16 GB, macOS 13), and inside a
+  silicon, and it needn't be new: Sofa runs daily on four Intel cores without AVX2 (24 GB, macOS 13), and inside a
   Sofa Box on a Raspberry Pi 3's four Cortex-A53 cores and 1 GB. What has run on which hardware:
   [Tested hardware](docs/capabilities.md#tested-on).
 - **Your shows and movies** as files (from your own discs, downloads, a camera...).
