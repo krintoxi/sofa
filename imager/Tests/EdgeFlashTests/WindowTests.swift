@@ -246,9 +246,9 @@ final class WindowTests: XCTestCase {
         guard let folder = ProcessInfo.processInfo.environment["SOFA_IMAGER_SNAPSHOTS"], !folder.isEmpty else {
             throw XCTSkip("set SOFA_IMAGER_SNAPSHOTS to a folder to draw the screens")
         }
-        // The test process has no bundle, so no icon of its own: give it the app's (Sofa's).
+        // The test process has no bundle, so no icon of its own: give it the app's.
         let icon = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .appendingPathComponent("../../../client/icons/icon-512.png").standardizedFileURL
+            .appendingPathComponent("../../Resources/AppIcon.png").standardizedFileURL
         NSApplication.shared.applicationIconImage = NSImage(contentsOf: icon)
         XCTAssertTrue(SofaFonts.loaded, "Sofa's fonts didn't load")
         let size = CGSize(width: 680, height: 700)
