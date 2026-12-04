@@ -18,7 +18,7 @@ final class BurningTests: XCTestCase {
         XCTAssertEqual(burner(.init(type: "CD-R", isDVD: false, isBlank: true, freeBytes: 700_000_000)).refusal(needs: needs),
                        "The disc in it is a CD-R, not a DVD.")
         XCTAssertEqual(burner(.init(type: "DVD-RW", isDVD: true, isBlank: false, freeBytes: 0)).refusal(needs: needs),
-                       "The DVD-RW in it isn't blank.")                     // (never erased by Sofa Box Imager)
+                       "The DVD-RW in it isn't blank.")                     // (never erased by EdgeFlash)
         XCTAssertEqual(burner(.init(type: "DVD+R", isDVD: true, isBlank: true, freeBytes: 1_000_000_000)).refusal(needs: needs),
                        "The DVD+R in it holds 1 GB; this needs 1.5 GB.")
     }

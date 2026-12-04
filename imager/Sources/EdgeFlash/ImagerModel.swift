@@ -291,7 +291,7 @@ final class ImagerModel: ObservableObject {
     nonisolated static func fetchList(_ url: URL) async throws -> Data {
         if url.isFileURL { return try Data(contentsOf: url) }
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
-        req.setValue("SofaBoxImager/\(version)", forHTTPHeaderField: "User-Agent")
+        req.setValue("EdgeFlash/\(version)", forHTTPHeaderField: "User-Agent")
         let (data, resp) = try await URLSession.shared.data(for: req)
         if let code = (resp as? HTTPURLResponse)?.statusCode, code != 200 { throw DownloadError.http(code) }
         return data
@@ -333,7 +333,7 @@ final class ImagerModel: ObservableObject {
     func use(osListData data: Data, local: Bool) {
         do {
             let parsed = try EdgeVentureOSList.parse(data, allowLocalFiles: local)
-            for s in parsed.skipped { NSLog("Sofa Box Imager: left out of the EdgeVenture OS list: %@", s) }
+            for s in parsed.skipped { NSLog("EdgeFlash: left out of the EdgeVenture OS list: %@", s) }
             osList = .loaded(parsed)
             if osImage == nil, osCard == nil { osCard = parsed.newest ?? parsed.all.first }
         } catch {
@@ -394,7 +394,7 @@ final class ImagerModel: ObservableObject {
         guard let data = listData else { return }
         do {
             let parsed = try CardListParser.parse(data, for: target, allowLocalFiles: listIsLocal)
-            for s in parsed.skipped { NSLog("Sofa Box Imager: left out of the list: %@", s) }
+            for s in parsed.skipped { NSLog("EdgeFlash: left out of the list: %@", s) }
             list = .loaded(parsed)
             if card == nil || !parsed.all.contains(where: { $0 == card }) { card = parsed.newest ?? parsed.all.first }
         } catch let e as CardListError {
@@ -419,7 +419,7 @@ final class ImagerModel: ObservableObject {
         // Never the last entry's card under this one's name.
         system = .finding
         guard live else { return }
-        let ua = "SofaBoxImager/\(Self.version)"
+        let ua = "EdgeFlash/\(Self.version)"
         Task {
             do {
                 let c = try await CatalogResolver.resolve(entry, with: URLSessionFetcher(userAgent: ua))
@@ -515,8 +515,8 @@ final class ImagerModel: ObservableObject {
 
     /// The job for what's chosen, onto `disk`.
     func makeJob(for disk: DiskDescription) -> WriteJob? {
-        let ua = "SofaBoxImager/\(Self.version)"
-        let opener = AuthOpener(prompt: "Sofa Box Imager needs your password to write the \(word).")
+        let ua = "EdgeFlash/\(Self.version)"
+        let opener = AuthOpener(prompt: "EdgeFlash needs your password to write the \(word).")
         func download(_ c: Card) -> () throws -> PackedSource {
             {
                 if c.url.isFileURL { return try FileSource(url: c.url) as PackedSource }
@@ -587,7 +587,7 @@ final class ImagerModel: ObservableObject {
         let job: BurnJob
         if mode == .sofaBox {
             guard let card else { return }
-            let ua = "SofaBoxImager/\(Self.version)"
+            let ua = "EdgeFlash/\(Self.version)"
             job = BurnJob(card: card, burner: burner) {
                 if card.url.isFileURL { return try FileSource(url: card.url) as PackedSource }
                 return HTTPSource(url: card.url, expectedSize: card.downloadSize, userAgent: ua)

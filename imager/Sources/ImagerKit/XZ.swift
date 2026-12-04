@@ -15,7 +15,7 @@ public enum XZError: Error, Equatable, CustomStringConvertible {
         case .truncated: return "The downloaded card ends early."
         case .badPadding: return "The downloaded card has bytes after its end that shouldn't be there."
         case .cannotStart: return "macOS couldn't start unpacking the card."
-        case .unsupported(let what): return "The downloaded card is packed in a way Sofa Box Imager doesn't unpack (\(what))."
+        case .unsupported(let what): return "The downloaded card is packed in a way EdgeFlash doesn't unpack (\(what))."
         }
     }
 }

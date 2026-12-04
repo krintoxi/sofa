@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where Sofa Box Imager reads its list of cards: the same list Raspberry Pi Imager can open
+/// Where EdgeFlash reads its list of cards: the same list Raspberry Pi Imager can open
 /// (`tools/sofa-box-imager-list.py` builds it beside the newest card on every release).
 public enum CardListSource {
     public static let defaultURL = URL(string:
@@ -72,7 +72,7 @@ public enum CardTarget: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// One card Sofa Box Imager can write: a Sofa Box OS version.
+/// One card EdgeFlash can write: a Sofa Box OS version.
 public struct Card: Equatable, Identifiable, Hashable {
     public let name: String
     public let summary: String
@@ -106,7 +106,7 @@ public struct Card: Equatable, Identifiable, Hashable {
     public var id: String { url.absoluteString + "#" + extractSHA256 }
 }
 
-/// The list as Sofa Box Imager shows it: the newest version first, then anything else at the top level (a testing
+/// The list as EdgeFlash shows it: the newest version first, then anything else at the top level (a testing
 /// build), then the "earlier versions" group.
 public struct CardList: Equatable {
     public let newest: Card?
@@ -128,7 +128,7 @@ public enum CardListError: Error, Equatable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .notJSON: return "The list of cards isn't a list Sofa Box Imager can read."
+        case .notJSON: return "The list of cards isn't a list EdgeFlash can read."
         case .noCards: return "The list of cards has no Sofa Box OS card in it."
         case .noneFor(let t):
             return t == .dvd ? "The list has no Sofa Box OS DVD yet." : "The list has no Sofa Box OS for a \(t.machine) yet."

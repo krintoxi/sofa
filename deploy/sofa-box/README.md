@@ -228,7 +228,7 @@ installed on the PC. It's built beside every card and published on the same rele
 [newest card's page](https://github.com/krintoxi/sofa/releases/tag/sofa-box), and `sofa-box-os-X.Y.Z-pc.img.xz` on each
 version's own.
 
-1. Write it to a USB stick of **8 GB or more**: with Sofa Box Imager on a Mac (**For a PC**), with Raspberry Pi Imager
+1. Write it to a USB stick of **8 GB or more**: with EdgeFlash on a Mac (**For a PC**), with Raspberry Pi Imager
    and the Sofa Box list above (device **A PC, from a USB stick**), with balenaEtcher, or on Windows with Rufus in DD
    mode. Everything on the stick is erased.
 2. Plug the PC into the TV and put the stick in. Start the PC from the stick: as it starts, press its start menu key
@@ -245,7 +245,7 @@ version's own.
 **On a DVD instead** (since 1.1.85): the same system as a live DVD,
 **[`sofa-box-pc-dvd.iso`](https://github.com/krintoxi/sofa/releases/download/sofa-box/sofa-box-pc-dvd.iso)** beside
 the stick's image (and `sofa-box-os-X.Y.Z-pc-dvd.iso` on each version's own release). Burn it to a blank DVD-R or
-DVD+R with Sofa Box Imager on a Mac (**On a DVD**) or any disc burner, put it in the PC and start the PC from the
+DVD+R with EdgeFlash on a Mac (**On a DVD**) or any disc burner, put it in the PC and start the PC from the
 disc. It runs from the DVD, keeping what's set up until the PC restarts; Install on this computer (step 4) works
 from it too.
 

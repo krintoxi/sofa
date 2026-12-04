@@ -5,9 +5,9 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Sofa Box Imager</string>
+	<string>EdgeFlash</string>
 	<key>CFBundleExecutable</key>
-	<string>SofaBoxImager</string>
+	<string>EdgeFlash</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Sofa Box Imager</string>
+	<string>EdgeFlash</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -29,7 +29,7 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
-	<string>Sofa Box Imager, by EdgeVenture. PolyForm Noncommercial License 1.0.0.</string>
+	<string>EdgeFlash (formerly Sofa Box Imager), by EdgeVenture. PolyForm Noncommercial License 1.0.0.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSSupportsAutomaticTermination</key>

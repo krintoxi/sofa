@@ -1,5 +1,5 @@
 /*
- * Sofa Box Imager's master boot record (the code part, 440 bytes at most; the disk signature, the partition table and
+ * EdgeFlash's master boot record (the code part, 440 bytes at most; the disk signature, the partition table and
  * 55 AA follow it). Ours, written for the Windows sticks: it starts the active partition, as every MBR since DOS has.
  *
  * The BIOS loads it at 0000:7C00 with the drive in DL. It moves itself to 0000:0600, finds the active partition, reads

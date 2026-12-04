@@ -27,7 +27,7 @@ final class RealCardTests: XCTestCase {
         let card = try newestCard()
         let want = 64 << 20
         func first(dropAt: Int?) throws -> (Data, Int) {
-            let s = HTTPSource(url: card.url, expectedSize: card.downloadSize, userAgent: "SofaBoxImager-tests",
+            let s = HTTPSource(url: card.url, expectedSize: card.downloadSize, userAgent: "EdgeFlash-tests",
                                retryDelay: 0.2)
             defer { s.cancel() }
             var out = Data()
@@ -63,7 +63,7 @@ final class RealCardTests: XCTestCase {
         let confirmed = try XCTUnwrap(DiskList.snapshot().disk(disk.bsd))
 
         let job = WriteJob(card: card, disk: confirmed, opener: DirectOpener()) {
-            HTTPSource(url: card.url, expectedSize: card.downloadSize, userAgent: "SofaBoxImager-tests")
+            HTTPSource(url: card.url, expectedSize: card.downloadSize, userAgent: "EdgeFlash-tests")
         }
         job.vet = { d, snap in
             guard d.bsdName == disk.bsd, d.model == "Disk Image", d.sizeBytes == disk.size else { return [.diskImage] }

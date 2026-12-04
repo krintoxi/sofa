@@ -17,7 +17,7 @@ public struct DiskSnapshot {
         DiskPolicy.refusals(for: disk, needs: needs, startupDisks: startupDisks, protectedPaths: protectedPaths)
     }
 
-    /// The disks Sofa Box Imager offers for a card of `needs` bytes, and the others with why not.
+    /// The disks EdgeFlash offers for a card of `needs` bytes, and the others with why not.
     public func sorted(needs: Int64) -> (offered: [DiskDescription], refused: [(DiskDescription, [DiskRefusal])]) {
         var offered: [DiskDescription] = []
         var refused: [(DiskDescription, [DiskRefusal])] = []

@@ -1,5 +1,5 @@
 /*
- * Sofa Box Imager's FAT32 boot sector for the Windows sticks. Ours: it doesn't read the file system at all. The Imager
+ * EdgeFlash's FAT32 boot sector for the Windows sticks. Ours: it doesn't read the file system at all. The Imager
  * lays BOOTMGR (Windows' BIOS boot manager) out in one unbroken run of clusters and writes where it starts and how
  * many sectors it takes into this sector (at 0x1F6 and 0x1FA), so the code only has to read that run.
  *

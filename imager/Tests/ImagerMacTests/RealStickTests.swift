@@ -31,10 +31,10 @@ final class RealStickTests: XCTestCase {
                                          localAccount: env["SOFA_IMAGER_WIN11_ACCOUNT"].flatMap { $0.isEmpty ? nil : $0 })
             job = .windows(iso: url, media: media, options: options, disk: confirmed, opener: DirectOpener())
         } else if let id = env["SOFA_IMAGER_SYSTEM"], let entry = Catalog.entry(id) {
-            let card = try await CatalogResolver.resolve(entry, with: URLSessionFetcher(userAgent: "SofaBoxImager-tests"))
+            let card = try await CatalogResolver.resolve(entry, with: URLSessionFetcher(userAgent: "EdgeFlash-tests"))
             print("RealStickTests: \(card.name) from \(card.url.absoluteString), sha256 \(card.extractSHA256)")
             job = WriteJob(card: card, disk: confirmed, opener: DirectOpener()) {
-                HTTPSource(url: card.url, expectedSize: card.downloadSize, userAgent: "SofaBoxImager-tests")
+                HTTPSource(url: card.url, expectedSize: card.downloadSize, userAgent: "EdgeFlash-tests")
             }
         } else if let own = env["SOFA_IMAGER_OWN_IMAGE"], !own.isEmpty {
             let url = URL(fileURLWithPath: own)

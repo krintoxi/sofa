@@ -36,7 +36,7 @@ public struct Burner: Equatable, Hashable, Sendable, Identifiable {
     public static let largestDisc: Int64 = 8_547_991_552
 
     /// Why it can't burn `needs` bytes now, in words; nil when it can. A disc that isn't blank is never offered: a DVD-RW
-    /// with something on it is erased by its owner first, in Finder or Disk Utility, never by Sofa Box Imager.
+    /// with something on it is erased by its owner first, in Finder or Disk Utility, never by EdgeFlash.
     public func refusal(needs: Int64) -> String? {
         if !writesDVD { return "It doesn't burn DVDs." }
         guard let d = disc else { return "No disc in it: put a blank DVD in (DVD-R or DVD+R)." }

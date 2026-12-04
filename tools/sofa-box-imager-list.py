@@ -34,7 +34,7 @@ docs/raspberry-pi-imager.md and docs/launch/raspberry-pi-imager-listing.md say w
 
 edgeventure-os writes a list of its own for EdgeVenture OS's installed images (a whole disk for a PC or an Arm computer
 that starts by UEFI), from packed image files on this computer and the address they will be served from. Nothing
-publishes that list: Sofa Box Imager reads one only when it's given (--edgeventure-os-list). A test build (a file
+publishes that list: EdgeFlash reads one only when it's given (--edgeventure-os-list). A test build (a file
 whose name ends in -TEST.img or -TEST.img.xz) is never listed, and check refuses any list that names one.
 
 Standard library only (Python 3.9+).
@@ -71,7 +71,7 @@ DEVICES = [
 BOARD_TAGS = [t for d in DEVICES for t in d["tags"]]
 DESCRIPTION = "Your own TV box: Sofa, free Live TV, your streaming apps and games. Raspberry Pi OS Lite (64-bit) underneath."
 # The same Sofa Box OS for a PC (x86-64), on a USB stick (the card workflow's job "pc"): listed under a device of its
-# own, so Imager offers it only for that, and Sofa Box Imager only under "For a PC". Listed only once a release has one.
+# own, so Imager offers it only for that, and EdgeFlash only under "For a PC". Listed only once a release has one.
 PC_DEVICE = {"name": "A PC, from a USB stick",
              "description": "A PC or laptop with an Intel or AMD processor (x86-64): Sofa Box OS starts from a USB stick "
                             "of 8 GB or more and runs from it",
@@ -84,7 +84,7 @@ PC_DESCRIPTION = ("Sofa Box OS for a PC: written to a USB stick, it starts the P
                   "newer (UEFI) and older (BIOS) PCs.")
 # The same Sofa Box OS for a PC on a DVD (the job "pc" makes the live DVD too): its .iso as it is, under a tag no
 # device in this list has. Raspberry Pi Imager never offers it (it writes, it doesn't burn: the stick's image is the
-# one for a stick); Sofa Box Imager's "On a DVD" picks it by this tag and burns it. Listed once a release has one.
+# one for a stick); EdgeFlash's "On a DVD" picks it by this tag and burns it. Listed once a release has one.
 DVD_TAGS = ["sofa-box-pc-dvd"]
 DVD_VERSION_CARD = "sofa-box-os-%s-pc-dvd.iso"
 DVD_ROLLING_CARD = "sofa-box-pc-dvd.iso"
@@ -151,7 +151,7 @@ EVOS_CHIPS = {"amd64": ("edgeventure-os-x86_64", "x86_64", "for a PC",
               "arm64": ("edgeventure-os-arm64", "armv8", "for an Arm computer",
                         "Our desktop system, installed, for an Arm computer that starts by UEFI (not a Raspberry Pi). "
                         "Debian 13 underneath. It grows to fill the stick at its first start.")}
-# A test build has a way in that a real one must never have: never listed, never written (Sofa Box Imager has the
+# A test build has a way in that a real one must never have: never listed, never written (EdgeFlash has the
 # same rule, TestBuild).
 TEST_ENDINGS = ("-test.img", "-test.img.xz")
 
@@ -359,7 +359,7 @@ def build(releases, cache, measure_fn=None, keep=KEEP, log=lambda s: None, measu
     os_list, listed = [], []
     steady = stable(releases, numbered, log)
     # On top, the version to keep: the stable one, or the newest while none is marked. Only "(testing)" entries
-    # come after it at the top level (Sofa Box Imager takes the first entry without "(testing)" as the one to offer).
+    # come after it at the top level (EdgeFlash takes the first entry without "(testing)" as the one to offer).
     if steady:
         os_list.append(_entry("Sofa Box OS %s (stable)" % steady["version"], DESCRIPTION + " Tried on a real box.",
                               steady, _sums(steady, cache, measure_fn, log)))
@@ -573,7 +573,7 @@ def check(doc, schema=None, sublist=False):
     def leaf(e, where):
         if sublist:
             sub(e, where)
-        dvd = not sublist and DVD_TAGS[0] in (e.get("devices") or [])   # (the live DVD's .iso: as it is, for Sofa Box Imager)
+        dvd = not sublist and DVD_TAGS[0] in (e.get("devices") or [])   # (the live DVD's .iso: as it is, for EdgeFlash)
         for k in REQUIRED:
             if k not in e:
                 bad.append("%s: no %s" % (where, k))

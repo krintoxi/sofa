@@ -91,7 +91,7 @@ final class DiskPolicyTests: XCTestCase {
     func testAUSBStickWithAVolumeIsOffered() {
         var d = Self.usbCardReader(size: 15_376_000_000)
         d.volumes = [MountedVolume(name: "bootfs", mountPoint: "/Volumes/bootfs", bsdName: "disk4s1")]
-        XCTAssertEqual(why(d, protected: ["/Users/leo", "/Applications/Sofa Box Imager.app", "/private/var/folders/x"]), [])
+        XCTAssertEqual(why(d, protected: ["/Users/leo", "/Applications/EdgeFlash.app", "/private/var/folders/x"]), [])
     }
 
     func testAnExternalSSDUnderTheLimitIsOfferedButSaysWhatItIs() {

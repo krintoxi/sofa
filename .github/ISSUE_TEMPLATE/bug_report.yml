@@ -18,7 +18,7 @@ body:
         - Sofa server or the web app (on a Mac or Linux computer)
         - The Fire TV app
         - The Roku channel
-        - Sofa Box Imager (the Mac card writer) or the Raspberry Pi Imager list
+        - EdgeFlash (the Mac card writer) or the Raspberry Pi Imager list
         - Not sure
     validations:
       required: true

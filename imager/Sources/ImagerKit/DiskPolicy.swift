@@ -15,7 +15,7 @@ public struct MountedVolume: Equatable, Hashable, Sendable {
 }
 
 /// What macOS says about one whole disk: DiskArbitration's description plus IOKit's class chain. `ImagerMac` fills it
-/// from the real system; tests fill it by hand. Everything Sofa Box Imager decides about a disk is decided from this.
+/// from the real system; tests fill it by hand. Everything EdgeFlash decides about a disk is decided from this.
 public struct DiskDescription: Equatable, Hashable, Sendable {
     /// "disk4". The raw device written is /dev/r + this.
     public var bsdName: String
@@ -72,7 +72,7 @@ public struct DiskDescription: Equatable, Hashable, Sendable {
         self.volumes = volumes
     }
 
-    /// The raw device Sofa Box Imager writes.
+    /// The raw device EdgeFlash writes.
     public var rawDevicePath: String { "/dev/r" + bsdName }
 
     /// What the owner sees: the card's own name where it has one, else the reader's.
@@ -101,7 +101,7 @@ public struct DiskDescription: Equatable, Hashable, Sendable {
     }
 }
 
-/// Why Sofa Box Imager won't write a disk. Every reason is said to the owner in plain words.
+/// Why EdgeFlash won't write a disk. Every reason is said to the owner in plain words.
 public enum DiskRefusal: Equatable, Hashable, Sendable {
     case notAWholeDisk
     case oddDeviceName
@@ -123,7 +123,7 @@ public enum DiskRefusal: Equatable, Hashable, Sendable {
     public var text: String {
         switch self {
         case .notAWholeDisk: return "It's a part of a disk, not a whole one."
-        case .oddDeviceName: return "macOS gave it a name Sofa Box Imager doesn't expect."
+        case .oddDeviceName: return "macOS gave it a name EdgeFlash doesn't expect."
         case .diskImage: return "It's a disk image, not a card."
         case .notPhysical: return "It isn't a physical disk (an APFS container, a RAID set or similar)."
         case .network: return "It's on the network."
@@ -133,18 +133,18 @@ public enum DiskRefusal: Equatable, Hashable, Sendable {
         case .notRemovable: return "It isn't removable or ejectable."
         case .startupDisk: return "The Mac starts up from it."
         case .systemVolume(let v): return "It holds the Mac's own volume \(v)."
-        case .inUse(let v): return "It holds \(v), which Sofa Box Imager or your home folder is on."
+        case .inUse(let v): return "It holds \(v), which EdgeFlash or your home folder is on."
         case .unknownSize: return "macOS doesn't say how big it is."
         case .tooSmall(let need):
             return "It's too small: what's being written needs \(ByteSize.text(need))."
         case .tooLarge(let limit):
             return "It's bigger than \(ByteSize.text(limit)), more than any SD card or USB stick: almost certainly a hard drive or SSD."
-        case .oddBlockSize(let n): return "Its sectors are \(n) bytes, which Sofa Box Imager doesn't write."
+        case .oddBlockSize(let n): return "Its sectors are \(n) bytes, which EdgeFlash doesn't write."
         }
     }
 }
 
-/// The one place that decides which disks Sofa Box Imager may write. Pure: it reads a `DiskDescription` and nothing
+/// The one place that decides which disks EdgeFlash may write. Pure: it reads a `DiskDescription` and nothing
 /// else, so every rule is unit-tested with made-up disks. A disk is offered only when no rule refuses it.
 public enum DiskPolicy {
     /// The biggest disk offered. SD cards for a Pi are 8 to 512 GB, and Sofa Box OS needs about 5.3 GB; the box's guide

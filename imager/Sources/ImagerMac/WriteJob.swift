@@ -2,7 +2,7 @@ import CAuthOpen
 import Foundation
 import ImagerKit
 
-/// One disk written, start to finish, in the only order Sofa Box Imager knows:
+/// One disk written, start to finish, in the only order EdgeFlash knows:
 ///
 /// 1. Look at the disk again: it must be the very disk the owner confirmed (same device, media, appearance and size),
 ///    and `DiskPolicy` must still allow it.
@@ -111,7 +111,7 @@ public final class WriteJob: @unchecked Sendable {     // its state is behind `l
         _ = fcntl(fd, F_NOCACHE, 1)                    // read back from the card, not from memory
         if isCancelled { throw WriteError.cancelled }
 
-        let awake = SleepGuard(reason: "Writing a disk with Sofa Box Imager")
+        let awake = SleepGuard(reason: "Writing a disk with EdgeFlash")
         defer { awake.release() }
         let device = FileDescriptorDevice(fd: fd, extraSync: { _ = cauthopen_sync_disk($0) })
         let tracked = WritePlan(name: plan.name, size: plan.size, sha256: plan.sha256, packed: plan.packed,
@@ -149,7 +149,7 @@ public enum JobError: Error, Equatable, CustomStringConvertible {
     public var description: String {
         switch self {
         case .refused(let why):
-            return "Nothing was written: Sofa Box Imager won't write this disk. " + why.map { $0.text }.joined(separator: " ")
+            return "Nothing was written: EdgeFlash won't write this disk. " + why.map { $0.text }.joined(separator: " ")
         }
     }
 }

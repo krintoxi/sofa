@@ -111,7 +111,7 @@ final class MountBlocker {
             guard let name = DADiskGetBSDName(disk).map({ String(cString: $0) }) else { return nil }
             guard DiskList.wholeDisks(holding: name).contains(me.target) else { return nil }
             let d = DADissenterCreate(kCFAllocatorDefault, DAReturn(kDAReturnBusy),
-                                      "Sofa Box Imager is writing this card" as CFString)
+                                      "EdgeFlash is writing this card" as CFString)
             return Unmanaged.passRetained(d)
         }, ctx)
         DASessionSetDispatchQueue(session, queue)
@@ -135,12 +135,12 @@ public protocol DiskOpener {
 }
 
 /// Opens the disk through macOS's own `authopen`, which asks for an administrator's password in macOS's own dialog.
-/// Sofa Box Imager never sees the password and installs no helper.
+/// EdgeFlash never sees the password and installs no helper.
 public struct AuthOpener: DiskOpener {
     public var prompt: String
     public var interactive: Bool
 
-    public init(prompt: String = "Sofa Box Imager needs your password to write the card.", interactive: Bool = true) {
+    public init(prompt: String = "EdgeFlash needs your password to write the card.", interactive: Bool = true) {
         self.prompt = prompt
         self.interactive = interactive
     }

@@ -1,6 +1,6 @@
-name: Sofa Box Imager
+name: EdgeFlash
 
-# Builds Sofa Box Imager (imager/) and runs its tests on GitHub's Macs, and runs the shared core's tests (ImagerKit) on
+# Builds EdgeFlash (imager/; formerly Sofa Box Imager) and runs its tests on GitHub's Macs, and runs the shared core's tests (ImagerKit) on
 # Linux and on Windows. Unsigned: no certificate or key is used here. imager/README.md ("Signing") says what a signed, notarised build
 # needs, and "On Windows and Linux" where the other systems stand.
 
@@ -15,7 +15,8 @@ permissions:
   contents: read
 
 # Each build on main replaces the zip on one release, "sofa-box-imager", so there is always one fixed place to
-# download the newest Mac app (edgeventure.uk/downloads links to it). A pre-release, so it never becomes the
+# download the newest Mac app (edgeventure.uk/downloads links to it). The tag kept the app's old name on purpose when it
+# became EdgeFlash (0.6.0): the site and every link out there find it there; only the zip's name changed. A pre-release, so it never becomes the
 # repository's "latest" release. Pull requests and other branches only keep the artifact, as before.
 
 jobs:
@@ -183,18 +184,18 @@ jobs:
             echo "::error title=Disk tests were skipped::hdiutil could not attach a RAM disk on this runner, so the write path was not tested."
             exit 1
           fi
-      - name: Build Sofa Box Imager.app (Apple silicon and Intel, unsigned)
+      - name: Build EdgeFlash.app (Apple silicon and Intel, unsigned)
         working-directory: imager
         run: BUILD=${{ github.run_number }} scripts/build-app.sh
       - name: The built app starts, reads a list and looks at this Mac's disks (it only reads)
         run: |
-          "imager/build/Sofa Box Imager.app/Contents/MacOS/SofaBoxImager" \
+          imager/build/EdgeFlash.app/Contents/MacOS/EdgeFlash \
             --list imager/Tests/ImagerKitTests/Fixtures/sofa-box.rpi-imager-manifest --versions --disks
-          "imager/build/Sofa Box Imager.app/Contents/MacOS/SofaBoxImager" --ours
+          imager/build/EdgeFlash.app/Contents/MacOS/EdgeFlash --ours
       - uses: actions/upload-artifact@v4
         if: matrix.mac == 'macos-26'
         with:
-          name: sofa-box-imager-mac-unsigned
+          name: edgeflash-mac-unsigned
           path: imager/build/*.zip
           if-no-files-found: error
       - name: Publish it on the "sofa-box-imager" release (main only)
@@ -209,7 +210,7 @@ jobs:
           VERSION="$(tr -d ' \n' < imager/VERSION)"
           cat > notes.md <<NOTES
           <!-- sofa-box-imager version=$VERSION build=$BUILD commit=$GITHUB_SHA -->
-          **Sofa Box Imager $VERSION** for Mac (build $BUILD, from ${GITHUB_SHA::7} on main): EdgeVenture's own app that writes Sofa Box OS, EdgeVenture OS (from its image file), other Linux systems, Windows installers (from your own ISO) and images of your own to SD cards, USB sticks and DVDs, and reads every byte back. macOS 13 or newer, Apple silicon and Intel.
+          **EdgeFlash $VERSION** for Mac (build $BUILD, from ${GITHUB_SHA::7} on main): EdgeVenture's own app that writes Sofa Box cards, EdgeVenture OS and your own images, and other Linux systems and Windows installers (from your own ISO), to SD cards, USB sticks and DVDs, and reads every byte back. macOS 13 or newer, Apple silicon and Intel. EdgeFlash was called Sofa Box Imager until 0.6.0: same app, new name; an installed copy can be replaced by this one.
 
           - **On real hardware so far: one Windows 11 USB stick**, written on an Intel Mac and installed on a laptop. No real SD card, Linux stick or DVD yet; everything else is tested on GitHub's Macs, and every kind of stick has been started in virtual PCs. If you try it, tell us how it went: https://github.com/krintoxi/sofa/issues/new/choose
           - **It isn't signed**, so macOS stops it the first time: open it, then System Settings → Privacy & Security → Open Anyway.
@@ -218,11 +219,11 @@ jobs:
           Download **$NAME** below, unzip it and move the app to Applications. The guide: https://github.com/krintoxi/sofa/blob/main/imager/README.md
           NOTES
           if ! gh release view sofa-box-imager >/dev/null 2>&1; then
-            gh release create sofa-box-imager --prerelease --title "Sofa Box Imager $VERSION for Mac (unsigned)" --notes-file notes.md --target "$GITHUB_SHA"
+            gh release create sofa-box-imager --prerelease --title "EdgeFlash $VERSION for Mac (unsigned)" --notes-file notes.md --target "$GITHUB_SHA"
           fi
           gh release upload sofa-box-imager "$ZIP" --clobber
           # Only the newest zip stays on the release.
           gh release view sofa-box-imager --json assets --jq '.assets[].name' | while read -r old; do
             [ "$old" = "$NAME" ] || gh release delete-asset sofa-box-imager "$old" -y
           done
-          gh release edit sofa-box-imager --prerelease --title "Sofa Box Imager $VERSION for Mac (unsigned, build $BUILD)" --notes-file notes.md
+          gh release edit sofa-box-imager --prerelease --title "EdgeFlash $VERSION for Mac (unsigned, build $BUILD)" --notes-file notes.md

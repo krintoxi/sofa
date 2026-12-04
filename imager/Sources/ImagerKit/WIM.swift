@@ -215,7 +215,7 @@ public enum WIMError: Error, Equatable, CustomStringConvertible {
         switch self {
         case .notAWIM: return "It isn't a Windows image (.wim) file."
         case .damaged(let why): return "The Windows image is damaged: \(why)."
-        case .unsupported(let why): return "The Windows image has something Sofa Box Imager can't split: \(why)."
+        case .unsupported(let why): return "The Windows image has something EdgeFlash can't split: \(why)."
         case .resourceTooBig(let n):
             return "One piece of the Windows image is \(ByteSize.text(n)), too big for any FAT32 file: it can't be split to fit."
         }

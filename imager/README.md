@@ -1,12 +1,17 @@
-# Sofa Box Imager
+# EdgeFlash
 
-EdgeVenture's own app for writing disks, from the Mac. It began with Sofa Box OS: to an SD card for a Raspberry Pi
-3 B+, 4 or 5, to a USB stick for a PC (since 0.2.0, [below](#for-a-pc-a-usb-stick)), or burned to a DVD for a PC
-(since 0.3.0, [below](#on-a-dvd)). Since 0.4.0 it's a universal imager: **other Linux systems** from their projects'
-own sites ([below](#linux)), **Windows 7, 8.1, 10 and 11 installers** from an ISO you bring ([below](#windows)), and
-**your own image** ([below](#your-own-image)). Since 0.5.0 it writes every system we make: **EdgeVenture OS** too, from
-its image file ([below](#edgeventure-os)). It does one thing each time: pick what to write, pick the card or stick,
-confirm, and it writes it, reads every byte back to check it, and ejects it.
+EdgeVenture's own app for writing disks, from the Mac: **Sofa Box cards, EdgeVenture OS and your own images**, and
+other Linux systems and Windows installers too, to SD cards, USB sticks and DVDs. It does one thing each time: pick
+what to write, pick the card or stick, confirm, and it writes it, reads every byte back to check it, and ejects it.
+
+It began with Sofa Box OS: to an SD card for a Raspberry Pi 3 B+, 4 or 5, to a USB stick for a PC (since 0.2.0,
+[below](#for-a-pc-a-usb-stick)), or burned to a DVD for a PC (since 0.3.0, [below](#on-a-dvd)). Since 0.4.0 it's a
+universal imager: **other Linux systems** from their projects' own sites ([below](#linux)), **Windows 7, 8.1, 10 and
+11 installers** from an ISO you bring ([below](#windows)), and **your own image** ([below](#your-own-image)). Since
+0.5.0 it writes every system we make: **EdgeVenture OS** too, from its image file ([below](#edgeventure-os)).
+
+**EdgeFlash was called Sofa Box Imager until 0.6.0.** Same app, new name, because it writes much more than Sofa Box
+cards now ([what kept the old name, and why](#the-name)).
 
 **Where it stands (version 0.4.0, 2026-11-14):**
 
@@ -61,7 +66,7 @@ thing to do and coral for erasing. It looks the same whether the Mac is set to l
   two drift apart. A Windows build reads the same table, so every version looks alike.
 - The fonts are Sofa's own files (`client/vendor/fonts`, SIL Open Font License 1.1). The build copies them
   and their licences into the app.
-- The controls (`Sources/SofaBoxImager/Theme.swift`) are the app's own. Two things stay macOS's: the menu
+- The controls (`Sources/EdgeFlash/Theme.swift`) are the app's own. Two things stay macOS's: the menu
   that opens from the version pill, and the password dialog, which is macOS's on purpose.
 
 ## Build and run
@@ -70,27 +75,27 @@ Needs Xcode, for Swift and the macOS SDK (built here with Xcode 27.2). From this
 
 ```
 swift test                 # the tests (about a minute; they attach and write RAM disks of their own)
-scripts/build-app.sh       # build/Sofa Box Imager.app and a zip of it, for Apple silicon and Intel
-open "build/Sofa Box Imager.app"
+scripts/build-app.sh       # build/EdgeFlash.app and a zip of it, for Apple silicon and Intel
+open build/EdgeFlash.app
 ```
 
-`swift run SofaBoxImager` also opens it, without building the app bundle.
+`swift run EdgeFlash` also opens it, without building the app bundle.
 
 Read-only checks from Terminal, which open no window and never open a disk:
 
 ```
-"build/Sofa Box Imager.app/Contents/MacOS/SofaBoxImager" --ours       # each system of ours, and what it's written to
-"build/Sofa Box Imager.app/Contents/MacOS/SofaBoxImager" --versions   # the versions it would offer
-"build/Sofa Box Imager.app/Contents/MacOS/SofaBoxImager" --disks      # every disk, offered or not, and why not
-"build/Sofa Box Imager.app/Contents/MacOS/SofaBoxImager" --systems    # the Linux list, as found on each site now
-"build/Sofa Box Imager.app/Contents/MacOS/SofaBoxImager" --inspect FILE   # what it makes of an image or ISO
+build/EdgeFlash.app/Contents/MacOS/EdgeFlash --ours       # each system of ours, and what it's written to
+build/EdgeFlash.app/Contents/MacOS/EdgeFlash --versions   # the versions it would offer
+build/EdgeFlash.app/Contents/MacOS/EdgeFlash --disks      # every disk, offered or not, and why not
+build/EdgeFlash.app/Contents/MacOS/EdgeFlash --systems    # the Linux list, as found on each site now
+build/EdgeFlash.app/Contents/MacOS/EdgeFlash --inspect FILE   # what it makes of an image or ISO
 ```
 
 `--disks` is the first thing to run when a card doesn't show up in the window.
 
 GitHub builds and tests it on every change to this folder (`.github/workflows/imager.yml`) on three of its
 Macs: Apple silicon on macOS 26 and macOS 15, and an Intel Mac. The unsigned app is kept with each run as
-the `sofa-box-imager-mac-unsigned` artifact, and each build on main replaces the zip on the
+the `edgeflash-mac-unsigned` artifact, and each build on main replaces the zip on the
 [`sofa-box-imager` release](https://github.com/krintoxi/sofa/releases/tag/sofa-box-imager) (a pre-release, so it
 never becomes the repository's latest), the one fixed place to download the newest app.
 
@@ -188,7 +193,7 @@ SHA-256, and eject.
 **On a DVD**, the third choice at the top, offers the list's live DVDs for a PC (entries tagged `sofa-box-pc-dvd`,
 whose file is the disc's `.iso`; no device in the list has that tag, so Raspberry Pi Imager never offers them) and,
 instead of disks, the Mac's DVD burners, each with the disc in it (macOS's own DiscRecording, which Finder burns
-with). Only a burner with a **blank** DVD big enough can be chosen; Sofa Box Imager never erases a disc (a DVD-RW with
+with). Only a burner with a **blank** DVD big enough can be chosen; EdgeFlash never erases a disc (a DVD-RW with
 something on it is erased in Finder or Disk Utility first).
 
 A burn: the burner looked at again; the `.iso` downloaded to `~/Library/Caches/SofaBoxImager` and checked against
@@ -277,7 +282,7 @@ trusted, as for our own list.
 ## Windows
 
 **Windows**, the third choice, makes a Windows installer stick from an ISO you bring: Windows 7, 8.1, 10 or 11, 32-bit,
-x64 or ARM64. Sofa Box Imager never downloads Windows or keeps a copy; for 10 and 11 the window links to Microsoft's
+x64 or ARM64. EdgeFlash never downloads Windows or keeps a copy; for 10 and 11 the window links to Microsoft's
 own download pages. The stick starts Windows Setup, which installs Windows onto the PC's own drive (it's not a Windows
 that runs from the stick).
 
@@ -363,7 +368,7 @@ this repository say:
 
 ```
 python3 tools/sofa-box-imager-list.py build --keep 0 --cache /tmp/imager-cache.json --out /tmp/sofa-box.rpi-imager-manifest
-open "imager/build/Sofa Box Imager.app" --args --list /tmp/sofa-box.rpi-imager-manifest
+open imager/build/EdgeFlash.app --args --list /tmp/sofa-box.rpi-imager-manifest
 ```
 
 (The build unpacks each listed card once to measure it, about two minutes a card. `--keep 0` lists only the
@@ -397,7 +402,7 @@ macOS, and runs on the Macs), and the speed test and the disks' maker, which run
 | Finding disks | `ImagerMacTests/DiskListTests` (7) | The Mac running the tests: its startup disk is found and refused; a RAM disk is seen as a disk image and refused; the volumes on a disk are found, unmounted, and refused a mount while a write is on; `authopen` with no one to type a password opens nothing. |
 | The whole write | `ImagerMacTests/WriteJobTests` (8), `RealEdgeVentureOSTests` (1, when asked) | An EdgeVenture OS image from a file, through the app's own job onto a bigger RAM disk: what's on the disk is the file. A test build is never written, as an EdgeVenture OS image, as an image of the owner's own or from a list: each job stops before anything is unmounted and the disk keeps its volume. A file that changed since it was chosen writes nothing. When asked (`SOFA_IMAGER_EDGEVENTURE_OS_IMAGE=<the .img>`, and `SOFA_IMAGER_EDGEVENTURE_OS_SHA256` for its known sum): a real image written to a plain file attached as a disk 1 GB bigger, then compared byte for byte by a reader apart from the writer. And as before: The app's own `WriteJob` on a RAM disk with a volume on it: unmount, open the raw device, write, read back, eject. Two things differ from the app: the RAM disk is opened directly (it belongs to the user, so no password), and the policy is told to accept that one RAM disk. Also: a disk that changed since it was confirmed, a disk that turns out to be another once open, and the real policy refusing the RAM disk before anything is unmounted. |
 | The password hand-over | `ImagerMacTests/AuthOpenTests` (6) | A stand-in for `authopen` (`Tests/FakeAuthOpen`) that takes its arguments and sends back an open file as `authopen` does: the 32-byte authorization arrives whole, the file opens for reading and writing, a helper that fails after opening isn't trusted, and the helper inherits nothing of the app's but its three standard streams. |
-| The app | `SofaBoxImagerTests/WindowTests` (14 + 1) | EdgeVenture OS writes its image file, or the entry chosen from a list when one was given; a refused file (a test build) leaves nothing to write; its list as it comes, a test build left out. What's chosen is what's written, in each of the other four choices (a Linux entry not found yet writes nothing, the Windows 11 switches are off until ticked and only Windows 11's, an account switch with no name stops the write, a Windows ISO is never written whole); progress in words ("card", "stick", "Writing" for what isn't downloaded, and a DVD's stages); For a PC, the list read again for a PC's images; On a DVD, a burner with a blank DVD is what's chosen and nothing else is; the colours match Sofa's style sheet and its fonts load; the app's own words never include Raspberry Pi's imager's name, and nothing in it writes a user, SSH or Wi-Fi setting. `SOFA_IMAGER_SNAPSHOTS=<folder>` draws every screen to a PNG, with the Mac set to light and to dark. |
+| The app | `EdgeFlashTests/WindowTests` (14 + 1) | EdgeVenture OS writes its image file, or the entry chosen from a list when one was given; a refused file (a test build) leaves nothing to write; its list as it comes, a test build left out. What's chosen is what's written, in each of the other four choices (a Linux entry not found yet writes nothing, the Windows 11 switches are off until ticked and only Windows 11's, an account switch with no name stops the write, a Windows ISO is never written whole); progress in words ("card", "stick", "Writing" for what isn't downloaded, and a DVD's stages); For a PC, the list read again for a PC's images; On a DVD, a burner with a blank DVD is what's chosen and nothing else is; the colours match Sofa's style sheet and its fonts load; the app's own words never include Raspberry Pi's imager's name, and nothing in it writes a user, SSH or Wi-Fi setting. `SOFA_IMAGER_SNAPSHOTS=<folder>` draws every screen to a PNG, with the Mac set to light and to dark. |
 | Windows ISOs | `ImagerKitTests/WindowsStickTests` (21) | Made-up Windows ISOs with Microsoft's layout (bootmgr, boot/bcd, efi/, sources/ with an install.wim in Microsoft's format, long names, a folder bigger than a cluster), put in UDF 1.02 by macOS's own `hdiutil makehybrid` (made once and committed; see "The test disks" below). The UDF reader reads back every file of the folder the ISO was made from; Windows 11, 10, 7 and ARM64 are told apart; the WIM's table and XML are read; split parts each fit their limit, hold every resource exactly once and byte for byte, carry the same GUID, the part numbers and the XML, with the metadata in the first part only; a solid group stays whole; every file of the finished stick read back as on the ISO by a FAT32 reader written for the tests, and on the Mac also by macOS's own FAT driver, which must agree with it on every file, and checked by macOS's `fsck_msdos`; the MBR, the boot sector and its backup, and the run of BOOTMGR they point at; the same ISO gives the same stick byte for byte; Windows 7's loader copied out of a FAT12 `efisys.bin` made by `newfs_msdos`; the switches' `autounattend.xml` (only what's ticked, never a disk setting, Windows 11 only) and account names Windows would refuse. |
 | The boot code | `ImagerKitTests/BootCodeTests` (4) | `imager/boot/*.S` assembled again with clang (Xcode's on the Mac, the Swift toolchain's on Linux): the bytes are `BootCode`'s exactly; the MBR fits in 440 bytes; the BPB and the partition table are laid out as the FAT32 specification says. |
 | What a file is | `ImagerKitTests/ImageInspectorTests` (6) | An ISO with an isohybrid MBR or a GPT, one without (a DVD's only), MBR and GPT disk images and a bare boot sector, noise, packed `.img.xz` (its unpacked size from the xz index), Windows. |
@@ -478,7 +483,7 @@ with "Freezing execution" at 285 s, which points at the virtual PC rather than t
 Not done yet. The owner's Macs with card readers can do each of these; only a card built by GitHub goes on
 the owner's hardware, which is the only kind this app writes.
 
-1. **The password prompt.** macOS shows its dialog with "Sofa Box Imager needs your password to write the
+1. **The password prompt.** macOS shows its dialog with "EdgeFlash needs your password to write the
    card.", and `authopen` hands back `/dev/rdiskN`. Cancelling it writes nothing. Also from an account that
    isn't an administrator.
 2. **A real card is offered.** `--disks` on a Mac with a card in a USB reader, and in a Mac's own SD slot,
@@ -551,10 +556,10 @@ asks for a key.
 With those, the build gains three steps after `scripts/build-app.sh`:
 
 ```
-codesign --force --options runtime --timestamp --sign "Developer ID Application: NAME (TEAMID)" "build/Sofa Box Imager.app"
-ditto -c -k --keepParent "build/Sofa Box Imager.app" build/Sofa-Box-Imager.zip
-xcrun notarytool submit build/Sofa-Box-Imager.zip --key KEY.p8 --key-id KEYID --issuer ISSUER --wait
-xcrun stapler staple "build/Sofa Box Imager.app"        # then zip it again, or put it in a .dmg
+codesign --force --options runtime --timestamp --sign "Developer ID Application: NAME (TEAMID)" build/EdgeFlash.app
+ditto -c -k --keepParent build/EdgeFlash.app build/EdgeFlash.zip
+xcrun notarytool submit build/EdgeFlash.zip --key KEY.p8 --key-id KEYID --issuer ISSUER --wait
+xcrun stapler staple build/EdgeFlash.app        # then zip it again, or put it in a .dmg
 ```
 
 - The hardened runtime (`--options runtime`) is required for notarisation. The app needs no entitlements:
@@ -670,7 +675,8 @@ Package.swift                 Swift Package Manager: on the Mac three libraries,
                               shared core (ImagerKit) and its tests
 VERSION                       the app's version
 Resources/Info.plist          the app bundle's Info.plist (version filled in by the build)
-scripts/build-app.sh          builds "Sofa Box Imager.app" (Apple silicon and Intel) and zips it
+Resources/AppIcon.png         the icon, 1024 px; scripts/make-icon.swift draws it from its pixel map
+scripts/build-app.sh          builds "EdgeFlash.app" (Apple silicon and Intel) and zips it
 scripts/xz-fixtures.py        remakes the xz test files with the real xz
 scripts/disk-fixtures.sh      remakes the test disks with macOS's own hdiutil and newfs_msdos (on a Mac)
 scripts/edgeventure-os-fixture.py  remakes the packed made-up disk with an EdgeVenture OS image's shape
@@ -687,11 +693,33 @@ Sources/ImagerMac/            macOS: DiskList (DiskArbitration, IOKit), DiskOps 
                               authopen, stay awake), WriteJob (one disk, start to finish)
 boot/                         the boot code's sources (assembly), assembled with clang
 Sources/CAuthOpen/            C: runs authopen and receives the open disk from it; the disk's flush and size
-Sources/SofaBoxImager/        the app: SwiftUI window, Sofa's look (Theme), its model, the --ours, --versions,
+Sources/EdgeFlash/            the app: SwiftUI window, Sofa's look (Theme), its model, the --ours, --versions,
                               --disks, --systems and --inspect reports
 CHANGES.md                    what's new in each version
 Tests/                        see "What's tested, and where"; Tests/FakeAuthOpen is the stand-in for authopen
 ```
+
+## The name
+
+EdgeFlash was Sofa Box Imager until 0.6.0. Everything you see took the new name: the app (`EdgeFlash.app`), its
+window, menus and About box, the password prompt, the program inside it (`EdgeFlash`, with `--ours`, `--versions`,
+`--disks`, `--systems` and `--inspect` as before), the zip (`EdgeFlash-VERSION-mac-unsigned.zip`) and its icon, now
+our own drawing instead of Sofa's.
+
+Some things kept the old name on purpose, so nothing already out there breaks:
+
+| Kept | Why |
+|---|---|
+| The bundle id `uk.edgeventure.sofa-box-imager` | macOS knows the app by it: a copy already installed is the same app to macOS, and EdgeFlash.app replaces it. Changing it would make a different app. |
+| The release tag [`sofa-box-imager`](https://github.com/krintoxi/sofa/releases/tag/sofa-box-imager) and the `<!-- sofa-box-imager version=... -->` line in its notes | edgeventure.uk's Downloads page and every link already shared find the newest zip there. |
+| `~/Library/Caches/SofaBoxImager` | A DVD's download already made there is used again, not fetched twice. |
+| The `SOFA_BOX_IMAGER_LIST` and `SOFA_IMAGER_*` environment variables | Scripts and the tests run when asked use them. |
+| `tools/sofa-box-imager-list.py`, `sofa-box.rpi-imager-manifest`, `sofa-box-imager-sublist.json` | Those are Sofa Box OS's list for Raspberry Pi Imager, not this app, and their addresses are published. |
+| The `imager/` folder and the `ImagerKit` and `ImagerMac` modules | Names in the code only. |
+
+Nothing else needed keeping: the app stores no settings and installs no helper (the password prompt is macOS's own
+`authopen`), and it never updates itself. If the old `Sofa Box Imager.app` is still in Applications, delete it once
+EdgeFlash is there; both are the same app to macOS.
 
 ## Licence
 

@@ -1,6 +1,6 @@
 # Contributing to Sofa
 
-Bug reports, fixes and improvements are welcome, for Sofa, Sofa Box OS, the TV apps and Sofa Box Imager.
+Bug reports, fixes and improvements are welcome, for Sofa, Sofa Box OS, the TV apps and EdgeFlash.
 Open an issue first for anything bigger than a fix, so nobody builds the same thing twice.
 
 ## Where to start

@@ -81,7 +81,7 @@ public final class HTTPSource: NSObject, PackedSource, URLSessionDataDelegate {
     ///   - expectedSize: the list's `image_download_size`; a download of any other length is refused.
     ///   - configuration: tests pass one with their own URLProtocol.
     ///   - retryDelay: seconds before the first retry; each further one waits twice as long.
-    public init(url: URL, expectedSize: Int64?, userAgent: String = "SofaBoxImager",
+    public init(url: URL, expectedSize: Int64?, userAgent: String = "EdgeFlash",
                 configuration: URLSessionConfiguration = .ephemeral, retryDelay: Double = 1) {
         self.url = url
         self.expectedSize = expectedSize

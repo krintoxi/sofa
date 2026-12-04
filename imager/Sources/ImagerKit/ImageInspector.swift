@@ -15,7 +15,7 @@ public enum ImageKind: Equatable {
     case windows(WindowsMedia)
     /// An ISO with no partition table that isn't Windows: it starts a PC from a DVD only, so it's refused for a stick.
     case discOnly
-    /// Not an image Sofa Box Imager knows.
+    /// Not an image EdgeFlash knows.
     case unknown
 
     public enum PartitionTable: String, Equatable {
@@ -43,7 +43,7 @@ public enum ImageKind: Equatable {
         case .discOnly:
             return "An ISO with no partition table: it starts a PC from a DVD only, not from a stick written with it."
         case .unknown:
-            return "Not a disk image Sofa Box Imager knows: no partition table, no boot sector, no ISO 9660 or UDF."
+            return "Not a disk image EdgeFlash knows: no partition table, no boot sector, no ISO 9660 or UDF."
         }
     }
 }

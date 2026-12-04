@@ -3,7 +3,7 @@ import Foundation
 import CryptoKit
 #endif
 
-/// SHA-256 (FIPS 180-4), written here so that Sofa Box Imager needs nothing from the system to check a disk on Windows
+/// SHA-256 (FIPS 180-4), written here so that EdgeFlash needs nothing from the system to check a disk on Windows
 /// and Linux. The same calls as CryptoKit's `SHA256`: `update(bufferPointer:)`, `update(data:)`, `finalize()`.
 public struct SHA256Hasher {
     private var h0: UInt32 = 0x6a09_e667, h1: UInt32 = 0xbb67_ae85, h2: UInt32 = 0x3c6e_f372, h3: UInt32 = 0xa54f_f53a

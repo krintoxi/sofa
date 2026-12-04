@@ -1,8 +1,27 @@
-# Sofa Box Imager: what's new
+# EdgeFlash: what's new
 
 The Mac app in this folder. Each build on `main` replaces the zip on the
 [`sofa-box-imager` release](https://github.com/krintoxi/sofa/releases/tag/sofa-box-imager). Its version is `VERSION`
 here. Until 0.3.0 its changes were written up with Sofa Box OS's, in `deploy/sofa-box/CHANGES.md`.
+
+## 0.6.0
+
+**Sofa Box Imager is EdgeFlash now.** It writes Sofa Box cards, EdgeVenture OS and your own images, and Linux and
+Windows sticks too, so it has a name of its own. Nothing it does changed.
+
+- **The new name everywhere you see one:** `EdgeFlash.app`, the window, the menus and the About box, the line in macOS's
+  password prompt ("EdgeFlash needs your password to write the card."), the program inside (`EdgeFlash --ours`,
+  `--versions`, `--disks`, `--systems`, `--inspect FILE`), the zip (`EdgeFlash-0.6.0-mac-unsigned.zip`) and the guide.
+  The window's heading says what it writes: Sofa Box cards, EdgeVenture OS and your own images. Help has an
+  **EdgeFlash Guide** beside the Sofa Box Guide.
+- **Its own icon:** a lightning bolt drawn on a pixel grid, phosphor green with a hot pink shadow on ink, instead of
+  Sofa's icon. `scripts/make-icon.swift` draws it; the build makes every size from it.
+- **What kept the old name, so installed copies and links keep working:** the bundle id
+  (`uk.edgeventure.sofa-box-imager`: an installed copy is the same app to macOS, and EdgeFlash replaces it), the release
+  tag `sofa-box-imager` (edgeventure.uk and shared links find the newest zip there), the download cache folder
+  (`~/Library/Caches/SofaBoxImager`) and the `SOFA_BOX_IMAGER_LIST` / `SOFA_IMAGER_*` variables. The app stores no
+  settings and installs no helper, so nothing else carries over. README, "The name", has the whole list.
+- Downloads now say `EdgeFlash/0.6.0` as their user agent.
 
 ## 0.5.0
 

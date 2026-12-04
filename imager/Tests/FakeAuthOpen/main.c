@@ -1,7 +1,7 @@
 // A stand-in for /usr/libexec/authopen, for the tests only (it isn't part of the app): it takes authopen's own
 // arguments (-stdoutpipe -extauth -o FLAGS PATH), reads the 32-byte authorization from stdin, opens PATH with no
 // authorization at all, and sends the descriptor back over stdout, as authopen -stdoutpipe does. So the tests can
-// check Sofa Box Imager's side of that conversation without a password.
+// check EdgeFlash's side of that conversation without a password.
 //
 //   PATH ending in ".exit1":   send the descriptor, then exit 1 (an authopen that failed after opening).
 //   PATH ending in ".silent":  send nothing, exit 0.

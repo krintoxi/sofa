@@ -16,17 +16,17 @@ enum Main {
         if args.contains("--versions") || args.contains("--disks") {
             exit(Report.run(versions: args.contains("--versions"), disks: args.contains("--disks")))
         }
-        SofaBoxImagerApp.main()
+        EdgeFlashApp.main()
     }
 }
 
-/// Sofa Box Imager: one window, one path. Pick the version, pick the card, confirm, write, check, eject.
-struct SofaBoxImagerApp: App {
+/// EdgeFlash: one window, one path. Pick the version, pick the card, confirm, write, check, eject.
+struct EdgeFlashApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @StateObject private var model = ImagerModel()
 
     var body: some Scene {
-        Window("Sofa Box Imager", id: "main") {
+        Window("EdgeFlash", id: "main") {
             ContentView()
                 .environmentObject(model)
                 .tint(Color.amber)
@@ -37,6 +37,9 @@ struct SofaBoxImagerApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(replacing: .help) {
+                Button("EdgeFlash Guide") {
+                    NSWorkspace.shared.open(URL(string: "https://github.com/krintoxi/sofa/blob/main/imager/README.md")!)
+                }
                 Button("Sofa Box Guide") {
                     NSWorkspace.shared.open(URL(string: "https://github.com/krintoxi/sofa/blob/main/deploy/sofa-box/README.md")!)
                 }

@@ -1,4 +1,4 @@
-// See include/cauthopen.h. Written for Sofa Box Imager from authopen(1)'s documented interface.
+// See include/cauthopen.h. Written for EdgeFlash from authopen(1)'s documented interface.
 #include "cauthopen.h"
 
 #include <Security/Authorization.h>

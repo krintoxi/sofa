@@ -38,11 +38,11 @@ private struct Header: View {
                 .frame(width: 54, height: 54)
                 .shadow(color: .black.opacity(0.45), radius: 10, y: 4)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("Sofa").font(SofaFonts.display(30, .extraBold)).tracking(-0.9).foregroundStyle(Color.amber)
-                    Text("Box Imager").font(SofaFonts.display(30, .bold)).tracking(-0.9)
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    Text("Edge").font(SofaFonts.display(30, .bold)).tracking(-0.9)
+                    Text("Flash").font(SofaFonts.display(30, .extraBold)).tracking(-0.9).foregroundStyle(Color.amber)
                 }
-                Text("Writes Sofa Box OS, EdgeVenture OS, Linux and Windows installers to SD cards, USB sticks and DVDs, and reads every byte back.")
+                Text("Writes Sofa Box cards, EdgeVenture OS and your own images, Linux and Windows installers too, to SD cards, USB sticks and DVDs, and reads every byte back.")
                     .fixedSize(horizontal: false, vertical: true)
                     .font(SofaFonts.text(13.5))
                     .foregroundStyle(Color.mist)
@@ -247,7 +247,7 @@ private struct WindowsPicker: View {
             }
             switch model.windowsFile {
             case .none:
-                Text("Windows 7, 8.1, 10 or 11. Sofa Box Imager never downloads Windows: Microsoft's own pages have 10 and 11.")
+                Text("Windows 7, 8.1, 10 or 11. EdgeFlash never downloads Windows: Microsoft's own pages have 10 and 11.")
                     .font(SofaFonts.text(13)).foregroundStyle(Color.mist).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 14) {
                     Link("Windows 11 from Microsoft", destination: ImagerModel.windows11Page)
@@ -679,7 +679,7 @@ private struct BurnerPicker: View {
                     }
                 }
             }
-            Text("Only a blank DVD is burned: Sofa Box Imager never erases a disc.")
+            Text("Only a blank DVD is burned: EdgeFlash never erases a disc.")
                 .font(SofaFonts.text(12))
                 .foregroundStyle(Color.mist)
         }
@@ -817,8 +817,8 @@ struct ConfirmView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             Text(model.mode == .sofaBox
-                 ? "Sofa Box Imager downloads it, checks it against the list, burns it, and reads the disc back to check it. A DVD-R or DVD+R is burned once."
-                 : "Sofa Box Imager burns your ISO as it is and reads the disc back against it. A DVD-R or DVD+R is burned once.")
+                 ? "EdgeFlash downloads it, checks it against the list, burns it, and reads the disc back to check it. A DVD-R or DVD+R is burned once."
+                 : "EdgeFlash burns your ISO as it is and reads the disc back against it. A DVD-R or DVD+R is burned once.")
                 .foregroundStyle(Color.soft)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
@@ -864,7 +864,7 @@ private struct RunningView: View {
                 .padding(18)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Text("Leave the \(model.word) in until Sofa Box Imager says it's done.").foregroundStyle(Color.mist)
+            Text("Leave the \(model.word) in until EdgeFlash says it's done.").foregroundStyle(Color.mist)
             Spacer(minLength: 0)
             HStack {
                 Spacer()

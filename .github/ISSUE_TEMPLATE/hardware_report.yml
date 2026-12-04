@@ -29,7 +29,7 @@ body:
     id: card
     attributes:
       label: How the card was written
-      placeholder: "Raspberry Pi Imager 2.0.12 on a Mac, from the Sofa Box list / Use custom / Sofa Box Imager / the one-line install"
+      placeholder: "Raspberry Pi Imager 2.0.12 on a Mac, from the Sofa Box list / Use custom / EdgeFlash / the one-line install"
   - type: input
     id: tv
     attributes:

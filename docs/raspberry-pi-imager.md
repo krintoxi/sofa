@@ -29,7 +29,7 @@ It shows the following:
   every numbered one, which happens when the box changes on main without a new number.
 - **Sofa Box OS: earlier versions**: five more, newest first.
 
-Only "(testing)" entries come after the top one. Sofa Box Imager ([`imager/`](../imager/README.md)) takes the
+Only "(testing)" entries come after the top one. EdgeFlash ([`imager/`](../imager/README.md)) takes the
 first entry without "(testing)" as the one to offer.
 
 Each entry carries the card's packed size, its unpacked size (`extract_size`) and its unpacked SHA-256
@@ -181,7 +181,7 @@ checked them anyway:
   holds Raspberry Pi's boards as their list has them, and **Media player OS → Sofa Box OS** reading the published
   sublist: what everyone would see, before anyone has seen it.
 
-Our own list (`sofa-box.rpi-imager-manifest`) is unchanged, byte for byte: Sofa Box Imager and owners who open it
+Our own list (`sofa-box.rpi-imager-manifest`) is unchanged, byte for byte: EdgeFlash and owners who open it
 keep the testing versions, the earlier ones and the PC's images.
 
 ### Boards
@@ -339,7 +339,7 @@ The owner wants every Sofa product reachable without sending people to a third p
 
 | | The list (done) | Fork Imager | Build our own |
 |---|---|---|---|
-| What owners install | Raspberry Pi Imager, from raspberrypi.com | "Sofa Box Imager", from us | "Sofa Box Imager", from us |
+| What owners install | Raspberry Pi Imager, from raspberrypi.com | "EdgeFlash", from us | "EdgeFlash", from us |
 | Code we keep up | One script and one workflow | All of Imager (Qt 6, C++, QML): every upstream release rebased onto our changes | A small app that does one thing |
 | Name and logos | Theirs | Must lose Raspberry Pi's name and marks (Apache-2.0 §6), its URL scheme and file type | Ours from the start |
 | Disk writing | Theirs, proven on three systems | Theirs, proven | Ours to get right: the risky part |
@@ -357,7 +357,7 @@ The owner wants every Sofa product reachable without sending people to a third p
   - Our own app needs one path: pick the card, write Sofa Box OS (the stable version, or the newest while
     none is marked), check it, eject.
   - It can read this same list (the same JSON) for the card, its size and its SHA-256.
-  - Started: Sofa Box Imager for the Mac, [`imager/`](../imager/README.md) (0.1.0, unsigned, not yet tried
+  - Started: EdgeFlash for the Mac, [`imager/`](../imager/README.md) (0.1.0, unsigned, not yet tried
     with a real SD card).
   - Apache-2.0 lets us reuse parts of Imager's code with its licence and notice, where that's safer than
     writing them anew. Disk handling is the obvious case.
@@ -382,7 +382,7 @@ What it takes:
 
 ## Later: every EdgeVenture OS and distro in one list
 
-**Where it stands (Sofa Box Imager 0.5.0):** our own imager writes every system we make. Sofa Box OS for a Raspberry
+**Where it stands (EdgeFlash 0.5.0):** our own imager writes every system we make. Sofa Box OS for a Raspberry
 Pi, for a PC and on a DVD come from the list above. EdgeVenture OS, our desktop system as an installed image for a PC
 (x86-64) or an Arm computer that starts by UEFI, is written from its image file: it has no download and no published
 list yet. Its list is ready to be made, though, and is a list of its own, not part of Sofa Box OS's:
@@ -395,8 +395,8 @@ list yet. Its list is ready to be made, though, and is a list of its own, not pa
   Arm computer", with one line about it, under a device of its own (`edgeventure-os-x86_64`, `edgeventure-os-arm64`),
   so neither imager offers it for a Raspberry Pi or mixes it with Sofa Box OS.
 - **A test build is never listed.** A file whose name ends in `-TEST.img` or `-TEST.img.xz` stops the command, `check`
-  refuses any list that names one, and Sofa Box Imager leaves such an entry out and refuses the file itself.
-- Sofa Box Imager reads the list only when it's given one (`--edgeventure-os-list`); publishing a list, and the
+  refuses any list that names one, and EdgeFlash leaves such an entry out and refuses the file itself.
+- EdgeFlash reads the list only when it's given one (`--edgeventure-os-list`); publishing a list, and the
   images it names, is a step of its own.
 
 Each product keeps its own list, made from its own releases like this one. One EdgeVenture list, say on

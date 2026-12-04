@@ -223,7 +223,7 @@ class List(unittest.TestCase):
         self.assertIn("not tried on a real box", doc["os_list"][1]["description"])
         self.assertEqual([s["name"] for s in doc["os_list"][2]["subitems"]],
                          ["Sofa Box OS 1.1.51", "Sofa Box OS 1.1.50", "Sofa Box OS 1.1.49"])
-        # Sofa Box Imager offers the first top entry without "(testing)": the stable one
+        # EdgeFlash offers the first top entry without "(testing)": the stable one
         self.assertEqual([e["name"] for e in doc["os_list"] if "(testing)" not in e["name"]][0], top["name"])
 
     def test_the_newest_is_the_stable_one(self):

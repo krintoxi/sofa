@@ -1,7 +1,7 @@
 """Sofa Box OS 1.1.85: Sofa Box OS for a PC on a DVD. The card workflow makes a live DVD from the PC image (the same
 system, as it is, in a squashfs; Debian's live-boot in a start of its own; shim and Debian's signed GRUB for UEFI,
 GRUB for BIOS), starts it on GitHub as a disc with Secure Boot on and on an older PC, installs from it onto a blank
-drive and starts the PC from that drive, before it's published. Sofa Box Imager burns it ("On a DVD").
+drive and starts the PC from that drive, before it's published. EdgeFlash burns it ("On a DVD").
 
 These check the pieces here, with stand-in drive lists; what's proven on GitHub is in the workflow's runs."""
 import json

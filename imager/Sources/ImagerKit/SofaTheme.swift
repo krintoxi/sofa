@@ -1,6 +1,6 @@
 import Foundation
 
-/// Sofa's look, as numbers: the same on every platform Sofa Box Imager is built for, and the same whether the
+/// Sofa's look, as numbers: the same on every platform EdgeFlash is built for, and the same whether the
 /// computer is set to light or dark. These are the web app's own values (`client/sofa.css`, the Midnight theme that
 /// Sofa's icon is drawn in), so the imager sits beside Sofa and the box as one product. A Windows build reads this
 /// same table.

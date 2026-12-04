@@ -66,7 +66,7 @@ public enum UDFError: Error, Equatable, CustomStringConvertible {
         switch self {
         case .notUDF: return "It has no UDF file system."
         case .badDescriptor(let what): return "Its UDF file system is damaged (\(what))."
-        case .unsupported(let what): return "Its UDF file system uses something Sofa Box Imager doesn't read yet (\(what))."
+        case .unsupported(let what): return "Its UDF file system uses something EdgeFlash doesn't read yet (\(what))."
         }
     }
 }

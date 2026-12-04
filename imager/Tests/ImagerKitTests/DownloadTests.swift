@@ -100,7 +100,7 @@ final class DownloadTests: XCTestCase {
         XCTAssertEqual(try drain(source()), p)
         XCTAssertEqual(ScriptedServer.requests.count, 1)
         XCTAssertNil(ScriptedServer.requests[0].value(forHTTPHeaderField: "Range"))
-        XCTAssertEqual(ScriptedServer.requests[0].value(forHTTPHeaderField: "User-Agent"), "SofaBoxImager")
+        XCTAssertEqual(ScriptedServer.requests[0].value(forHTTPHeaderField: "User-Agent"), "EdgeFlash")
     }
 
     func testCarriesOnWhereTheConnectionDropped() throws {

@@ -119,7 +119,7 @@ drive (Settings → This box → **Install on this computer**), and GitHub prove
 the stick onto a blank drive, then started from that drive alone with Secure Boot on and with BIOS. Neither has run on
 a real PC yet: [Other hardware](docs/hardware.md). **A Raspberry Pi 4 or 5 has never run it.** The DRM apps, USB drives, discs and
 HDMI-CEC are built and tested in software and have not been tried on a real box. **The Fire TV app and the Roku
-channel are built by GitHub and no run on a real device is on record.** Sofa Box Imager 0.2.0, the Mac app for
+channel are built by GitHub and no run on a real device is on record.** EdgeFlash 0.2.0, the Mac app for
 writing a card, writes the PC's USB stick too; **it has never written a real card or stick.** No card is marked
 stable yet. The table of what was tested on which hardware, by whom and when:
 [Tested hardware](docs/capabilities.md#tested-on). Anything you run that isn't in that table is worth a
@@ -575,7 +575,7 @@ docs/                install, updating, folders, storage (drives), playback, TV,
 tests/               the tests
 android/             Sofa for Fire TV (Android app, built by GitHub)
 roku/                Sofa for Roku (channel; Sofa serves it as /roku.zip)
-imager/              Sofa Box Imager (Mac app that writes a Sofa Box OS card; built by GitHub, not signed yet)
+imager/              EdgeFlash (Mac app that writes a Sofa Box OS card; built by GitHub, not signed yet)
 ```
 
 ## License

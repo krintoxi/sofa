@@ -248,7 +248,7 @@ GitHub starts it in QEMU on a 16 GB stick with UEFI (and checks the root grew to
 Boot on and Microsoft's keys enrolled (OVMF's `secboot` code and `ms` variables), and nothing is published unless all
 three pass. It's a whole disk with GRUB for BIOS and for UEFI (removable path), with Debian's signed boot chain (the
 Microsoft-signed `shim`, Debian's signed GRUB and kernel), so it starts most PCs as they come, Secure Boot on or off,
-and the root grows to the stick at the first start. Write it with Sofa Box Imager (**For a PC**), Raspberry Pi Imager
+and the root grows to the stick at the first start. Write it with EdgeFlash (**For a PC**), Raspberry Pi Imager
 (our list's device **A PC, from a USB stick**, or "Use custom"), balenaEtcher or `dd`; on Windows Rufus in **DD
 mode**. Kernel lockdown is on under Secure Boot (Debian's); nothing the box does needs what it closes. The stick is
 slow: a USB 3 SSD in a case is a better "stick", and a PC that will live under the TV is better off with it on its own
@@ -285,7 +285,7 @@ written to a USB stick starts too. GitHub starts it as a disc (QEMU's IDE CD dri
 BIOS, then installs from it onto a blank drive and starts that drive; the test's own files go on a copy of the disc
 as a layer of their own (`/live/zz-proof.squashfs`, which live-boot puts over the system). Install on this computer
 from the DVD copies the system put together in memory (the disc's `filesystem.size` is what it copies); the DVD
-drive, and a stick holding the disc's file, are never offered. Sofa Box Imager burns it with `hdiutil burn`.
+drive, and a stick holding the disc's file, are never offered. EdgeFlash burns it with `hdiutil burn`.
 
 A mini PC (x86-64: an Intel Core, Celeron or N-series, an AMD Ryzen) is a PC: start it from the stick, then Install on this computer.
 Debian's own installer and `install.sh` (§2) still work too. Intel's or AMD's VA-API covers them (table above).

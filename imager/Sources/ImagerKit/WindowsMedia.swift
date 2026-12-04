@@ -1,7 +1,7 @@
 import Foundation
 
 /// A Windows installer ISO, as Microsoft makes them (Windows 7, 8.1, 10 and 11): what's in it, and whether a stick
-/// made from it starts BIOS PCs, UEFI PCs or both. Sofa Box Imager never downloads Windows: the owner brings the ISO
+/// made from it starts BIOS PCs, UEFI PCs or both. EdgeFlash never downloads Windows: the owner brings the ISO
 /// (Microsoft's own download page has Windows 10 and 11).
 public struct WindowsMedia: Equatable {
     public enum Version: String, Equatable {
@@ -120,7 +120,7 @@ public struct WindowsMedia: Equatable {
         case (6, 1): version = .seven
         case (6, 2), (6, 3): version = .eight
         case (10, _): version = (build ?? 0) >= 22000 ? .eleven : .ten
-        default: throw DetectError.notWindows("Windows \(major).\(minor) isn't one Sofa Box Imager makes sticks for")
+        default: throw DetectError.notWindows("Windows \(major).\(minor) isn't one EdgeFlash makes sticks for")
         }
         let arch: Arch
         switch first.arch {
@@ -198,7 +198,7 @@ public struct WindowsOptions: Equatable {
             "<component name=\"\(name)\" processorArchitecture=\"\(a)\" publicKeyToken=\"31bf3856ad364e35\" language=\"neutral\" versionScope=\"nonSxS\" xmlns:wcm=\"http://schemas.microsoft.com/WMIConfig/2002/State\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">"
         }
         var x = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
-        x += "<!-- Made by Sofa Box Imager for the switches ticked when this stick was written. -->\n"
+        x += "<!-- Made by EdgeFlash for the switches ticked when this stick was written. -->\n"
         x += "<unattend xmlns=\"urn:schemas-microsoft-com:unattend\">\n"
         if skipHardwareChecks {
             x += "  <settings pass=\"windowsPE\">\n    \(component("Microsoft-Windows-Setup"))\n      <RunSynchronous>\n"

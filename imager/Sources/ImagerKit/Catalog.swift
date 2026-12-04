@@ -3,7 +3,7 @@ import Foundation
 import FoundationNetworking
 #endif
 
-/// The other systems Sofa Box Imager writes: a short list we keep, each fetched from its project's own download site and
+/// The other systems EdgeFlash writes: a short list we keep, each fetched from its project's own download site and
 /// checked against that project's own list of SHA-256 sums, read fresh over HTTPS every time. Nothing here names a
 /// version: each entry finds its project's newest release itself, so the list doesn't go stale between our updates.
 public struct CatalogEntry: Identifiable, Equatable {
@@ -280,7 +280,7 @@ public enum RaspberryPiList {
 public struct URLSessionFetcher: CatalogFetcher {
     public var userAgent: String
 
-    public init(userAgent: String = "SofaBoxImager") { self.userAgent = userAgent }
+    public init(userAgent: String = "EdgeFlash") { self.userAgent = userAgent }
 
     func request(_ url: URL, method: String) throws -> URLRequest {
         guard url.scheme == "https" else { throw CatalogError.notHTTPS(url.absoluteString) }

@@ -50,7 +50,7 @@ public enum BurnerList {
 /// One DVD burned, start to finish:
 ///
 /// 1. Look at the burner again: it must be the one chosen, with a blank DVD big enough in it.
-/// 2. Download the disc's file (the list's `.iso`) to Sofa Box Imager's cache, and check its size and SHA-256 against
+/// 2. Download the disc's file (the list's `.iso`) to EdgeFlash's cache, and check its size and SHA-256 against
 ///    the list; one already there and right isn't downloaded again.
 /// 3. Burn it with macOS's own `hdiutil burn` (that drive only, the file as it is, no partition map added), which reads
 ///    the disc back and checks it against the file, then ejects it.
@@ -101,7 +101,7 @@ public final class BurnJob: @unchecked Sendable {     // its state is behind `lo
     }
 
     public static var defaultCache: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("SofaBoxImager")
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("SofaBoxImager")   // the name before EdgeFlash: kept, so a download already made is used
     }
 
     public func cancel() {
@@ -125,7 +125,7 @@ public final class BurnJob: @unchecked Sendable {     // its state is behind `lo
         stage(.checking)
         guard let now = find(burner.id) else { throw BurnError.gone }
         if let why = now.refusal(needs: card.extractSize) { throw BurnError.refused(why) }
-        let awake = SleepGuard(reason: "Burning a DVD with Sofa Box Imager")
+        let awake = SleepGuard(reason: "Burning a DVD with EdgeFlash")
         defer { awake.release() }
         let file = inPlace ? try unchanged() : try download(stage)
         if isCancelled { throw BurnError.cancelled }

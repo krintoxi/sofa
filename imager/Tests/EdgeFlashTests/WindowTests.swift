@@ -1,7 +1,7 @@
 import AppKit
 @testable import ImagerKit
 import ImagerMac
-@testable import SofaBoxImager
+@testable import EdgeFlash
 import SwiftUI
 import XCTest
 
@@ -224,12 +224,15 @@ final class WindowTests: XCTestCase {
             if let r = l.range(of: #"\s{2,}//\s.*$"#, options: .regularExpression) { return String(l[..<r.lowerBound]) }
             return l
         }.joined(separator: "\n")
-        XCTAssertTrue(text.contains("Sofa Box Imager"))
+        XCTAssertTrue(text.contains("EdgeFlash"))
+        XCTAssertFalse(text.contains("Sofa Box Imager"), "the app is EdgeFlash now")
         let info = try String(contentsOf: sources.appendingPathComponent("../Resources/Info.plist"), encoding: .utf8)
         XCTAssertFalse((text + info).contains("Raspberry Pi Imager"))
         XCTAssertFalse((text + info).lowercased().contains("internet archive"))
         XCTAssertFalse((text + info).lowercased().contains("archive.org"))
-        XCTAssertTrue(info.contains("<string>Sofa Box Imager</string>"))
+        XCTAssertTrue(info.contains("<string>EdgeFlash</string>"))
+        // Installed copies keep working and updating: the bundle id is the one macOS already knows.
+        XCTAssertTrue(info.contains("<string>uk.edgeventure.sofa-box-imager</string>"))
         // No OS customisation: nothing in the app writes a user, a password of its own, SSH or Wi-Fi settings onto a
         // card or a Linux stick. (The one setup file it can write is a Windows 11 stick's autounattend.xml, and only for
         // the switches the owner ticks: WindowsStickTests checks what's in it.)
