@@ -1798,10 +1798,13 @@ def browser_start():
 
 # ---------------------------------------------------------------- Sofa Shield (its list: boxos; the hosts file: sofa-box shield)
 _shield = {"lock": threading.Lock(), "busy": False}
+ON_A_BOX = os.path.realpath(HERE) == "/usr/local/lib/sofa-box"     # (installed: never a test's computer's own hosts file)
 
 
 def shield_run(*args, timeout=300):
     """`sofa-box shield ...` as root, one at a time."""
+    if not ON_A_BOX:
+        return 1, "not on a box"
     _shield["busy"] = True
     try:
         with _shield["lock"]:
@@ -6158,7 +6161,7 @@ def main():
     threading.Thread(target=watch_web_game, daemon=True, name="web-game").start()
     if os.environ.get("SOFA_BOX_NEWEST") != "0":
         threading.Thread(target=weekly_update.watch, daemon=True, name="weekly-update").start()   # (if it's switched on)
-    if os.path.realpath(HERE) == "/usr/local/lib/sofa-box":   # (installed on a box: never a test's computer's own hosts file)
+    if ON_A_BOX:
         threading.Thread(target=shield_keep, daemon=True, name="shield").start()
     if os.environ.get("SOFA_BOX_ICONS") != "0":
         apps.refresh_icons()                               # sharper app icons, once (boxos.ICONS_VERSION)

@@ -11,8 +11,13 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
+import urllib.error
 import urllib.request
+
+import tests  # noqa: F401  (sets Sofa up for the tests)
+from tests import test_sofa_box as box_tests
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BOX = os.path.join(ROOT, "deploy", "sofa-box")
@@ -265,6 +270,7 @@ class Agent(unittest.TestCase):
                          SOFA_BOX_CAPTIVE_PORT="0", SOFA_BOX_UINPUT="0", SOFA_BOX_HOSTS=cls.hosts, SOFA_BOX_PORT=str(cls.port))
         cls.ran = []
         cls.agent.run = lambda cmd, timeout=20: (cls.ran.append(cmd[3:]), (0, ""))[1]
+        cls.agent.ON_A_BOX = True                                                   # (as if installed: its helper stood in for)
         cls.httpd = cls.agent.Server(("127.0.0.1", cls.port), cls.agent.Handler)
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
 
@@ -323,10 +329,53 @@ class Agent(unittest.TestCase):
         self.assertEqual(got["allowed"], ["hulu.com"])
         self.assertEqual(self.ran[-1], ["shield", "allow", "hulu.com"])
 
-    def test_the_keeper_only_on_a_box(self):
+    def test_only_on_a_box(self):
+        """Never run on a computer that runs the tests (GitHub's machines run sudo without asking)."""
         text = read(BOX, "sofa-box-agent.py")
-        self.assertIn('if os.path.realpath(HERE) == "/usr/local/lib/sofa-box":', text)
-        self.assertIn('threading.Thread(target=shield_keep, daemon=True, name="shield").start()', text)
+        self.assertIn('ON_A_BOX = os.path.realpath(HERE) == "/usr/local/lib/sofa-box"', text)
+        self.assertIn('    if ON_A_BOX:\n        threading.Thread(target=shield_keep, daemon=True, name="shield").start()', text)
+        self.agent.ON_A_BOX = False
+        try:
+            self.assertEqual(self.agent.shield_run("on"), (1, "not on a box"))
+        finally:
+            self.agent.ON_A_BOX = True
+
+
+@unittest.skipUnless(box_tests.chrome(), "needs Chrome or Chromium")
+class SettingsPage(unittest.TestCase):
+    """Settings → Sofa Shield on the box's own home screen, in Chromium."""
+    setUpClass = box_tests.BoxBrowser.__dict__["setUpClass"]
+    tearDownClass = box_tests.BoxBrowser.__dict__["tearDownClass"]
+    apps = box_tests.BoxBrowser.__dict__["apps"]
+    page_value = box_tests.BoxBrowser.page_value
+
+    def until(self, expression, want, seconds=20):
+        end, got = time.time() + seconds, None
+        while time.time() < end:
+            try:
+                got = self.page_value("/box/home", expression)
+                if got == want:
+                    return got
+            except (StopIteration, OSError):
+                pass
+            time.sleep(0.3)
+        self.assertEqual(got, want, expression)
+
+    def test_how_it_is_the_sites_let_through_and_its_lists(self):
+        self.until("!!window.document.querySelector('.tabs a')", True, 90)
+        self.page_value("/box/home", "location.hash = '#/settings/shield'")
+        self.until("!!document.querySelector('#shieldAllow')", True)
+        self.assertEqual(self.page_value("/box/home", "document.querySelector('[data-shield]').getAttribute('aria-checked')"), "true")
+        self.assertEqual(self.page_value("/box/home", "document.querySelector('#shieldAllow h3').textContent"), "Sites let through")
+        self.assertEqual(self.page_value("/box/home", "document.querySelector('#shieldAllow .applist').textContent.trim()"), "None yet.")
+        self.assertTrue(self.page_value("/box/home", "!!document.querySelector('#shieldSite') && !!document.querySelector('[data-allow-typed]')"))
+        text = self.page_value("/box/home", "document.querySelector('#setPane').textContent")
+        self.assertIn("AdAway (CC BY 3.0)", text)
+        self.assertIn("tiuxo's ads list (CC BY 4.0)", text)
+        web = [a for a in self.apps()["apps"] if a.get("kind") == "web"]
+        offered = self.page_value("/box/home", "[...document.querySelectorAll('#shieldAllow [data-allow]')].map(b => b.dataset.allow).join(' ')")
+        for a in web[:3]:
+            self.assertIn(boxos.shield_site(a["url"]), offered.split())
 
 
 if __name__ == "__main__":

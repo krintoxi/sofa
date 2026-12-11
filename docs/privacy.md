@@ -45,7 +45,7 @@ and sites you open on it:
 |---|---|---|
 | Is a newer Sofa Box OS out? | GitHub, once a day (reads two small files: the newest version and the stable one, and checks the stable version's release exists) | — |
 | Featured public Sofas | GitHub, once a day | — |
-| Sofa Shield's blocklist | GitHub (StevenBlack's list), once a week | Settings → Sofa Shield |
+| Sofa Shield's blocklist | GitHub (StevenBlack's list and the eleven lists in it it keeps to), once a week | Settings → Sofa Shield |
 | Update the box | GitHub, when you press it, or once a week at night if **Update by itself every week** is on (off unless you switch it on) | Settings → Software |
 | App Store icons | each app's own site, once, the first time the store is opened | — |
 | Games from Get more games | Raspberry Pi OS's archives (Debian's and Raspberry Pi's), only when you install one; AssaultCube also gets its maps from its own releases on GitHub as it installs. Once on the box, the games play offline | Don't install them |

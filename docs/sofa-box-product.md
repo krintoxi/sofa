@@ -57,7 +57,7 @@ has what each one sends):
 |---|---|---|
 | Free public Sofas list | raw.githubusercontent.com (this repo's `deploy/sofa-box/servers.json`) | once a day |
 | App icons | each app's own website | the first time the App Store opens |
-| Sofa Shield's blocklist | raw.githubusercontent.com (StevenBlack/hosts) | once a week |
+| Sofa Shield's blocklist | raw.githubusercontent.com (StevenBlack/hosts: its list and eleven of the lists in it) | once a week |
 | The time | the Debian time servers (NTP) | at start |
 | Is a newer version out? | raw.githubusercontent.com (this repo's `deploy/sofa-box/VERSION` and `STABLE`), and the stable version's release | once a day |
 | Updates | GitHub (this repo) | when someone presses **Update the box**, or once a week at night if **Update by itself every week** is switched on (Stable only) |

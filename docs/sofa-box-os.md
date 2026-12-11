@@ -64,7 +64,9 @@ sofa-box-agent.py (127.0.0.1:8091) + boxos.py: the home screen, apps.json, the s
 - **Memory:** at most 4 app tabs stay open; opening a fifth closes the one used longest ago that
   isn't playing sound.
 - **Ad blocking ("Sofa Shield"):** a hosts blocklist for the whole box, refreshed weekly through a
-  root helper (`sofa-box shield on|off|update`); on/off in Settings, with how many were blocked.
+  root helper (`sofa-box shield on|off|update|allow`); on/off in Settings, with how many sites it keeps out and the
+  day of its list, and the sites let through. Its list: StevenBlack's, kept to the lists in it whose licences let a
+  product carry them (`boxos.SHIELD_SOURCES`); names in `shield-allow.txt` are always let through.
 - **Installed apps:** `~/.config/sofa-box/apps.json`; icons in `~/.config/sofa-box/icons/` (from the
   site's manifest, apple-touch-icon or favicon).
 - **Store catalogue:** `deploy/sofa-box/store.json` (curated; DRM ones say so). DRM (Netflix, Disney+,
