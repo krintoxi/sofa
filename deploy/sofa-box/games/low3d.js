@@ -2813,6 +2813,9 @@ UI.prototype = {
     this.quad(P(-1, -1, 1), P(-1, -1, 0), P(1, -1, 1), P(1, -1, 0), P(1, 1, 1), P(1, 1, 0), P(-1, 1, 1), P(-1, 1, 0), 32, 40, 48, 56, col, a);
   },
   width(s, k) { return this.L.width(String(s), k); },
+  // the biggest whole k, k at most, at which a line is no wider than room (1 at the least): a line that's crisp on a
+  // wide picture and still on the screen on a narrower one (a 4:3 tablet, a TV's 720 lines)
+  fit(s, k, room) { s = String(s); k = Math.max(1, Math.round(k || 1)); while (k > 1 && this.L.width(s, k) > room) k--; return k; },
   // a line of text, its top left at x y, each of the font's pixels k of the picture's (a whole number); align: 0 from
   // x, 0.5 centred on it, 1 ending at it; shade: a dark copy behind (a colour)
   text(s, x, y, k, col, a, align, shade) {

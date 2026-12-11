@@ -362,7 +362,8 @@ function movePlayer(p, mx, my, dt) {
   // two thieves stay on one screen: neither walks off the other's
   const o = PL.find(q => q !== p && !q.caught);
   if (o) { if (Math.abs(p.x + dx - o.x) > VW - 40 && Math.abs(p.x + dx - o.x) > Math.abs(p.x - o.x)) dx = 0; if (Math.abs(p.y + dy - o.y) > VH - 40 && Math.abs(p.y + dy - o.y) > Math.abs(p.y - o.y)) dy = 0; }
-  const R = 5, hits = (x, y) => { for (const [ox, oy] of [[-R, -3], [R, -3], [-R, 4], [R, 4]]) { const [tx, ty] = tileOf(x + ox, y + oy), c = ty * L.W + tx; if (solid(L.t[c])) return c; } return -1; };
+  // (past the map's edge is wall: the exit is on its last row, and a thief who walked on past it left the map)
+  const R = 5, hits = (x, y) => { for (const [ox, oy] of [[-R, -3], [R, -3], [-R, 4], [R, 4]]) { const [tx, ty] = tileOf(x + ox, y + oy), c = ty * L.W + tx; if (tx < 0 || ty < 0 || tx >= L.W || ty >= L.Hh) return L.t.length; if (solid(L.t[c])) return c; } return -1; };
   // blocked one way, a corner slides it round: nudged towards the middle of its tile across the way it's going
   const cxT = Math.floor(p.x / TS) * TS + 8, cyT = Math.floor(p.y / TS) * TS + 8;
   let h = hits(p.x + dx, p.y);
@@ -375,7 +376,7 @@ function bump(p, c) {                                // walking into a closed do
   if (L.t[c] === DOOR) { L.t[c] = OPEN; retile(L, c % L.W, (c / L.W) | 0); dirtyLight = true; noise(p.x, p.y, 1.5 * floorK(p)); play("door", p.x); }
   else if (L.t[c] === LOCK && !p.lockMsg) { say(p, INV.picks ? "HOLD " + G.label("a") + " TO PICK THE LOCK" : "LOCKED: NO PICKS LEFT", 1.5); p.lockMsg = 1; }
 }
-const floorK = p => { const [tx, ty] = tileOf(p.x, p.y); return FLOORS[L.fl[ty * L.W + tx]].k; };
+const floorK = p => { const [tx, ty] = tileOf(p.x, p.y); return (FLOORS[L.fl[ty * L.W + tx]] || FLOORS[1]).k; };
 function say(p, m, t) { p.msg = m; p.msgT = t || 2; }
 function interactables(p) {                          // what's in reach: the tile it's on, the one it faces, those round it
   const [tx, ty] = tileOf(p.x, p.y), d = dirOf(p.a), f = [[0, 1], [0, -1], [-1, 0], [1, 0]][d];

@@ -1080,9 +1080,10 @@ function drawHUD(now, w, h, solid) {
   }
   if (sayText) {
     const cut = sayText.indexOf("<small>"), a = cut < 0 ? sayText : sayText.slice(0, cut), b = cut < 0 ? "" : sayText.slice(cut + 7).replace("</small>", "");
-    const k1 = a.length > 12 ? 3 * S : 5 * S, sy = Math.round(h * 0.24);
+    // (each line as big as fits across the picture, inside its margins: the second one ran off both sides of a TV)
+    const room = w - 4 * M, k1 = ui.fit(a.toUpperCase(), a.length > 12 ? 3 * S : 5 * S, room), k2 = ui.fit(b.toUpperCase(), 2 * S, room), sy = Math.round(h * 0.24);
     if (a) ui.text(a.toUpperCase(), w / 2, sy, k1, a === "Go!" ? GREEN : BONE, 1, 0.5, PINK);
-    if (b) ui.text(b.toUpperCase(), w / 2, sy + 7 * k1 + 3 * S, 2 * S, BONE, 0.95, 0.5, INK);
+    if (b) ui.text(b.toUpperCase(), w / 2, sy + 7 * k1 + 3 * S, k2, BONE, 0.95, 0.5, INK);
   }
   ui.end();
 }
