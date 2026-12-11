@@ -235,6 +235,29 @@ class WhatTheInstallerCarries(unittest.TestCase):
         self.assertIn(self.deps.FFMPEG["source"], source)
         self.assertIn("GNU General Public License", source)
 
+    def test_certificate_authorities_and_where_from(self):
+        pem = os.path.join(self.dir, "cacert.pem")
+        with open(pem, "w") as f:
+            f.write("## Bundle of CA Root Certificates\n-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----\n")
+        dest = os.path.join(self.dir, "vendor", "certs")
+        self.deps.unpack_certs(pem, dest)
+        self.assertEqual(sorted(os.listdir(dest)), ["SOURCE.txt", "cacert.pem"])
+        with open(os.path.join(dest, "SOURCE.txt"), encoding="utf-8") as f:
+            source = f.read()
+        self.assertIn(self.deps.CERTS["url"], source)
+        self.assertIn("Mozilla Public License", source)
+
+    def test_the_server_checks_certificates_with_mozillas_list_too(self):
+        """A new Windows has a few dozen authorities and fetches the rest only for its own programs: TMDB's and
+        archive.org's certificates couldn't be checked by Sofa's Python. The server gets Mozilla's list beside them."""
+        pem = os.path.join(self.dir, "cacert.pem")
+        open(pem, "w").close()
+        env = winapp.server_env({"PATH": "x"}, certs=pem)
+        self.assertEqual((env["SSL_CERT_FILE"], env["PYTHONUTF8"], env["PATH"]), (pem, "1", "x"))
+        self.assertEqual(winapp.server_env({"SSL_CERT_FILE": "mine.pem"}, certs=pem)["SSL_CERT_FILE"], "mine.pem")
+        self.assertNotIn("SSL_CERT_FILE", winapp.server_env({}, certs=os.path.join(self.dir, "none.pem")))
+        self.assertEqual(winapp.CERTS, os.path.join(winapp.APP, "vendor", "certs", "cacert.pem"))
+
     def test_a_download_that_isnt_the_one_is_refused(self):
         path = os.path.join(self.dir, "thing.zip")
         with open(path, "wb") as f:
@@ -259,7 +282,7 @@ class WhatTheInstallerCarries(unittest.TestCase):
             self.assertIn('Name: "{app}\\%s"' % name, iss)
 
     def test_pinned_versions_have_hashes(self):
-        for spec in (self.deps.PYTHON, self.deps.FFMPEG):
+        for spec in (self.deps.PYTHON, self.deps.FFMPEG, self.deps.CERTS):
             self.assertRegex(spec["sha256"], r"^[0-9a-f]{64}$")
             self.assertTrue(spec["url"].startswith("https://"))
             self.assertIn(spec["version"], spec["url"])
@@ -279,6 +302,104 @@ class FirstRun(unittest.TestCase):
             self.assertTrue(os.path.isdir(os.path.join(media_dir, "Inbox")))
             self.assertFalse(winapp.set_library(os.path.join(root, "Elsewhere")))     # settings there already: kept
         config.load()                                                                  # (the tests' own settings back)
+
+
+class TheHomeNetwork(unittest.TestCase):
+    """Windows 11 starts a new network as Public, and Windows Firewall then keeps phones and TVs out (Sofa's rule is for
+    private networks only): the app finds out from Windows and says so (winapp.read_networks, menu_lines, tip_text)."""
+
+    ANSWER = "net|11|Public|Network\nnet|7|Private|Home WiFi\nip|11|10.0.2.15\nip|7|192.168.1.20\nip|1|127.0.0.1\n"
+
+    def test_the_network_phones_use(self):
+        self.assertEqual(winapp.read_networks(self.ANSWER, "192.168.1.20"), {"category": "Private", "name": "Home WiFi"})
+        self.assertEqual(winapp.read_networks(self.ANSWER, "10.0.2.15"), {"category": "Public", "name": "Network"})
+        self.assertEqual(winapp.read_networks(self.ANSWER, "172.16.0.9")["category"], "Public")      # (the first listed)
+        self.assertIsNone(winapp.read_networks("", "10.0.2.15"))
+        self.assertEqual(winapp.read_networks("net|3|Private|Mine | yours\n", None)["name"], "Mine | yours")
+
+    def test_public_keeps_them_out(self):
+        self.assertTrue(winapp.kept_out({"category": "Public", "name": "Network"}))
+        for other in ({"category": "Private"}, {"category": "DomainAuthenticated"}, None):
+            self.assertFalse(winapp.kept_out(other))
+
+    def test_the_menu_says_so_and_offers_the_setting(self):
+        public = {"category": "Public", "name": "Network 2"}
+        lines = winapp.menu_lines("running", ["10.0.2.15"], 8090, public)
+        self.assertEqual(lines[0], (winapp.ID_STATE, "Sofa %s is running" % winapp.__version__))
+        self.assertIn("this network as Public", lines[1][1])                # ("Network 2" is Windows' own name)
+        self.assertEqual(lines[2][0], winapp.ID_NETWORK)
+        self.assertNotIn("http://", " ".join(label for _i, label in lines))
+        self.assertIn("on this PC only", winapp.tip_text("running", ["10.0.2.15"], 8090, public))
+        home = {"category": "Private", "name": "Home WiFi"}
+        lines = winapp.menu_lines("running", ["192.168.1.20"], 8090, home)
+        self.assertEqual(lines[1], (winapp.ID_ADDRESS, "Phones and TVs at home: http://192.168.1.20:8090"))
+        self.assertNotIn(winapp.ID_NETWORK, [i for i, _label in lines])
+        self.assertEqual(winapp.tip_text("running", ["192.168.1.20"], 8090, home), "Sofa is running at http://192.168.1.20:8090")
+        self.assertEqual(winapp.tip_text("starting", ["192.168.1.20"], 8090, home), "Sofa is starting")
+        self.assertIn("\u201cCaf\u00e9\u201d", winapp.network_words({"category": "Public", "name": "Caf\u00e9"}))
+        self.assertEqual(len(winapp.menu_lines("running", [], 8090, None)), 1)                # (not known yet: no line)
+
+
+class SettingsApps(unittest.TestCase):
+    def test_what_settings_reads(self):
+        self.assertEqual(winapp.version_values("1.5.52"), {"DisplayVersion": "1.5.52", "MajorVersion": 1, "MinorVersion": 5})
+        self.assertEqual(winapp.version_values("2")["MinorVersion"], 0)
+        self.assertTrue(winapp.UNINSTALL_KEY.endswith("{61DF8341-AA47-4BAA-8C9B-F30F17A92050}_is1"))
+        with open(os.path.join(ROOT, "deploy", "windows", "sofa.iss"), encoding="utf-8") as f:
+            self.assertIn("AppId={{61DF8341-AA47-4BAA-8C9B-F30F17A92050}", f.read())     # (the same entry)
+
+
+class TheInstallersPages(unittest.TestCase):
+    """deploy/windows/sofa.iss as a person sees it, and what it asks Windows for."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(ROOT, "deploy", "windows", "sofa.iss"), encoding="utf-8") as f:
+            cls.iss = f.read()
+
+    def test_no_ampersand_is_eaten(self):
+        """A lone & on a wizard page underlines the next letter and disappears ("Network  internet"): && is one &."""
+        import re
+        pages = self.iss[self.iss.index("procedure InitializeWizard;"):self.iss.index("function ShouldSkipPage")]
+        texts = re.findall(r"'((?:[^']|'')*)'", pages)
+        texts += re.findall(r'Description: "([^"]*)"', self.iss) + re.findall(r"^\w*Label=(.*)$", self.iss, re.M)
+        self.assertTrue(texts)
+        for text in texts:
+            self.assertNotRegex(text, r"(?<!&)&(?!&)", text)
+        self.assertIn("Network && internet", pages)
+
+    def test_the_firewall_rules(self):
+        """Private networks may reach Sofa; public ones may not, and Windows is told, so it doesn't ask about Python;
+        rules for Sofa's Python that Windows made itself go first (a block wins over an allow) and on uninstall."""
+        self.assertIn("action=allow enable=yes profile=private", self.iss)
+        self.assertIn("action=block enable=yes profile=public", self.iss)
+        self.assertEqual(self.iss.count("delete rule name=all dir=in program="), 2)       # installing, uninstalling
+        self.assertIn("RunElevated(netsh, '-f \"' + script + '\"')", self.iss)            # "Network Command Shell"
+        self.assertIn("Network Command Shell", self.iss)
+
+    def test_the_licence_page_wraps_by_itself(self):
+        spec = importlib.util.spec_from_file_location("windows_build", os.path.join(ROOT, "tools", "windows-build.py"))
+        build = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(build)
+        with open(os.path.join(ROOT, "LICENSE"), encoding="utf-8") as f:
+            text = f.read()
+        page = build.wizard_text(text)
+        self.assertEqual(page.split(), text.split())                                  # every word, in order
+        self.assertIn("share this software for any noncommercial purpose", page)        # (one line, not "for" / "any")
+        self.assertTrue(page.startswith("Required Notice: Copyright (c) 2026 EdgeVenture (https://www.edgeventure.uk)\n"))
+        self.assertIn("\n# PolyForm Noncommercial License 1.0.0\n", page)
+        self.assertIn("..\\..\\build\\windows\\LICENSE.txt", self.iss)
+
+    def test_its_pictures(self):
+        """Sofa's own pictures in the wizard (not Inno Setup's box): 24-bit BMPs, bottom-up, at 100% and 200%."""
+        import struct
+        for name, size in (("wizard-100.bmp", (164, 314)), ("wizard-200.bmp", (328, 628)),
+                           ("wizard-small-100.bmp", (55, 55)), ("wizard-small-200.bmp", (110, 110))):
+            with open(os.path.join(ROOT, "deploy", "windows", name), "rb") as f:
+                head = f.read(30)
+            self.assertEqual(head[:2], b"BM", name)
+            self.assertEqual(struct.unpack("<iiHH", head[18:30]), size + (1, 24), name)
+            self.assertIn(name, self.iss)
 
 
 class WhatsSkippedOnWindows(unittest.TestCase):
@@ -463,6 +584,34 @@ class TheApp(unittest.TestCase):
         finally:
             if app.poll() is None:
                 app.kill()
+
+    def test_settings_apps_says_the_version_that_runs(self):
+        import winreg
+        key = r"Software\SofaTest\Uninstall\Sofa_is1"
+        try:
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as k:
+                winreg.SetValueEx(k, "InstallLocation", 0, winreg.REG_SZ, winapp.APP + "\\")
+                winreg.SetValueEx(k, "DisplayVersion", 0, winreg.REG_SZ, "1.5.49")
+            self.assertTrue(winapp.note_version("1.5.52", key=key))
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+                self.assertEqual(winreg.QueryValueEx(k, "DisplayVersion")[0], "1.5.52")
+                self.assertEqual(winreg.QueryValueEx(k, "MinorVersion")[0], 5)
+            self.assertFalse(winapp.note_version("1.5.52", key=key))                     # already so
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as k:                   # another Sofa's entry
+                winreg.SetValueEx(k, "InstallLocation", 0, winreg.REG_SZ, r"C:\Elsewhere\Sofa")
+            self.assertFalse(winapp.note_version("1.5.53", key=key))
+            self.assertFalse(winapp.note_version("1.5.53", key=r"Software\SofaTest\Nothing"))
+        finally:
+            for k in (key, r"Software\SofaTest\Uninstall", r"Software\SofaTest"):
+                try:
+                    winreg.DeleteKey(winreg.HKEY_CURRENT_USER, k)
+                except OSError:
+                    pass
+
+    def test_windows_says_what_the_network_is(self):
+        network = winapp.home_network()
+        self.assertIsNotNone(network, "PowerShell's Get-NetConnectionProfile said nothing")
+        self.assertIn(network["category"], ("Public", "Private", "DomainAuthenticated"))
 
     def test_start_with_windows(self):
         import winreg

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""What Sofa for Windows brings along: Python and ffmpeg, downloaded once and checked byte for byte.
+"""What Sofa for Windows brings along: Python, ffmpeg and a list of certificate authorities, downloaded once and
+checked byte for byte.
 
     python tools/windows-deps.py --ffmpeg            vendor/ffmpeg/bin (ffmpeg.exe, ffprobe.exe and their DLLs)
     python tools/windows-deps.py --python            vendor/python (Python's own embeddable build, pythonw.exe too)
-    python tools/windows-deps.py --python --ffmpeg   both (what the installer carries)
+    python tools/windows-deps.py --certs             vendor/certs/cacert.pem (Mozilla's certificate authorities)
+    python tools/windows-deps.py --python --ffmpeg --certs     all three (what the installer carries)
 
 Both come from where their makers publish them, at a fixed version and with the SHA-256 written below, so a
 download that isn't exactly that file is refused. To move to a newer version: change the version, the address and
@@ -15,6 +17,11 @@ jobs run.
 - ffmpeg: Gyan Doshi's "full, shared" Windows build of a released ffmpeg (the one ffmpeg.org links to for Windows):
   libx264, chromaprint for Skip Intro, and the GPU encoders. GPL v3; its licence and where its source is are put
   beside it (vendor/ffmpeg/LICENSE.txt, SOURCE.txt). ffplay isn't taken: Sofa never opens a window.
+- Certificate authorities: Mozilla's list, as curl publishes it (cacert.pem, MPL 2.0). Python checks a website's
+  certificate against Windows' own list, and a newly installed Windows holds only a few dozen authorities: it
+  fetches the others when its own programs (Edge, say) first need them, which Python never makes it do. Found on a
+  new Windows 11: api.themoviedb.org, archive.org and python.org couldn't be checked. The Sofa app points the server
+  at this file too (SSL_CERT_FILE, sofa/winapp.py), so Windows' list and Mozilla's both count.
 
 Downloads are kept in build/windows/downloads (or --cache) so a second run doesn't fetch them again. Only the standard
 library; runs on any computer (the files are unpacked, never run).
@@ -40,6 +47,11 @@ FFMPEG = {
     "sha256": "8d31e162f1616e37aab3fa2db991b97e1b8dbeb1c8465fd81a81be16ff91b328",
     "source": "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz",
     "build": "https://www.gyan.dev/ffmpeg/builds/ (full build, shared libraries)",
+}
+CERTS = {
+    "version": "2026-12-03",
+    "url": "https://curl.se/ca/cacert-2026-12-03.pem",
+    "sha256": "e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12",
 }
 
 
@@ -129,21 +141,39 @@ def unpack_ffmpeg(archive, dest):
                 % (FFMPEG["version"], FFMPEG["build"], FFMPEG["url"], FFMPEG["sha256"], FFMPEG["source"]))
 
 
+def unpack_certs(pem, dest):
+    """dest/cacert.pem, and where it's from."""
+    _fresh(dest)
+    shutil.copyfile(pem, os.path.join(dest, "cacert.pem"))
+    with open(os.path.join(dest, "SOURCE.txt"), "w", encoding="utf-8", newline="\r\n") as f:
+        f.write("The certificate authorities Mozilla's Firefox trusts, as of %s, as curl publishes them.\n\n"
+                "Downloaded from: %s\n"
+                "SHA-256 of that download: %s\n"
+                "Updated versions: https://curl.se/docs/caextract.html\n\n"
+                "Sofa checks websites' certificates against Windows' own list and this one. The file is under the\n"
+                "Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/), as its own first lines say.\n"
+                % (CERTS["version"], CERTS["url"], CERTS["sha256"]))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--python", action="store_true", help="put Python in <vendor>/python")
     ap.add_argument("--ffmpeg", action="store_true", help="put ffmpeg in <vendor>/ffmpeg")
+    ap.add_argument("--certs", action="store_true", help="put the certificate authorities in <vendor>/certs")
     ap.add_argument("--vendor", default=os.path.join(APP, "vendor"), help="where (default: vendor/ in this folder)")
     ap.add_argument("--cache", default=os.path.join(APP, "build", "windows", "downloads"), help="keep downloads here")
     args = ap.parse_args(argv)
-    if not (args.python or args.ffmpeg):
-        ap.error("say what to fetch: --python, --ffmpeg or both")
+    if not (args.python or args.ffmpeg or args.certs):
+        ap.error("say what to fetch: --python, --ffmpeg, --certs")
     if args.python:
         unpack_python(fetch(PYTHON, args.cache), os.path.join(args.vendor, "python"))
         print("Python %s in %s" % (PYTHON["version"], os.path.join(args.vendor, "python")), flush=True)
     if args.ffmpeg:
         unpack_ffmpeg(fetch(FFMPEG, args.cache), os.path.join(args.vendor, "ffmpeg"))
         print("ffmpeg %s in %s" % (FFMPEG["version"], os.path.join(args.vendor, "ffmpeg")), flush=True)
+    if args.certs:
+        unpack_certs(fetch(CERTS, args.cache), os.path.join(args.vendor, "certs"))
+        print("Certificate authorities of %s in %s" % (CERTS["version"], os.path.join(args.vendor, "certs")), flush=True)
     return 0
 
 

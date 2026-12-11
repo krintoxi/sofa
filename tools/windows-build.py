@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Sofa for Windows, put together for the installer: build/windows/Sofa holds what goes on the PC.
 
-    python tools/windows-build.py                  build/windows/Sofa, and build/windows/installed-commit
+    python tools/windows-build.py                  build/windows/Sofa, build/windows/installed-commit and LICENSE.txt
     iscc /DAppVersion=<version> deploy\\windows\\sofa.iss      (on Windows: the installer, from that folder)
 
 What's in it: Sofa's code, exactly the parts an update replaces (CODE, the same list as sofa/updater.py's), and in
@@ -62,10 +62,33 @@ def stage(out, cache=None):
     cache = cache or os.path.join(out, "downloads")
     d.unpack_python(d.fetch(d.PYTHON, cache), os.path.join(vendor, "python"))
     d.unpack_ffmpeg(d.fetch(d.FFMPEG, cache), os.path.join(vendor, "ffmpeg"))
+    d.unpack_certs(d.fetch(d.CERTS, cache), os.path.join(vendor, "certs"))
     sha = commit()
     with open(os.path.join(out, "installed-commit"), "w", encoding="utf-8") as f:
         f.write(sha)                     # (data\installed-commit on the PC: Server → Updates says which commit runs)
+    with open(os.path.join(APP, "LICENSE"), encoding="utf-8") as f:
+        text = f.read()
+    with open(os.path.join(out, "LICENSE.txt"), "w", encoding="utf-8-sig", newline="\r\n") as f:
+        f.write(wizard_text(text))       # (the installer's licence page: deploy/windows/sofa.iss, LicenseFile)
     return dest
+
+
+def wizard_text(text):
+    """A text as the installer's licence page shows it: each paragraph on one line, so the page wraps it to its own
+    width. (Lines broken at 110 characters, as in LICENSE, break again in the page's narrower box: "for" / "any".)
+    Headings, quotes and list items stay lines of their own."""
+    out, para = [], []
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith(("#", ">", "- ", "* ", "<")) or re.match(r"\s*\d+\.\s", line):
+            if para:
+                out.append(" ".join(para))
+                para = []
+            out.append(line.rstrip())
+        else:
+            para.append(line.strip())
+    if para:
+        out.append(" ".join(para))
+    return "\n".join(out).rstrip("\n") + "\n"
 
 
 def main(argv=None):

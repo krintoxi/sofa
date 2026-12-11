@@ -100,7 +100,7 @@ jobs:
           "-- installing, as an IT person would (no questions)"
           $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LIBRARY=`"$media`"", "/LOG=`"$env:RUNNER_TEMP\install.log`"" -Wait -PassThru
           if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\install.log" -Tail 60; throw "setup ended with $($p.ExitCode)" }
-          foreach ($f in "sofa.py", "sofa\winapp.py", "vendor\python\pythonw.exe", "vendor\ffmpeg\bin\ffmpeg.exe", "vendor\ffmpeg\bin\ffprobe.exe", "vendor\ffmpeg\LICENSE.txt", "unins000.exe", "data\installed-commit") {
+          foreach ($f in "sofa.py", "sofa\winapp.py", "vendor\python\pythonw.exe", "vendor\ffmpeg\bin\ffmpeg.exe", "vendor\ffmpeg\bin\ffprobe.exe", "vendor\ffmpeg\LICENSE.txt", "vendor\certs\cacert.pem", "unins000.exe", "data\installed-commit") {
             if (-not (Test-Path (Join-Path $app $f))) { throw "missing after install: $f" }
           }
           $run = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run").Sofa
@@ -109,6 +109,11 @@ jobs:
           if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath("Programs")) "Sofa.lnk"))) { throw "no Start menu entry" }
           netsh advfirewall firewall show rule name=Sofa verbose
           if ($LASTEXITCODE -ne 0) { throw "no firewall rule" }
+          $rules = Get-NetFirewallRule -DisplayName Sofa
+          if (-not ($rules | Where-Object { $_.Action -eq "Allow" -and "$($_.Profile)" -eq "Private" })) { throw "no allow rule for private networks" }
+          if (-not ($rules | Where-Object { $_.Action -eq "Block" -and "$($_.Profile)" -eq "Public" })) { throw "no block rule for public networks" }
+          $entry = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{61DF8341-AA47-4BAA-8C9B-F30F17A92050}_is1"
+          Set-ItemProperty $entry -Name DisplayVersion -Value "0.0.1"        # as if Server -> Updates had moved on since
 
           "-- the installed Python finds Sofa and its ffmpeg (chromaprint for Skip Intro too)"
           & "$py\python.exe" -X utf8 -c "from sofa import media; print(media.tool('ffmpeg')); print(media.ffmpeg_version())"
@@ -127,6 +132,13 @@ jobs:
           if (-not (Test-Path (Join-Path $media "Inbox"))) { throw "no Inbox folder" }
           & "$py\python.exe" "$tray" --status
           if ($LASTEXITCODE -ne 0) { throw "--status says it isn't running" }
+          $shown = (Get-ItemProperty $entry).DisplayVersion
+          "Settings -> Apps: Sofa $shown"
+          if ($shown -ne $env:SOFA_VERSION) { throw "Settings -> Apps says $shown, not the $env:SOFA_VERSION that runs" }
+          for ($i = 0; $i -lt 45 -and -not (Select-String -Path (Join-Path $app "data\sofa.log") -Pattern "Sofa app: Windows has" -Quiet); $i++) { Start-Sleep 2 }
+          $net = Select-String -Path (Join-Path $app "data\sofa.log") -Pattern "Sofa app: Windows has"
+          if (-not $net) { throw "the app never said what the network is" }
+          $net.Line
 
           "-- quit, as the menu's Quit does"
           & "$py\python.exe" "$tray" --quit
@@ -134,6 +146,9 @@ jobs:
           Start-Sleep 2
           if (Answers) { throw "still answering after Quit" }
           Get-Content (Join-Path $app "data\sofa.log") -Tail 25
+
+          "-- a rule Windows would have made for Sofa's Python itself (its own question, answered Cancel): it goes too"
+          New-NetFirewallRule -DisplayName python.exe -Direction Inbound -Action Block -Profile Private -Program "$py\python.exe" | Out-Null
 
           "-- uninstalling (no questions: data\ is kept)"
           Start-Process (Join-Path $app "unins000.exe") -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
@@ -145,6 +160,7 @@ jobs:
           if ((Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run").Sofa) { throw "Start with Windows left behind" }
           netsh advfirewall firewall show rule name=Sofa | Out-Null
           if ($LASTEXITCODE -eq 0) { throw "the firewall rule was left behind" }
+          if (Get-NetFirewallApplicationFilter -Program "$py\python.exe" -ErrorAction SilentlyContinue) { throw "a firewall rule for Sofa's Python was left behind" }
           if (-not (Test-Path (Join-Path $media "Inbox"))) { throw "the library was touched" }
           "Installed, ran, quit and uninstalled cleanly."
           exit 0

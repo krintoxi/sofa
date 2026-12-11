@@ -1,12 +1,13 @@
 ; Sofa for Windows: the installer (Inno Setup 6). Built on GitHub's Windows machines by .github/workflows/windows.yml:
 ;
-;     python tools\windows-build.py                         (build\windows\Sofa: Sofa's code, vendor\python, vendor\ffmpeg)
+;     python tools\windows-build.py                         (build\windows\Sofa: Sofa's code, vendor\python, vendor\ffmpeg;
+;                                                           build\windows\LICENSE.txt: the licence as the wizard shows it)
 ;     iscc /DAppVersion=1.5.9 deploy\windows\sofa.iss       (build\windows\sofa-1.5.9-windows-x64-setup.exe)
 ;
 ; Sofa is installed for the person installing it, with no administrator needed, in %LOCALAPPDATA%\Programs\Sofa:
 ; Sofa updates its own code in place (Server -> Updates, sofa/updater.py), so its folder has to be theirs. Two things
-; are Windows' own settings and need an administrator's yes, asked once, together: the firewall rule (explained on
-; its own page) and, when ticked, long paths. Signing: deploy/windows/README.md.
+; are Windows' own settings and need an administrator's yes, asked once, together: the firewall rules (explained on
+; their own page) and, when ticked, long paths. Signing: deploy/windows/README.md.
 ;
 ; Silent installs (an IT person, the workflow's own check): /VERYSILENT /SUPPRESSMSGBOXES, and
 ;     /LIBRARY="D:\Media"    where the library goes on a first install (default: %USERPROFILE%\Entertainment)
@@ -46,7 +47,9 @@ WizardStyle=modern
 SetupIconFile=sofa.ico
 UninstallDisplayIcon={app}\deploy\windows\sofa.ico
 UninstallDisplayName=Sofa
-LicenseFile=..\..\LICENSE
+LicenseFile=..\..\build\windows\LICENSE.txt
+WizardImageFile=wizard-100.bmp,wizard-200.bmp
+WizardSmallImageFile=wizard-small-100.bmp,wizard-small-200.bmp
 OutputDir=..\..\build\windows
 OutputBaseFilename=sofa-{#AppVersion}-windows-x64-setup
 Compression=lzma2/max
@@ -63,6 +66,9 @@ SignedUninstaller=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Messages]
+FinishedLabel=Sofa is installed. It runs from its icon in the notification area, by the clock (at first behind the ^ arrow there: drag it out to keep it in view). Click the icon to open Sofa; right-click it for its menu.
 
 [Tasks]
 Name: "startup"; Description: "Start Sofa when I sign in to Windows (it waits in the notification area, by the clock)"
@@ -170,12 +176,13 @@ begin
     'Your TVs, phones, tablets and the Sofa apps open Sofa over your home network: Sofa answers on port 8090 and ' +
     'tells the devices at home that it''s there (SSDP for TVs, Bonjour for the apps). Windows Firewall blocks all ' +
     'of that until it''s allowed.' + #13#10#13#10 +
-    'Ticked, Sofa adds one rule to Windows Firewall: Sofa''s own copy of Python, in Sofa''s folder, may accept ' +
-    'connections on private networks (what Windows calls a home network), never on public ones such as a cafe''s ' +
-    'Wi-Fi. Windows asks for an administrator''s permission once, next. Nothing else on this computer is opened.' + #13#10#13#10 +
-    'Not ticked, Sofa still works on this computer (http://localhost:8090), and Windows shows its own question ' +
-    'when Sofa starts. If Windows has your home network as Public, set it to Private: Settings, Network & ' +
-    'internet, your network.',
+    'Ticked, Sofa''s own copy of Python, in Sofa''s folder, may accept connections on private networks (what ' +
+    'Windows calls a home network), never on public ones such as a cafe''s Wi-Fi. Windows asks once whether ' +
+    '"Network Command Shell" may make changes: that''s Windows'' own firewall tool adding this. Nothing else on ' +
+    'this computer is opened.' + #13#10#13#10 +
+    'Windows 11 starts every new network as Public. If yours is, Sofa''s icon says so and opens the setting ' +
+    '(Settings, Network && internet, your network: Private). Not ticked, Sofa still works on this computer ' +
+    '(http://localhost:8090), and Windows asks about Python itself when Sofa starts.',
     False, False);
   FirewallPage.Add('Allow Sofa on private (home) networks');
   FirewallPage.Values[0] := True;
@@ -184,6 +191,23 @@ end;
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := (PageID = LibraryPage.ID) and not FirstInstall;
+end;
+
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo,
+  MemoGroupInfo, MemoTasksInfo: String): String;
+begin
+  // What the wizard's own pages asked, with Inno Setup's: where Sofa goes, the library, the firewall, the boxes.
+  Result := MemoDirInfo + NewLine + NewLine;
+  if LibraryDir('') <> '' then
+    Result := Result + 'Your library:' + NewLine + Space + LibraryDir('') + NewLine + Space +
+              '(Shows, Movies, Music, Music Videos, Inbox)' + NewLine + NewLine;
+  Result := Result + 'TVs and phones at home:' + NewLine + Space;
+  if WantFirewall then
+    Result := Result + 'allowed through Windows Firewall on private networks, never public ones (Windows asks)'
+  else
+    Result := Result + 'Windows Firewall left as it is';
+  if MemoTasksInfo <> '' then
+    Result := Result + NewLine + NewLine + MemoTasksInfo;
 end;
 
 function TrayCommand(Args: String; Wait: Boolean): Integer;
@@ -215,19 +239,45 @@ begin
                  SW_HIDE, ewWaitUntilTerminated, rc) and (rc = 0);
 end;
 
-function RunElevated(Commands: String): Boolean;
+function RunElevated(Exe, Params: String): Boolean;
 var
   rc: Integer;
 begin
   // One "Do you want to allow..." from Windows for everything that needs an administrator.
-  Result := ShellExec('runas', ExpandConstant('{cmd}'), '/s /c "' + Commands + '"', '', SW_HIDE,
-                      ewWaitUntilTerminated, rc) and (rc = 0);
-  Log('Elevated: ' + Commands + ' -> ' + IntToStr(rc));
+  Result := ShellExec('runas', Exe, Params, '', SW_HIDE, ewWaitUntilTerminated, rc) and (rc = 0);
+  Log('Elevated: ' + Exe + ' ' + Params + ' -> ' + IntToStr(rc));
+end;
+
+function FirewallScript(Py: String): String;
+begin
+  // For netsh -f. Every inbound rule for Sofa's Python goes first: the two below from an earlier install, and the
+  // "python.exe" ones Windows makes itself when its own question about Python is answered (a Cancel there blocks,
+  // and a block wins over an allow). Then: private (home) networks may reach Sofa; public ones may not, and say so
+  // to Windows, so it doesn't ask about Python on a cafe's Wi-Fi, or on a home network Windows has as Public (Sofa's
+  // icon says that one and opens the setting).
+  Result := 'advfirewall firewall delete rule name=all dir=in program="' + Py + '"' + #13#10 +
+            'advfirewall firewall add rule name="{#RuleName}" dir=in action=allow enable=yes profile=private ' +
+            'program="' + Py + '" description="Sofa, the home media server: TVs, phones and the Sofa apps at home ' +
+            'reach it (added by Sofa''s installer)"' + #13#10 +
+            'advfirewall firewall add rule name="{#RuleName}" dir=in action=block enable=yes profile=public ' +
+            'program="' + Py + '" description="Sofa stays closed on public networks, a cafe''s Wi-Fi say ' +
+            '(added by Sofa''s installer)"' + #13#10;
+end;
+
+function SofaFirewallRules: Boolean;
+var
+  rc: Integer;
+begin
+  // Any inbound rule for Sofa's Python, Sofa's own or Windows' (read without an administrator).
+  Result := Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+                 '-NoProfile -NonInteractive -Command "if (Get-NetFirewallApplicationFilter -Program ''' +
+                 ExpandConstant('{#Python}\python.exe') + ''' -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }"',
+                 '', SW_HIDE, ewWaitUntilTerminated, rc) and (rc = 0);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  cmds, py: String;
+  py, script, netsh, longpaths: String;
 begin
   if CurStep = ssPostInstall then
   begin
@@ -235,19 +285,20 @@ begin
       TrayCommand('--set-library "' + AddBackslash(LibraryDir('')) + '."', True);     // (no \" at the end of D:\)
     if not WizardIsTaskSelected('startup') then
       RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Sofa');
-    cmds := '';
     py := ExpandConstant('{#Python}\python.exe');
+    script := ExpandConstant('{tmp}\sofa-firewall.txt');
+    netsh := ExpandConstant('{sys}\netsh.exe');
+    longpaths := 'reg add "HKLM\SYSTEM\CurrentControlSet\Control\FileSystem" /v LongPathsEnabled /t REG_DWORD /d 1 /f';
     if WantFirewall then
-      cmds := 'netsh advfirewall firewall delete rule name="{#RuleName}" >nul 2>&1 & ' +
-              'netsh advfirewall firewall add rule name="{#RuleName}" dir=in action=allow enable=yes profile=private ' +
-              'program="' + py + '" description="Sofa, the home media server: TVs, phones and the Sofa apps at home reach it (added by Sofa''s installer)"';
-    if WizardIsTaskSelected('longpaths') then
-    begin
-      if cmds <> '' then cmds := cmds + ' & ';
-      cmds := cmds + 'reg add "HKLM\SYSTEM\CurrentControlSet\Control\FileSystem" /v LongPathsEnabled /t REG_DWORD /d 1 /f';
-    end;
-    if cmds <> '' then
-      RunElevated(cmds);
+      SaveStringToFile(script, FirewallScript(py), False);
+    // Windows names what asks: "Network Command Shell" for the firewall alone (the usual case), "Windows Command
+    // Processor" when long paths are ticked too (both in one question).
+    if WantFirewall and WizardIsTaskSelected('longpaths') then
+      RunElevated(ExpandConstant('{cmd}'), '/s /c ""' + netsh + '" -f "' + script + '" & ' + longpaths + '"')
+    else if WantFirewall then
+      RunElevated(netsh, '-f "' + script + '"')
+    else if WizardIsTaskSelected('longpaths') then
+      RunElevated(ExpandConstant('{cmd}'), '/s /c "' + longpaths + '"');
     if WantFirewall and not FirewallRuleExists and not WizardSilent then
       MsgBox('Windows Firewall wasn''t changed (the permission was declined). Sofa works on this computer; for TVs ' +
              'and phones, allow Sofa when Windows asks, or run this installer again.', mbInformation, MB_OK);
@@ -263,10 +314,10 @@ begin
   if CurUninstallStep = usUninstall then
   begin
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Sofa');     // (also when the menu set it)
-    if Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall show rule name="{#RuleName}"', '', SW_HIDE,
-            ewWaitUntilTerminated, rc) and (rc = 0) then
-      ShellExec('runas', ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name="{#RuleName}"', '',
-                SW_HIDE, ewWaitUntilTerminated, rc);
+    // Sofa's two rules and any Windows made for its Python, in one "Network Command Shell" question.
+    if FirewallRuleExists or SofaFirewallRules then
+      ShellExec('runas', ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name=all dir=in program="' +
+                ExpandConstant('{#Python}\python.exe') + '"', '', SW_HIDE, ewWaitUntilTerminated, rc);
   end;
   if CurUninstallStep = usPostUninstall then
   begin

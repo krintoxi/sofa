@@ -53,15 +53,16 @@ Windows 10 (version 1809 or newer) or Windows 11, 64-bit.
    "Sofa 1.5.9" and so on) and open it.
 2. **Windows protected your PC?** The installer isn't signed yet, so SmartScreen doesn't know it: **More info**, then
    **Run anyway**. (Its SHA-256 is next to it on the release page.)
-3. The installer asks four things:
+3. After the licence, the installer asks four things:
    - **Where to install:** for you alone, in `%LOCALAPPDATA%\Programs\Sofa`. No administrator needed.
    - **Your library:** where Shows, Movies, Music, Music Videos and the Inbox go. `%USERPROFILE%\Entertainment`
      unless you pick another place; a big drive is a good one (`D:\Media`). More folders, on other drives too, can be
      added later under Server → Storage.
    - **TVs and phones at home:** your other devices reach Sofa over the home network (port 8090, and SSDP and
-     Bonjour so they find it), which Windows Firewall blocks until it's allowed. Ticked (the default), Sofa adds one
-     rule: Sofa's own Python may accept connections on private networks, never public ones. Windows asks for an
-     administrator's permission once. Not ticked, Sofa works on this PC only until you allow it when Windows asks.
+     Bonjour so they find it), which Windows Firewall blocks until it's allowed. Ticked (the default), Sofa adds two
+     rules: Sofa's own Python may accept connections on private networks, and never on public ones. Windows asks
+     once whether **Network Command Shell** may make changes: that's Windows' own firewall tool adding them. Not
+     ticked, Sofa works on this PC only until you allow it when Windows asks about Python.
    - **Start Sofa when I sign in** (ticked), a desktop icon, and **long paths** (a setting for all of Windows, for
      folders and names longer than 260 characters together; Windows asks for permission).
 4. **Start Sofa now** opens it in your browser once it's ready. Create the admin account.
@@ -72,12 +73,18 @@ menu has the address for phones and TVs (`http://<this PC>:8090`), **Restart Sof
 Windows**, **Open the log**, **Open the Inbox folder** and **Quit Sofa**. Opening **Sofa** from the Start menu starts
 it (or, when it runs, opens it).
 
-- **Updating:** Server → Updates → **Update now**, as on a Mac; Sofa starts again by itself. A newer installer can also
-  be run over the old one: your accounts, settings and library stay.
+**Phones and TVs can't find Sofa?** Windows 11 starts every new network as **Public**, and on a public network Windows
+Firewall keeps them out. Sofa's icon says so ("Windows has this network as Public") and its menu has **Make this
+network Private**, which opens Settings → Network & internet: choose your network's **Properties**, then **Private
+network**.
+
+- **Updating:** Server → Updates → **Update now**, as on a Mac; Sofa starts again by itself, and Settings → Apps shows
+  the new version. A newer installer can also be run over the old one: your accounts, settings and library stay. Only
+  a newer installer brings a newer Python, ffmpeg or list of certificate authorities.
 - **The log:** `%LOCALAPPDATA%\Programs\Sofa\data\sofa.log` (the menu's **Open the log**).
 - **Uninstalling:** Settings → Apps → Sofa → Uninstall. It asks whether to delete Sofa's own data too (accounts,
-  watch history, settings, artwork, backups; kept unless you say yes) and removes the firewall rule (Windows asks for
-  permission). Your shows, movies and music are never touched.
+  watch history, settings, artwork, backups; kept unless you say yes) and removes the firewall rules for Sofa's Python,
+  Sofa's own and any Windows made when it asked about Python (Windows asks for permission). Your shows, movies and music are never touched.
 - **By hand, without the installer:** Python 3.9 or newer from [python.org](https://www.python.org) and ffmpeg
   (`winget install Gyan.FFmpeg`), then in a Command Prompt `git clone https://github.com/krintoxi/sofa.git` (or the
   ZIP from GitHub), `cd sofa`, `python sofa.py serve`. Sofa stops when the window closes; the installer's app is what
@@ -92,11 +99,14 @@ Different from a Mac:
 - **Keep this computer awake** asks Windows itself; the screen still turns off. With it off, Windows' own sleep
   settings decide (Settings → System → Power).
 - **Server → Storage** lists the drives by letter (`E:\`): every drive with a disk in it but the one Windows runs from.
-- **Video is converted with x264**, as on Linux; the GPU's encoder isn't used yet.
+- **The graphics chip converts video** when it passes Sofa's own test (NVIDIA's NVENC, Intel's Quick Sync, AMD's AMF),
+  and x264 on the processor otherwise. None of the three has been tried on a real chip under Windows yet.
 - Task Manager shows Sofa as **Python** (the app is `pythonw.exe`, the server `python.exe`, both in Sofa's folder).
 
-This has run on GitHub's Windows machines (Windows Server) on every change, installer included, and not yet on a
-real Windows PC at home: what was and wasn't tried is in [deploy/windows/README.md](../deploy/windows/README.md#what-has-been-tested-and-how).
+This has run on GitHub's Windows machines (Windows Server) on every change, installer included, and on Windows 11 on
+Arm in a virtual machine (the x64 build emulated): the wizard, the firewall questions, the icon and its menu, start
+with Windows after signing in, Update now and uninstalling. It hasn't run on a real Windows PC at home yet: what was
+and wasn't tried is in [deploy/windows/README.md](../deploy/windows/README.md#what-has-been-tested-and-how).
 If you run it, a [hardware report](https://github.com/krintoxi/sofa/issues/new/choose) helps.
 
 ## In Docker

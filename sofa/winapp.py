@@ -19,21 +19,27 @@ What it does, in place of what launchd does on a Mac and systemd on Linux:
 - the icon: grey while Sofa starts or is stopped, Sofa's own colours once it answers. Clicking it opens Sofa. Its menu:
   Open Sofa, the address for phones and TVs, Restart, Start with Windows, Open the log, Open the Inbox folder, Quit;
 - Start with Windows is the "Sofa" value under HKCU\\...\\Run (the installer adds it when that box is ticked;
-  Task Manager's Startup apps can switch it off too, and the menu shows that).
+  Task Manager's Startup apps can switch it off too, and the menu shows that);
+- the home network: when Windows has it as Public (what Windows 11 makes of a new network), Windows Firewall keeps
+  phones and TVs out, so the menu, the icon's tip and one notification say so and open Windows' setting to make it
+  Private (home_network(), every two minutes);
+- Settings -> Apps shows the version that runs: after Server -> Updates the code is newer than the installer was
+  (note_version()).
 
 Only the standard library. Off Windows main() says it's for Windows and stops.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
 import time
 import urllib.request
 
-from . import windows
+from . import __version__, windows
 
-APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP =os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.environ.get("SOFA_DATA", os.path.join(APP, "data"))
 LOG = os.path.join(DATA, "sofa.log")
 LAUNCHER = os.path.join(APP, "deploy", "windows", "sofa-tray.pyw")
@@ -42,6 +48,7 @@ RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 APPROVED_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 RUN_VALUE = "Sofa"
 WINDOW_CLASS = "SofaWindowsApp"
+CERTS = os.path.join(APP, "vendor", "certs", "cacert.pem")      # tools/windows-deps.py: Mozilla's authorities
 APP_ID = "EdgeVenture.Sofa"                   # the Start menu shortcut's AppUserModelID too (deploy/windows/sofa.iss)
 THROTTLE = 15                 # seconds before starting a server that stopped by itself again
 GIVE_UP = (5, 120)            # this many stops within this many seconds: wait for the person instead
@@ -191,6 +198,98 @@ def set_starts_with_windows(on):
         pass
 
 
+# ---------------------------------------------------------------- Settings -> Apps: the version that runs
+
+# The installer's entry (Inno Setup names it after AppId in deploy/windows/sofa.iss, with "_is1").
+UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{61DF8341-AA47-4BAA-8C9B-F30F17A92050}_is1"
+
+
+def version_values(version):
+    """What Settings -> Apps reads for a version: {"DisplayVersion": "1.5.52", "MajorVersion": 1, "MinorVersion": 5}."""
+    parts = [int(p) for p in re.findall(r"\d+", version)[:2]] + [0, 0]
+    return {"DisplayVersion": version, "MajorVersion": parts[0], "MinorVersion": parts[1]}
+
+
+def note_version(version=__version__, key=UNINSTALL_KEY):
+    """Server -> Updates replaces Sofa's code, not the installer's entry, so Settings -> Apps kept saying the version
+    first installed. The app says the one that runs, in this Sofa's own entry only (a copy elsewhere, a test, or
+    Sofa run by hand leave it alone). True when it changed something."""
+    if not windows.ON:
+        return False
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key, 0, winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE) as k:
+            where = winreg.QueryValueEx(k, "InstallLocation")[0]
+            if os.path.normcase(os.path.abspath(str(where))) != os.path.normcase(os.path.abspath(APP)):
+                return False
+            try:
+                if winreg.QueryValueEx(k, "DisplayVersion")[0] == version:
+                    return False
+            except OSError:
+                pass
+            for name, value in version_values(version).items():
+                winreg.SetValueEx(k, name, 0, winreg.REG_SZ if isinstance(value, str) else winreg.REG_DWORD, value)
+            return True
+    except OSError:
+        return False
+
+
+# ---------------------------------------------------------------- the home network: Private or Public
+
+NETWORK_EVERY = 120            # seconds between looks (and a few after starting)
+NETWORK_SETTINGS = "ms-settings:network-status"          # Settings -> Network & internet: the network's Properties
+# Windows' own answer, in words that don't change with the PC's language: one line per network ("net|11|Public|Home")
+# and one per address ("ip|11|192.168.1.20").
+NETWORK_SCRIPT = ("$ErrorActionPreference = 'SilentlyContinue'; "
+                  "Get-NetConnectionProfile | ForEach-Object { 'net|{0}|{1}|{2}' -f $_.InterfaceIndex, $_.NetworkCategory, $_.Name }; "
+                  "Get-NetIPAddress -AddressFamily IPv4 | ForEach-Object { 'ip|{0}|{1}' -f $_.InterfaceIndex, $_.IPAddress }")
+
+
+def read_networks(text, address=None):
+    """{"category": "Public" | "Private" | "DomainAuthenticated", "name"} of the network `address` is on (the one
+    phones and TVs use: home_addresses()[0]), else of the first one Windows lists; None when it says nothing."""
+    nets, ips = {}, {}
+    order = []
+    for line in (text or "").splitlines():
+        parts = line.strip().split("|", 3)
+        if parts[0] == "net" and len(parts) >= 3:
+            nets.setdefault(parts[1], {"category": parts[2], "name": parts[3] if len(parts) > 3 else ""})
+            order.append(parts[1])
+        elif parts[0] == "ip" and len(parts) == 3:
+            ips[parts[2]] = parts[1]
+    if address and ips.get(address) in nets:
+        return nets[ips[address]]
+    return nets[order[0]] if order else None
+
+
+def home_network():
+    """The home network as Windows has it (read_networks()), or None (not Windows, or no answer in 30 seconds)."""
+    if not windows.ON:
+        return None
+    shell = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "WindowsPowerShell", "v1.0",
+                         "powershell.exe")
+    try:
+        out = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", NETWORK_SCRIPT], capture_output=True,
+                             text=True, timeout=30, stdin=subprocess.DEVNULL, creationflags=windows.CREATE_NO_WINDOW).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    addresses = home_addresses()
+    return read_networks(out, addresses[0] if addresses else None)
+
+
+def kept_out(network):
+    """True when Windows has the network as Public, so Windows Firewall keeps phones and TVs out: Sofa's rule is for
+    private networks only, never public ones (deploy/windows/sofa.iss). (A work network, "DomainAuthenticated", is
+    its IT people's to decide, so nothing is said about it.)"""
+    return bool(network) and network.get("category") == "Public"
+
+
+def network_words(network):
+    """The network's name for a person: "Home", or "this network" when Windows has only "Network" or nothing."""
+    name = (network or {}).get("name") or ""
+    return "\u201c%s\u201d" % name if name and not re.fullmatch(r"Network( \d+)?", name) else "this network"
+
+
 # ---------------------------------------------------------------- the server, in a job object
 
 if windows.ON:
@@ -262,7 +361,7 @@ class Server:
         _k32.SetInformationJobObject(self._job, JobObjectExtendedLimitInformation, ctypes.byref(info), ctypes.sizeof(info))
         self._event_name = "Local\\SofaStop-%d-%d" % (os.getpid(), int(time.time() * 1000))
         self._event = _k32.CreateEventW(None, True, False, self._event_name)
-        env = dict(os.environ, PYTHONUTF8="1", PYTHONUNBUFFERED="1")
+        env = server_env(os.environ)
         env[windows.SUPERVISED_ENV] = "1"
         env[windows.STOP_EVENT_ENV] = self._event_name
         out = open_append(self.log_path)
@@ -306,6 +405,17 @@ class Server:
                 self.proc.wait(5)
             except subprocess.TimeoutExpired:
                 pass
+
+
+def server_env(base, certs=CERTS):
+    """The server's environment: UTF-8, unbuffered output, and (when the installer brought it) Mozilla's certificate
+    authorities beside Windows' own. A new Windows holds only a few dozen and fetches the rest when its own programs
+    need them, which Python never makes it do: TMDB's and archive.org's certificates couldn't be checked. Python
+    reads Windows' list and SSL_CERT_FILE both. One set already (by IT, say) is kept."""
+    env = dict(base, PYTHONUTF8="1", PYTHONUNBUFFERED="1")
+    if os.path.isfile(certs) and not env.get("SSL_CERT_FILE"):
+        env["SSL_CERT_FILE"] = certs
+    return env
 
 
 class Keeper:
@@ -385,7 +495,7 @@ MF_STRING, MF_GRAYED, MF_CHECKED, MF_SEPARATOR = 0x0, 0x1, 0x8, 0x800
 TPM_RIGHTBUTTON, TPM_RETURNCMD, TPM_NONOTIFY = 0x0002, 0x0100, 0x0080
 IMAGE_ICON, LR_LOADFROMFILE, SM_CXSMICON, SM_CYSMICON = 1, 0x10, 49, 50
 
-ID_OPEN, ID_ADDRESS, ID_STATE, ID_TOGGLE, ID_RESTART, ID_STARTUP, ID_LOG, ID_INBOX, ID_QUIT = range(100, 109)
+ID_OPEN, ID_ADDRESS, ID_STATE, ID_TOGGLE, ID_RESTART, ID_STARTUP, ID_LOG, ID_INBOX, ID_QUIT, ID_NETWORK = range(100, 110)
 
 if windows.ON:
     _u32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -472,10 +582,33 @@ STATE_TEXT = {"starting": "Sofa is starting", "running": "Sofa is running", "sto
               "waiting": "Sofa stopped; starting it again shortly", "failing": "Sofa keeps stopping (see the log)"}
 
 
+def tip_text(state, addresses, port_number, network=None):
+    """What the icon says when the pointer rests on it."""
+    tip = STATE_TEXT.get(state, "Sofa")
+    if state == "running" and kept_out(network):
+        tip += " (on this PC only: Windows has the network as Public)"
+    elif state == "running" and addresses:
+        tip += " at http://%s:%d" % (addresses[0], port_number)
+    return tip
+
+
+def menu_lines(state, addresses, port_number, network=None):
+    """The menu's lines under Open Sofa: [(id, label)]. Only ID_NETWORK is something to click; the rest say how it is."""
+    lines = [(ID_STATE, STATE_TEXT.get(state, "Sofa").replace("Sofa", "Sofa %s" % __version__, 1))]
+    if kept_out(network):
+        lines.append((ID_ADDRESS, "Phones and TVs can't reach it: Windows has %s as Public" % network_words(network)))
+        lines.append((ID_NETWORK, "Make this network Private (Windows settings)..."))
+    elif addresses:
+        lines.append((ID_ADDRESS, "Phones and TVs at home: http://%s:%d" % (addresses[0], port_number)))
+    return lines
+
+
 class TrayApp:
     def __init__(self, keeper, open_when_ready=False, welcome=False):
         self.keeper, self.open_when_ready, self.welcome = keeper, open_when_ready, welcome
         self.hwnd, self.icon_added, self.shown_state, self.healthy = None, False, None, False
+        self.network, self.network_told = None, set()          # home_network(), and the networks already told about
+        self.started = time.time()
         self._proc = WNDPROC(self._wndproc)          # (kept: Windows calls it for as long as the window lives)
         small = (_u32.GetSystemMetrics(SM_CXSMICON) or 16, _u32.GetSystemMetrics(SM_CYSMICON) or 16)
         self.icons = {name: _u32.LoadImageW(None, os.path.join(ICONS, name), IMAGE_ICON, small[0], small[1], LR_LOADFROMFILE)
@@ -518,17 +651,14 @@ class TrayApp:
     def update_icon(self, state):
         if not self.icon_added:
             self.add_icon()                                 # (Explorer wasn't there yet when the app started)
-        if not self.icon_added or state == self.shown_state:
+        shown = (state, kept_out(self.network))
+        if not self.icon_added or shown == self.shown_state:
             return
         nid = self._nid(NIF_ICON | NIF_TIP | NIF_SHOWTIP)
         nid.hIcon = self.icons["sofa.ico" if state == "running" else "sofa-stopped.ico"]
-        tip = STATE_TEXT.get(state, "Sofa")
-        addresses = home_addresses()
-        if state == "running" and addresses:
-            tip += " at http://%s:%d" % (addresses[0], port())
-        nid.szTip = tip[:127]
+        nid.szTip = tip_text(state, home_addresses(), port(), self.network)[:127]
         _s32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(nid))
-        self.shown_state = state
+        self.shown_state = shown
 
     def balloon(self, title, text, warning=False):
         if not self.icon_added:
@@ -553,6 +683,20 @@ class TrayApp:
             self.healthy = bool(self.keeper.wanted) and answering()
             time.sleep(2)
 
+    def _watch_network(self, first=5, every=NETWORK_EVERY):
+        """Whether Windows has the home network as Private or Public, looked at now and then (PowerShell takes a
+        moment, so never on the icon's own time)."""
+        time.sleep(first)
+        while True:
+            network = home_network()
+            if network is not None:
+                if (network.get("category"), network.get("name")) != ((self.network or {}).get("category"),
+                                                                       (self.network or {}).get("name")):
+                    log("Windows has %s as %s%s" % (network_words(network), network.get("category"),
+                        ": phones and TVs at home can't reach Sofa until it's Private" if kept_out(network) else ""))
+                self.network = network
+            time.sleep(every)
+
     def tick(self):
         before = self.keeper.state
         state = self.keeper.tick(answering=lambda: self.healthy)
@@ -560,11 +704,20 @@ class TrayApp:
             if self.open_when_ready:
                 self.open_when_ready = False
                 self.open_sofa()
-            if self.welcome:
-                self.welcome = False
+        # One notification: the welcome waits (a minute at most) for Windows to say what the network is, so it never
+        # gives phones an address a Public network keeps them from.
+        if state == "running" and self.welcome and (self.network is not None or time.time() - self.started > 60):
+            self.welcome = False
+            if not kept_out(self.network):
                 addresses = home_addresses()
                 self.balloon("Sofa is running", "Click the Sofa icon to open it. Phones and TVs at home: %s" % (
                     "http://%s:%d" % (addresses[0], port()) if addresses else "this computer's address, port %d" % port()))
+        if state == "running" and not self.welcome and kept_out(self.network) \
+                and self.network.get("name") not in self.network_told:
+            self.network_told.add(self.network.get("name"))
+            self.balloon("Phones and TVs can't reach Sofa yet",
+                         "Sofa runs on this PC, but Windows has %s as Public, so it keeps them out. Right-click the "
+                         "Sofa icon: Make this network Private." % network_words(self.network), warning=True)
         if state == "failing" and before != "failing":
             self.balloon("Sofa keeps stopping", "It stopped five times in two minutes, so it's left stopped. "
                          "Right-click the Sofa icon: Open the log, or Start Sofa.", warning=True)
@@ -575,10 +728,8 @@ class TrayApp:
         m = _u32.CreatePopupMenu()
         _u32.AppendMenuW(m, MF_STRING, ID_OPEN, "Open Sofa")
         _u32.SetMenuDefaultItem(m, ID_OPEN, False)
-        _u32.AppendMenuW(m, MF_STRING | MF_GRAYED, ID_STATE, STATE_TEXT.get(state, "Sofa"))
-        addresses = home_addresses()
-        if addresses:
-            _u32.AppendMenuW(m, MF_STRING | MF_GRAYED, ID_ADDRESS, "Phones and TVs at home: http://%s:%d" % (addresses[0], port()))
+        for item, label in menu_lines(state, home_addresses(), port(), self.network):
+            _u32.AppendMenuW(m, MF_STRING | (MF_GRAYED if item != ID_NETWORK else 0), item, label.replace("&", "&&"))
         _u32.AppendMenuW(m, MF_SEPARATOR, 0, None)
         if self.keeper.wanted:
             _u32.AppendMenuW(m, MF_STRING, ID_RESTART, "Restart Sofa")
@@ -625,6 +776,8 @@ class TrayApp:
         elif choice == ID_INBOX:
             os.makedirs(inbox_folder(), exist_ok=True)
             os.startfile(inbox_folder())
+        elif choice == ID_NETWORK:
+            os.startfile(NETWORK_SETTINGS)
         elif choice == ID_QUIT:
             self.quit()
         self.tick()
@@ -675,6 +828,12 @@ class TrayApp:
     def run(self):
         self.create()
         threading.Thread(target=self._health, daemon=True, name="health").start()
+        threading.Thread(target=self._watch_network, daemon=True, name="network").start()
+        try:
+            if note_version():
+                log("Settings -> Apps now says Sofa %s" % __version__)
+        except Exception as exc:                               # (a setting for show: never in the way of Sofa)
+            log("couldn't say the version in Settings -> Apps: %r" % (exc,))
         try:
             self.keeper.start()
         except OSError as exc:

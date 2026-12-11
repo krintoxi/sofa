@@ -8,6 +8,29 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
 
 
+## 1.5.54 (2026-12-11)
+
+Sofa for Windows, after a round of installing it on Windows 11 the way a person does (in a virtual machine, the x64
+build emulated on Arm):
+
+- **Sofa can check websites' certificates on a new Windows.** A newly installed Windows holds only a few dozen
+  certificate authorities and fetches the rest when its own programs need them, which Python never makes it do. Sofa
+  couldn't check api.themoviedb.org (where show and movie details come from), archive.org or python.org. The installer
+  now carries Mozilla's list (as curl publishes it, pinned), and Sofa counts it beside Windows' own.
+- **Phones and TVs on a Public network: Sofa says so.** Windows 11 starts every new network as Public, and Windows
+  Firewall then keeps phones and TVs out. Sofa's icon, its menu and one notification say so, and the menu opens the
+  setting to make the network Private. On public networks the installer's rules now block Sofa outright, as the
+  installer always promised, so Windows no longer asks about "Python" there.
+- **Old firewall rules can't block Sofa.** When Windows' own question about Python is answered Cancel, it makes block
+  rules that win over Sofa's. The installer now takes away every rule for Sofa's Python before adding its own, and
+  the uninstaller takes them all away too (they used to stay).
+- **Settings → Apps shows the version that runs.** After Server → Updates it kept the first installer's version.
+- **The installer reads better.** "Network & internet" lost its "&"; Windows' permission question is now "Network
+  Command Shell" (the firewall tool), not "Windows Command Processor", and the page says it's coming; the page before
+  installing lists the library and the firewall choice; the licence wraps to the page; Sofa's own pictures replace
+  Inno Setup's box; the last page says where Sofa's icon is.
+- The icon's menu shows Sofa's version.
+
 ## 1.5.53 (2026-12-11)
 
 The web app, checked screen by screen at phone, tablet, laptop and TV widths.

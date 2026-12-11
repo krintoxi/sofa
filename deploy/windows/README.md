@@ -13,9 +13,11 @@ How to install and use it: [docs/install.md, "On Windows"](../../docs/install.md
 |---|---|
 | `sofa.iss` | the installer (Inno Setup 6) |
 | `sofa-tray.pyw` | what the Start menu and "start with Windows" run: the app in the notification area (`sofa/winapp.py`) |
+| `wizard-*.bmp` | the installer's pictures (Sofa's icon on its own dark background, at 100% and 200%), made from `client/icons/icon-maskable-512.png` with macOS's `sips` |
 | `sofa.ico`, `sofa-stopped.ico` | the app's icons: Sofa's own colours while it runs, grey while it starts or is stopped. Made from `client/icons/icon-512.png` at 16 to 256 pixels (PNG inside the .ico); the grey one through macOS's Generic Gray colour profile |
 
-Elsewhere: `tools/windows-deps.py` (the Python and ffmpeg it carries, at fixed versions, checked byte for byte),
+Elsewhere: `tools/windows-deps.py` (the Python, ffmpeg and certificate authorities it carries, at fixed versions,
+checked byte for byte),
 `tools/windows-build.py` (puts it together in `build/windows/Sofa`), `.github/workflows/windows.yml` (builds,
 tests and releases it), `tests/test_windows.py`.
 
@@ -26,10 +28,12 @@ GitHub builds it on `windows-latest` from every change to Sofa (`.github/workflo
 1. `python tools/windows-build.py`: Sofa's code (exactly what an update replaces: `CODE` in `sofa/updater.py`) into
    `build/windows/Sofa`, Python 3.14.10 (python.org's embeddable build) into `vendor\python` and ffmpeg 9.0.2 (Gyan
    Doshi's full build with shared libraries, the one ffmpeg.org points to for Windows: x264, chromaprint for Skip
-   Intro, the GPU encoders) into `vendor\ffmpeg`, without `ffplay`.
+   Intro, the GPU encoders) into `vendor\ffmpeg`, without `ffplay`, and Mozilla's certificate authorities as curl
+   publishes them into `vendor\certs\cacert.pem` (below, "Websites' certificates"). The licence page's text goes
+   in `build\windows\LICENSE.txt`, each paragraph on one line so the page wraps it itself.
 2. Sofa's whole test suite with that Python.
 3. `iscc /DAppVersion=<version> deploy\windows\sofa.iss` → `build\windows\sofa-<version>-windows-x64-setup.exe`
-   (88 MB; 274 MB once installed, 230 of them ffmpeg).
+   (108 MB; about 300 MB once installed, most of it ffmpeg).
 4. The installer is run there: installed with no questions, Sofa started as the Start menu starts it, its page
    asked for, its library where it was told, Quit, uninstalled, and what each step left looked at.
 5. On `main`: a release `sofa-v<version>` with the installer and its SHA-256, and the release `sofa-for-windows`
@@ -45,12 +49,13 @@ To move to a newer Python or ffmpeg: the version, address and SHA-256 in `tools/
 | | |
 |---|---|
 | `%LOCALAPPDATA%\Programs\Sofa` | Sofa, for the person who installed it (no administrator needed: Sofa updates its own code in place, so the folder has to be theirs) |
-| `...\Sofa\vendor\python`, `...\vendor\ffmpeg` | the Python and ffmpeg it runs with, its own, nothing shared with the rest of the PC |
+| `...\Sofa\vendor\python`, `...\vendor\ffmpeg`, `...\vendor\certs` | the Python and ffmpeg it runs with and the certificate authorities it checks websites with, its own, nothing shared with the rest of the PC |
+| `HKCU\...\Uninstall\{61DF8341-...}_is1` | Settings → Apps' entry; the app keeps its version the one that runs (after Server → Updates too) |
 | `...\Sofa\data` | accounts, watch history, settings, artwork, backups, `sofa.log`: made on the PC, never shipped |
 | the library | where the installer's "Your library" page said (`%USERPROFILE%\Entertainment` unless changed): Shows, Movies, Music, Music Videos, Inbox |
 | Start menu | **Sofa** (and on the desktop when ticked) |
 | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, `Sofa` | start with Windows (ticked by default; the app's menu turns it on and off) |
-| Windows Firewall | one inbound rule, **Sofa**: Sofa's own `python.exe` on private networks, when allowed (an administrator's yes) |
+| Windows Firewall | two inbound rules named **Sofa** for Sofa's own `python.exe`, when allowed (an administrator's yes, which Windows asks as "Network Command Shell"): allowed on private networks, blocked on public ones (so Windows doesn't ask about Python there). Any other rule for that `python.exe`, such as the ones Windows makes when its own question is answered, is taken away first, and on uninstall |
 | `HKLM\SYSTEM\CurrentControlSet\Control\FileSystem`, `LongPathsEnabled` | only when "longer than 260 characters" is ticked (an administrator's yes) |
 
 ## How Sofa runs on Windows
@@ -72,10 +77,27 @@ To move to a newer Python or ffmpeg: the version, address and SHA-256 in `tools/
   share it).
 - Python runs in UTF-8 mode, so names and text are UTF-8 as on a Mac or Linux, not the PC's old code page.
 
+## The home network
+
+Windows Firewall lets phones and TVs reach Sofa on a private network only. Windows 11 starts every new network as
+**Public**, so on a new PC they often can't. The app asks Windows what the network is (`Get-NetConnectionProfile`,
+two minutes apart, in the background) and, when it's Public, its menu says so and offers **Make this network
+Private** (Settings → Network & internet), the icon's tip says "on this PC only", and one notification says it once.
+The log has a line each time it changes ("Sofa app: Windows has ... as Public").
+
+## Websites' certificates
+
+Python checks a website's certificate against Windows' list of certificate authorities. A newly installed Windows
+holds a few dozen and fetches the rest when its own programs first need them, which Python never makes it do. On a
+new Windows 11, Sofa's Python couldn't check api.themoviedb.org (TMDB, where show and movie details come from),
+archive.org or python.org. So the installer carries Mozilla's list as curl publishes it (`vendor\certs\cacert.pem`,
+pinned in `tools/windows-deps.py`), and the app gives the server `SSL_CERT_FILE` pointing at it: Python then counts
+both lists. One set by an IT person stays as it is.
+
 ## Updates
 
 **Server → Updates → Update now** replaces Sofa's code in place, as on a Mac (`sofa/updater.py`, `sofa/swap.py`);
-the app starts the new version. The Python and ffmpeg in `vendor\` change only with a newer installer, which installs
+the app starts the new version. The Python, ffmpeg and certificate authorities in `vendor\` change only with a newer installer, which installs
 over the old one and keeps `data\` and the library.
 
 ## Signing (a step for the owner)
@@ -111,13 +133,29 @@ On GitHub's Windows machines (Windows Server, `windows-latest`), on every change
 - `tests/test_windows.py`: the server in its job object stopped cleanly and its child processes gone with it; the
   app started, asked for its status, started a second time (the first stays), quit; Windows' own Bonjour, staying
   awake, drive letters, the port Sofa's alone; start with Windows (and Task Manager switching it off).
-- The installer, end to end (above, "How it's built", step 4), including the firewall rule made and removed.
+- The installer, end to end (above, "How it's built", step 4): both firewall rules made, Settings → Apps' version
+  kept the one that runs, the app saying what the network is, and every rule for Sofa's Python (one Windows would
+  have made included) gone after uninstalling.
 
-**Not yet on a real Windows PC.** Nobody has run the installer on a PC at home: the wizard's pages as a person sees
-them, the icon by the clock and its menu, the browser opening, start with Windows after a real sign-in, the firewall
-question on a real home network, a TV or phone finding Sofa by SSDP or Bonjour, playback to a real device, an update
-through Server → Updates, Windows 10, Windows on ARM (it runs as x64 there, emulated), and antivirus programs other than
-Microsoft Defender. GitHub's machines are Windows Server with no one signed in at a screen and no home network.
+On Windows 11 Pro on Arm in a virtual machine (QEMU on an M4 Mac mini; Sofa's x64 build emulated), with a person's
+desktop, by hand, on 2026-12-11 (1.5.49, 1.5.51 and this version's installer):
+
+- the wizard's pages as a person sees them, the licence, Windows' permission question ("Network Command Shell"), the
+  last page and the browser opening on Sofa's welcome page;
+- on a Public network (what Windows 11 made of the VM's): no question about Python, one notification and the menu
+  saying phones and TVs can't reach Sofa, **Make this network Private** opening Settings → Network & internet; from
+  outside the VM Sofa answered on Private and not on Public, and the app saw the change within two minutes;
+- the icon, its tip and menu (mouse and keyboard), clicking it to open Sofa, start with Windows after a real restart
+  and sign-in, a clean stop at shutdown;
+- **Update now** from 1.5.49 to 1.5.51 (back in 30 seconds, started again by the app);
+- websites' certificates: without `vendor\certs`, Sofa's Python couldn't check api.themoviedb.org, archive.org or
+  python.org on that Windows (24 authorities in its list); with it, all of them;
+- uninstalling: the data question, Windows' permission question, nothing left running or in the firewall.
+
+**Not yet on a real Windows PC.** Nobody has run it on a PC at home: Windows 10, a real x64 processor, the graphics
+chip's encoders, a TV or phone finding Sofa by SSDP or Bonjour (the VM's network passes no multicast), playback to a
+real device, and antivirus programs other than Microsoft Defender. GitHub's machines are Windows Server with no one
+signed in at a screen and no home network.
 
 ## Known limits
 
