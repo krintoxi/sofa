@@ -292,7 +292,9 @@ class OnHome(unittest.TestCase):
         self.assertNotIn("youtube.com", rows[1][1])                                        # (on Home already: not twice)
         self.assertIn("duckduckgo.com", rows[1][1])
         self.assertTrue(p.value("document.querySelector('#view .tile.site .ic').classList.contains('framed')"))   # (in the icon style)
-        self.assertEqual(p.value("document.querySelector('.bs-shield').textContent.trim()"), "Sofa Shield on")
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(self.base + "/box/api/shield", timeout=10) as r:
+            on = json.load(r)["on"]                                                # (as the box's hosts file is, not the switch)
+        self.assertEqual(p.value("document.querySelector('.bs-shield').textContent.trim()"), "Sofa Shield " + ("on" if on else "off"))
         self.assertEqual(p.value("document.activeElement && document.activeElement.id"), "address")
 
     def test_the_phone_remote_s_code_comes_up_over_home(self):

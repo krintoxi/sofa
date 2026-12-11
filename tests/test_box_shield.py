@@ -372,10 +372,13 @@ class SettingsPage(unittest.TestCase):
         text = self.page_value("/box/home", "document.querySelector('#setPane').textContent")
         self.assertIn("AdAway (CC BY 3.0)", text)
         self.assertIn("tiuxo's ads list (CC BY 4.0)", text)
-        web = [a for a in self.apps()["apps"] if a.get("kind") == "web"]
+        sites = []
+        for a in self.apps()["apps"]:                                             # (Home's own pages, /box/music/, have no site)
+            site = boxos.shield_site(a.get("url")) if a.get("kind") == "web" else None
+            if site and site not in sites:
+                sites.append(site)
         offered = self.page_value("/box/home", "[...document.querySelectorAll('#shieldAllow [data-allow]')].map(b => b.dataset.allow).join(' ')")
-        for a in web[:3]:
-            self.assertIn(boxos.shield_site(a["url"]), offered.split())
+        self.assertEqual(offered.split(), sites[:40])
 
 
 if __name__ == "__main__":

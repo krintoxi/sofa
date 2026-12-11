@@ -1241,7 +1241,7 @@
   }
   // Settings → Sofa Shield: on or off and how it is, the sites let through (Home's apps a press each), its lists
   function shieldPane(sh) {
-    const day = sh.day ? new Date(sh.day + "T12:00:00Z") : null, old = day && Date.now() - day > 15 * 864e5;
+    const day = sh.day ? new Date(sh.day + "T12:00:00Z") : null, old = day && boxNow() * 1000 - day > 15 * 864e5;
     const when = day ? day.toLocaleDateString(undefined, { day: "numeric", month: "long", year: old ? "numeric" : undefined }) : "";
     const state = sh.on ? `${(sh.sites || 0).toLocaleString()} sites kept out.${when ? ` Its list is from ${when}${old ? ": the weekly update hasn't come lately (is the box online?)" : ", brought up to date every week"}.` : ""}`
       : sh.wanted ? (sh.busy ? "Getting its list…" : "Its list hasn't come yet: the box tries again every hour while it's online.")
