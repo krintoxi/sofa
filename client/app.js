@@ -138,6 +138,7 @@ function applyTheme(name) {
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = THEMES.find(t => t[0] === name)[2];
   prefs.set("shownTheme", name);                       // for the next start's first moment (index.html)
+  requestAnimationFrame(fitBar);                       // (a theme's own font is wider or narrower)
 }
 applyTheme(prefs.get("theme", boxTheme() || prefs.get("shownTheme", "street")));
 applyAccent(prefs.get("accent", ""));
@@ -1869,8 +1870,8 @@ function episodeRow(ep, label) {
       <p class="ep-meta">${meta}${TV ? "" : `<button class="ep-dl" data-download="${esc(ep.id)}" aria-label="Download ${esc(title(ep))}">${icon("i-download")}Download</button>`}${ep.adult || session.demo ? "" : `<button class="ep-dl ep-info" data-ep-details="${esc(ep.id)}" aria-expanded="false" aria-label="This file's details: ${esc(title(ep))}">Details</button>`}</p>
       ${ep.summary ? `<p class="ep-sum clamp">${esc(ep.summary)}</p>` : ""}
     </div>
-    <button class="tick" data-watched="${esc(ep.id)}" aria-pressed="${done}" aria-label="${done ? "Mark as not watched" : "Mark as watched"}" title="${done ? "Watched" : "Mark as watched"}">${icon("i-check")}</button>
-    ${session.user.admin ? `<button class="tick" data-manage="${esc(ep.id)}" aria-label="Manage this episode" title="Move, delete or new picture">${icon("i-more")}</button>` : ""}
+    <div class="ep-acts"><button class="tick" data-watched="${esc(ep.id)}" aria-pressed="${done}" aria-label="${done ? "Mark as not watched" : "Mark as watched"}" title="${done ? "Watched" : "Mark as watched"}">${icon("i-check")}</button>
+    ${session.user.admin ? `<button class="tick" data-manage="${esc(ep.id)}" aria-label="Manage this episode" title="Move, delete or new picture">${icon("i-more")}</button>` : ""}</div>
   </article>`;
 }
 /* The episode guide under a season: episodes that have aired but aren't in the library, and the next one
@@ -4839,6 +4840,7 @@ function route(animate) {
   view.innerHTML = html;
   // (the public demo: the Sofa Box isn't sold beside free channels, so its link is off the Live TV page)
   $("#navSofaBox").hidden = !!window.SofaBox || (!!session.demo && nav === "live");
+  fitBar();
   if (animate !== false) revealRails(view); else view.querySelectorAll(".row").forEach(r => r.classList.add("rail-in"));
   if (animate !== false && motion() !== "off") {
     view.classList.remove("enter"); void view.offsetWidth; view.classList.add("enter");
@@ -5210,7 +5212,28 @@ function updateNudges(one) {
     if (next && next.disabled !== atEnd) next.disabled = atEnd;
   });
 }
-window.addEventListener("resize", () => updateNudges());
+/* The header stays on one line. Until 1.5.53 it didn't on most screens: between 761 and 1180 px wide (a tablet held
+   upright) the sections scrolled sideways with no bar to show it, Home alone in sight, and on a laptop an admin's Sign
+   out and Theme were past the right edge. Now, while it doesn't fit, it folds a step at a time (sofa.css, data-fit):
+   Theme and Sign out (the profile button has both), then search as its button, then the sections past My List under
+   More. On a phone the sections are tabs at the bottom; a Sofa Box has its rail. More is lit when the page shown is
+   one of its own. */
+function fitBar() {
+  const bar = $("#bar"), nav = $("#nav"), more = $(".nav-more", nav);
+  const room = !nav.hidden && innerWidth > 760 && !document.documentElement.classList.contains("box");
+  // (where its last control ends, against where the bar's padding starts: its scrollWidth leaves that padding out)
+  const over = () => { const r = bar.getBoundingClientRect(), end = r.right - parseFloat(getComputedStyle(bar).paddingRight);
+    return [...bar.children].some(c => c.getBoundingClientRect().right > end + 0.5); };
+  let level = 0;
+  bar.removeAttribute("data-fit");
+  while (room && level < 3 && over()) bar.dataset.fit = ++level;
+  const cur = $('a[aria-current="page"]', nav);
+  if (more) more.classList.toggle("lit", !!cur && cur !== more && !cur.offsetWidth);
+}
+let fitFrame = 0;
+const fitSoon = () => { cancelAnimationFrame(fitFrame); fitFrame = requestAnimationFrame(fitBar); };
+window.addEventListener("resize", () => { updateNudges(); fitSoon(); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitSoon);       // (the words are wider in the real font)
 window.addEventListener("scroll", () => { $("#bar").classList.toggle("scrolled", scrollY > 24); }, { passive: true });
 document.addEventListener("error", e => {
   const img = e.target;
@@ -7023,7 +7046,10 @@ const Player = (function () {
     }
     if (r && r.failed) {               // the device's own player couldn't start it: this page plays it instead
       nativeFailed.add(it.id);
-      toast("The box's player couldn't start" + (it.live ? " this channel" : " this") + (r.error ? " (" + r.error + ")" : "") + ", so it plays here instead.");
+      // (from where it got to: a video that stopped part way through goes on from there, not from where it began)
+      if (!it.live && r.d > 0 && r.t > 30 && r.t < r.d - 30) progress[it.id] = { t: r.t, d: r.d, done: false, at: Date.now() };
+      // (a Sofa Box said so on its card above: this is the Fire TV or Android TV app, a TV's own player)
+      toast("This TV's player couldn't play" + (it.live ? " this channel" : " this") + (r.error ? " (" + r.error + ")" : "") + ", so it plays here instead.");
       return it.live ? openLive(it.channel, it.list) : open(it, nativeQueue);
     }
     if (it.live) {                     // an archive channel's films ran out in the box's player: what's on next

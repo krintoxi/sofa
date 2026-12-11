@@ -1,3 +1,3 @@
 """Sofa: a small, self-hosted home media server."""
 
-__version__ = "1.5.52"
+__version__ = "1.5.53"

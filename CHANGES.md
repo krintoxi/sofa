@@ -8,6 +8,24 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
 
 
+## 1.5.53 (2026-12-11)
+
+The web app, checked screen by screen at phone, tablet, laptop and TV widths.
+
+- **The header fits every screen.** Between 761 and 1180 px wide (a tablet held upright, a small laptop) the sections
+  scrolled sideways with no bar to show it: at 768 px only Home was in sight, and an admin's Sofa Box link sat past the
+  edge. From 1181 px to past 1500 px an admin's Sign out and Theme were cut off at the right edge (a viewer's Sign out
+  up to 1340 px), and in Spanish the profile button too. Now the header measures itself and, only while it doesn't
+  fit, folds a step at a time: Theme and Sign out first (the profile button's menu has both), then search becomes its
+  button, then the sections after My List go under **More**, as on a phone. More is lit while one of its pages is
+  open, on a phone too. A long server name ends in "…" instead of taking two lines.
+- **An admin's episode rows are one line again.** The Manage button (⋯) dropped onto a line of its own under each
+  episode's picture, so every row of every season was taller. It sits beside the watched tick now (above it on a
+  phone).
+- **The Fire TV app's fallback.** When the TV's own player can't play a video, the page's player takes over. It said
+  "The box's player couldn't start this" inside the Fire TV app, where there's no box; it now says "This TV's player
+  couldn't play this". And it starts from where the TV's player stopped, not from where the video began.
+
 ## 1.5.52 (2026-12-11)
 
 What a household's Sofa logged over three weeks, gone through and mended.
