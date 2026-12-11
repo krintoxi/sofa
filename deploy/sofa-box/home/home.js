@@ -1239,6 +1239,30 @@
     if (had && $(had)) focus($(had));
     else if (!cur || !document.contains(cur)) focus($(`[data-set-tab="${setTab}"]`));
   }
+  // Settings → Sofa Shield: on or off and how it is, the sites let through (Home's apps a press each), its lists
+  function shieldPane(sh) {
+    const day = sh.day ? new Date(sh.day + "T12:00:00Z") : null, old = day && Date.now() - day > 15 * 864e5;
+    const when = day ? day.toLocaleDateString(undefined, { day: "numeric", month: "long", year: old ? "numeric" : undefined }) : "";
+    const state = sh.on ? `${(sh.sites || 0).toLocaleString()} sites kept out.${when ? ` Its list is from ${when}${old ? ": the weekly update hasn't come lately (is the box online?)" : ", brought up to date every week"}.` : ""}`
+      : sh.wanted ? (sh.busy ? "Getting its list…" : "Its list hasn't come yet: the box tries again every hour while it's online.")
+      : "Switch it on to keep known ad and tracker sites out.";
+    const allowed = sh.allowed || [], offer = sh.apps || [];
+    return `<section class="card"><div class="toggle-row"><div><h3>${sh.on ? "On" : "Off"}</h3><p>${esc(state)}</p></div>
+        <button class="switch" role="switch" aria-checked="${!!sh.wanted}" data-shield="1" aria-label="Sofa Shield"></button></div></section>
+      <section class="card" id="shieldAllow"><h3>Sites let through</h3><p>If an app or a sign-in doesn't work with Sofa Shield on, let its site through:
+        Shield then leaves that site and everything under it alone, everywhere on the box.</p>
+        <div class="applist"><ul>${allowed.map(x => `<li><span class="name">${esc(x)}</span><button class="mini" data-unallow="${esc(x)}">Keep out again</button></li>`).join("") || `<li><span class="name">None yet.</span></li>`}</ul></div>
+        ${offer.length ? `<p style="margin-top:1rem">Your apps on Home:</p><div class="choices">${offer.map(a => `<button class="choice" data-allow="${esc(a.site)}" title="${esc(a.site)}">${esc(a.name)}</button>`).join("")}</div>` : ""}
+        <div class="add-site"><input class="field" id="shieldSite" aria-label="A site to let through" maxlength="100" placeholder="Another site: example.com" spellcheck="false" autocomplete="off"><button class="btn" data-allow-typed="1">Let through</button></div></section>
+      <section class="card"><h3>Its list</h3><p>StevenBlack's hosts list, kept to the sites that lists whose licences let us carry them name too:
+        ${esc((sh.sources || []).map(x => `${x.name} (${x.licence})`).join(", "))}. A few names on it are always let through, because the box or its apps need them.</p></section>`;
+  }
+  async function shieldAgain(tries) {          // switched: how it is once the box has fetched its list, or taken it out
+    if (!boxInfo || setTab !== "shield" || !$("#setPane")) return;
+    try { boxInfo.shield = await api("/box/api/shield"); } catch (err) { return; }
+    if (setTab === "shield" && $("#setPane")) refreshPane();
+    if (boxInfo.shield.busy && (tries || 0) < 30) setTimeout(() => shieldAgain((tries || 0) + 1), 4000);
+  }
   function setPane() {
     if (!boxInfo) { loadInfo(); return `<p class="lede">Loading…</p>`; }
     if (boxInfo.error) return `<p class="lede">${esc(boxInfo.error)}</p>`;
@@ -1293,8 +1317,7 @@
         <button class="mini" data-move="${esc(a.id)}" data-by="1"${i === data.apps.length - 1 ? " disabled" : ""}>→</button>
         <button class="mini" data-hide="${esc(a.id)}">${a.hidden ? "Show" : "Hide"}</button>${a.kind === "web" ? `<button class="mini" data-remove="${esc(a.id)}">Remove</button>` : ""}</li>`).join("")}</ul></div></section>`;
     if (setTab === "shield") return head("Sofa Shield", "Keeps known ad and tracker sites out of every app and the browser. It goes by the sites' names, so ads from the same site as what you watch still show.") +
-      `<section class="card"><div class="toggle-row"><div><h3>${sh.on ? "On" : "Off"}</h3><p>${sh.on ? (sh.sites || 0).toLocaleString() + " sites kept out." : "Switch it on to keep known ad and tracker sites out."}</p></div>
-        <button class="switch" role="switch" aria-checked="${!!sh.wanted}" data-shield="1" aria-label="Sofa Shield"></button></div></section>`;
+      shieldPane(sh);
     if (setTab === "box") return head("This box", "Its name, its clock, and what it is.") + (b.from_stick ? installCard() : "") +
       `<section class="card"><h3>Its name</h3><p>On the boot screen, and to phones looking for it.</p>
         <div class="add-site"><input class="field" id="boxName" aria-label="The box's name" maxlength="30" value="${esc(s.boot_text || "")}" placeholder="Living room"><button class="btn" data-save-name="1">Save</button></div></section>
@@ -1955,6 +1978,7 @@
     else if (input.id === "address") go(input.value);
     else if (input.id === "siteUrl") $("[data-add-site]").click();
     else if (input.id === "boxName") $("[data-save-name]").click();
+    else if (input.id === "shieldSite") $("[data-allow-typed]").click();
     else if (input.id === "wxPlace") $("[data-wx-find]").click();
     else if (input.id === "tbDomain" || input.id === "tbToken") $("[data-tb='open']").click();
     else if (input.id === "sheetText") $("[data-sheet='ok']").click();
@@ -2032,7 +2056,12 @@
         setTimeout(loadThisBox, 1500); }
       else if (d.wxReset) { boxInfo = Object.assign(boxInfo, await api("/box/api/settings", { weather_place: null })); loadWeather(); render(true); }
       else if (d.shield) { const on = t.getAttribute("aria-checked") !== "true"; t.setAttribute("aria-checked", on); boxInfo.shield = await api("/box/api/shield", { on });
-        toast(on ? "Sofa Shield is on: known ad and tracker sites are kept out." : "Sofa Shield is off."); }
+        toast(on ? "Sofa Shield is on: known ad and tracker sites are kept out." : "Sofa Shield is off."); refreshPane(); setTimeout(shieldAgain, 4000); }
+      else if (d.allow || d.unallow || d.allowTyped) {
+        const site = d.allowTyped ? ($("#shieldSite") || {}).value || "" : d.allow || d.unallow;
+        try { boxInfo.shield = await api("/box/api/shield", d.unallow ? { unallow: site } : { allow: site });
+          toast(d.unallow ? `${site} is kept out again.` : `Let through: ${boxInfo.shield.allowed[0]} and everything under it.`); refreshPane(); }
+        catch (err) { toast(err.message); } }
       else if (d.autoUpdate) { const on = t.getAttribute("aria-checked") !== "true";
         boxInfo = Object.assign(boxInfo, await api("/box/api/settings", { auto_update: on ? "weekly" : "off" })); refreshPane();
         toast(on ? "The box updates itself once a week, at night, to a new stable version." : "The box updates only when you press Update the box."); }

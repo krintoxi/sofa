@@ -1,0 +1,7 @@
+# Sofa Shield lets these through even when its list names them: each one, and everything under it.
+# One name a line; after a #, why. (The sites let through in Settings → Sofa Shield are added to these.)
+# Add a name only for something shown to break with it kept out: say what broke, and how it was found.
+
+# The box's own: its updates, its apps' icons, and Shield's own list come from GitHub.
+github.com                  # Sofa Box OS's updates and releases
+githubusercontent.com       # raw.githubusercontent.com: the newest version's number, Shield's list; release files

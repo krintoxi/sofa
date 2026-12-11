@@ -351,7 +351,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'grep -q "^# >>> Sofa Shield" /etc/hosts && $LIB/sofa-box shield update || true'
+ExecStart=$LIB/sofa-box shield update
 Nice=19
 CPUWeight=10
 IOSchedulingClass=idle
@@ -507,9 +507,14 @@ systemctl set-default graphical.target >/dev/null
 systemctl disable getty@tty1.service >/dev/null 2>&1 || true
 systemctl enable sofa-box-agent.service sofa-box.service sofa-box-input.service sofa-box-cec.service sofa-box-shield.timer sofa-box-tune.service \
   sofa-box-first-start.service
-if ! grep -q '^# >>> Sofa Shield' /etc/hosts; then
+# Sofa Shield: on with a new box. An update leaves it as it was: switched off stays off, and a list from before the
+# box kept its own copy of the names is fetched anew (to the lists a product may carry).
+if [ -e /var/lib/sofa-box/shield.off ]; then :
+elif ! grep -q '^# >>> Sofa Shield' /etc/hosts; then
   say "Sofa Shield (ad blocking for the whole box)"
-  "$LIB/sofa-box" shield on || echo "   (no blocklist now: Settings → Sofa Shield turns it on later)"
+  "$LIB/sofa-box" shield on || echo "   (no blocklist now: the box fetches it when it's online)"
+elif [ ! -s /var/lib/sofa-box/shield.names ]; then
+  "$LIB/sofa-box" shield update || true
 fi
 if [ -z "$IMAGE" ]; then
   systemctl restart sofa-box-agent.service sofa-box-input.service sofa-box-cec.service

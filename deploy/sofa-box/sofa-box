@@ -229,41 +229,96 @@ setup_boot() {               # (root) a Raspberry Pi's config.txt and cmdline.tx
   sed -i 's/console=tty1/console=tty3/' "$CMD"
 }
 
-# Sofa Shield: a blocklist of ad and tracker sites in /etc/hosts, between two marker lines. A copy is kept, and put
-# back at every start if something wrote /etc/hosts afresh (Raspberry Pi Imager's settings: cloud-init's
-# manage_etc_hosts does, at the first start).
-SHIELD_LIST="${SOFA_BOX_SHIELD_LIST:-https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts}"
+# Sofa Shield: known ad and tracker sites kept out of the whole box, by name, in /etc/hosts between two marker lines.
+# A copy is kept, and put back at every start if something wrote /etc/hosts afresh (Raspberry Pi Imager's settings:
+# cloud-init's manage_etc_hosts does, at the first start).
+#
+# Its list is StevenBlack's unified hosts list, kept only where one of the lists it gathers whose licence lets a
+# product carry it names the site too (SHIELD_SOURCES: MIT, CC BY or CC0; the card carries the list, and boxes may be
+# sold). Left out: MVPS (CC BY-NC-SA) and Dan Pollock's list (non-commercial), yoyo.org (no licence given), and
+# KADhosts (scam sites in Poland rather than ads, three quarters of the size). boxos.SHIELD_SOURCES names each one.
+#
+# Let through, though the list names them (a name and everything under it): shield-allow.txt beside this file (each
+# with why), and the sites let through in Settings → Sofa Shield (`sofa-box shield allow <site>...`, all of them).
+SHIELD_FROM="${SOFA_BOX_SHIELD_FROM:-https://raw.githubusercontent.com/StevenBlack/hosts/master}"
+SHIELD_SOURCES="StevenBlack adaway.org add.2o7Net add.Dead add.Risk add.Spam UncheckyAds Badd-Boyz-Hosts hostsVN tiuxo minecraft-hosts"
+SHIELD_LIST="${SOFA_BOX_SHIELD_LIST:-}"          # one list of its own instead (tests)
 SHIELD_KEPT="${SOFA_BOX_SHIELD_KEPT:-/var/lib/sofa-box/shield.hosts}"
-shield() {                    # (root)
-  HOSTS="${SOFA_BOX_HOSTS:-/etc/hosts}"
-  if [ "${1:-}" = back ]; then
-    if [ -s "$SHIELD_KEPT" ] && ! grep -q '^# >>> Sofa Shield' "$HOSTS"; then
-      cat "$SHIELD_KEPT" >> "$HOSTS"; warn "Sofa Shield is back in /etc/hosts (something had written it afresh)."
-    fi
-    return 0
+SHIELD_ALLOW="${SOFA_BOX_SHIELD_ALLOW:-$LIB/shield-allow.txt}"
+shield_names() {              # hosts lines (or bare names) in; the names out, small letters, each checked
+  tr -d '\r' | tr 'A-Z' 'a-z' | sed 's/#.*//' \
+    | awk 'NF == 1 { print $1 } NF > 1 && ($1 == "0.0.0.0" || $1 == "127.0.0.1") { for (i = 2; i <= NF; i++) print $i }' \
+    | grep -E '^[a-z0-9_]([a-z0-9_-]{0,62}\.)+[a-z][a-z0-9-]{0,62}$' | grep -vxE 'localhost\.localdomain' || true
+}
+shield_fetch() {              # the list's names into $1, or 1 (nothing changed) if any part of it didn't come
+  F="$(mktemp -d)"
+  if [ -n "$SHIELD_LIST" ]; then
+    curl -fsSL --max-time 90 "$SHIELD_LIST" -o "$F/list" || { rm -rf "$F"; return 1; }
+    shield_names < "$F/list" | sort -u > "$F/names"
+  else
+    curl -fsSL --max-time 90 "$SHIELD_FROM/hosts" -o "$F/list" || { rm -rf "$F"; return 1; }
+    for S in $SHIELD_SOURCES; do
+      curl -fsSL --max-time 60 "$SHIELD_FROM/data/$S/hosts" -o "$F/$S" || { rm -rf "$F"; return 1; }
+    done
+    for S in $SHIELD_SOURCES; do shield_names < "$F/$S"; done | sort -u > "$F/free"
+    shield_names < "$F/list" | sort -u | comm -12 - "$F/free" > "$F/names"
   fi
-  KEEP="$(mktemp)"
-  sed '/^# >>> Sofa Shield/,/^# <<< Sofa Shield/d' "$HOSTS" > "$KEEP"
+  N="$(wc -l < "$F/names" | tr -d ' ')"
+  if [ "$N" -lt 1000 ]; then rm -rf "$F"; echo "The blocklist looks wrong ($N sites): left as it was."; return 1; fi
+  mv "$F/names" "$1"; rm -rf "$F"
+}
+shield_write() {              # the block (the names kept in $1, less those let through) into the hosts file, and its copy
+  { cat "$SHIELD_ALLOW" "${SHIELD_KEPT%.hosts}.allow" 2>/dev/null | shield_names | sed 's/^/+/'; cat "$1"; } \
+    | awk '/^\+/ { ok[substr($0, 2)] = 1; next }
+           { n = $0; while (1) { if (n in ok) next; i = index(n, "."); if (!i) break; n = substr(n, i + 1) } print }' > "$1.kept"
+  N="$(wc -l < "$1.kept" | tr -d ' ')"; A=$(( $(wc -l < "$1" | tr -d ' ') - N ))
+  DAY="$(cat "${SHIELD_KEPT%.hosts}.day" 2>/dev/null || date -u +%Y-%m-%d)"
+  sed '/^# >>> Sofa Shield/,/^# <<< Sofa Shield/d' "$HOSTS" > "$1.hosts"
+  { echo "# >>> Sofa Shield ($N sites, $DAY, $A let through): sofa-box shield off takes it out"
+    echo "# From StevenBlack/hosts and the lists it gathers that a product may carry: their names and licences are in Settings, About"
+    sed 's/^/0.0.0.0 /' "$1.kept"; echo "# <<< Sofa Shield"; } > "$1.block"
+  cat "$1.block" >> "$1.hosts"
+  cat "$1.hosts" > "$HOSTS"                       # the same file (its owner and links stay)
+  cp "$1.block" "$SHIELD_KEPT" 2>/dev/null || true
+  rm -f "$1.kept" "$1.hosts" "$1.block"
+  echo "Sofa Shield is on: $N ad and tracker sites kept out ($A let through)."
+}
+shield() {                    # (root)
+  HOSTS="${SOFA_BOX_HOSTS:-/etc/hosts}"; NAMES="${SHIELD_KEPT%.hosts}.names"; WANT="${SHIELD_KEPT%.hosts}.on"
+  OFF="${SHIELD_KEPT%.hosts}.off"                 # switched off (an update of the box leaves it off)
+  export LC_ALL=C
+  mkdir -p "$(dirname "$SHIELD_KEPT")" 2>/dev/null || true
   case "${1:-}" in
+    back)
+      if [ -s "$SHIELD_KEPT" ] && ! grep -q '^# >>> Sofa Shield' "$HOSTS"; then
+        cat "$SHIELD_KEPT" >> "$HOSTS"; warn "Sofa Shield is back in /etc/hosts (something had written it afresh)."
+      fi ;;
     on|update)
-      LIST="$(mktemp)"
-      if ! curl -fsSL --max-time 90 "$SHIELD_LIST" -o "$LIST"; then
-        rm -f "$LIST" "$KEEP"; echo "Couldn't fetch the blocklist (is the box online?)."; exit 1
+      # update (every week): only while it's wanted (switched on, or on before the switch was kept: the block is there)
+      if [ "$1" = update ] && [ ! -e "$WANT" ] && ! grep -q '^# >>> Sofa Shield' "$HOSTS"; then return 0; fi
+      touch "$WANT" 2>/dev/null || true; rm -f "$OFF"
+      T="$(mktemp)"
+      if shield_fetch "$T"; then
+        mv "$T" "$NAMES" 2>/dev/null || NAMES="$T"; date -u +%Y-%m-%d > "${SHIELD_KEPT%.hosts}.day" 2>/dev/null || true
+      elif [ -s "$NAMES" ]; then
+        rm -f "$T"; warn "Couldn't fetch Sofa Shield's list (is the box online?): it keeps the one from $(cat "${SHIELD_KEPT%.hosts}.day" 2>/dev/null)."
+      else
+        rm -f "$T"; echo "Couldn't fetch the blocklist (is the box online?)."; exit 1
       fi
-      grep -E '^0\.0\.0\.0[[:space:]]+[A-Za-z0-9]' "$LIST" | awk '{print $2}' \
-        | grep -vE '^(0\.0\.0\.0|localhost|localhost\.localdomain|local|broadcasthost)$' | sort -u > "$LIST.names"
-      N="$(wc -l < "$LIST.names" | tr -d ' ')"
-      if [ "$N" -lt 1000 ]; then rm -f "$LIST" "$LIST.names" "$KEEP"; echo "The blocklist looks wrong ($N sites): left as it was."; exit 1; fi
-      { cat "$KEEP"; echo "# >>> Sofa Shield ($N sites, $(date -u +%Y-%m-%d)): sofa-box shield off takes it out"
-        sed 's/^/0.0.0.0 /' "$LIST.names"; echo "# <<< Sofa Shield"; } > "$LIST.hosts"
-      cat "$LIST.hosts" > "$HOSTS"                 # the same file (its owner and links stay)
-      mkdir -p "$(dirname "$SHIELD_KEPT")" 2>/dev/null && sed -n '/^# >>> Sofa Shield/,/^# <<< Sofa Shield/p' "$LIST.hosts" > "$SHIELD_KEPT" || true
-      rm -f "$LIST" "$LIST.names" "$LIST.hosts" "$KEEP"
-      echo "Sofa Shield is on: $N ad and tracker sites kept out." ;;
+      shield_write "$NAMES"
+      [ "$NAMES" = "$T" ] && rm -f "$T" || true ;;
+    allow)                    # the sites let through from Settings (the whole list, each time), then the block again
+      shift
+      for S in "$@"; do echo "$S"; done | shield_names | sort -u | head -n 200 > "${SHIELD_KEPT%.hosts}.allow.new"
+      mv "${SHIELD_KEPT%.hosts}.allow.new" "${SHIELD_KEPT%.hosts}.allow"
+      if [ -s "$NAMES" ] && grep -q '^# >>> Sofa Shield' "$HOSTS"; then shield_write "$NAMES"
+      elif grep -q '^# >>> Sofa Shield' "$HOSTS"; then shield update      # (a box from before: its list fetched anew)
+      else echo "Sofa Shield is off: they'll be let through when it's on."; fi ;;
     off)
-      cat "$KEEP" > "$HOSTS"; rm -f "$KEEP" "$SHIELD_KEPT"
+      rm -f "$WANT" "$NAMES" "$SHIELD_KEPT" "${SHIELD_KEPT%.hosts}.day"; touch "$OFF" 2>/dev/null || true
+      T="$(mktemp)"; sed '/^# >>> Sofa Shield/,/^# <<< Sofa Shield/d' "$HOSTS" > "$T"; cat "$T" > "$HOSTS"; rm -f "$T"
       echo "Sofa Shield is off." ;;
-    *) rm -f "$KEEP"; echo "sofa-box shield on|off|update|back"; exit 1 ;;
+    *) echo "sofa-box shield on|off|update|allow <site>...|back"; exit 1 ;;
   esac
 }
 

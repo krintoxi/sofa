@@ -160,8 +160,16 @@
      "licence": "Apache-2.0", "source": "https://github.com/video-dev/hls.js", "files": ["client/vendor/hls.min.js", "client/vendor/hls.LICENSE"]}
   ]},
   {"id": "data", "name": "Lists and services the box uses", "parts": [
-    {"name": "StevenBlack's hosts list", "what": "Sofa Shield's list of known ad and tracker sites, on the card and brought up to date every week.", "by": "Steven Black and the lists it gathers",
-     "licence": "MIT (the sources it gathers are named in it)", "source": "https://github.com/StevenBlack/hosts"},
+    {"name": "StevenBlack's hosts list", "what": "Sofa Shield's list of known ad and tracker sites, on the card and brought up to date every week. Kept to the sites that the lists below name too, whose licences let a product carry them; the lists it gathers that are non-commercial, or give no licence, are left out.", "by": "Steven Black and contributors",
+     "licence": "MIT", "source": "https://github.com/StevenBlack/hosts"},
+    {"name": "AdAway's hosts list", "what": "Ad and tracker sites for Sofa Shield, as gathered in StevenBlack's list.", "by": "AdAway and contributors (Kicelo, Dominik Schuermann)",
+     "licence": "CC BY 3.0", "source": "https://github.com/AdAway/adaway.github.io"},
+    {"name": "tiuxo's ads hosts list", "what": "Ad sites for Sofa Shield, as gathered in StevenBlack's list.", "by": "tiuxo",
+     "licence": "CC BY 4.0", "source": "https://github.com/tiuxo/hosts"},
+    {"name": "FadeMind's hosts.extras, Badd Boyz Hosts and hostsVN", "what": "Tracker, risky and spam sites for Sofa Shield, as gathered in StevenBlack's list.", "by": "FadeMind, Mitchell Krog and bigdargon",
+     "licence": "MIT", "source": "https://github.com/FadeMind/hosts.extras"},
+    {"name": "minecraft-hosts", "what": "Game tracker sites for Sofa Shield, as gathered in StevenBlack's list.", "by": "Jamie Mansfield",
+     "licence": "CC0-1.0", "source": "https://github.com/jamiemansfield/minecraft-hosts"},
     {"name": "MET Norway's weather", "what": "The weather on Home, asked online every half hour while it's on.", "by": "The Norwegian Meteorological Institute",
      "licence": "CC BY 4.0 and NLOD 2.0", "source": "https://api.met.no/doc/License"},
     {"name": "OpenStreetMap's place names", "what": "Finding a town for the weather, asked online when you look one up.", "by": "OpenStreetMap contributors",

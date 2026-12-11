@@ -1204,19 +1204,70 @@ def bt_forget(mac):
 
 # ---------------------------------------------------------------- Sofa Shield (ad blocking for the whole box)
 
-SHIELD_LISTS = ["https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"]
+# Its list (`sofa-box shield`): StevenBlack's unified hosts list, kept to the sites that one of these lists names too.
+# Each one's licence lets a product carry it (the card carries the list, and boxes may be sold). The lists it gathers
+# that don't are left out: MVPS (CC BY-NC-SA 4.0), Dan Pollock's someonewhocares.org (non-commercial), yoyo.org (no
+# licence given); and KADhosts (CC BY-SA 4.0: scam sites in Poland rather than ads, three quarters of the size).
+SHIELD_FROM = "https://raw.githubusercontent.com/StevenBlack/hosts/master"
+SHIELD_SOURCES = [   # (its folder in StevenBlack/hosts' data, its name, its licence)
+    ("StevenBlack", "Steven Black's own", "MIT"),
+    ("adaway.org", "AdAway", "CC BY 3.0"),
+    ("add.2o7Net", "FadeMind's add.2o7Net", "MIT"),
+    ("add.Dead", "FadeMind's add.Dead", "MIT"),
+    ("add.Risk", "FadeMind's add.Risk", "MIT"),
+    ("add.Spam", "FadeMind's add.Spam", "MIT"),
+    ("UncheckyAds", "FadeMind's UncheckyAds", "MIT"),
+    ("Badd-Boyz-Hosts", "Mitchell Krog's Badd Boyz Hosts", "MIT"),
+    ("hostsVN", "hostsVN", "MIT"),
+    ("tiuxo", "tiuxo's ads list", "CC BY 4.0"),
+    ("minecraft-hosts", "minecraft-hosts", "CC0-1.0"),
+]
+SHIELD_NAME = re.compile(r"^[a-z0-9_]([a-z0-9_-]{0,62}\.)+[a-z][a-z0-9-]{0,62}$")
+_shield_seen = {}
 
 
-def shield_status():
-    """On or off, and how many sites it keeps out (from the box's hosts file)."""
+def shield_status(path=None):
+    """On or off, how many sites it keeps out, the day its list is from, and how many on it are let through. From the
+    block's first line in the box's hosts file (read again only when the file changes: the Sofa bar asks often)."""
+    path = path or os.environ.get("SOFA_BOX_HOSTS", "/etc/hosts")
     try:
-        with open("/etc/hosts", encoding="utf-8", errors="replace") as f:
+        st = os.stat(path)
+        key = (path, st.st_mtime_ns, st.st_size)
+        if _shield_seen.get("key") == key:
+            return dict(_shield_seen["status"])
+        with open(path, encoding="utf-8", errors="replace") as f:
             text = f.read()
     except OSError:
-        text = ""
-    block = re.search(r"# >>> Sofa Shield(.*?)# <<< Sofa Shield", text, re.S)
-    count = len(re.findall(r"^0\.0\.0\.0\s", block.group(1), re.M)) if block else 0
-    return {"on": bool(block), "sites": count}
+        key, text = None, ""
+    at = text.find("# >>> Sofa Shield")
+    status = {"on": at >= 0 and "# <<< Sofa Shield" in text[at:], "sites": 0, "day": None, "let_through": 0}
+    if status["on"]:
+        head = re.match(r"# >>> Sofa Shield \((\d+) sites(?:, (\d{4}-\d\d-\d\d))?(?:, (\d+) let through)?", text[at:at + 200])
+        if head:
+            status.update(sites=int(head.group(1)), day=head.group(2), let_through=int(head.group(3) or 0))
+        else:                                              # (a block written some other way: counted)
+            block = text[at:text.find("# <<< Sofa Shield", at)]
+            status["sites"] = len(re.findall(r"^0\.0\.0\.0\s", block, re.M))
+    if key:
+        _shield_seen.update(key=key, status=status)
+    return dict(status)
+
+
+# Some two-part endings belong to no one site (co.uk), so a site there is three parts (bbc.co.uk).
+_SECOND_LEVEL = {"co", "com", "net", "org", "gov", "ac", "edu", "ne", "or", "go", "gob", "nic", "mil"}
+
+
+def shield_site(text):
+    """The site to let through for what was typed or picked: an address, or a name (www.netflix.com/browse → netflix.com).
+    None if it isn't a site's name (an IP address, one word, a public ending alone)."""
+    host = str(text or "").strip().lower()
+    host = urllib.parse.urlsplit(host if "//" in host else "//" + host).hostname or ""
+    host = host.strip(".")
+    if not SHIELD_NAME.match(host):
+        return None
+    parts = host.split(".")
+    keep = 3 if len(parts[-1]) == 2 and parts[-2] in _SECOND_LEVEL else 2
+    return ".".join(parts[-keep:]) if len(parts) >= keep else None
 
 
 # ---------------------------------------------------------------- the browser: a WebSocket and the DevTools protocol

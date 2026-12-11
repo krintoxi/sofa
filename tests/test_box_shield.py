@@ -1,0 +1,333 @@
+"""Sofa Shield: known ad and tracker sites kept out of the whole box, by name, in its hosts file (`sofa-box shield`).
+
+Its list is StevenBlack's unified hosts list, kept to the sites that lists whose licences let a product carry them name
+too (the card carries the list); sites are let through from shield-allow.txt and from Settings; it stays off when
+switched off, through updates of the box; and Settings → Sofa Shield says how it is, from the hosts file itself."""
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import threading
+import unittest
+import urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BOX = os.path.join(ROOT, "deploy", "sofa-box")
+SOFA_BOX = os.path.join(BOX, "sofa-box")
+FREE = ["StevenBlack", "adaway.org", "add.2o7Net", "add.Dead", "add.Risk", "add.Spam", "UncheckyAds", "Badd-Boyz-Hosts",
+        "hostsVN", "tiuxo", "minecraft-hosts"]
+NOT_FOR_A_PRODUCT = ["mvps.org", "someonewhocares.org", "yoyo.org", "KADhosts"]
+
+
+def read(*parts):
+    with open(os.path.join(*parts), encoding="utf-8") as f:
+        return f.read()
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def load(name, mod, **env):
+    old = {k: os.environ.get(k) for k in env}
+    os.environ.update(env)
+    try:
+        spec = importlib.util.spec_from_file_location(mod, os.path.join(BOX, name))
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        return m
+    finally:
+        for k, v in old.items():
+            os.environ.pop(k) if v is None else os.environ.__setitem__(k, v)
+
+
+boxos = load("boxos.py", "boxos_shield")
+
+
+class Helper(unittest.TestCase):
+    """`sofa-box shield`, run for real against a hosts file of its own and lists served from a folder (file://)."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.hosts = os.path.join(self.d, "hosts")
+        self.mine = "127.0.0.1 localhost\n192.168.1.20 imac\n"
+        write(self.hosts, self.mine)
+        self.kept = os.path.join(self.d, "lib", "shield.hosts")
+        self.allow = os.path.join(self.d, "shield-allow.txt")
+        write(self.allow, "# the box's own\nnetflix.com   # why it's here\n")
+        self.serve(["ads%d.example.com" % i for i in range(1500)])
+        self.env = dict(os.environ, SOFA_BOX_HOSTS=self.hosts, SOFA_BOX_SHIELD_FROM="file://" + os.path.join(self.d, "from"),
+                        SOFA_BOX_SHIELD_KEPT=self.kept, SOFA_BOX_SHIELD_ALLOW=self.allow)
+
+    def tearDown(self):
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def serve(self, ads):
+        """StevenBlack's unified list, and its sources each in data/<source>/hosts, the way GitHub serves them."""
+        unified = ["# Title: StevenBlack/hosts", "127.0.0.1 localhost", "::1 localhost", "0.0.0.0 0.0.0.0"]
+        unified += ["0.0.0.0 " + a for a in ads] + ["0.0.0.0 only-in-a-noncommercial-list.example.net", "0.0.0.0 Logs.Netflix.COM",
+                                                    "0.0.0.0 ads.letthrough.example.org"]
+        write(os.path.join(self.d, "from", "hosts"), "\n".join(unified) + "\n")
+        for s in FREE:
+            write(os.path.join(self.d, "from", "data", s, "hosts"), "# %s\n" % s)
+        write(os.path.join(self.d, "from", "data", "adaway.org", "hosts"),          # AdAway's own way: 127.0.0.1, two spaces
+              "# AdAway default blocklist\n127.0.0.1  localhost\n" + "".join("127.0.0.1  %s\n" % a for a in ads))
+        write(os.path.join(self.d, "from", "data", "minecraft-hosts", "hosts"),     # names alone, Windows line ends
+              "logs.netflix.com\r\nads.letthrough.example.org\r\nnot-in-the-unified-list.example.com\r\n")
+        write(os.path.join(self.d, "from", "data", "someonewhocares.org", "hosts"), "0.0.0.0 only-in-a-noncommercial-list.example.net\n")
+
+    def shield(self, *args, env=None, ok=True):
+        r = subprocess.run(["sh", SOFA_BOX, "shield"] + list(args), env=env or self.env, capture_output=True, text=True)
+        if ok:
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r
+
+    def block(self):
+        text = read(self.hosts)
+        self.assertTrue(text.startswith(self.mine))                                 # the box's own lines, untouched
+        return [l.split()[1] for l in text.splitlines() if l.startswith("0.0.0.0 ")]
+
+    def test_only_the_lists_a_product_may_carry(self):
+        self.shield("on")
+        names = self.block()
+        self.assertEqual(len(names), 1501)
+        self.assertIn("ads7.example.com", names)
+        self.assertIn("ads.letthrough.example.org", names)
+        self.assertNotIn("only-in-a-noncommercial-list.example.net", names)       # on StevenBlack's list, but not from a list we may carry
+        self.assertNotIn("not-in-the-unified-list.example.com", names)            # StevenBlack's list leaves it out: so do we
+        self.assertNotIn("logs.netflix.com", names)                                # shield-allow.txt: netflix.com and all under it
+        self.assertNotIn("localhost", names)
+        head = [l for l in read(self.hosts).splitlines() if l.startswith("# >>> Sofa Shield")]
+        self.assertEqual(len(head), 1)
+        self.assertRegex(head[0], r"^# >>> Sofa Shield \(1501 sites, \d{4}-\d\d-\d\d, 1 let through\): sofa-box shield off takes it out$")
+        self.assertEqual(boxos.shield_status(self.hosts), {"on": True, "sites": 1501, "day": re.search(r"\d{4}-\d\d-\d\d", head[0]).group(0),
+                                                           "let_through": 1})
+
+    def test_on_twice_is_one_list(self):
+        self.shield("on")
+        self.shield("update")
+        self.assertEqual(read(self.hosts).count("# >>> Sofa Shield"), 1)
+        self.assertEqual(len(self.block()), 1501)
+
+    def test_sites_let_through_from_settings(self):
+        self.shield("on")
+        self.shield("allow", "letthrough.example.org", "ads3.example.com")
+        names = self.block()
+        self.assertNotIn("ads.letthrough.example.org", names)                     # a site, and everything under it
+        self.assertNotIn("ads3.example.com", names)
+        self.assertIn("ads33.example.com", names)                                  # (a name, not the start of one)
+        self.assertEqual(boxos.shield_status(self.hosts)["let_through"], 3)
+        self.shield("allow")                                                       # none: all kept out again (Netflix's stays out)
+        self.assertEqual(len(self.block()), 1501)
+
+    def test_what_settings_sends_is_only_ever_a_site_let_through(self):
+        """The helper runs as root (sudoers: `sofa-box shield *`), so what comes after `allow` can only take names off
+        the list: never write a line of its own into the hosts file."""
+        self.shield("on")
+        self.shield("allow", "evil.example\n6.6.6.6 bank.example.com", "6.6.6.6 bank.example.com", "$(touch /tmp/x)", "-rf", "../../etc")
+        text = read(self.hosts)
+        self.assertNotIn("6.6.6.6", text)
+        self.assertNotIn("bank", text)
+        self.assertEqual(read(self.kept[:-6] + ".allow"), "evil.example\n")          # (a name, so let through: harmless)
+        self.assertEqual(len(self.block()), 1501)
+
+    def test_no_list_now_keeps_the_one_it_has(self):
+        self.shield("on")
+        before = self.block()
+        r = self.shield("update", env=dict(self.env, SOFA_BOX_SHIELD_FROM="file://" + os.path.join(self.d, "nowhere")))
+        self.assertIn("keeps the one from", r.stdout)
+        self.assertEqual(self.block(), before)
+        os.remove(os.path.join(self.d, "from", "data", "tiuxo", "hosts"))          # one of the lists missing: all or nothing
+        self.shield("update")
+        self.assertEqual(self.block(), before)
+        self.serve(["ads%d.example.com" % i for i in range(10)])                   # a list that looks wrong: left as it was
+        self.shield("update")
+        self.assertEqual(self.block(), before)
+
+    def test_off_stays_off(self):
+        self.shield("on")
+        self.shield("off")
+        self.assertEqual(read(self.hosts), self.mine)
+        self.shield("update")                                                      # the weekly update: nothing to do
+        self.shield("back")                                                        # at every start: nothing to put back
+        self.assertEqual(read(self.hosts), self.mine)
+        self.assertTrue(os.path.exists(self.kept[:-6] + ".off"))                   # (so an update of the box leaves it off)
+
+    def test_never_on_is_not_turned_on_by_the_weekly_update(self):
+        self.shield("update")
+        self.assertEqual(read(self.hosts), self.mine)
+
+    def test_a_list_from_before_is_still_updated(self):
+        """A box from before this kept only the block: its weekly update and Settings' sites still work."""
+        write(self.hosts, self.mine + "# >>> Sofa Shield (2 sites, 2026-11-01): sofa-box shield off takes it out\n"
+                          "0.0.0.0 a.example.com\n0.0.0.0 only-in-a-noncommercial-list.example.net\n# <<< Sofa Shield\n")
+        self.shield("update")
+        self.assertEqual(len(self.block()), 1501)
+        write(self.hosts, self.mine + "# >>> Sofa Shield (1 sites, 2026-11-01): x\n0.0.0.0 a.example.com\n# <<< Sofa Shield\n")
+        os.remove(self.kept[:-6] + ".names")
+        self.shield("allow", "ads1.example.com")
+        self.assertNotIn("ads1.example.com", self.block())
+        self.assertIn("ads2.example.com", self.block())
+
+    def test_the_box_s_own_sites_are_never_kept_out(self):
+        own = set(boxos.shield_site(l.split("#")[0]) for l in read(BOX, "shield-allow.txt").splitlines() if l.split("#")[0].strip())
+        self.assertTrue({"github.com", "githubusercontent.com"} <= own)
+        for path in ("sofa-box-agent.py", "boxos.py", "sofa-box", "install.sh"):
+            for host in set(re.findall(r"https://([a-z0-9.-]+\.[a-z]+)/", read(BOX, path))):
+                if host.endswith(("github.com", "githubusercontent.com")):
+                    self.assertIn(boxos.shield_site(host), own, host)
+
+
+class Status(unittest.TestCase):
+    def test_from_the_first_line_and_only_when_the_file_changes(self):
+        d = tempfile.mkdtemp()
+        try:
+            hosts = os.path.join(d, "hosts")
+            write(hosts, "127.0.0.1 localhost\n")
+            self.assertEqual(boxos.shield_status(hosts), {"on": False, "sites": 0, "day": None, "let_through": 0})
+            write(hosts, "127.0.0.1 localhost\n# >>> Sofa Shield (87679 sites, 2026-12-09, 4 let through): x\n0.0.0.0 a.b\n# <<< Sofa Shield\n")
+            self.assertEqual(boxos.shield_status(hosts), {"on": True, "sites": 87679, "day": "2026-12-09", "let_through": 4})
+            write(hosts, "# >>> Sofa Shield (12 sites, 2026-11-01): sofa-box shield off takes it out\n0.0.0.0 a.b\n# <<< Sofa Shield\n")
+            self.assertEqual(boxos.shield_status(hosts), {"on": True, "sites": 12, "day": "2026-11-01", "let_through": 0})   # (before)
+            write(hosts, "# >>> Sofa Shield\n0.0.0.0 a.b\n0.0.0.0 c.d\n# <<< Sofa Shield\n")
+            self.assertEqual(boxos.shield_status(hosts)["sites"], 2)
+            write(hosts, "# >>> Sofa Shield (5 sites, 2026-11-01): cut short\n0.0.0.0 a.b\n")
+            self.assertFalse(boxos.shield_status(hosts)["on"])
+        finally:
+            shutil.rmtree(d)
+
+    def test_a_site_from_what_was_typed_or_picked(self):
+        for typed, site in [("https://www.netflix.com/browse", "netflix.com"), ("tv.apple.com", "apple.com"),
+                            ("Smartlock.Google.com.", "google.com"), ("news.bbc.co.uk", "bbc.co.uk"), ("example.com:8080/x", "example.com"),
+                            ("co.uk", None), ("netflix", None), ("192.168.1.20", None), ("localhost", None), ("a b.com", None),
+                            ("", None), (None, None), ("ex ample.com\n1.2.3.4 bank.com", None)]:
+            self.assertEqual(boxos.shield_site(typed), site, typed)
+
+
+class Licences(unittest.TestCase):
+    """The card carries the list, and boxes may be sold: every list it's made from lets a product carry it, and each
+    is named in the credits."""
+
+    def test_the_helper_and_boxos_name_the_same_lists(self):
+        line = re.search(r'^SHIELD_SOURCES="([^"]+)"', read(SOFA_BOX), re.M).group(1)
+        self.assertEqual(line.split(), [s for s, _, _ in boxos.SHIELD_SOURCES])
+        self.assertEqual(line.split(), FREE)
+        self.assertIn('SHIELD_FROM="${SOFA_BOX_SHIELD_FROM:-%s}"' % boxos.SHIELD_FROM, read(SOFA_BOX))
+
+    def test_each_licence_lets_a_product_carry_it(self):
+        for folder, name, licence in boxos.SHIELD_SOURCES:
+            self.assertIn(licence, ("MIT", "CC BY 3.0", "CC BY 4.0", "CC0-1.0"), name)
+        for folder in NOT_FOR_A_PRODUCT:
+            self.assertNotIn(folder, [s for s, _, _ in boxos.SHIELD_SOURCES])
+
+    def test_named_in_the_credits(self):
+        credits = json.loads(read(BOX, "home", "credits.json"))
+        parts = [p for g in credits["groups"] for p in g["parts"]]
+        text = json.dumps(parts)
+        for who in ("StevenBlack/hosts", "AdAway", "tiuxo", "FadeMind", "Mitchell Krog", "hostsVN", "minecraft-hosts"):
+            self.assertIn(who, text)
+        for p in parts:
+            if "Sofa Shield" in p["what"]:
+                self.assertNotRegex(p["licence"], r"(?i)\bNC\b|non-?commercial")
+
+
+class Installer(unittest.TestCase):
+    def test_an_update_of_the_box_leaves_it_off(self):
+        text = read(BOX, "install.sh")
+        part = text[text.index("# Sofa Shield: on with a new box."):]
+        part = part[:part.index("\nfi\n") + 4]
+        self.assertTrue(part.split("\n")[2].startswith("if [ -e /var/lib/sofa-box/shield.off ]; then :"), part)
+        self.assertIn('"$LIB/sofa-box" shield on', part)
+        self.assertIn('"$LIB/sofa-box" shield update', part)                       # a list from before: to the new lists now
+
+    def test_the_weekly_update_asks_the_helper(self):
+        text = read(BOX, "install.sh")
+        self.assertIn("ExecStart=$LIB/sofa-box shield update\n", text)              # (it knows whether it's wanted)
+
+
+class Agent(unittest.TestCase):
+    """/box/api/shield: how it is (from the hosts file, not the switch), Home's apps offered, sites let through."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp()
+        cls.hosts = os.path.join(cls.dir, "hosts")
+        write(cls.hosts, "127.0.0.1 localhost\n")
+        cls.port = cls.free_port()
+        cls.was = os.environ.get("SOFA_BOX_HOSTS")
+        os.environ["SOFA_BOX_HOSTS"] = cls.hosts                                    # (read at each call: never this computer's own)
+        cls.agent = load("sofa-box-agent.py", "sofa_box_agent_shield", SOFA_BOX_CONF=cls.dir, SOFA_BOX_DEVTOOLS="0",
+                         SOFA_BOX_CAPTIVE_PORT="0", SOFA_BOX_UINPUT="0", SOFA_BOX_HOSTS=cls.hosts, SOFA_BOX_PORT=str(cls.port))
+        cls.ran = []
+        cls.agent.run = lambda cmd, timeout=20: (cls.ran.append(cmd[3:]), (0, ""))[1]
+        cls.httpd = cls.agent.Server(("127.0.0.1", cls.port), cls.agent.Handler)
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+        os.environ.pop("SOFA_BOX_HOSTS") if cls.was is None else os.environ.__setitem__("SOFA_BOX_HOSTS", cls.was)
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    @staticmethod
+    def free_port():
+        import socket
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        p = s.getsockname()[1]
+        s.close()
+        return p
+
+    def ask(self, body=None, status=200):
+        req = urllib.request.Request("http://127.0.0.1:%d/box/api/shield" % self.port, method="POST" if body is not None else "GET",
+                                     data=json.dumps(body).encode() if body is not None else None,
+                                     headers={"Content-Type": "application/json", "X-Sofa-Box": "1"})
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            with opener.open(req, timeout=10) as r:
+                self.assertEqual(r.status, status)
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            self.assertEqual(e.code, status)
+            return json.load(e)
+
+    def test_how_it_is_and_sites_let_through(self):
+        a = self.agent
+        a.apps.listing = lambda: [{"kind": "web", "name": "Netflix", "url": "https://www.netflix.com"},
+                                  {"kind": "web", "name": "Hulu", "url": "https://www.hulu.com"},
+                                  {"kind": "native", "name": "Sofa Craft"}]
+        got = self.ask()
+        self.assertEqual((got["on"], got["wanted"], got["allowed"]), (False, True, []))   # wanted, but the list isn't there
+        self.assertEqual([x["site"] for x in got["apps"]], ["netflix.com", "hulu.com"])
+        self.assertEqual(len(got["sources"]), len(a.boxos.SHIELD_SOURCES))
+        self.assertFalse(a.browser_start()["shield"])                               # the Browser says what is, not the switch
+        write(self.hosts, "127.0.0.1 localhost\n# >>> Sofa Shield (1501 sites, 2026-12-11, 1 let through): x\n0.0.0.0 a.b\n# <<< Sofa Shield\n")
+        self.assertTrue(self.ask()["on"])
+        self.assertTrue(a.browser_start()["shield"])
+
+        got = self.ask({"allow": "https://www.Netflix.com/browse"})
+        self.assertEqual(got["allowed"], ["netflix.com"])
+        self.assertEqual([x["site"] for x in got["apps"]], ["hulu.com"])             # (offered no more)
+        self.assertEqual(self.ran[-1], ["shield", "allow", "netflix.com"])
+        self.ask({"allow": "hulu.com"})
+        self.assertEqual(self.ran[-1], ["shield", "allow", "hulu.com", "netflix.com"])
+        self.assertEqual(a.settings()["shield_allow"], ["hulu.com", "netflix.com"])
+        self.assertIn("isn't a site", self.ask({"allow": "1.2.3.4 bank.com"}, status=400)["error"])
+        got = self.ask({"unallow": "netflix.com"})
+        self.assertEqual(got["allowed"], ["hulu.com"])
+        self.assertEqual(self.ran[-1], ["shield", "allow", "hulu.com"])
+
+    def test_the_keeper_only_on_a_box(self):
+        text = read(BOX, "sofa-box-agent.py")
+        self.assertIn('if os.path.realpath(HERE) == "/usr/local/lib/sofa-box":', text)
+        self.assertIn('threading.Thread(target=shield_keep, daemon=True, name="shield").start()', text)
+
+
+if __name__ == "__main__":
+    unittest.main()

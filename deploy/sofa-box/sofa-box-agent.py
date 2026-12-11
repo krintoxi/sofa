@@ -81,7 +81,7 @@ STARTED = steady()
 DEFAULTS = {"server": None, "quality": "auto", "hwdec": "auto", "audio": "auto", "learned_720": False, "learned_lite": False,
             "performance": "auto",
             "channel": "stable", "auto_update": "off",          # Settings → Software (weekly updates off: the owner's choice)
-            "mpv_args": [], "theme": "street", "boot_text": "", "shield": True, "welcomed": False, "secure_remote": True, "boot_sound": "on",
+            "mpv_args": [], "theme": "street", "boot_text": "", "shield": True, "shield_allow": [], "welcomed": False, "secure_remote": True, "boot_sound": "on",
             "weather": "on", "weather_units": "auto", "weather_place": None,
             "home_layout": "spotlight",                         # Home: the picture follows the remote (Spotlight), or Classic
             "icon_style": "glossy"}                             # the box's own icons: Glossy, Drawn, Sticker, Phosphor, Pixel, or the apps' own
@@ -1793,7 +1793,48 @@ def browser_start():
     for s in recent + top + picks:
         s["icon_url"] = site_icon(s)
         s.pop("icon", None)
-    return {"recent": recent, "top": top, "picks": picks, "shield": bool(settings().get("shield", True))}
+    return {"recent": recent, "top": top, "picks": picks, "shield": boxos.shield_status()["on"]}
+
+
+# ---------------------------------------------------------------- Sofa Shield (its list: boxos; the hosts file: sofa-box shield)
+_shield = {"lock": threading.Lock(), "busy": False}
+
+
+def shield_run(*args, timeout=300):
+    """`sofa-box shield ...` as root, one at a time."""
+    _shield["busy"] = True
+    try:
+        with _shield["lock"]:
+            return run(["sudo", "-n", os.path.join(HERE, "sofa-box"), "shield"] + list(args), timeout)
+    finally:
+        _shield["busy"] = _shield["lock"].locked()
+
+
+def shield_info():
+    """Settings → Sofa Shield: how it is, the sites let through, Home's apps one press lets through, and its lists."""
+    s = settings()
+    allowed = [x for x in s.get("shield_allow") or [] if isinstance(x, str)]
+    offer = []
+    for a in apps.listing():
+        site = boxos.shield_site(a.get("url")) if a.get("kind") == "web" else None
+        if site and site not in allowed and site not in [o["site"] for o in offer]:
+            offer.append({"site": site, "name": str(a.get("name") or site)[:40]})
+    return dict(boxos.shield_status(), wanted=bool(s.get("shield", True)), busy=_shield["busy"], allowed=allowed,
+                apps=offer[:40], sources=[{"name": n, "licence": l} for _, n, l in boxos.SHIELD_SOURCES])
+
+
+def shield_keep():
+    """Sofa Shield as Settings says. On when wanted: a list that couldn't be fetched (a card made offline, a box
+    started with no network) is tried again every hour until it comes. Off when not: a box updated from before the
+    helper remembered the switch had it put back on by the update."""
+    time.sleep(90)
+    while True:
+        wanted = bool(settings().get("shield", True))
+        if wanted != boxos.shield_status()["on"] and not _shield["busy"]:
+            code, out = shield_run("on" if wanted else "off")
+            if code:
+                print("Sofa Shield: %s" % out[-200:], file=sys.stderr, flush=True)
+        time.sleep(3600 if wanted and not boxos.shield_status()["on"] else 6 * 3600)
 boxos.store_icons.folder = os.path.join(CONF_DIR, "store-icons")
 
 
@@ -1915,7 +1956,7 @@ H264_ONLY = r"""(() => {
 if browser and slow_board():
     browser.page_script = H264_ONLY
 if browser:
-    browser.bar_vars = lambda: {"shield": bool(settings().get("shield", True))}
+    browser.bar_vars = lambda: {"shield": boxos.shield_status()["on"]}
 
 
 # ---------------------------------------------------------------- asleep (the phone remote's power button)
@@ -5733,12 +5774,22 @@ class Handler(BaseHTTPRequestHandler):
             info = boxos.install_disks()
             return self.send(json.dumps(start_install(info, data) if self.command == "POST" else info))
         if path == "/box/api/shield":
-            if self.command == "POST":
+            if self.command == "POST" and "on" in data:
                 on = bool(data.get("on"))
                 save_settings(shield=on)
-                threading.Thread(target=lambda: run(["sudo", "-n", os.path.join(HERE, "sofa-box"), "shield", "on" if on else "off"], 300),
-                                 daemon=True).start()
-            return self.send(json.dumps(dict(boxos.shield_status(), wanted=settings().get("shield", True))))
+                _shield["busy"] = True
+                threading.Thread(target=lambda: shield_run("on" if on else "off"), daemon=True).start()
+            elif self.command == "POST" and ("allow" in data or "unallow" in data):   # a site let through, or kept out again
+                site = boxos.shield_site(data.get("allow") or data.get("unallow"))
+                if not site:
+                    return self.send(json.dumps({"error": "That isn't a site's name (like example.com)."}), status=400)
+                allowed = [x for x in settings().get("shield_allow") or [] if x != site]
+                allowed = ([site] + allowed)[:100] if data.get("allow") else allowed
+                save_settings(shield_allow=allowed)
+                code, out = shield_run("allow", *allowed, timeout=120)    # (a few seconds: the list is kept on the box)
+                if code:
+                    print("Sofa Shield: %s" % out[-200:], file=sys.stderr, flush=True)
+            return self.send(json.dumps(shield_info()))
         return self.send('{"error":"not found"}', status=404)
 
 
@@ -6107,6 +6158,8 @@ def main():
     threading.Thread(target=watch_web_game, daemon=True, name="web-game").start()
     if os.environ.get("SOFA_BOX_NEWEST") != "0":
         threading.Thread(target=weekly_update.watch, daemon=True, name="weekly-update").start()   # (if it's switched on)
+    if os.path.realpath(HERE) == "/usr/local/lib/sofa-box":   # (installed on a box: never a test's computer's own hosts file)
+        threading.Thread(target=shield_keep, daemon=True, name="shield").start()
     if os.environ.get("SOFA_BOX_ICONS") != "0":
         apps.refresh_icons()                               # sharper app icons, once (boxos.ICONS_VERSION)
     if local_sofa.public():                                # open to the internet: it has to be there, from the start
