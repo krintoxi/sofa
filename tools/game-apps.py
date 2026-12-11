@@ -19,8 +19,8 @@ import zlib
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GAMES = os.path.join(ROOT, "deploy", "sofa-box", "games")
 INK, BONE = (0x0B, 0x0D, 0x10), (0xEF, 0xE6, 0xD2)
-# (the canvas games are 16:9 and want a phone on its side; Pair Up is page cards and fits either way)
-ANY_WAY = {"pair-up"}
+# (the games are 16:9 canvases and want a phone on its side; one that fits either way goes here)
+ANY_WAY = set()
 
 
 def glyphs():

@@ -68,7 +68,11 @@
     return ({ a: ps ? "✕" : "A", b: ps ? "○" : "B", x: ps ? "□" : "X", y: ps ? "△" : "Y", start: ps ? "Options" : "Menu" })[b] || b;
   }
   const dz = (v, d) => Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d);
-  function call(list, a, b, c) { for (const h of list) { try { h(a, b, c); } catch (e) { /* one game's slip doesn't stop the pad */ } } }
+  // one game's slip doesn't stop the pad, but it is said: a page's console errors are what the box's "Send a report"
+  // keeps of a page (the first few, not one a frame)
+  let slips = 0;
+  function slip(e) { if (slips++ < 5) try { console.error("pad.js: a game's handler failed: " + String((e && e.stack) || e).split("\n").slice(0, 3).join(" | ")); } catch (x) { /* none */ } }
+  function call(list, a, b, c) { for (const h of list) { try { h(a, b, c); } catch (e) { slip(e); } } }
 
   function Player(n) {
     this.n = n; this.pad = null; this.index = -1; this.id = ""; this.seen = false;   // seen: it has had a controller
@@ -461,7 +465,7 @@
   }
   function offer(kind, x, y, dx, dy, target) {      // a tap or a swipe, to whoever takes it first
     const t = { kind, x, y, dx, dy, target };
-    for (const fn of T.taps) { let took = false; try { took = fn(t); } catch (err) { /* one slip doesn't stop the rest */ } if (took) break; }
+    for (const fn of T.taps) { let took = false; try { took = fn(t); } catch (err) { slip(err); } if (took) break; }
   }
   // things a browser allows only from a tap: the full screen (once: leaving it is the player's choice), and asking
   // for tilt where a game remembered it on

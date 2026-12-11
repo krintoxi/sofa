@@ -159,7 +159,7 @@ class TheCards(unittest.TestCase):
         """Each game's own fresh save, taken from its page: never played says nothing; a step on, set in that same
         save, says where. A game that renames what it keeps fails here."""
         P, fresh = self.pages, {}
-        for gid in ("cinder-knight", "shadow-heist", "micro-drifters", "neon-brawler", "void-drifter", "cosmic-cascade"):
+        for gid in ("cinder-knight", "shadow-heist", "micro-drifters", "neon-brawler", "void-drifter", "cosmic-cascade", "pair-up"):
             fresh[gid] = literal(P[gid], P[gid].index('L2.Store("%s", () => (' % gid))
         fresh["rune-tactics"] = literal(P["rune-tactics"], P["rune-tactics"].index("const fresh = () => ("))
         self.assertIn('new L2.Store("rune-tactics", fresh)', P["rune-tactics"])
@@ -181,7 +181,7 @@ class TheCards(unittest.TestCase):
         self.assertIn("for (let i = 0; i < 60; i++) if (puzzleOpen(i)", P["cosmic-cascade"])
         self.assertIn('SAVE.deepest >= 4 ? "ALL THE WAY" : "ZONE " + Math.max(1, SAVE.deepest + (SAVE.runs ? 1 : 0))', P["void-drifter"])
         for gid, words in (("shadow-heist", "twelve heists"), ("rune-tactics", "fifteen-battle"), ("neon-brawler", "five stages"),
-                           ("cosmic-cascade", "sixty puzzle boards"), ("tidewing", "twelve courses"), ("ironmaw", "nine levels"), ("halogen", "six races")):
+                           ("cosmic-cascade", "sixty puzzle boards"), ("pair-up", "twelve boards"), ("tidewing", "twelve courses"), ("ironmaw", "nine levels"), ("halogen", "six races")):
             self.assertIn(words, next(g["about"] for g in CATALOG["games"] if g["id"] == gid))
         js = """
 const S = require(process.argv[1]), F = {%s}, slot = () => (%s), camp = () => (%s), out = {};
@@ -207,12 +207,13 @@ out.voidRun = step("void-drifter", s => { s.runs = 3; s.deepest = 1; });
 out.voidAll = step("void-drifter", s => { s.runs = 9; s.deepest = 4; });
 out.cascade = step("cosmic-cascade", s => { for (let i = 0; i < 15; i++) s.solved[i] = 1; });
 out.cascadeBest = step("cosmic-cascade", s => { s.endless.score = 1240; });
+out.pair = step("pair-up", s => { s.boards[0] = { turns: 8, secs: 30, stars: 3 }; s.boards[1] = { turns: 14, secs: 51, stars: 2 }; });
 out.tide = step("tidewing", s => { s.open = 6; s.cups.tide = 1; });
 out.iron = step("ironmaw", s => { s.reached = 4; });
 out.halogen = step("halogen", s => { s.best["ring-zero"] = { place: 2, time: 61.4 }; s.best["hill-drop"] = { place: 1, time: 74.0 }; });
 put("gloamwell-slot-0", { v: 2, cls: 0, lvl: 3, deepest: 2 }); put("gloamwell-slot-2", { v: 2, cls: 1, lvl: 9, deepest: 6 });
 out.gloam = say("gloamwell");
-put("neonDodgeHi", "412"); put("skyHopHi", "88"); put("pairBest", "11");
+delete store["pair-up"]; put("neonDodgeHi", "412"); put("skyHopHi", "88"); put("pairBest", "11");   // (Pair Up before its boards: its best alone)
 out.small = [say("neon-dodge"), say("sky-hop"), say("pair-up")];
 put("wyrd", "{not json"); put("tidewing", "[1,2]"); put("ironmaw", JSON.stringify({ reached: "far" }));
 out.broken = [say("wyrd"), say("tidewing"), say("ironmaw"), say("no-such-game"), say("constructor")];
@@ -242,6 +243,7 @@ console.log(JSON.stringify(out));
         self.assertEqual(out["voidAll"], ["All the way through", 100])
         self.assertEqual(out["cascade"], ["15 of 60 boards solved", 25])
         self.assertEqual(out["cascadeBest"], ["Best: 1240", None])
+        self.assertEqual(out["pair"], ["2 of 12 boards cleared", 17])
         self.assertEqual(out["tide"], ["6 of 12 courses open", 50])
         self.assertEqual(out["iron"], ["Level 4 of 9", 33])
         self.assertEqual(out["gloam"], ["Level 9, down to floor 6", None])                      # the hero furthest on

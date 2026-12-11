@@ -403,7 +403,7 @@ function page2d(o) {
     "    me.x = Math.max(8, Math.min(472, me.x + pad.x() * 140 * dt)); me.y = Math.max(8, Math.min(262, me.y + pad.y() * 140 * dt));",
     "  },",
     '  draw(g) { g.fillStyle = "#0b1a12"; g.fillRect(0, 0, 480, 270); g.fillStyle = "#39ff88"; g.fillRect(Math.round(me.x) - 6, Math.round(me.y) - 6, 12, 12); },',
-    "  hud(g) { if (!playing) font.center(g, " + JSON.stringify(title || "NEW GAME") + ", 240, 60, 2, 3); } });",
+    "  hud(g) { if (!playing) { const t = " + JSON.stringify(title || "NEW GAME") + "; font.center(g, t, 240, 60, 2, font.fit(t, 3, 456)); } } });   // (a long name smaller, still on the screen)",
     "const pad = G.control();",
     'const menu = new L2.Menu(G, { top: "title", screens: {',
     '  title: { items: [{ t: "PLAY", act: "play" }, { t: "OPTIONS", act: "options" }] },',

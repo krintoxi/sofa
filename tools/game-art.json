@@ -1,7 +1,7 @@
 {
   "about": "How tools/game-art.mjs pictures each page game: see the top of that file for what each word means.",
   "neon-dodge": {"hash": "", "run": "dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));", "secs": 0.85, "icon": [633, 500, 430]},
-  "pair-up": {"hash": "", "secs": 1.2, "icon": [640, 380, 560]},
+  "pair-up": {"hash": "test", "ready": "window.PU && PU.mode === 'title'", "run": "PU.menu.hide(); PU.startGame({ kind: 'ladder', board: 3 }); PU.GAME.cards.forEach((c, i) => { if (i % 4 !== 1) { c.up = true; c.k = 1; } });", "secs": 1.5, "quiet": "PU.GAME.msgT = 0; PU.GAME.at = -1;", "zoom": 1.1, "at": [0.5, 0.53], "icon": [640, 370, 560]},
   "sky-hop": {"hash": "", "run": "dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));", "secs": 0.9, "icon": [633, 413, 400]},
   "gloamwell": {"secs": 20, "zoom": 1.35, "icon": [533, 333, 380]},
   "cinder-knight": {"secs": 12, "zoom": 1.3, "at": [0.5, 0.56], "icon": [1050, 270, 440]},

@@ -96,7 +96,10 @@
     },
     "neon-dodge"(get) { const n = num(get, "neonDodgeHi"); return n ? { line: "Best: " + n } : null; },
     "sky-hop"(get) { const n = num(get, "skyHopHi"); return n ? { line: "Best: " + n } : null; },
-    "pair-up"(get) { const n = num(get, "pairBest"); return n ? { line: "Best: " + n + (n === 1 ? " turn" : " turns") } : null; }
+    "pair-up"(get) {                                                     // (twelve boards; before them, one: its best in turns)
+      const s = obj(get, "pair-up"), n = s ? count(s.boards) : 0, best = num(get, "pairBest");
+      return n ? of(n, 12, "boards cleared") : best ? { line: "Best: " + best + (best === 1 ? " turn" : " turns") } : null;
+    }
   };
   function where(id, get) {
     try { const w = Object.prototype.hasOwnProperty.call(WHERE, id) ? WHERE[id](get) : null; return w && w.line ? w : null; } catch (e) { return null; }

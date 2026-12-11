@@ -1,11 +1,11 @@
 {
   "name": "Pair Up",
   "short_name": "Pair Up",
-  "description": "Find the pairs in as few turns as you can.",
+  "description": "A memory game: twelve boards from six pairs to twenty, with twins and cards that swap, stars for fewer turns, two players on one board, a game against the computer and a board of the day.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
-  "orientation": "any",
+  "orientation": "landscape",
   "background_color": "#0b0d10",
   "theme_color": "#0b0d10",
   "icons": [

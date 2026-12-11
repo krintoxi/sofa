@@ -9,7 +9,35 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.110
 
+**Pair Up is a whole game now.** It was sixteen cards on a page; it is now on Low2D, the box's 2D engine, like Cosmic
+Cascade and Cinder Knight, with the same menus, options, pause and saves.
+
+- **Twelve boards**, from six pairs to twenty. The later ones have **twins** (one shape in two colours: look twice)
+  and **swaps** (three misses in a row and two cards face down trade places). Each board has a par: fewer turns, more
+  stars, and each one cleared opens the next.
+- **Two players** on one board (a pair found keeps the turn), **against the computer** (easy, normal or hard: how much
+  of what it sees it remembers), and **a board of the day**, the same for everyone that day.
+- Cards that turn over, a sparkle for a pair, a shake for a miss, "3 in a row". Every face is drawn by the game.
+- A controller, the keys, the TV remote's arrows and OK, or taps on a phone or a tablet (the II at the top right
+  pauses there). A best on the old four by four is kept, and the Games page says how many boards are cleared.
+
+**The other games**
+
+- **Shadow Heist**: a thief who walked on past the exit, on the map's bottom row, left the map and stopped the game.
+  The map's edge is a wall now.
+- **Halogen**: the line under "Free roam" ran off both sides of a TV; each line of a banner is now as big as fits.
+- **Sky Hop**: the I was drawn as a J ("HEJGHT"), and the 1 and the colon were wrong.
+- **On a phone held upright** the 2D games' picture ran off the right of the screen (the page was laid out wider than
+  the phone). It fits now.
+- When a game's own controller handling fails, `pad.js` now says so in the console, which is what "Send a report"
+  keeps, instead of saying nothing.
+
+**For those who make games**: Low2D's `turn()` draws a card, a tile or a coin turning over, and `font.fit()` (with
+Low3D's `UI.fit()`) picks the biggest size at which a line still fits. The maker's 2D starting page uses it for the
+game's name. `tools/games-play.mjs`, the play check, plays every game by keys, by up to four phone controllers (one
+unplugged and plugged back mid-press) and by touch, at a TV's size and a phone's, and reads back what each one saved.
 
 ## 1.1.109
 

@@ -1119,6 +1119,24 @@ console.log(JSON.stringify(out));
         self.assertEqual(out["path"], [4, 100, 100, 420])
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_the_play_check_is_there(self):
+        """tools/games-play.mjs, the play check: it parses, says what it does, and brings every game on the list into play
+        (a game it can't start is played from its title, which finds little)."""
+        play = os.path.join(os.path.dirname(os.path.dirname(BOX)), "tools", "games-play.mjs")
+        r = subprocess.run(["node", "--check", play], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        said = subprocess.run(["node", play, "--help"], capture_output=True, text=True, timeout=60)
+        self.assertEqual(said.returncode, 0, said.stderr)
+        for words in ("Sofa phone controller N", "taken away", "games/shelf.js", "never a Pi's"):
+            self.assertIn(words, said.stdout)
+        with open(play, encoding="utf-8") as f:
+            src = f.read()
+        enter = src[src.index("const ENTER = {"):src.index("};", src.index("const ENTER = {"))]
+        small = {"neon-dodge", "sky-hop"}                                   # (played from their titles: Enter starts them)
+        for g in CATALOG["games"]:
+            if g["id"] not in small:
+                self.assertTrue(('"%s":' % g["id"]) in enter or ("%s:" % g["id"]) in enter, g["id"])
+
     def test_the_bench_is_there(self):
         """tools/games-bench.mjs, the measure of the page games: it parses, says what it is, and what it can't be."""
         bench = os.path.join(os.path.dirname(os.path.dirname(BOX)), "tools", "games-bench.mjs")

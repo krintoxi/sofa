@@ -1,70 +1,421 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Pair Up</title>
 <style>
-  html, body { margin: 0; height: 100%; background: radial-gradient(circle at 30% 20%, #10304a, #050b14 70%); color: #eaf6ff; font: 700 16px/1.3 system-ui, sans-serif; }
-  body { display: grid; place-content: center; gap: 2.4vh; text-align: center; }
-  h1 { margin: 0; font-size: 4.4vh; letter-spacing: -.02em; color: #3CC8D8; }
-  p { margin: 0; color: #9bb6c9; font-size: 2.2vh; }
-  /* (a card fits four across a phone held upright too) */
-  .board { display: grid; grid-template-columns: repeat(4, min(15vh, 21vw)); gap: min(1.6vh, 2vw); }
-  .card { height: min(15vh, 21vw); border-radius: 2vh; border: 0; font-size: min(7vh, 10vw); touch-action: manipulation; display: grid; place-items: center; cursor: pointer;
-    background: linear-gradient(135deg, #1b4b6b, #123049); color: transparent; transition: transform .25s, background .25s; }
-  .card.up, .card.done { background: #eaf6ff; color: initial; transform: rotateY(0); }
-  .card.done { opacity: .35; }
-  .card.f { box-shadow: 0 0 0 .6vh #3CC8D8, 0 0 4vh rgba(60,200,216,.6); transform: scale(1.06); }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; user-select: none; }
+  canvas { position: absolute; image-rendering: pixelated; }
 </style></head><body>
-<h1>Pair Up</h1><p id="msg">Arrows to move, OK to turn a card over</p>
-<div class="board" id="b"></div>
+<canvas id="c"></canvas>
 <script src="../pad.js"></script>
-<script>/* touch: a phone's or tablet's controls, drawn on the picture (pad.js, SofaPad.touch; ENGINE.md, "Touch"): the cards are tapped; nothing is drawn */
+<script src="../low3d.js"></script>
+<script src="../low2d.js"></script>
+<script>/* touch: a phone's or tablet's controls, drawn on the picture (pad.js, SofaPad.touch; ENGINE.md, "Touch"): none drawn: the cards are tapped, and the II at the top right pauses */
 SofaPad.touch.layout({ none: true, tilt: false });
 </script>
 <script>
+/* Pair Up: a memory game for Sofa Box OS, on Low2D (../low2d.js), the box's 2D engine. Cards lie face down; turn two
+   over, and a pair stays up. Twelve boards from six pairs to twenty, the later ones with twins (the same shape in
+   two colours) and swaps (two cards face down trade places after a run of misses); stars against each board's par.
+   Two players on one board (a pair found keeps the turn), against the computer (it remembers what it sees, more
+   or less well), and a board of the day. Records kept on the box. Everything is the game's own and made in code.
+   Offline: a controller, the keys, the TV remote's arrows and OK, or taps.
+   In the address: #fps, #tier=…, #pace=…, #slow=N, #test (window.PU, for checks), #demo (the computer plays). */
 (function () {
-  const SYMS = ["🍕", "🚀", "🎧", "🌵", "🐙", "🎲", "🍉", "⚡"];
-  let cards, open, at = 0, turns, pairs, lock = false;
-  const b = document.getElementById("b"), msg = document.getElementById("msg");
-  function deal() {
-    cards = SYMS.concat(SYMS).map(s => ({ s, up: false, done: false })).sort(() => Math.random() - 0.5);
-    open = []; turns = 0; pairs = 0; draw();
-    msg.textContent = hint();
+"use strict";
+const L2 = window.Low2D, U = L2.U, clamp = U.clamp, font = L2.font, mk = L2.mk;
+const VW = 480, VH = 270, TOP = 20, DT = 1 / 60;
+function g2(c) { const g = c.getContext("2d"); g.imageSmoothingEnabled = false; return g; }
+function px(g, x, y, w, h, c) { g.fillStyle = c; g.fillRect(x, y, w, h); }
+function shade(h, k) { const v = parseInt(h.slice(1), 16), c = [(v >> 16) & 255, (v >> 8) & 255, v & 255]; return "#" + c.map(q => Math.max(0, Math.min(255, Math.round(q * k))).toString(16).padStart(2, "0")).join(""); }
+
+// ---------------------------------------------------------------- the faces: twelve shapes, eight colours, made in code
+// a shape is a test of a point in a 15 × 15 cell (its middle at 7 7): in or out
+const R = 7;
+const inPoly = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+const star = (n, r1, r2, turn) => { const P = []; for (let i = 0; i < n * 2; i++) { const a = turn + i * Math.PI / n, r = i % 2 ? r2 : r1; P.push([R + Math.cos(a) * r, R + Math.sin(a) * r]); } return P; };
+const ngon = (n, r, turn) => { const P = []; for (let i = 0; i < n; i++) { const a = turn + i * 2 * Math.PI / n; P.push([R + Math.cos(a) * r, R + Math.sin(a) * r]); } return P; };
+const STAR5 = star(5, 7.4, 3.2, -Math.PI / 2), HEX = ngon(6, 7.2, 0), TRI = [[7.5, 0.5], [14.5, 13.5], [0.5, 13.5]], BOLT = [[9, 0], [2, 8], [7, 8], [5, 15], [13, 6], [8, 6], [10, 0]];
+const SHAPES = [
+  ["ORB", (x, y) => (x - R) ** 2 + (y - R) ** 2 <= 49],
+  ["BLOCK", (x, y) => x >= 1 && x <= 13 && y >= 1 && y <= 13],
+  ["PEAK", (x, y) => inPoly(x + 0.5, y + 0.5, TRI)],
+  ["GEM", (x, y) => Math.abs(x - R) + Math.abs(y - R) <= 7],
+  ["STAR", (x, y) => inPoly(x + 0.5, y + 0.5, STAR5)],
+  ["HEART", (x, y) => { const u = (x - R) / 7, v = (R - y) / 7 + 0.15; return (u * u + v * v - 0.55) ** 3 - u * u * v * v * v <= 0; }],
+  ["MOON", (x, y) => (x - R) ** 2 + (y - R) ** 2 <= 49 && (x - R - 4) ** 2 + (y - R + 2) ** 2 > 30],
+  ["CROSS", (x, y) => (Math.abs(x - R) <= 2 && y >= 0 && y <= 14) || (Math.abs(y - R) <= 2 && x >= 0 && x <= 14)],
+  ["RING", (x, y) => { const d = (x - R) ** 2 + (y - R) ** 2; return d <= 49 && d >= 14; }],
+  ["DROP", (x, y) => (x - R) ** 2 + (y - 9) ** 2 <= 25 || (y <= 9 && Math.abs(x - R) <= (y + 1) * 0.5)],
+  ["HIVE", (x, y) => inPoly(x + 0.5, y + 0.5, HEX)],
+  ["BOLT", (x, y) => inPoly(x + 0.5, y + 0.5, BOLT)]
+];
+const COLOURS = [["RED", "#e8463c"], ["GOLD", "#ffc93c"], ["GREEN", "#5ad06a"], ["SKY", "#4aaaf0"], ["VIOLET", "#a86aff"], ["EMBER", "#ff8a2a"], ["TEAL", "#3ad8c8"], ["PINK", "#ff5aa8"]];
+// a face: a shape in a colour, lit from the top left, a dark edge
+function faceArt(si, ci) {
+  const c = mk(17, 17), g = g2(c), f = SHAPES[si][1], col = COLOURS[ci][1], hi = shade(col, 1.35), lo = shade(col, 0.62), edge = shade(col, 0.3);
+  const on = (x, y) => x >= 0 && y >= 0 && x < 15 && y < 15 && f(x, y);
+  for (let y = -1; y <= 15; y++) for (let x = -1; x <= 15; x++) {
+    if (on(x, y)) { const t = !on(x - 1, y - 1) ? hi : !on(x + 1, y + 1) ? lo : col; px(g, x + 1, y + 1, 1, 1, t); }
+    else if (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)) px(g, x + 1, y + 1, 1, 1, edge);
   }
-  // what to do: tap on a touch screen, the stick with a controller, the arrows with keys
-  function hint() { return SofaPad.touch.on ? "Tap a card to turn it over" : SofaPad.connected() ? "Stick or D-pad to move, " + SofaPad.label("a") + " to turn a card over" : "Arrows to move, OK to turn a card over"; }
-  function draw() {
-    b.innerHTML = cards.map((c, i) => `<button class="card${c.up ? " up" : ""}${c.done ? " done" : ""}${i === at ? " f" : ""}" data-i="${i}">${c.s}</button>`).join("");
+  return c;
+}
+
+// ---------------------------------------------------------------- the boards
+// twins: a shape comes in two colours; swap: after three misses in a row, two cards face down trade places
+const BOARDS = [
+  { c: 4, r: 3 }, { c: 4, r: 4 }, { c: 5, r: 4 }, { c: 6, r: 4 }, { c: 6, r: 4, twins: 1 }, { c: 6, r: 5 },
+  { c: 6, r: 5, twins: 1 }, { c: 6, r: 5, swap: 1 }, { c: 8, r: 4, twins: 1 }, { c: 8, r: 4, twins: 1, swap: 1 }, { c: 8, r: 5, twins: 1 }, { c: 8, r: 5, twins: 1, swap: 1 }
+];
+const CLASSIC = 1;                                   // the four by four: the one Pair Up had, its best kept as "pairBest" too
+const pairsOf = b => (b.c * b.r) >> 1;
+const par = b => Math.ceil(pairsOf(b) * 1.45) + (b.twins ? 2 : 0) + (b.swap ? 2 : 0);
+const starsFor = (b, turns) => turns <= par(b) ? 3 : turns <= par(b) + Math.ceil(pairsOf(b) / 2) ? 2 : 1;
+// the faces a board uses: n of them, each shape once (and its colour its own) where there's room, twins drawn in pairs
+function facesFor(b, rnd) {
+  const n = pairsOf(b), S = [...SHAPES.keys()], C = [...COLOURS.keys()];
+  const mix = a => { for (let i = a.length - 1; i > 0; i--) { const j = (rnd() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  mix(S); mix(C); const out = [];
+  if (b.twins) { for (let i = 0; out.length < n; i++) { const s = S[i % S.length], c1 = C[(i * 2) % C.length], c2 = C[(i * 2 + 1) % C.length]; out.push([s, c1]); if (out.length < n) out.push([s, c2]); } }
+  else for (let i = 0; i < n; i++) out.push([S[i % S.length], C[(i + ((i / S.length) | 0) * 3) % C.length]]);
+  return out;
+}
+
+// ---------------------------------------------------------------- what's kept on the box
+const store = new L2.Store("pair-up", () => ({ v: 1, boards: {}, open: 1, day: {}, cpu: [0, 0, 0], duels: 0, played: 0,
+  opts: { music: 5, sound: 8, rumble: 1, shake: 1, fx: "auto", pace: "auto", cpu: 1, size: 1 } }));
+const SAVE = store.data;
+try {                                                 // (the Pair Up before this one kept only its best on four by four)
+  const old = +localStorage.getItem("pairBest");
+  if (old > 0 && !SAVE.boards[CLASSIC]) { SAVE.boards[CLASSIC] = { turns: old, secs: 0, stars: starsFor(BOARDS[CLASSIC], old) }; SAVE.open = Math.max(SAVE.open, CLASSIC + 2); }
+} catch (e) { /* none */ }
+
+// ---------------------------------------------------------------- the engine
+const KEYS = { z: "a", Z: "a", " ": "a", x: "x", X: "x", p: "start", P: "start" };
+const G = L2.game({ id: "pair-up", canvas: document.getElementById("c"), keys: KEYS, keyNames: { a: "ENTER", x: "X", start: "P" },
+  on: onButton, update, draw, hud, ready, tier: onTier, paused: () => mode === "pause", tap: (x, y) => tapAt(x, y), hidden: () => { if (mode === "play") pause(); } });
+const synth = G.synth, DEMO = G.demo;
+let mode = "boot", GAME = null, parts = null, bg = null;
+function onTier(G, t) { if (parts) { parts.k = t.parts; parts.cap = Math.min(parts.max, t.cap); } bg = null; }
+function play(n, pan) { synth.play(n, pan); }
+function sounds() {
+  const d = (n, f) => synth.define(n, f);
+  d("move", (s, t) => s.note(t, 880, 0.025, "square", 0.02, null, 0.002, 2600));
+  d("turn", (s, t) => { s.noise(t, 0.06, 0.12, 3200, 1.4); s.note(t, 520, 0.05, "triangle", 0.05); });
+  d("pair", (s, t) => [659, 880, 1319].forEach((f, i) => s.note(t + i * 0.05, f, 0.22, "triangle", 0.08)));
+  for (let k = 2; k <= 5; k++) d("chain" + k, (s, t) => [659, 880, 1109, 1319].forEach((f, i) => s.note(t + i * 0.045, f * Math.pow(1.0595, k * 2), 0.22, "triangle", 0.08)));
+  d("miss", (s, t) => { s.note(t, 220, 0.12, "square", 0.04, null, 0.004, 900); s.note(t + 0.08, 196, 0.16, "square", 0.035, null, 0.004, 800); });
+  d("swap", (s, t) => { s.noise(t, 0.4, 0.18, 900, 0.8); s.note(t, 330, 0.3, "sine", 0.06); s.note(t + 0.15, 247, 0.3, "sine", 0.06); });
+  d("ok", (s, t) => { s.note(t, 660, 0.08, "square", 0.05, null, 0.003, 2400); s.note(t + 0.05, 990, 0.1, "square", 0.05, null, 0.003, 2400); });
+  d("no", (s, t) => s.note(t, 140, 0.12, "square", 0.05, null, 0.004, 700));
+  d("win", (s, t) => [523, 659, 784, 1047, 1319].forEach((f, i) => s.note(t + i * 0.09, f, 0.5, "triangle", 0.11)));
+  d("turnover", (s, t) => s.note(t, 392, 0.18, "triangle", 0.07));
+}
+
+// ---------------------------------------------------------------- a game: a board, whose turn, the cards
+// o: { kind: ladder | duel | cpu | day | demo, board (its number on the ladder), b (the board itself) }
+function today() { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
+function boardFor(o) {
+  if (o.kind === "ladder") return BOARDS[o.board];
+  if (o.kind === "day") return { c: 6, r: 5, twins: 1, swap: 1 };
+  if (o.kind === "demo") return BOARDS[3 + ((Math.random() * 3) | 0)];
+  return [BOARDS[1], BOARDS[3], BOARDS[5]][SAVE.opts.size];
+}
+// the cards' size and places for a board: as big as fits under the top line, three wide to four high
+function layout(b) {
+  const gap = b.c >= 8 ? 3 : 4, availW = VW - 16, availH = VH - TOP - 8;
+  let h = Math.floor((availH - gap * (b.r - 1)) / b.r), w = Math.floor(h * 0.76);
+  if (w * b.c + gap * (b.c - 1) > availW) { w = Math.floor((availW - gap * (b.c - 1)) / b.c); h = Math.floor(w / 0.76); }
+  w &= ~1; h = Math.min(h, 64) & ~1; w = Math.min(w, 48) & ~1;
+  const x0 = Math.round((VW - (w * b.c + gap * (b.c - 1))) / 2), y0 = TOP + Math.round((VH - TOP - (h * b.r + gap * (b.r - 1))) / 2);
+  return { w, h, gap, x0, y0 };
+}
+function startGame(o) {
+  const b = o.b || boardFor(o), seed = o.kind === "day" ? today() : (Math.random() * 1e9) | 0, rnd = U.rand(seed);
+  const faces = facesFor(b, rnd), n = b.c * b.r, deck = [];
+  faces.forEach((f, i) => { deck.push(i, i); });
+  for (let i = deck.length - 1; i > 0; i--) { const j = (rnd() * (i + 1)) | 0; [deck[i], deck[j]] = [deck[j], deck[i]]; }
+  const L = layout(b), cards = [];
+  for (let i = 0; i < n; i++) { const cx = i % b.c, cy = (i / b.c) | 0, x = L.x0 + cx * (L.w + L.gap) + L.w / 2, y = L.y0 + cy * (L.h + L.gap) + L.h / 2;
+    cards.push({ f: deck[i], up: false, done: false, k: 0, x, y, hx: x, hy: y, sx: 0, sy: 0, st: 0, shake: 0, glow: 0, i }); }
+  const cpuSide = o.kind === "cpu" ? 2 : o.kind === "demo" ? 3 : 0;   // (3: the computer plays both)
+  GAME = { o, b, L, faces, cards, open: [], turns: 0, misses: 0, run: 0, chain: 0, pairs: 0, t: 0, lock: 0, who: 1, score: [0, 0, 0], at: (n / 2 - b.c / 2) | 0,
+    cpu: cpuSide ? { side: cpuSide, lvl: o.kind === "demo" ? 2 : SAVE.opts.cpu, mem: new Map(), wait: 1.1, plan: [] } : null, ended: false, endT: 0, msg: "", msgT: 0, best: false, stars: 0 };
+  art(GAME);
+  mode = "play"; G.gov.hold(1000);
+  say(o.kind === "duel" ? "PLAYER 1 FIRST" : o.kind === "cpu" ? "YOU FIRST" : o.kind === "day" ? "THE BOARD OF THE DAY" : o.kind === "ladder" ? "BOARD " + (o.board + 1) + ": " + pairsOf(b) + " PAIRS" : "", 1.6);
+  synth.song({ seed: 11 + (o.board || 0), root: 52, tempo: 96, calm: true });
+}
+function say(m, t) { GAME.msg = m; GAME.msgT = t || 1.5; }
+
+// the cards' pictures for this board's size: a back, a front for each face, and a darkening for the turn
+const ART = { back: null, dim: null, fronts: [], hi: null, w: 0, h: 0 };
+function art(Gm) {
+  const { w, h } = Gm.L;
+  ART.w = w; ART.h = h;
+  const card = (fill, edge) => { const c = mk(w, h), g = g2(c); px(g, 1, 0, w - 2, h, edge); px(g, 0, 1, w, h - 2, edge); px(g, 1, 1, w - 2, h - 2, fill); return c; };
+  ART.back = card("#1b2a52", "#0a0f22"); { const g = g2(ART.back);
+    for (let y = 3; y < h - 3; y++) for (let x = 3; x < w - 3; x++) if (((x + y) % 6 === 0) || ((x - y + 600) % 6 === 0)) px(g, x, y, 1, 1, "#24386a");
+    px(g, 3, 3, w - 6, 1, "#3cc8d8"); px(g, 3, h - 4, w - 6, 1, "#3cc8d8"); px(g, 3, 3, 1, h - 6, "#3cc8d8"); px(g, w - 4, 3, 1, h - 6, "#3cc8d8");
+    const m = mk(9, 9), mg = g2(m); for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) if (Math.abs(x - 4) + Math.abs(y - 4) <= 4) px(mg, x, y, 1, 1, Math.abs(x - 4) + Math.abs(y - 4) <= 2 ? "#7ae8f0" : "#3cc8d8");
+    g.drawImage(m, (w - 9) >> 1, (h - 9) >> 1); }
+  ART.dim = card("#000", "#000");
+  ART.hi = mk(w + 4, h + 4); { const g = g2(ART.hi); px(g, 2, 0, w, h + 4, "#ffd27a"); px(g, 0, 2, w + 4, h, "#ffd27a"); g.clearRect(2, 2, w, h); }
+  const k = Math.max(1, Math.min(3, Math.floor((w - 6) / 17)));
+  ART.fronts = Gm.faces.map(([s, c]) => { const fc = card("#efe6d2", "#7a6e5c"), g = g2(fc), f = faceArt(s, c);
+    px(g, 2, h - 3, w - 4, 1, "#d8ccb4"); g.drawImage(f, (w - 17 * k) >> 1, (h - 17 * k) >> 1, 17 * k, 17 * k); return fc; });
+}
+
+// ---------------------------------------------------------------- playing
+function canTurn(i) { const c = GAME.cards[i]; return c && !c.up && !c.done && GAME.open.length < 2 && !GAME.lock && !GAME.ended; }
+function turnOver(i) {
+  const Gm = GAME; if (!canTurn(i)) { if (Gm.cards[i] && !Gm.lock) play("no"); return false; }
+  const c = Gm.cards[i]; c.up = true; Gm.open.push(i); Gm.at = i; play("turn", (c.x - VW / 2) / VW);
+  seen(i);
+  if (Gm.open.length === 2) {
+    Gm.turns++;
+    const [a, d] = Gm.open, A = Gm.cards[a], D = Gm.cards[d];
+    if (A.f === D.f) { Gm.lock = 0.35; Gm.matched = true; }
+    else { Gm.lock = 0.95; Gm.matched = false; }
   }
-  function flip(i) {
-    const c = cards[i]; if (lock || c.up || c.done) return;
-    c.up = true; open.push(i); draw();
-    if (open.length === 2) {
-      turns++; const [a, d] = open;
-      if (cards[a].s === cards[d].s) { cards[a].done = cards[d].done = true; open = []; pairs++; draw();
-        if (pairs === SYMS.length) { const best = Math.min(+localStorage.getItem("pairBest") || 99, turns); localStorage.setItem("pairBest", best);
-          msg.textContent = "All pairs in " + turns + " turns (best " + best + "). OK to play again."; } }
-      else { lock = true; setTimeout(() => { cards[a].up = cards[d].up = false; open = []; lock = false; draw(); }, 800); }
-    }
+  return true;
+}
+function settle() {                                   // the second card has been seen: a pair, or both go back
+  const Gm = GAME, [a, d] = Gm.open, A = Gm.cards[a], D = Gm.cards[d];
+  Gm.open = [];
+  if (Gm.matched) {
+    A.done = D.done = true; A.glow = D.glow = 1; Gm.pairs++; Gm.run++; Gm.misses = 0; Gm.score[Gm.who]++;
+    for (const c of [A, D]) parts.emit(c.x, c.y, 18, { c: [0, 1, 2, 3], v: 70, life: 0.7, g: 60, r: 6 });
+    play(Gm.run >= 2 ? "chain" + Math.min(5, Gm.run) : "pair"); G.rumble(0.2, 0.4, 90);
+    if (Gm.run >= 2) say(Gm.run + " IN A ROW", 1);
+    if (Gm.cpu) for (const k of [a, d]) Gm.cpu.mem.delete(k);
+    if (Gm.pairs === pairsOf(Gm.b)) finish();
+  } else {
+    A.up = D.up = false; A.shake = D.shake = 0.3; Gm.run = 0; Gm.misses++; play("miss"); G.shake(0.12);
+    if (Gm.b.swap && Gm.misses >= 3) { Gm.misses = 0; swapTwo(); }
+    if (Gm.o.kind === "duel" || Gm.o.kind === "cpu" || Gm.o.kind === "demo") { Gm.who = Gm.who === 1 ? 2 : 1; play("turnover");
+      say(Gm.o.kind === "cpu" ? (Gm.who === 2 ? "THE COMPUTER'S TURN" : "YOUR TURN") : Gm.o.kind === "demo" ? "" : "PLAYER " + Gm.who + "'S TURN", 1.1); if (Gm.cpu) Gm.cpu.wait = 0.9; }
   }
-  SofaPad.on((b, act) => {
-    if (b === "connected") { if (!pairs) msg.textContent = hint(); return; }
-    if (act === "release") return;
-    if (b === "left") at = (at + 15) % 16; else if (b === "right") at = (at + 1) % 16;
-    else if (b === "up") at = (at + 12) % 16; else if (b === "down") at = (at + 4) % 16;
-    else if ((b === "a" || b === "start") && act === "press") { if (pairs === SYMS.length) deal(); else flip(at); }
-    else return;
-    draw();
+}
+function swapTwo() {                                  // two cards face down trade places, sliding
+  const Gm = GAME, down = Gm.cards.filter(c => !c.done && !c.up); if (down.length < 3) return;
+  const a = down[(Math.random() * down.length) | 0]; let d = a; while (d === a) d = down[(Math.random() * down.length) | 0];
+  [a.f, d.f] = [d.f, a.f];
+  a.sx = d.hx - a.hx; a.sy = d.hy - a.hy; d.sx = -a.sx; d.sy = -a.sy; a.st = d.st = 1;   // (each drawn from where the other was, sliding home)
+  if (Gm.cpu) { const m = Gm.cpu.mem, fa = m.get(a.i), fd = m.get(d.i); m.delete(a.i); m.delete(d.i); if (Gm.cpu.lvl === 2) { if (fa != null) m.set(d.i, fa); if (fd != null) m.set(a.i, fd); } }
+  play("swap"); say("TWO CARDS SWAPPED", 1.4);
+}
+function finish() {
+  const Gm = GAME, o = Gm.o, b = Gm.b; Gm.ended = true; Gm.endT = 0; SAVE.played++;
+  const secs = Math.round(Gm.t);
+  if (o.kind === "ladder") {
+    const was = SAVE.boards[o.board], stars = starsFor(b, Gm.turns); Gm.stars = stars;
+    if (!was || Gm.turns < was.turns || (Gm.turns === was.turns && secs < was.secs)) { SAVE.boards[o.board] = { turns: Gm.turns, secs, stars: Math.max(stars, was ? was.stars : 0) }; Gm.best = !!was; Gm.first = !was; }
+    else if (stars > was.stars) was.stars = stars;
+    SAVE.open = Math.max(SAVE.open, Math.min(BOARDS.length, o.board + 2));
+    if (o.board === CLASSIC) { try { const old = +localStorage.getItem("pairBest") || 99; localStorage.setItem("pairBest", String(Math.min(old, Gm.turns))); } catch (e) { /* none */ } }
+  } else if (o.kind === "day") { const t = today(), was = SAVE.day[t]; if (!was || Gm.turns < was) { SAVE.day[t] = Gm.turns; Gm.best = true; } }
+  else if (o.kind === "cpu" && Gm.score[1] > Gm.score[2]) SAVE.cpu[SAVE.opts.cpu]++;
+  else if (o.kind === "duel") SAVE.duels++;
+  if (!DEMO) store.save();
+  play("win"); G.rumble(0.3, 0.6, 200);
+  for (let k = 0; k < 6; k++) parts.emit(60 + Math.random() * 360, 60 + Math.random() * 150, 14, { c: [0, 1, 2, 3, 4], v: 90, life: 1, g: 50, r: 10 });
+}
+
+// the computer: what it has seen, kept or forgotten as its level goes; a pair it knows, else a card it hasn't seen
+const CPU = [{ keep: 0.45, lose: 0.22 }, { keep: 0.72, lose: 0.08 }, { keep: 0.96, lose: 0.015 }];
+function seen(i) { const Gm = GAME; if (Gm.cpu && Math.random() < CPU[Gm.cpu.lvl].keep) Gm.cpu.mem.set(i, Gm.cards[i].f); }
+function cpuPick() {
+  const Gm = GAME, C = Gm.cpu, cards = Gm.cards, mem = C.mem;
+  for (const [i] of mem) if (Math.random() < CPU[C.lvl].lose / 4) mem.delete(i);
+  const free = cards.filter(c => !c.done && !c.up).map(c => c.i), unseen = free.filter(i => !mem.has(i));
+  if (Gm.open.length === 1) {
+    const f = cards[Gm.open[0]].f;
+    for (const [i, g] of mem) if (g === f && i !== Gm.open[0] && free.includes(i)) return i;
+    const pool = unseen.length ? unseen : free.filter(i => i !== Gm.open[0]);
+    return pool[(Math.random() * pool.length) | 0];
+  }
+  const by = new Map();
+  for (const [i, f] of mem) { if (!free.includes(i)) continue; if (by.has(f)) return by.get(f); by.set(f, i); }
+  const pool = unseen.length ? unseen : free;
+  return pool[(Math.random() * pool.length) | 0];
+}
+const cpuTurn = () => GAME.cpu && (GAME.cpu.side === 3 || GAME.who === GAME.cpu.side);
+
+function update(dt) {
+  if (parts) parts.step(dt);
+  if (mode !== "play" || !GAME) return;
+  const Gm = GAME;
+  if (!Gm.ended) Gm.t += dt;
+  if (Gm.msgT > 0) Gm.msgT -= dt;
+  for (const c of Gm.cards) {
+    const want = c.up || c.done ? 1 : 0; if (c.k !== want) c.k = want > c.k ? Math.min(1, c.k + dt * 7) : Math.max(0, c.k - dt * 7);
+    if (c.shake > 0) c.shake = Math.max(0, c.shake - dt);
+    if (c.glow > 0) c.glow = Math.max(0, c.glow - dt * 1.4);
+    if (c.st > 0) c.st = Math.max(0, c.st - dt * 2.2);
+  }
+  if (Gm.lock > 0) { Gm.lock -= dt; if (Gm.lock <= 0) { Gm.lock = 0; settle(); } }
+  if (Gm.ended) { Gm.endT += dt; if (Gm.endT > 1.3 && !menu.at) { if (DEMO) { G.fade(() => startGame({ kind: "demo" }), 3); Gm.endT = -99; } else endScreen(); } return; }
+  if (cpuTurn() && !Gm.lock) { const C = Gm.cpu; C.wait -= dt; if (C.wait <= 0) { const i = cpuPick(); if (i != null) { Gm.at = i; turnOver(i); } C.wait = Gm.open.length === 1 ? 0.75 : 1.0; } }
+}
+
+// ---------------------------------------------------------------- input
+function moveCursor(dx, dy) {
+  const Gm = GAME, b = Gm.b; let x = Gm.at % b.c, y = (Gm.at / b.c) | 0;
+  x = (x + dx + b.c) % b.c; y = (y + dy + b.r) % b.r; Gm.at = y * b.c + x; play("move");
+}
+function onButton(b, how, who) {
+  if (mode !== "play" || !GAME) return;
+  if (how === "release") return;
+  const Gm = GAME;
+  if (b === "start" || b === "back") { if (how === "press") pause(); return; }
+  if (Gm.ended || cpuTurn()) return;
+  if (b === "up") moveCursor(0, -1); else if (b === "down") moveCursor(0, 1); else if (b === "left") moveCursor(-1, 0); else if (b === "right") moveCursor(1, 0);
+  else if (b === "a" && how === "press") turnOver(Gm.at);
+}
+function tapAt(x, y) {
+  if (mode !== "play" || !GAME) return false;
+  if (x > VW - 26 && y < TOP + 2) { pause(); return true; }   // (the II at the top right)
+  const Gm = GAME, L = Gm.L; if (Gm.ended || cpuTurn()) return true;
+  for (const c of Gm.cards) if (Math.abs(x - c.hx) <= L.w / 2 + 1 && Math.abs(y - c.hy) <= L.h / 2 + 1) { Gm.at = c.i; turnOver(c.i); return true; }
+  return true;
+}
+
+// ---------------------------------------------------------------- drawing
+function makeBg() {
+  const c = mk(VW, VH), g = g2(c), sky = L2.gradient(VW, VH, ["#0b1630", "#091327", "#07101f", "#040810"]);
+  g.drawImage(sky, 0, 0);
+  const rnd = U.rand(7), full = G.tier.name !== "light";
+  for (let i = 0; i < (full ? 70 : 30); i++) { const x = (rnd() * VW) | 0, y = (rnd() * VH) | 0; px(g, x, y, 1, 1, rnd() < 0.3 ? "#3cc8d8" : "#24365c"); }
+  if (full) for (let i = 0; i < 9; i++) { const f = faceArt((rnd() * SHAPES.length) | 0, (rnd() * COLOURS.length) | 0); g.globalAlpha = 0.07; g.drawImage(f, (rnd() * VW) | 0, (rnd() * VH) | 0, 51, 51); g.globalAlpha = 1; }
+  return c;
+}
+function draw(g) {
+  if (!bg) bg = makeBg();
+  g.drawImage(bg, 0, 0);
+  if (mode !== "play" || !GAME) { if (mode === "title") drawTitle(g); if (parts) parts.draw(g, 0, 0, false); return; }
+  const Gm = GAME, L = Gm.L, sel = Gm.cards[Gm.at], showCursor = !Gm.ended && !cpuTurn() && !(window.SofaPad && SofaPad.touch && SofaPad.touch.on);
+  if (showCursor && sel) { const f = (G.frame >> 4) & 1; g.globalAlpha = f ? 1 : 0.7; g.drawImage(ART.hi, Math.round(sel.hx - L.w / 2) - 2, Math.round(sel.hy - L.h / 2) - 2 - (sel.k > 0 ? 1 : 0)); g.globalAlpha = 1; }
+  for (const c of Gm.cards) {
+    let x = c.hx, y = c.hy;
+    if (c.st > 0) { const e = c.st * c.st * (3 - 2 * c.st); x += c.sx * e; y += c.sy * e - Math.sin(c.st * Math.PI) * 8; }
+    if (c.shake > 0) x += Math.round(Math.sin(c.shake * 60) * 2);
+    if (c.done && c.glow <= 0) g.globalAlpha = 0.5;
+    L2.turn(g, ART.back, ART.fronts[c.f], c.k, x, y, 2, ART.dim);
+    g.globalAlpha = 1;
+    if (c.glow > 0) { g.globalAlpha = c.glow * 0.6; g.drawImage(ART.hi, Math.round(x - L.w / 2) - 2, Math.round(y - L.h / 2) - 2); g.globalAlpha = 1; }
+  }
+  if (parts) parts.draw(g, 0, 0, false);
+}
+// the title: PAIR UP over six cards, two of each face, turning over in turn and back
+const TITLE = { faces: [[4, 1], [5, 0], [0, 3], [4, 1], [3, 4], [5, 0]], art: null };
+function drawTitle(g) {
+  if (!TITLE.art) { const Gm = { L: { w: 40, h: 52 }, faces: TITLE.faces.slice(0, 3).concat([TITLE.faces[4]]) }; art(Gm);
+    TITLE.art = { back: ART.back, dim: ART.dim, fronts: { "4,1": ART.fronts[0], "5,0": ART.fronts[1], "0,3": ART.fronts[2], "3,4": ART.fronts[3] } }; }
+  const t = G.time, A = TITLE.art;
+  font.center(g, "PAIR UP", VW / 2, 10, 2, 4);
+  TITLE.faces.forEach((f, i) => {
+    const ph = (t * 0.5 - i * 0.12) % 3, k = ph < 0 ? 0 : ph < 0.25 ? ph * 4 : ph < 1.6 ? 1 : ph < 1.85 ? 1 - (ph - 1.6) * 4 : 0;
+    L2.turn(g, A.back, A.fronts[f.join(",")], k, VW / 2 + (i - 2.5) * 44, 68, 2, A.dim);
   });
-  addEventListener("keydown", e => {
-    if (SofaPad.echo(e)) return;
-    const k = e.key;
-    if (k === "ArrowLeft") at = (at + 15) % 16; else if (k === "ArrowRight") at = (at + 1) % 16;
-    else if (k === "ArrowUp") at = (at + 12) % 16; else if (k === "ArrowDown") at = (at + 4) % 16;
-    else if (k === "Enter" || k === " ") { if (pairs === SYMS.length) deal(); else flip(at); }
-    else return;
-    e.preventDefault(); draw();
-  });
-  b.addEventListener("click", e => { const t = e.target.closest("[data-i]"); if (t) { at = +t.dataset.i; flip(at); } });
-  addEventListener("pointerdown", e => { if (e.pointerType !== "mouse" && !pairs && !open.length) msg.textContent = hint(); });   // (a first touch: say so)
-  deal();
+}
+const lbl = { left: new L2.Label(220), mid: new L2.Label(160), right: new L2.Label(160) };
+function hud(g) {
+  if (mode !== "play" || !GAME) return;
+  const Gm = GAME, o = Gm.o, b = Gm.b, mm = Math.floor(Gm.t / 60), ss = Math.floor(Gm.t % 60);
+  g.fillStyle = "rgba(4,8,16,0.82)"; g.fillRect(0, 0, VW, TOP - 4); g.fillStyle = "#3cc8d8"; g.fillRect(0, TOP - 4, VW, 1);
+  if (o.kind === "duel" || o.kind === "cpu" || o.kind === "demo") {
+    const n1 = o.kind === "cpu" ? "YOU" : o.kind === "demo" ? "CPU 1" : "P1", n2 = o.kind === "duel" ? "P2" : o.kind === "demo" ? "CPU 2" : "CPU";
+    lbl.left.set((Gm.who === 1 ? "▶ " : "  ") + n1 + "  " + Gm.score[1], Gm.who === 1 ? 2 : 0); lbl.left.draw(g, 6, 4);
+    lbl.mid.set(Gm.pairs + " OF " + pairsOf(b) + " PAIRS", 1); lbl.mid.draw(g, (VW - lbl.mid.w) >> 1, 4);
+    lbl.right.set(n2 + "  " + Gm.score[2] + (Gm.who === 2 ? " ◀" : "  "), Gm.who === 2 ? 2 : 0); lbl.right.draw(g, VW - 30 - lbl.right.w, 4);
+  } else {
+    lbl.left.set(o.kind === "day" ? "BOARD OF THE DAY" : "BOARD " + (o.board + 1) + (b.twins ? " · TWINS" : "") + (b.swap ? " · SWAPS" : ""), 0); lbl.left.draw(g, 6, 4);
+    lbl.mid.set(Gm.pairs + " OF " + pairsOf(b) + " PAIRS", 1); lbl.mid.draw(g, (VW - lbl.mid.w) >> 1, 4);
+    lbl.right.set("TURNS " + Gm.turns + (o.kind === "ladder" ? "/" + par(b) : "") + "  " + mm + ":" + String(ss).padStart(2, "0"), Gm.turns > par(b) && o.kind === "ladder" ? 6 : 0); lbl.right.draw(g, VW - 30 - lbl.right.w, 4);
+  }
+  if (!DEMO && window.SofaPad && SofaPad.touch && SofaPad.touch.on) { g.fillStyle = "#8c879c"; g.fillRect(VW - 18, 4, 3, 9); g.fillRect(VW - 12, 4, 3, 9); }   // (II, on a touch screen: tapped, it pauses)
+  if (Gm.msgT > 0 && Gm.msg) { g.globalAlpha = Math.min(1, Gm.msgT * 2); g.fillStyle = "rgba(4,8,16,0.8)"; const w = font.width(Gm.msg, 2) + 20; g.fillRect((VW - w) >> 1, VH / 2 - 14, w, 26); font.center(g, Gm.msg, VW / 2, VH / 2 - 7, 2, 2); g.globalAlpha = 1; }
+}
+
+// ---------------------------------------------------------------- menus
+const boardItems = () => BOARDS.map((b, i) => { const s = SAVE.boards[i], open = i < SAVE.open;
+  return { t: "BOARD " + (i + 1) + "  " + pairsOf(b) + " PAIRS" + (b.twins ? " · TWINS" : "") + (b.swap ? " · SWAPS" : ""), act: "board", i, off: !open,
+    sub: !open ? "LOCKED" : s ? "★".repeat(s.stars) + "·".repeat(3 - s.stars) + " " + s.turns : "PAR " + par(b), subCol: s && s.stars === 3 ? 2 : 1 }; });
+const menu = new L2.Menu(G, {
+  top: "title", values: SAVE.opts, accent: "#3cc8d8",
+  screens: {
+    title: { y: 98, w: 230, items: () => [{ t: "BOARDS", act: "boards", sub: Object.keys(SAVE.boards).length + "/" + BOARDS.length }, { t: "TWO PLAYERS", act: "duel" }, { t: "AGAINST THE COMPUTER", act: "cpu" },
+      { t: "BOARD OF THE DAY", act: "day", sub: SAVE.day[today()] ? SAVE.day[today()] + " TURNS" : "" }, { t: "RECORDS", act: "records" }, { t: "HOW TO PLAY", act: "how" }, { t: "OPTIONS", act: "options" }] },
+    boards: { title: "BOARDS", sub: "FEWER TURNS, MORE STARS. EACH ONE CLEARED OPENS THE NEXT.", back: "title", w: 330, start: () => Math.min(SAVE.open, BOARDS.length) - 1, items: boardItems },
+    duel: { title: "TWO PLAYERS", sub: "TAKE TURNS ON ONE BOARD. A PAIR FOUND KEEPS THE TURN. ANY CONTROLLER, THE KEYS OR A TAP.", back: "title", w: 300,
+      items: [{ t: "START", act: "duelGo" }, { t: "BOARD", k: "size", vals: [0, 1, 2], names: { 0: "8 PAIRS", 1: "12 PAIRS", 2: "15 PAIRS" } }] },
+    cpu: { title: "AGAINST THE COMPUTER", sub: "IT REMEMBERS WHAT IT SEES: SOME OF IT, MOST OF IT, OR NEARLY ALL.", back: "title", w: 300,
+      items: [{ t: "START", act: "cpuGo" }, { t: "COMPUTER", k: "cpu", vals: [0, 1, 2], names: { 0: "EASY", 1: "NORMAL", 2: "HARD" } }, { t: "BOARD", k: "size", vals: [0, 1, 2], names: { 0: "8 PAIRS", 1: "12 PAIRS", 2: "15 PAIRS" } }] },
+    how: { title: "HOW TO PLAY", back: "title", w: 330, items: [{ t: "BACK", act: "back" }] },
+    options: { title: "OPTIONS", back: () => menu.show(pausedFrom ? "pause" : "title", 0), w: 280, items: L2.optionItems() },
+    records: { title: "RECORDS", back: "title", w: 280, items: [{ t: "BACK", act: "back" }] },
+    done: { back: () => { menu.hide(); toTitle(); }, w: 260, items: () => doneItems() },
+    pause: { title: "PAUSED", back: () => resume(), w: 220, items: [{ t: "CARRY ON", act: "resume" }, { t: "START AGAIN", act: "restart" }, { t: "OPTIONS", act: "options" }, { t: "QUIT", act: "quit" }] }
+  },
+  choose(it) {
+    const a = it.act;
+    if (a === "boards") menu.show("boards");
+    else if (a === "board") { menu.hide(); G.fade(() => startGame({ kind: "ladder", board: it.i }), 4); }
+    else if (a === "duel" || a === "cpu") menu.show(a);
+    else if (a === "duelGo") { menu.hide(); G.fade(() => startGame({ kind: "duel" }), 4); }
+    else if (a === "cpuGo") { menu.hide(); G.fade(() => startGame({ kind: "cpu" }), 4); }
+    else if (a === "day") { menu.hide(); G.fade(() => startGame({ kind: "day" }), 4); }
+    else if (a === "how") { menu.o.screens.how.lines = [["TURN TWO CARDS OVER.", null], ["A PAIR STAYS UP; TWO THAT DON'T, GO BACK.", null], ["FIND EVERY PAIR IN AS FEW TURNS AS YOU CAN.", null],
+      ["TWINS: ONE SHAPE IN TWO COLOURS. LOOK TWICE.", null], ["SWAPS: THREE MISSES IN A ROW AND TWO", null], ["CARDS FACE DOWN TRADE PLACES.", null], [(SofaPad.touch && SofaPad.touch.on ? "TAP A CARD; II PAUSES." : "MOVE, THEN " + G.label("a") + " TO TURN A CARD."), null]]; menu.show("how"); }
+    else if (a === "records") { const B = SAVE.boards, done = Object.keys(B).length, stars = Object.values(B).reduce((n, s) => n + s.stars, 0);
+      menu.o.screens.records.lines = [["BOARDS CLEARED", done + " OF " + BOARDS.length], ["STARS", stars + " OF " + BOARDS.length * 3], ["FOUR BY FOUR, BEST", B[CLASSIC] ? B[CLASSIC].turns + " TURNS" : "-"],
+        ["TODAY'S BOARD", SAVE.day[today()] ? SAVE.day[today()] + " TURNS" : "-"], ["WINS: EASY · NORMAL · HARD", SAVE.cpu.join(" · ")], ["TWO-PLAYER GAMES", SAVE.duels], ["GAMES PLAYED", SAVE.played]]; menu.show("records"); }
+    else if (a === "options") menu.show("options");
+    else if (a === "back") menu.back();
+    else if (a === "resume") resume();
+    else if (a === "restart") { menu.hide(); pausedFrom = null; const o = GAME.o; G.fade(() => startGame(o), 5); }
+    else if (a === "quit" || a === "title") { menu.hide(); pausedFrom = null; toTitle(); }
+    else if (a === "next") { menu.hide(); G.fade(() => startGame({ kind: "ladder", board: GAME.o.board + 1 }), 4); }
+    else if (a === "again") { menu.hide(); const o = GAME.o; G.fade(() => startGame(o), 4); }
+  },
+  changed() { G.options(SAVE.opts); store.save(); }
+});
+G.menu = menu;
+function doneItems() {
+  const o = GAME.o, out = [];
+  if (o.kind === "ladder" && o.board + 1 < BOARDS.length) out.push({ t: "NEXT BOARD", act: "next" });
+  out.push({ t: "PLAY AGAIN", act: "again" }, { t: "TO THE TITLE", act: "title" });
+  return out;
+}
+function endScreen() {
+  const Gm = GAME, o = Gm.o, S = menu.o.screens.done, mm = Math.floor(Gm.t / 60), ss = String(Math.floor(Gm.t % 60)).padStart(2, "0");
+  if (o.kind === "duel" || o.kind === "cpu") {
+    const a = Gm.score[1], b = Gm.score[2], n2 = o.kind === "cpu" ? "THE COMPUTER" : "PLAYER 2";
+    S.title = a === b ? "A DRAW" : a > b ? (o.kind === "cpu" ? "YOU WIN" : "PLAYER 1 WINS") : n2 + " WINS";
+    S.lines = [[o.kind === "cpu" ? "YOU" : "PLAYER 1", a + " PAIRS", a > b ? 2 : 0], [n2, b + " PAIRS", b > a ? 2 : 0], ["TURNS", Gm.turns]];
+  } else {
+    S.title = "ALL PAIRS";
+    S.lines = [["TURNS", Gm.turns + (o.kind === "ladder" ? " (PAR " + par(Gm.b) + ")" : "")], ["TIME", mm + ":" + ss]];
+    if (o.kind === "ladder") S.lines.push(["STARS", "★".repeat(Gm.stars) + "·".repeat(3 - Gm.stars), 2]);
+    if (Gm.best) S.lines.push(["", o.kind === "day" ? "TODAY'S BEST" : "A NEW BEST", 5]);
+    else if (Gm.first && o.board + 1 < BOARDS.length && !SAVE.boards[o.board + 1]) S.lines.push(["", "BOARD " + (o.board + 2) + " IS OPEN", 5]);
+  }
+  menu.show("done");
+}
+let pausedFrom = null;
+function pause() { if (mode !== "play" || menu.at || !GAME || GAME.ended) return; pausedFrom = mode; mode = "pause"; menu.show("pause"); }
+function resume() { menu.hide(); mode = pausedFrom || "play"; pausedFrom = null; G.gov.hold(800); }
+function toTitle() { mode = "title"; GAME = null; synth.song({ seed: 3, root: 50, tempo: 88, calm: true }); menu.show("title"); }
+function ready() {
+  sounds(); G.options(SAVE.opts);
+  parts = new L2.Particles(400, L2.dots(["#ffd27a", "#efe6d2", "#3cc8d8", "#ff5aa8", "#a86aff"]));
+  onTier(G, G.tier);
+  if (DEMO) { window.SofaStats.demo = true; startGame({ kind: "demo" }); return; }
+  toTitle();
+}
+// for the checks: played ahead in steps, as fast as it goes
+function sim(secs) { const n = Math.round(secs / DT); for (let i = 0; i < n && mode === "play"; i++) { update(DT); G.steps++; } return mode; }
+if (G.test) window.PU = { get mode() { return mode; }, get GAME() { return GAME; }, BOARDS, SHAPES, COLOURS, SAVE, store, menu, G, startGame, turnOver, settle, sim, par, starsFor, pairsOf, facesFor, layout, cpuPick, tapAt, onButton, endScreen };
+G.start();
 })();
 </script></body></html>

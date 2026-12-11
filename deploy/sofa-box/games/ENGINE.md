@@ -691,7 +691,9 @@ below).
 **What's written on the picture (`UI`, as `E.ui`).** A list of quads in the picture's own pixels, drawn after the
 game's `draw()` with one call (through the 2D context where there's no WebGL): `begin(w, h)`, then `rect`, `frame`,
 `line`, `disc`, `arrow`, `quad` and `text(s, x, y, k, colour, alpha, align, shade)` (the 5×7 pixel font Low2D
-writes with, each of its pixels `k` of the picture's, a whole number: crisp at any size), `end()`. `hold()` keeps
+writes with, each of its pixels `k` of the picture's, a whole number: crisp at any size), `end()`. `width(s, k)` is a
+line's width, and `fit(s, k, room)` the biggest whole `k`, `k` at most, at which it is no wider than `room`: a banner
+crisp on a wide picture and still on the screen of a 4:3 tablet or a 720-line TV (Halogen's ran off both sides). `hold()` keeps
 what's in the list so far (a map's lines, a panel) and `rewind()` goes back to there, so only what changes is built
 again; build it when it changes (ten times a second is plenty), not every frame.
 
@@ -814,7 +816,7 @@ SofaPad.touch.layout({ stick: "stick", buttons: [["a", "JUMP"], ["x", "STRIKE"],
   of the corners where games keep their maps.
 - `pause`: the button at the top middle presses Start (`false`: none; the small games have no pause).
 - `tilt`: what tilting moves when the player turns it on: `"x"` (steering), `"xy"`, or `false` (no tilt option).
-- `none: true`: nothing drawn (Pair Up's cards are tapped).
+- `none: true`: nothing drawn (Pair Up's cards are tapped, and the II it draws at the top right pauses).
 - `sets` and `touch.use(name)`: other layouts a game switches to.
 
 Every game on the box's list has one (`tests/test_box_games.py` checks it, and that the game reads each button it
@@ -892,7 +894,9 @@ all have the same menus, pause, options and saves, the same controller handling,
 ### What it promises every game
 
 - **A pixel picture**, 480×270, drawn crisp. On a 1080p TV it's 4 times as big exactly (on 4K, 8); where a whole
-  number doesn't fill enough of the screen (a 720p TV: 2.67) it's as big as fits, still without smoothing.
+  number doesn't fill enough of the screen (a 720p TV: 2.67) it's as big as fits, still without smoothing. The
+  screen is measured with the picture folded away (a canvas still 480 pixels wide made a phone held upright lay its
+  page out wider than the phone, and the picture ran off its side).
 - **A fixed-step loop**: the game's rules run 60 steps a second whatever is drawn. A frame that comes a whole
   number of steps after the last takes exactly that many (no judder at 60 or at 30). `G.stop(ms)` holds the world
   still for a moment (hit-stop) while the picture goes on; `G.shake(k)` shakes it (Options: off, gentle, full).
@@ -962,7 +966,10 @@ the game's, so the tests can play every stage in node with the game's own physic
   `solidAt`. `drawDepth(g, camX, camY, vw, vh, k, colour)` draws the blocks' far faces, each chunk's shape smaller
   towards the middle of the view, so a platform shows its side as the camera passes.
 - `art(rows, palette)`, `sheet(frames, palette, {ax, ay})` (each frame facing both ways, with a flash copy),
-  `put(g, sheet, frame, x, y, face, flash)`; `flip`, `silhouette`, `outline`.
+  `put(g, sheet, frame, x, y, face, flash)`; `flip`, `silhouette`, `outline`. `turn(g, back, front, k, cx, cy, lift,
+  dim)` draws a card, a tile or a coin turning over: `k` from 0 (its back up) to 1 (its front up), narrowed as it turns
+  in whole columns and lifted a little at the half-way, `dim` darkening the side turning away; nothing made a frame
+  (Pair Up's cards).
 - `Layer(w, h, paint, {k, ky, y})`: a strip drawn once that scrolls at its own pace (0 far … 1 the world; over 1, a
   layer in front of the camera). `gradient(w, h, colours)` for a sky.
 - `Particles(max, dots(colours))`: a fixed pool drawn from a sheet of dots (each colour at four strengths and three
@@ -973,7 +980,8 @@ the game's, so the tests can play every stage in node with the game's own physic
   added on top (`glowOf(r, rgb, a)` once, then `glowBegin`, `glow`, `glowEnd`: as many as the look allows), and
   bursts of light (`pulse(x, y, r, life, glow)`).
 - `reflect(g, x, y, w, h, alpha, t)`: still water, mirroring what's over it in slices that sway.
-- `font` (5×7, with ✕ ○ □ △ ◀ ▶ ♥ ★ in it): `text`, `shadow`, `center`, `width`, `wrap`, `colour(css)`;
+- `font` (5×7, with ✕ ○ □ △ ◀ ▶ ♥ ★ in it): `text`, `shadow`, `center`, `width`, `fit(s, sc, room)` (as `UI.fit`),
+  `wrap`, `colour(css)`;
   `Label(w)`: a line drawn once and copied after; `badge(g, G, b, x, y)`: a button in a little box.
 - `Menu(G, {top, screens, choose, changed})`: title, pause, options and the rest in one look, worked with the
   controller (◀ ▶ change an option), the keys, and taps on a touch screen; Back on the top screen is the box's (it
@@ -1003,6 +1011,11 @@ itself for 10 s, its work made 20 times as long). None lays anything of the page
 | Neon Dodge (no engine) | 59.9 | 0 of 602 | 0.3 / 0.8 | 2.22 (229) |
 | Sky Hop (no engine) | 60 | 0 of 601 | 0.2 / 0.6 | 1.56 (127) |
 | Gloamwell (its own) | 4 to 20 | nearly all | 38 to 80 / 132 to 1245 | 2.26 (124) |
+| Pair Up | 58.3 to 59 | 4 to 7 of 590 | 2.1 / 4.2 to 6.1 | 1.5 (30 to 38) |
+
+Pair Up came onto Low2D after the rest of the table was made (it was cards on the page before). Its row is from a
+busier computer, read twice with Cosmic Cascade between (which read 56.7 a second there, 6 late, against the 59 and 1
+above): its late frames are the computer's, and its work a frame is half Cosmic Cascade's.
 
 Gloamwell's row is not like the others, and it doesn't mean Gloamwell is slow. `#slow` in Low2D and Low3D waits out
 the script's time; Gloamwell's own `#slow` first makes the browser finish drawing the frame (it reads a pixel back)
@@ -1071,9 +1084,17 @@ once outside the game, kept the boards that have a way to clear them, and the ga
   lines): 45 draw calls and 42k to 46k triangles, 2 of 599 late in the race and 1 flat out, work 2.6 / 7 / 14 to 17; one
   frame of the race took 46 ms of work. Script memory made: 410 to 560 KB a second, more than Tidewing's 315 (a square's making
   uses closures and small arrays; the frame's own drawing makes none): the next thing to bring down.
+- **`node tools/games-play.mjs`**, the play check, plays every game the ways a box's players do, looking for what
+  breaks rather than timing it: at a TV's size the keys pressed at random, then the phone controllers of Box 1.1.108
+  (pads called "Sofa phone controller N"), one, then three more joining while one holds a button, and one taken away
+  mid-press and brought back; at a phone's size (`--sizes tv,phone,upright,tablet`) the game's own touch controls and
+  taps. Each game is brought into play first through its `#test` hooks, and what it kept is read the way the Games
+  page reads it (`games/shelf.js`) before and after the page is opened afresh. A line a game and size, a picture at
+  each step (`--out`), and it exits 1 when a game said an error. Its frames a second are this computer's.
 - **On a real box** the measure is the games check (below), and what a game says when it's left: both now go to the
   console as errors, which is what the box keeps of a page for "Send a report" (lines starting `Graphics check:`,
-  `Games check:` and `<game> ran:`).
+  `Games check:` and `<game> ran:`). So does a game's handler that fails inside `pad.js` (`pad.js: a game's handler
+  failed: …`, the first five of a page): the pad goes on, but the slip is no longer kept quiet.
 - In a browser: `python3 deploy/sofa-box/sofa-box-agent.py` with `SOFA_BOX_CONF=<tmp> SOFA_BOX_ICONS=0
   SOFA_BOX_UINPUT=0`, then `http://127.0.0.1:8091/box/games/<id>/#fps`.
 - On a box: the graphics check at `http://127.0.0.1:8091/box/games/probe/` (in the box's browser) shows the GPU,

@@ -8,7 +8,8 @@
                 stutter shows; screen shake and hit-stop; a fade; menus, options and saves in one look; #fps,
                 #tier=light|full, #test
      TileMap    tile maps drawn once into chunks and copied after; moving a box through them (solid, one-way)
-     art()      sprites from rows of characters; sheet() keeps mirrored and flashed copies, made once
+     art()      sprites from rows of characters; sheet() keeps mirrored and flashed copies, made once; turn() draws a
+                card, a tile or a coin turning over
      Layer      backgrounds that scroll at their own pace, drawn once
      Particles  a fixed pool, drawn from a sheet of dots (nothing made while a game plays)
      Light      the dark with a hole cut for each light, coloured glows added on top, and bursts of light
@@ -134,11 +135,15 @@ function game(o) {
   if (G.g) G.g.imageSmoothingEnabled = false;
   // the TV: a whole-number scale when it fills enough of the screen (crisp, every pixel the same size); otherwise
   // (a 720p TV: 2.67) as big as fits, still drawn without smoothing
+  // (the screen measured with the picture folded away first: a canvas still at its 480 pixels made a phone held upright
+  // lay its page out wider than the phone, and the picture was then fitted to that and ran off the side)
   G.fit = () => {
-    const d = devicePixelRatio || 1, sw = innerWidth * d, sh = innerHeight * d, fit = Math.min(sw / W, sh / HH);
+    Object.assign(cv.style, { width: "0px", height: "0px" });
+    const vv = window.visualViewport, de = document.documentElement, iw = Math.min(innerWidth, (de && de.clientWidth) || innerWidth, vv ? vv.width * (vv.scale || 1) : innerWidth);
+    const d = devicePixelRatio || 1, sw = iw * d, sh = innerHeight * d, fit = Math.min(sw / W, sh / HH);
     let s = Math.floor(fit); if (s < 1 || s * HH < sh * 0.8 && s * W < sw * 0.8) s = fit;
     const w = W * s / d, h = HH * s / d;
-    Object.assign(cv.style, { width: w + "px", height: h + "px", left: Math.round((innerWidth - w) / 2) + "px", top: Math.round((innerHeight - h) / 2) + "px" });
+    Object.assign(cv.style, { width: w + "px", height: h + "px", left: Math.round((iw - w) / 2) + "px", top: Math.round((innerHeight - h) / 2) + "px" });
     G.scale = s;
   };
   // the box's tuning: what the browser is (Low3D's probe) and the processor test, once per box and browser for every game
@@ -524,6 +529,18 @@ function art(rows, pal) {
   return c;
 }
 function flip(src) { const c = mk(src.width, src.height), g = ctx(c); if (g) { g.translate(src.width, 0); g.scale(-1, 1); g.drawImage(src, 0, 0); } return c; }
+// a card, a tile or a coin turning over: k from 0 (its back up) to 1 (its front up), drawn with its middle at cx cy,
+// narrowed as it turns (whole columns: no smoothing) and lifted a little at the half-way; nothing made, two copies at
+// most. lift: pixels it rises at the half-way (2); dim: a picture of the same size laid over the turning half to
+// darken it (or null)
+function turn(g, back, front, k, cx, cy, lift, dim) {
+  k = k < 0 ? 0 : k > 1 ? 1 : k;
+  const src = k < 0.5 ? back : front, w = src.width, h = src.height, s = Math.abs(Math.cos(k * Math.PI));
+  const dw = Math.max(1, Math.round(w * s) & ~1 || 1), up = Math.round(Math.sin(k * Math.PI) * (lift == null ? 2 : lift));
+  const x = Math.round(cx - dw / 2), y = Math.round(cy - h / 2) - up;
+  g.drawImage(src, 0, 0, w, h, x, y, dw, h);
+  if (dim && k > 0.02 && k < 0.98) { g.globalAlpha = 0.45 * (1 - s); g.drawImage(dim, 0, 0, w, h, x, y, dw, h); g.globalAlpha = 1; }
+}
 function silhouette(src, col) {
   const c = mk(src.width, src.height), g = ctx(c); if (!g) return c;
   g.drawImage(src, 0, 0); g.globalCompositeOperation = "source-in"; g.fillStyle = col || "#fff"; g.fillRect(0, 0, c.width, c.height); return c;
@@ -766,6 +783,8 @@ Font.prototype = {
     for (let i = 0; i < s.length; i++) { const c = this.code(s, i), k = c === 32 ? -1 : this.GI[c]; w += (k < 0 ? 4 : this.GW[k] + 1) * sc; }
     return Math.max(0, w - sc);
   },
+  // the biggest whole sc, sc at most, at which a line is no wider than room (1 at the least): as Low3D's UI.fit
+  fit(s, sc, room) { s = String(s); sc = Math.max(1, Math.round(sc || 1)); while (sc > 1 && this.width(s, sc) > room) sc--; return sc; },
   shadow(g, s, x, y, col, sc) { sc = sc || 1; this.text(g, s, x + sc, y + sc, 7, sc); return this.text(g, s, x, y, col, sc); },
   center(g, s, cx, y, col, sc, shadow) { const x = Math.round(cx - this.width(s, sc) / 2); return shadow === false ? this.text(g, s, x, y, col, sc) : this.shadow(g, s, x, y, col, sc); },
   // words wrapped to a width: the lines
@@ -979,7 +998,7 @@ function follow(cam, x, y, dt, o) {
   if (o.maxH) cam.y = clamp(cam.y, 0, Math.max(0, o.maxH - cam.h));
 }
 
-window.Low2D = { game, plan, ladder, rungFor, LOOKS, TIERS, Governor, Control, TileMap, SOLID, ONEWAY, HURT, LEFT, RIGHT, UP, DOWN, art, flip, silhouette, outline,
+window.Low2D = { game, plan, ladder, rungFor, LOOKS, TIERS, Governor, Control, TileMap, SOLID, ONEWAY, HURT, LEFT, RIGHT, UP, DOWN, art, flip, turn, silhouette, outline,
   sheet, put, Layer, gradient, reflect, dots, Particles, Light, holeOf, glowOf, font, Font, Label, badge, Menu, optionItems, Store, follow, mk, ctx,
   U, version: 1 };
 })();
