@@ -11,6 +11,44 @@ GitHub builds the card and makes the release by itself.
 
 
 
+## 1.1.109
+
+**The box follows its Sofa to a new address.** On 2026-11-28 the computer our home Sofa runs on lost its network
+cable and carried on over Wi-Fi, with another address from the router. Sofa was fine. The box wasn't: it kept the old
+address, so Sofa "wasn't answering" on the TV until someone typed the new one, and Where's your Sofa hid the same
+Sofa at its new address as one already on the list.
+
+- **Now the box finds it again by itself.** A Sofa at home whose address stops answering twice in a row (about two
+  minutes, or seconds while its page is on the TV saying it isn't answering) is looked for by Sofa's own id, with
+  Bonjour and SSDP as at the setup. Where it answers now, its entry moves there.
+- **You stay signed in.** The entry keeps its place on the box (`<id>.localhost`), and with it the sign-in, settings
+  and history the box's browser keeps for that Sofa. The page on the TV comes back by itself.
+- **Only the same Sofa, and only at home.** It never moves to another Sofa (the id must match), never to an address
+  outside the home network, and never while the old address still answers as that Sofa. A computer asleep for the
+  night is looked for at once, then every fifth look (about every five minutes), so it costs the Pi next to nothing.
+- A Sofa added before Sofa said its id learns it the first time it answers, so it can be followed too.
+- Tried with Sofa itself (`tests/test_box_follow_sofa.py`): signed in through the box, Sofa stopped and started again
+  on another port with the same data, and the box followed it and was still signed in. Not on a Pi yet, and not with
+  a real computer changing its address.
+
+**The check and the report name the Sofa you use.** Report PCZ2UC (a Pi 3 B+ on 1.1.104) said "Sofa: none chosen",
+and `sofa-box check` said "hasn't found Sofa yet", while Sofa from the list was open on the TV. Both read only the
+single Sofa setting of the first boxes. They name the Sofa the box opens with now (or the one last opened) and say
+whether it answers; the report lists each server added, and any Sofa followed to a new address.
+
+**A phone's controller counts from its first press.** The controller daemon looked for new controllers every 3
+seconds, so on Home a phone's first presses could go unheard (1.1.108 said so). Now the kernel tells it when an input
+device arrives or udev gives it to the box's user (inotify on `/dev/input`), and it takes the controller at once. A USB
+controller plugged in, or a Bluetooth one waking, is taken at once too. The looks every 3 seconds go on, for anything
+this misses.
+
+- **Measured** on a Debian 13 stand-in (an arm64 VM, real uhid devices made by `boxpad.py`, the daemon as an ordinary
+  user in the input group, as on the box), from a phone's controller being made to its A reaching Home as OK:
+  median 0.27 s and 0.81 s in two runs of ten, against 2.3 s and 2.8 s before. With the daemon as root (no wait for
+  udev) the daemon itself took the controller 25 to 890 ms after it was made. The slow ones left (up to 5 s, before as
+  now) waited on that VM's udev to hand the device over; how long a Pi's udev takes hasn't been measured.
+- `tests/test_box_pad_arrives.py`; not on a Pi or with a real phone yet.
+
 ## 1.1.108
 
 **A phone is a game controller.** The phone remote has a fifth tab, **Controller**: the phone becomes a controller

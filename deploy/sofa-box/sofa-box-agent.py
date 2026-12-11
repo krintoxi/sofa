@@ -667,11 +667,76 @@ def playing():
     return bool(player.proc and player.proc.poll() is None)
 
 
+misses = {}                                                     # server id -> looks in a row it didn't answer as itself
+moves = collections.deque(maxlen=6)                             # Sofas followed to a new address (Send a report)
+
+
+def where_now(sofa_id, discovered):
+    """The address the Sofa with this id answers at now, at home, or None: what the box found already, then Bonjour
+    and SSDP (looked once for all the Sofas missing; `discovered` keeps it). Home addresses only."""
+    with _lock:
+        known = [b for b, v in found.items() if v.get("id") == sofa_id]
+    if "list" not in discovered:
+        discovered["list"] = bonjour() + [(b, None) for b in ssdp()]
+    for base, host in [(b, None) for b in known] + discovered["list"]:
+        base = base.rstrip("/")
+        if not boxservers._private(urllib.parse.urlsplit(base).hostname or ""):
+            continue
+        j = info(base)
+        if j and j.get("id") == sofa_id:
+            return base, host
+    return None, None
+
+
+def follow_moved(misses_before=2):
+    """A Sofa at home whose computer got another address (its cable out and Wi-Fi on, a new address from the router) is
+    followed to it by its own id, as the box finds it again (Bonjour, SSDP). Before, the box kept the old address until
+    someone typed the new one: its Sofa "wasn't answering", and the chooser hid the same Sofa at its new address as one
+    it had already. Its place on the box (<id>.localhost) stays, so its sign-in does too. Only when the old address
+    has missed two looks in a row, only to a home address, and only to the Sofa with the same id. Looked for at once,
+    then every fifth look while it stays away (a computer asleep for the night costs a Pi nothing much)."""
+    st, discovered, out = servers.state(), {}, []
+    last = (settings()["server"] or "").rstrip("/")
+    for x in st["servers"]:
+        if x.get("kind") != "sofa" or x.get("where") != "home":
+            continue
+        old = (x.get("url") or "").rstrip("/")
+        j = info(old)
+        if j and (not x.get("sofa_id") or j.get("id") == x["sofa_id"]):
+            misses.pop(x["id"], None)
+            if not x.get("sofa_id") and j.get("id"):                # (one added before it said its id: now it has)
+                servers.move(x["id"], old, j["id"])
+            continue
+        n = misses[x["id"]] = misses.get(x["id"], 0) + 1
+        if not x.get("sofa_id") or n < misses_before or (n > misses_before + 1 and n % 5):
+            continue
+        new, host = where_now(x["sofa_id"], discovered)
+        if not new or new == old:
+            continue
+        servers.move(x["id"], new)
+        misses.pop(x["id"], None)
+        with _lock:
+            found.pop(old, None)
+            if state["chosen"] == old:
+                state["chosen"] = new
+        add(new, host)
+        if last == old:
+            save_settings(server=new)
+        moves.append((time.time(), x.get("name") or "Sofa", old, new))
+        print("%s moved: %s -> %s" % (x.get("name") or "Sofa", old, new), file=sys.stderr, flush=True)
+        out.append(x["id"])
+    return out
+
+
 def look():
     while True:
         if playing():
             time.sleep(15)
             continue
+        try:
+            follow_moved()
+        except Exception as exc:                                      # (never the end of looking for Sofa)
+            print("Following a Sofa: %s" % exc, file=sys.stderr, flush=True)
         last = settings()["server"]
         if last:
             add(last)
@@ -4835,6 +4900,9 @@ def report_text():
            "phone remote: " + json.dumps({k: v for k, v in (safely(phone.status) if phone else {}).items()
                                           if k in ("url", "phones", "home_at", "problem")} if phone else None),
            "Sofa: " + str(server() or "none chosen"),
+           "Sofas on the box: " + json.dumps(safely(sofas_said)),
+           "Sofas followed to a new address: " + ("; ".join("%s %s from %s to %s" % (time.strftime("%H:%M:%S", time.gmtime(t)), n, a, b)
+                                                         for t, n, a, b in list(moves)) or "none since the box started"),
            "player: " + json.dumps({k: v for k, v in player.status.items() if k not in ("title", "sub")}),
            "mpv said: " + " | ".join(getattr(player.proc, "sofa_err", None) or ["(nothing)"]),
            "player stopped by itself: " + json.dumps(player.failures or "never, since the box started"),
@@ -5059,11 +5127,36 @@ class WeeklyUpdate:
 weekly_update = WeeklyUpdate()
 
 
+def opens_with():
+    """The Sofa the box opens with (Settings' choice, else the one last opened): {"name", "url", "where"}, or None.
+    The check and the report said "hasn't found Sofa yet" while this one played (report PCZ2UC): they looked only at
+    the first boxes' single Sofa setting."""
+    st = servers.state()
+    sid = st["default"] if st["default"] and not st["ask"] else st.get("last") or st["default"]
+    x = servers.get(sid) if sid else None
+    return {k: x.get(k) for k in ("name", "url", "where", "kind")} if x else None
+
+
+def sofas_said():
+    """Each server added on the box, for a report: its kind, where, its address at home, whether it answers now."""
+    st, out = servers.state(), []
+    for x in st["servers"]:
+        out.append({"name": x.get("name"), "kind": x.get("kind"), "where": x.get("where"),
+                    "url": x.get("url") if x.get("where") != "internet" else urllib.parse.urlsplit(x.get("url") or "").hostname,
+                    "opens": x["id"] == st["default"] and not st["ask"], "last": x["id"] == st.get("last"),
+                    "answers": bool(info(x["url"])) if x.get("kind") == "sofa" and x.get("where") == "home" else None})
+    return out
+
+
 def box_state():
     """What's on, for the start page and the preview."""
     p = player.status
+    try:
+        opens = opens_with()
+    except Exception:
+        opens = None
     with _lock:
-        return {"chosen": server(), "name": (found.get(server()) or {}).get("name"),
+        return {"chosen": server(), "name": (found.get(server()) or {}).get("name"), "opens": opens,
                 "found": [{"url": u, "name": v["name"]} for u, v in sorted(found.items())],
                 "playing": dict(p) if p else None, "address": local_address(), "version": OS_VERSION}
 
@@ -5676,6 +5769,8 @@ class Handler(BaseHTTPRequestHandler):
                     continue
                 break
         if r is None:
+            if (entry or {}).get("where") == "home":           # (its computer may have another address now: look)
+                look_soon(30)
             where = ("Sofa on this box isn't answering. Trying again…" if entry and entry.get("where") == "box" else
                      "%s isn't answering. Is it on, and is the box online? Trying again…" % html_escape((entry or {}).get("name") or "Sofa"))
             return self.send("<!doctype html><meta http-equiv=refresh content=5><body style='background:#0a0e1a;color:#ccc;"

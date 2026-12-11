@@ -36,6 +36,7 @@ import os
 import re
 import select
 import shlex
+import struct
 import subprocess
 import sys
 import threading
@@ -473,6 +474,56 @@ class GameMap:
 
 
 SCAN = 3.0                                  # seconds between looks for controllers that came (Bluetooth)
+INPUT_DIR = "/dev/input"
+
+
+class DevWatch:
+    """The kernel tells the box when a device node comes into /dev/input, or gets its permissions from udev (inotify),
+    so a controller is taken the moment it's there: a phone's controller (1.1.108), a cable plugged in, a Bluetooth pad
+    waking. The looks every SCAN seconds missed a phone's first presses on Home. They go on as before, for anything
+    this misses, and alone where inotify can't be had (then `fd` is None)."""
+    IN_ATTRIB, IN_CREATE, IN_MOVED_TO = 0x4, 0x100, 0x80
+
+    def __init__(self, path=INPUT_DIR):
+        self.fd = None
+        try:
+            libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6", use_errno=True)
+            fd = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)        # (Linux's IN_NONBLOCK, IN_CLOEXEC)
+            if fd < 0:
+                return
+            if libc.inotify_add_watch(fd, path.encode(), self.IN_ATTRIB | self.IN_CREATE | self.IN_MOVED_TO) < 0:
+                os.close(fd)
+                return
+            self.fd = fd
+        except (OSError, AttributeError):                  # (not Linux: a Mac running the tests)
+            self.fd = None
+
+    @staticmethod
+    def names(data):
+        """The file names in a read of inotify events."""
+        out, i = [], 0
+        while i + 16 <= len(data):
+            _wd, _mask, _cookie, size = struct.unpack_from("iIII", data, i)
+            out.append(data[i + 16:i + 16 + size].split(b"\0", 1)[0].decode("utf-8", "replace"))
+            i += 16 + size
+        return out
+
+    def came(self):
+        """Whether an input device (eventN) came or changed since the last call: look at the controllers now."""
+        if self.fd is None:
+            return False
+        got = False
+        while True:
+            try:
+                data = os.read(self.fd, 4096)
+            except (BlockingIOError, InterruptedError):
+                break
+            except OSError:
+                break
+            if not data:
+                break
+            got = got or any(n.startswith("event") for n in self.names(data))
+        return got
 GAME_CHECK = 0.5                            # seconds between looks at which game is open
 
 
@@ -640,6 +691,7 @@ def main():
     kb = UInput({ecodes.EV_KEY: sorted(keys)}, name="Sofa box controllers")
     ptr = [None]                                            # a mouse, for the games that want one (made when needed)
     pads, remotes, last_scan = {}, {}, 0                    # path -> [device, Pad, generic?, GameMap in a game, its axes' ranges, axes moved]
+    dw = DevWatch()                                         # (a controller that comes is looked at at once)
     seen = Seen()
     names = {v: k for k, v in ecodes.ecodes.items() if k.startswith("KEY_")}
     game, game_at, told, told_at, hk = None, 0, None, 0, HomeKey()
@@ -777,10 +829,12 @@ def main():
             if now_pads != told or now - told_at > 30:
                 tell_pads(now_pads)
                 told, told_at = now_pads, now
-        fds = [e[0].fd for e in pads.values()] + [d.fd for d, _ in remotes.values()]
+        fds = [e[0].fd for e in pads.values()] + [d.fd for d, _ in remotes.values()] + ([dw.fd] if dw.fd is not None else [])
         wait = next_wait(time.time(), game_at, last_scan, pads, game, hk.down, hk.left)
         ready = select.select(fds, [], [], wait)[0] if fds else (time.sleep(wait) or [])
         now = time.time()
+        if dw.fd is not None and dw.fd in ready and dw.came():
+            last_scan = 0                                   # (a controller came: looked at on the next turn, at once)
         for path, (dev, remote) in list(remotes.items()):
             if dev.fd in ready:
                 try:

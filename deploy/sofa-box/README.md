@@ -191,7 +191,8 @@ There's nothing to install from an app store: **the box serves the remote itself
   - **Keyboard** types into the box: a search, an address, a password.
   - **Touchpad** is a mouse, for the odd website that needs one.
   - **Controller** makes the phone a game controller: sticks or a D-pad, A B X Y, bumpers, triggers, View, Menu
-    and Home. Up to four phones play at once, each its own player. At home only, on the box's Wi-Fi.
+    and Home. Up to four phones play at once, each its own player. At home only, on the box's Wi-Fi. The box
+    takes a phone's controller the moment it's there, so its first presses count on Home too (since 1.1.109).
   - **Wi-Fi** changes the box's network.
 - **Several phones** can be remotes at once. Settings → **Forget phones** makes them all scan again.
 - **Good to know:**
@@ -359,6 +360,11 @@ The first time you open Sofa, the box asks **where's your Sofa?**
 Then: **every time**, or **ask me each time**. Settings → Sofa changes that, and lists every server
 you've added (open one, make it the one Sofa opens with, or remove it). Inside Sofa, your name →
 **Servers** switches too. You stay signed in to each one.
+
+When the computer with your Sofa gets another address (its cable out and Wi-Fi on, a new address from the router),
+the box finds it again by itself, by Sofa's own id, within a minute or two, and you stay signed in (since 1.1.109). It
+only follows the same Sofa, and only to an address at home. `sudo sofa-box check` and **Send a report** name the
+Sofa the box opens with, and say whether it answers.
 
 The **Live TV** tile opens Live TV in the Sofa it opens with, or in Sofa on the box. Channels play in the
 box's own player: up and down change the channel.

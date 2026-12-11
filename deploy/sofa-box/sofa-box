@@ -303,8 +303,12 @@ doctor() {
   STATE="$(curl -fsS -m 3 $AGENT/box/state 2>/dev/null || true)"
   if [ -z "$STATE" ]; then bad "the box's agent doesn't answer on $AGENT" "sudo systemctl restart sofa-box-agent"
   else
-    URL="$(echo "$STATE" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("chosen") or "")')"
-    if [ -n "$URL" ] && curl -fsS -m 3 "$URL/api/info" >/dev/null 2>&1; then ok "uses Sofa at $URL"
+    # the Sofa it opens with (Settings' choice, else the last opened), else the first boxes' single Sofa setting
+    read -r WHERE URL <<EOT
+$(echo "$STATE" | python3 -c 'import json,sys; s=json.load(sys.stdin); o=s.get("opens") or {}; print(o.get("where") or "-", o.get("url") or s.get("chosen") or "")')
+EOT
+    if [ "$WHERE" = box ]; then ok "uses Sofa on this box (it starts when it's opened)"
+    elif [ -n "$URL" ] && curl -fsS -m 3 "$URL/api/info" >/dev/null 2>&1; then ok "uses Sofa at $URL"
     elif [ -n "$URL" ]; then bad "Sofa at $URL doesn't answer" "is the Sofa computer on and awake? Or: sofa-box choose"
     else bad "hasn't found Sofa yet" "is the Sofa computer on, on the same network? Or type its address on the TV"
     fi

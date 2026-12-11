@@ -280,6 +280,18 @@ class Servers:
             data["ask"] = not remember
             self._save(data)
 
+    def move(self, sid, url, sofa_id=None):
+        """The same server at another address (its computer's address changed). Its id stays, and with it its address
+        on the box (<id>.localhost), so its sign-in, settings and history on the box go with it."""
+        with self.lock:
+            data = self._load()
+            for s in data["servers"]:
+                if s["id"] == sid:
+                    s["url"] = origin(url) if url else s["url"]
+                    if sofa_id:
+                        s["sofa_id"] = sofa_id
+            self._save(data)
+
     def rename(self, sid, name):
         with self.lock:
             data = self._load()
