@@ -108,10 +108,13 @@ public struct EdgeVentureOSImage: Equatable, Sendable {
         }
 
         /// The chip a file's name says ("…-amd64.img", "…-arm64.img.xz"), when it says one and only one.
+        @inline(never)
         public static func named(in fileName: String) -> Chip? {
             let n = fileName.lowercased()
-            let x86 = ["amd64", "x86_64", "x86-64", "x64"].contains { n.contains($0) }
-            let arm = ["arm64", "aarch64"].contains { n.contains($0) }
+            var x86 = false
+            for w in ["amd64", "x86_64", "x86-64", "x64"] where n.contains(w) { x86 = true }
+            var arm = false
+            for w in ["arm64", "aarch64"] where n.contains(w) { arm = true }
             if x86 == arm { return nil }
             return x86 ? .x86_64 : .arm64
         }
@@ -179,18 +182,46 @@ public enum EdgeVentureOS {
             bytes = try XZIndex.unpackedSize(file)
             head = try unpackedHead(file, count: 65536)
         }
-        let parts = GPT.partitions(head)
-        guard let esp = parts.first(where: { $0.name == "esp" && $0.type == espType }),
-              let root = parts.first(where: { $0.name == "root" }),
-              let chip = EdgeVentureOSImage.Chip.allCases.first(where: { $0.rootType == root.type }),
-              esp.first < root.first else { throw EdgeVentureOSError.notOurs }
-        guard bytes % 512 == 0, (root.last + 1) <= UInt64(bytes / 512) else { throw EdgeVentureOSError.damaged }
+        let (chip, rootLast) = try layout(GPT.partitions(head))
+        guard bytes % 512 == 0, (rootLast + 1) <= UInt64(bytes / 512) else { throw EdgeVentureOSError.damaged }
         if let said = EdgeVentureOSImage.Chip.named(in: name), said != chip {
             throw EdgeVentureOSError.chipMismatch(name: said, disk: chip)
         }
-        var version = ""
-        if let r = name.range(of: #"[0-9]+\.[0-9]+\.[0-9]+"#, options: .regularExpression) { version = String(name[r]) }
-        return EdgeVentureOSImage(chip: chip, version: version, bytes: bytes, packed: packed)
+        return EdgeVentureOSImage(chip: chip, version: version(in: name), bytes: bytes, packed: packed)
+    }
+
+    /// Our partitions in a GPT: the first "esp" of the EFI type, then the first "root", whose type says the chip and
+    /// which starts after the esp. Its chip and last sector; `notOurs` otherwise. (Plain loops, kept apart from `read`:
+    /// Swift 6.4's optimiser on Windows crashed on the chained lookups this replaced.)
+    @inline(never)
+    static func layout(_ parts: [GPT.Partition]) throws -> (chip: EdgeVentureOSImage.Chip, rootLast: UInt64) {
+        var espFirst: UInt64?
+        for p in parts where p.name == "esp" && p.type == espType {
+            espFirst = p.first
+            break
+        }
+        var root: GPT.Partition?
+        for p in parts where p.name == "root" {
+            root = p
+            break
+        }
+        guard let espFirst, let root, let found = chip(rootType: root.type), espFirst < root.first else {
+            throw EdgeVentureOSError.notOurs
+        }
+        return (found, root.last)
+    }
+
+    @inline(never)
+    static func chip(rootType: String) -> EdgeVentureOSImage.Chip? {
+        for c in EdgeVentureOSImage.Chip.allCases where c.rootType == rootType { return c }
+        return nil
+    }
+
+    /// The first "N.N.N" in a file's name ("" when there's none).
+    @inline(never)
+    static func version(in name: String) -> String {
+        guard let r = name.range(of: #"[0-9]+\.[0-9]+\.[0-9]+"#, options: .regularExpression) else { return "" }
+        return String(name[r])
     }
 
     /// The first `count` bytes of a packed image, unpacked from as little of the file as gives them.
