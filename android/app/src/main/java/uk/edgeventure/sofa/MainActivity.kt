@@ -60,28 +60,106 @@ class MainActivity : Activity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 opening = false
+                // Sofa's page, opened by the app: what came before (the start page, a page that didn't load) isn't
+                // somewhere Back should go.
+                if (fresh && sameSite(Uri.parse(url), server())) {
+                    fresh = false
+                    view.clearHistory()
+                }
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame && !(request.url.scheme ?: "").startsWith("file")) {
-                    showStart("Sofa didn't answer at ${server() ?: "that address"}. Is the Sofa computer on?")
-                }
+                if (request.isForMainFrame) unreachable(request.url.toString())
+            }
+
+            @Deprecated("Fire OS 5 (Android 5.1) reports a page that didn't load this way only")
+            override fun onReceivedError(view: WebView, errorCode: Int, description: String?, failingUrl: String?) {
+                if (Build.VERSION.SDK_INT < 23) unreachable(failingUrl ?: "")
             }
         }
         web.addJavascriptInterface(Bridge(), "SofaNative")
         web.isFocusable = true
         web.isFocusableInTouchMode = true
+        // Codecs.caps lists the device's decoders once, here, rather than while the page waits for its answer
+        thread { Codecs.caps(this) }
         val saved = server()
-        if (saved != null) open(saved) else showStart(null)
+        if (saved != null) {
+            open(saved)
+            if (prefs.getString("server_id", null) == null) thread {      // (1.0 kept no id: learnt now)
+                val info = Api.info(saved) ?: return@thread
+                runOnUiThread { if (server() == saved) remember(saved, info) }
+            }
+        } else {
+            showStart(null)
+        }
     }
 
     private fun server(): String? = prefs.getString("server", null)
+
+    /** Keeps a Sofa as the app's, with its id (`info`: its /api/info, asked off the main thread): the same Sofa is
+     *  then known at a new address. */
+    private fun remember(base: String, info: JSONObject?) {
+        val edit = prefs.edit().putString("server", base)
+        val id = info?.optString("id").orEmpty()
+        if (id.isNotEmpty()) edit.putString("server_id", id) else if (info != null) edit.remove("server_id")
+        edit.apply()
+    }
+
+    /** The page the app opened (Sofa's) is loading: once it has, Back doesn't go to what was before it. */
+    private var fresh = false
+
+    /** Counts the waits for Sofa (a newer one ends the older one's loop). */
+    @Volatile private var waitingFor = 0
+
+    /** The app is in front (it doesn't look for Sofa from behind another app). */
+    @Volatile private var visible = false
+
+    /** A page of Sofa's didn't load: the start page says so and waits for that Sofa, wherever it answers. */
+    private fun unreachable(url: String) {
+        if (url.startsWith("file:")) return
+        val saved = server()
+        if (saved == null) {
+            showStart("Sofa didn't answer at that address. Is the Sofa computer on?")
+            return
+        }
+        showStart("Sofa didn't answer at ${saved.removePrefix("http://")}. Is the Sofa computer on? This connects by itself as soon as it answers.")
+        waitForSofa(saved)
+    }
+
+    /**
+     * Every few seconds while the start page shows: the saved Sofa asked again (the computer was off, or restarting
+     * for an update), and the Sofas found on the network asked for their id (the router gave the computer a new
+     * address). The first that is the app's Sofa opens (Rules.reconnect).
+     */
+    private fun waitForSofa(saved: String) {
+        val mine = ++waitingFor
+        val savedId = prefs.getString("server_id", null)
+        thread(isDaemon = true) {
+            while (waitingFor == mine) {
+                Thread.sleep(4000)
+                if (waitingFor != mine) break
+                if (!visible) continue
+                val found = discovery.found().values.distinct().map { it to Api.info(it, 1500)?.optString("id") }
+                val to = Rules.reconnect(saved, savedId, Api.info(saved, 1500) != null, found) ?: continue
+                val info = if (to != saved) Api.info(to, 1500) else null
+                runOnUiThread {
+                    if (waitingFor == mine && server() == saved) {
+                        if (to != saved) remember(to, info)
+                        open(to)
+                    }
+                }
+                break
+            }
+        }
+    }
 
     /** A page the app itself asked for is loading (its redirects, Sofa sending a visitor on to HTTPS, are followed). */
     private var opening = false
 
     private fun open(base: String) {
         discovery.stop()
+        waitingFor++
+        fresh = true
         opening = true
         web.loadUrl(base.trimEnd('/') + "/?tv=1")
         web.requestFocus()
@@ -110,10 +188,10 @@ class MainActivity : Activity() {
         val target = url.toString()
         val origin = url.scheme + "://" + (url.encodedAuthority ?: "").substringAfterLast('@')
         thread {
-            val sofa = Api.info(origin) != null
+            val sofa = Api.info(origin)
             runOnUiThread {
-                if (sofa) {
-                    prefs.edit().putString("server", origin).apply()
+                if (sofa != null) {
+                    remember(origin, sofa)
                     opening = true
                     web.loadUrl(target)
                 } else {
@@ -132,13 +210,25 @@ class MainActivity : Activity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
-            if (web.canGoBack()) web.goBack() else moveTaskToBack(true)
+            // (on the start page, Back leaves: behind it is only a page that didn't load)
+            if (web.canGoBack() && !(web.url ?: "").startsWith("file:")) web.goBack() else moveTaskToBack(true)
             return true
         }
         return super.onKeyDown(keyCode, event)
     }
 
+    override fun onStart() {
+        super.onStart()
+        visible = true
+    }
+
+    override fun onStop() {
+        visible = false
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        waitingFor++
         discovery.stop()
         super.onDestroy()
     }
@@ -168,7 +258,7 @@ class MainActivity : Activity() {
         fun device(): String = BuildConfig.DEVICE_NAME
 
         @JavascriptInterface
-        fun caps(): String = Codecs.caps().toString()
+        fun caps(): String = Codecs.caps(this@MainActivity).toString()
 
         @JavascriptInterface
         fun play(json: String) {
@@ -205,9 +295,10 @@ class MainActivity : Activity() {
         fun choose(address: String) {
             thread {
                 val base = Api.findSofa(address)
+                val info = base?.let { Api.info(it) }
                 runOnUiThread {
                     if (base != null) {
-                        prefs.edit().putString("server", base).apply()
+                        remember(base, info)
                         open(base)
                     } else {
                         web.evaluateJavascript("window.chooseFailed && window.chooseFailed()", null)
@@ -219,7 +310,8 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun forget() {
             runOnUiThread {
-                prefs.edit().remove("server").apply()
+                waitingFor++
+                prefs.edit().remove("server").remove("server_id").apply()
                 showStart(null)
             }
         }

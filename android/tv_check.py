@@ -8,9 +8,15 @@ What it proves, on a real Android TV system (the emulator's), with a Sofa runnin
 3. the remote's arrows move through what can be picked, and what's typed with the remote's keyboard arrives;
 4. it reaches Sofa and shows Sofa's own sign-in for a TV: a code;
 5. the code, approved as a phone would approve it (Sofa's own API), signs the TV in, and Home shows in TV mode;
-6. the arrows move the highlight on Home, and Back from the start leaves the app.
+6. the arrows move the highlight on Home;
+7. what the app tells Sofa it plays (only what the video chip decodes; an emulator's are all software);
+8. a film (the workflow's own test card, with English subtitles beside it) plays in Android's player from its page's
+   Play: it moves, it has the subtitles, Sofa keeps its place every 10 seconds, and Back ends it there;
+9. Resume starts it where it was;
+10. a video Android's player can't open is handed back to the page (`failed`), which plays it itself;
+and Back from the start leaves the app.
 
-What it can't: a real TV, its remote, its speakers, a video played on its decoder. Screenshots of every step go to
+What it can't: a real TV, its remote, its speakers, a film on a real decoder (HEVC, Dolby sound). Screenshots of every step go to
 `shots/`. The keys are Android's own (`adb shell input keyevent`); what the pages show is read from the debug
 build's web view over DevTools, so a failed step says what was on the screen.
 
@@ -177,7 +183,7 @@ def main(apk):
     for attempt in range(1, 4):
         try:
             steps(phone, me)
-            say("All six steps passed%s." % ("" if attempt == 1 else " (on try %d: Android ended the app before, for a system service of its own)" % attempt))
+            say("All the steps passed%s." % ("" if attempt == 1 else " (on try %d: Android ended the app before, for a system service of its own)" % attempt))
             return 0
         except TakenAway as why:
             say("   Android ended the app for a service of its own, not a crash of the app's:\n" + str(why)[:1500])
@@ -289,6 +295,7 @@ def steps(phone, me):
     if len(set(seen)) < 2:
         raise SystemExit("the arrows didn't move the highlight on Home: %r" % seen)
     say("6. On Home the arrows move the highlight: %s." % " -> ".join(repr(s) for s in seen))
+    playback(page, phone)
     for _ in range(6):
         key("BACK", pause=1)
         top = adb("shell", "dumpsys", "activity", "activities")
@@ -297,6 +304,100 @@ def steps(phone, me):
             break
     else:
         say("   (Back didn't leave the app in six presses: noted, not a failure of the build.)")
+
+
+def in_front():
+    """The activity Android has in front, e.g. "uk.edgeventure.sofa.PlayerActivity"."""
+    for line in adb("shell", "dumpsys", "activity", "activities", check=False).splitlines():
+        if "ResumedActivity" in line:
+            m = re.search(r"\{\S+ \S+ (\S+)", line)
+            if m:
+                return m.group(1).replace("/.", "/" + "uk.edgeventure.sofa.").split("/")[-1]
+    return ""
+
+
+def player_up():
+    return in_front().endswith("PlayerActivity")
+
+
+def playback(page, phone):
+    # 7. What the app says it plays itself.
+    caps = json.loads(page.js("SofaNative.caps()") or "{}")
+    if caps.get("mkv") is not True:
+        raise SystemExit("SofaNative.caps() isn't the app's answer: %r" % caps)
+    say("7. The app tells Sofa it plays: %s." % ", ".join("%s=%s" % kv for kv in caps.items()))
+
+    # 8. The test card, played from its page in Android's player.
+    films, deadline = [], time.time() + 90
+    while not films and time.time() < deadline:          # (Sofa reads its library as it starts)
+        films = sofa("/api/library", cookie=phone)[0].get("movies") or []
+        if not films:
+            time.sleep(2)
+    if not films:
+        raise SystemExit("Sofa lists no film: the workflow's test card (media/Movies) wasn't found")
+    film = films[0]
+    plan, _ = sofa("/api/play/%s?%s" % (urllib.request.quote(film["id"]), "&".join(
+        "%s=%s" % (k, int(v) if isinstance(v, bool) else v) for k, v in caps.items())), cookie=phone)
+    page.js("(()=>{ if (!window.__wrapped) { const o = window.sofaNativeDone; window.__wrapped = 1;"
+            " window.sofaNativeDone = r => { window.__done = r; return o && o(r); }; } window.__done = null; })()")
+    play = "document.querySelector('[data-play=\"' + CSS.escape(%s) + '\"]')" % json.dumps(film["id"])
+    page.js("location.hash = '#/movie/' + encodeURIComponent(%s)" % json.dumps(film["id"]))
+    page.wait(lambda: page.js("!!" + play), said="the film's page with Play")
+    page.js(play + ".focus()")
+    time.sleep(1)
+    shot("7-film")
+    key("DPAD_CENTER", pause=2)
+    page.wait(player_up, seconds=30, said="Android's player")
+    status = lambda: json.loads(page.js("SofaNative.status()") or "{}")
+    page.wait(lambda: status().get("t", 0) >= 33, seconds=90, said="the film playing past 33 seconds")
+    shot("8-playing")
+    now = status()
+    if plan.get("subtitles") and not now.get("text"):
+        raise SystemExit("Sofa sent subtitles with the film, but Android's player has none: %r" % now)
+    kept = sofa("/api/progress", cookie=phone)[0].get(film["id"]) or {}
+    if not kept.get("t", 0) >= 20:
+        raise SystemExit("Sofa didn't keep the film's place while it played: %r" % kept)
+    for _ in range(3):
+        key("BACK", pause=1.5)
+        if not player_up():
+            break
+    else:
+        raise SystemExit("Back didn't end the film: %s is in front" % in_front())
+    done = page.wait(lambda: page.js("window.__done"), seconds=15, said="the page told the film ended")
+    if done.get("failed") or not done.get("t", 0) >= 30:
+        raise SystemExit("the page was told the wrong thing when Back ended the film: %r" % done)
+    say("8. The film (%s, played %s) plays in Android's player: %d s in, %d subtitle track(s), Sofa keeping its place "
+        "(%d s); Back ended it at %d s." % (film.get("title") or film.get("name") or film["id"], plan.get("mode"),
+                                            now.get("t", 0), now.get("text", 0), kept.get("t", 0), done.get("t", 0)))
+
+    # 9. Resume: from where it was.
+    page.js("window.__done = null")
+    page.wait(lambda: page.js("!!" + play), said="the film's page again")
+    page.js(play + ".focus()")
+    label = page.focused()
+    key("DPAD_CENTER", pause=2)
+    page.wait(player_up, seconds=30, said="Android's player, resuming")
+    page.wait(lambda: status().get("d", 0) > 0, seconds=30, said="the film resuming")
+    first = status().get("t", 0)
+    if first < 25:
+        raise SystemExit("%r started the film at %d s, not where it was (%d s)" % (label, first, done.get("t", 0)))
+    shot("9-resumed")
+    for _ in range(3):
+        key("BACK", pause=1.5)
+        if not player_up():
+            break
+    page.wait(lambda: page.js("window.__done"), seconds=15, said="the page told the film ended")
+    say("9. %r started it again at %d s." % (label, first))
+
+    # 10. A video Android's player can't open: the page is told it failed, and why, and plays it itself.
+    page.js("window.__done = null; SofaNative.play(JSON.stringify({item: 'check-nothing', url: location.origin + "
+            "'/nothing-here.mp4', start: 0, offset: 0, duration: 0, subtitles: [], markers: []}))")
+    done = page.wait(lambda: page.js("window.__done"), seconds=40, said="the page told the video failed")
+    if not done.get("failed") or not done.get("error"):
+        raise SystemExit("a video that can't play didn't come back as failed: %r" % done)
+    if player_up():
+        raise SystemExit("Android's player stayed in front after failing")
+    say("10. A video that can't play comes back to the page as failed (%r), for its own player." % done["error"])
 
 
 if __name__ == "__main__":

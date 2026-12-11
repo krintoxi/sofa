@@ -16,6 +16,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -59,6 +60,10 @@ class PlayerActivity : Activity() {
     private var lastSave = 0L
     private var skipShownFor = ""
     private var finished = false
+    /** A picture has shown (so a lost connection keeps the place rather than starting over in the page's player). */
+    private var played = false
+    /** Times the video was opened again since it last played (Rules.next). */
+    private var tries = 0
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -128,15 +133,42 @@ class PlayerActivity : Activity() {
                 if (state == Player.STATE_ENDED) done(true)
             }
 
-            override fun onPlayerError(error: PlaybackException) {
-                Toast.makeText(this@PlayerActivity, "This video can't play here: " + error.errorCodeName, Toast.LENGTH_LONG).show()
-                done(false)
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) { played = true; tries = 0 }
             }
+
+            override fun onPlayerError(error: PlaybackException) = trouble(error.errorCode)
         })
         player.prepare()
         player.playWhenReady = true
         current = this
         handler.post(ticker)
+    }
+
+    /**
+     * Android's player stopped with an error (Rules.next says what then). The connection: opened again where it was,
+     * a few times. The file: the page's own player plays it instead, which Sofa converts for (until this, the app said
+     * "can't play here" and nothing played).
+     */
+    private fun trouble(code: Int) {
+        if (finished) return
+        when (Rules.next(code, tries, played)) {
+            Rules.Next.RETRY -> {
+                tries++
+                if (tries == 1) Toast.makeText(this, "Reaching Sofa again…", Toast.LENGTH_SHORT).show()
+                handler.postDelayed({ if (!finished) player.prepare() }, 2000L * tries)
+            }
+            Rules.Next.CATCH_UP -> {
+                tries++
+                player.seekToDefaultPosition()
+                player.prepare()
+            }
+            Rules.Next.STOP -> {
+                Toast.makeText(this, "Sofa stopped answering. Resume starts from here.", Toast.LENGTH_LONG).show()
+                done(false)
+            }
+            Rules.Next.FALL_BACK -> done(false, Rules.words(code))
+        }
     }
 
     private fun absolute(u: String): String = if (u.startsWith("http")) u else base + u
@@ -156,7 +188,8 @@ class PlayerActivity : Activity() {
             if (finished) return
             val t = position()
             val d = total()
-            status = JSONObject().put("item", item).put("t", t.toInt()).put("d", d.toInt()).put("paused", !player.isPlaying).toString()
+            status = JSONObject().put("item", item).put("t", t.toInt()).put("d", d.toInt()).put("paused", !player.isPlaying)
+                .put("text", player.currentTracks.groups.count { it.type == C.TRACK_TYPE_TEXT }).toString()
             val intro = activeMarker(t)
             if (intro != null) {
                 if (skip.visibility != View.VISIBLE) {
@@ -230,16 +263,19 @@ class PlayerActivity : Activity() {
         return view.dispatchKeyEvent(event) || super.dispatchKeyEvent(event)
     }
 
-    private fun done(ended: Boolean) {
+    /** Closing: the place saved to Sofa, and the page told (window.sofaNativeDone). `failed`: why it couldn't play,
+     *  and the page's own player takes it over. */
+    private fun done(ended: Boolean, failed: String? = null) {
         if (finished) return
         finished = true
         val t = position()
         val d = total()
         val watched = ended || (d > 0 && t > d * 0.95)
-        if (d > 0) save(if (watched) d else t, d, watched)
+        if (d > 0 && (failed == null || played)) save(if (watched) d else t, d, watched)
         status = "{}"
-        setResult(RESULT_OK, Intent().putExtra("result",
-            JSONObject().put("item", item).put("t", t).put("d", d).put("ended", ended).put("done", watched).toString()))
+        val result = JSONObject().put("item", item).put("t", t).put("d", d).put("ended", ended).put("done", watched)
+        if (failed != null) result.put("failed", true).put("error", failed)
+        setResult(RESULT_OK, Intent().putExtra("result", result.toString()))
         finish()
     }
 

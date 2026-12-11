@@ -4,7 +4,24 @@ Sofa's own TV pages, with videos played by Android's player: MKV, HEVC and Dolby
 they are, so the Sofa computer hardly ever has to convert anything (and an old Mac stays cool).
 
 One app, two builds: **Fire TV** (below), and **Android TV and Google TV** ([further down](#android-tv-and-google-tv)),
-which is new and has only run in an emulator.
+which is new and has only run in an emulator. What changed in each version: [CHANGES.md](CHANGES.md) (1.1, 2026-12-11).
+
+## What it does for you
+
+- **Plays what the device can, and hands the rest back.** It tells Sofa what the device's video chip decodes (HEVC,
+  10-bit HEVC, VP9, Dolby sound, and the tallest picture it takes), so Sofa converts only what the device can't play.
+  If Android's player still can't open a video, the page's own player plays it instead, converted by Sofa.
+- **Keeps your place.** The player saves where you are to Sofa every 10 seconds and when you stop; Resume starts
+  there. A dropped connection is tried again three times before it stops, keeping the place.
+- **Finds Sofa again.** If Sofa doesn't answer (the computer off, or restarting), the start page says so and connects
+  by itself when it does. If the router gave the Sofa computer a new address, the app finds the same Sofa on the
+  network by its id.
+- **The remote:** the arrows and OK everywhere; in the player, right and left skip 30 seconds and back 10 when the
+  controls are hidden, fast-forward and rewind do the same, OK shows the controls (subtitles, sound), Back closes
+  them and then the video. **Skip Intro** takes the highlight when an intro or recap starts.
+
+What it doesn't do yet: Live TV plays in Sofa's page player inside the app, not in Android's player (only the Sofa
+box's player takes channels). Watching together uses the page's player too.
 
 ## Installing it on a Fire TV
 
@@ -77,8 +94,15 @@ shows a code to approve on your phone (Sofa → Pair a TV).
 On an Android TV 14 system in an emulator (x86, 1080p), with a scratch Sofa beside it: the TV's launcher lists the
 app; it opens on its start page; the arrows move the highlight and a typed address arrives; it reaches Sofa and
 shows Sofa's sign-in for a TV; the code on the TV, approved through Sofa's own API as a phone approves it, signs the
-TV in and Home shows; the arrows move the highlight there; Back leaves. Screenshots of each step are kept with the
-run (`google-tv-screenshots`). It can't check a real TV, its remote, its sound, or a video on its decoder.
+TV in and Home shows; the arrows move the highlight there. Then a film (a test card made on the spot, with English
+subtitles beside it) plays from its page's **Play** in Android's player: it moves, it has the subtitles, Sofa keeps its
+place, Back ends it there, and **Resume** starts it again from that place; a video the player can't open goes back to
+the page as failed, for the page's own player. Last, Back leaves. Screenshots of each step are kept with the run
+(`google-tv-screenshots`). It can't check a real TV, its remote, its sound, or a film on a real decoder (HEVC, Dolby).
+
+Before that, on every build, the app's own rules are tested on GitHub's machine (`app/src/test`, `gradle
+testFiretvDebugUnitTest`): which decoders count as the video chip's, what the player does after each kind of error,
+and which Sofa it reconnects to.
 
 ### Google's rules, as read on 2026-11-13
 
@@ -122,7 +146,9 @@ newest of those (`sofa/apps.py`, checked against GitHub's SHA-256), serves it at
 it over the network with a small ADB client of its own (`sofa/adb.py`, standard library only; its key
 is in `data/adb/`, and a Fire TV only accepts it after you press OK on the TV).
 
-To build it yourself: Android Studio, or `gradle assembleRelease` in this folder with the Android SDK.
+To build it yourself: Android Studio, or `gradle assembleFiretvRelease` in this folder with the Android SDK and JDK 17
+(`gradle testFiretvDebugUnitTest` runs the tests). A build made outside GitHub is numbered 1, older than every
+release, so Sofa would offer to "update" it straight away: install only GitHub's builds on a TV that stays in use.
 
 **The signing key** (`sofa-sideload.jks`, password `sofa-sideload`) is in this folder on purpose: every
 Fire TV build is signed with the same key, so updates install over the old version (the workflow checks the
