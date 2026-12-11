@@ -9,6 +9,48 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.111
+
+**Sofa Shield: a list we may carry, sites let through, and off stays off.**
+
+- **Its list, kept to what a product may carry.** Shield has used StevenBlack's unified hosts list, and the card
+  carries it. Three of the lists gathered in it don't allow that:
+  - MVPS (CC BY-NC-SA 4.0);
+  - Dan Pollock's someonewhocares.org (non-commercial);
+  - yoyo.org (no licence given).
+
+  Shield now keeps only the sites on StevenBlack's list that one of its other lists names too. Each of those lets a
+  product carry it: StevenBlack's own, the FadeMind lists, Badd Boyz Hosts and hostsVN (MIT), AdAway (CC BY 3.0),
+  tiuxo (CC BY 4.0) and minecraft-hosts (CC0). They're fetched from the same place, once a week, all or nothing
+  (`boxos.SHIELD_SOURCES`, `sofa-box shield`).
+  - KADhosts (CC BY-SA 4.0) is left out as well. Its sites are scams in Poland rather than ads, and it was three
+    quarters of the list.
+  - The list goes from 87,680 sites (2.5 MB in /etc/hosts) to about 19,000 (0.5 MB). Every name in /etc/hosts is
+    read again at every lookup the box makes outside the browser, and the Pi 3 has 1 GB.
+  - The big ad and tracker networks are all still there: 47 of the 50 we checked, against 47 before (Google's ads
+    and analytics, Amazon's ads, Criteo, Taboola, Outbrain, AppNexus, Moat, comScore and others).
+  - Settings → This box → Credits names each list and its licence.
+- **Sites let through.** When an app or a sign-in doesn't work with Shield on, Settings → Sofa Shield lets its site
+  through: Shield then leaves that site, and everything under it, alone everywhere on the box.
+  - Home's apps are there to pick with one press each, or type any site.
+  - **Keep out again** puts a site back.
+  - `shield-allow.txt` holds the names always let through, each with why: the box's own (GitHub, where its
+    updates and Shield's list come from).
+- **Off stays off.** Updating the box ran the installer, and the installer switched Shield back on whenever its
+  block wasn't in /etc/hosts: a box switched off came back on with every update. The helper now remembers the switch,
+  and the box's agent keeps Shield to what Settings says.
+- **When its list doesn't come.** A box started with no network had Shield "on" in Settings but nothing kept out,
+  and its weekly update never tried again (it only ran when the block was there). The box now tries every hour
+  until the list comes. A failed weekly update keeps the list it has, and one that looks wrong is never written.
+- **What it shows is what is.** Settings, the Browser's start page and the Sofa bar now show Shield as it is in
+  /etc/hosts, not as the switch was left. Settings also says the day of its list, and says when the weekly update
+  hasn't come lately. The box reads only the block's first line, and only when the file has changed, not the whole
+  list each time the Sofa bar asks.
+- **Tested:** `tests/test_box_shield.py`. The helper runs for real on lists served from a folder: the licences, sites
+  let through, nothing but a name ever taken from Settings, all or nothing, off staying off, and a box from before.
+  Also the agent's API, the installer, the credits, and Settings → Sofa Shield in Chromium (on GitHub's machines).
+  Not yet on a Pi: the new list's first fetch and its weekly update.
+
 ## 1.1.110
 
 **Pair Up is a whole game now.** It was sixteen cards on a page; it is now on Low2D, the box's 2D engine, like Cosmic
