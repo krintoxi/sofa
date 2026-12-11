@@ -1,7 +1,8 @@
 name: EdgeFlash
 
 # Builds EdgeFlash (imager/; formerly Sofa Box Imager) and runs its tests on GitHub's Macs, and runs the shared core's tests (ImagerKit) on
-# Linux and on Windows. Unsigned: no certificate or key is used here. imager/README.md ("Signing") says what a signed, notarised build
+# Linux and on Windows, where it also builds the edgeflash program (it reads only, so far), tries it on a machine without
+# Swift and keeps it as an artifact: it is not published anywhere yet. Unsigned: no certificate or key is used here. imager/README.md ("Signing") says what a signed, notarised build
 # needs, and "On Windows and Linux" where the other systems stand.
 
 on:
@@ -57,6 +58,61 @@ jobs:
             echo "::error title=Tests were skipped on Linux::only the fresh-disk check and the tests run when asked may skip here."
             exit 1
           fi
+      - name: Build the edgeflash program (release, with Swift's own libraries inside it)
+        working-directory: imager
+        run: swift build -c release --product edgeflash --static-swift-stdlib
+      - name: The program runs here, reads a list and an image file, and packs it
+        working-directory: imager
+        run: |
+          set -e
+          B=.build/release/edgeflash
+          echo "What it needs from the system:"; ldd "$B"
+          "$B" --version
+          "$B" --ours
+          "$B" --versions --list Tests/ImagerKitTests/Fixtures/sofa-box.rpi-imager-manifest
+          "$B" --inspect Tests/ImagerKitTests/Fixtures/edgeventure-os-shape-arm64.img.xz
+          VERSION="$(tr -d ' \n' < VERSION)"
+          mkdir -p dist
+          cp "$B" dist/edgeflash
+          strip dist/edgeflash
+          tar -C dist -czf "edgeflash-$VERSION-linux-${{ matrix.arch }}.tar.gz" edgeflash
+          sha256sum "edgeflash-$VERSION-linux-${{ matrix.arch }}.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: edgeflash-linux-${{ matrix.arch }}
+          path: imager/edgeflash-*-linux-*.tar.gz
+          if-no-files-found: error
+
+  linux-plain:
+    # The program on a Linux with no Swift at all: Ubuntu's own image with only the system's curl (which Foundation
+    # downloads with) and its certificates added. It must start, and read our real list from GitHub over HTTPS.
+    name: linux, no Swift (${{ matrix.arch }})
+    needs: linux
+    runs-on: ${{ matrix.runner }}
+    container: ubuntu:24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, arch: x86_64 }
+          - { runner: ubuntu-24.04-arm, arch: arm64 }
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: edgeflash-linux-${{ matrix.arch }}
+      - name: It starts and reads our list from GitHub, with nothing of Swift's on this machine
+        shell: bash
+        run: |
+          set -e
+          apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates libcurl4t64 >/dev/null
+          if command -v swift; then echo "::error::Swift is on this machine"; exit 1; fi
+          tar -xzf edgeflash-*-linux-*.tar.gz
+          echo "What it needs from the system:"; ldd ./edgeflash
+          ./edgeflash --version
+          ./edgeflash --ours
+          ./edgeflash --versions
+          ./edgeflash --versions --for pc
+          ./edgeflash --disks && exit 1 || echo "--disks says it isn't here yet, as it should"
 
   windows:
     # The shared core and its tests on GitHub's Windows machines, on Intel and Arm, with the Swift project's own
@@ -151,6 +207,58 @@ jobs:
             echo "::error title=Tests were skipped on Windows::only the fresh-disk check and the tests run when asked may skip here."
             exit 1
           fi
+      - name: Build the edgeflash program (release)
+        shell: bash
+        working-directory: imager
+        run: swift build -c release --product edgeflash
+      - name: Put the program and the Swift libraries it needs in one folder
+        shell: pwsh
+        working-directory: imager
+        run: |
+          $ErrorActionPreference = "Stop"
+          $Version = (Get-Content VERSION -Raw).Trim()
+          $Dist = "dist\edgeflash-$Version-windows-${{ matrix.arch }}"
+          New-Item -ItemType Directory -Force $Dist | Out-Null
+          Copy-Item .build\release\edgeflash.exe $Dist
+          # Swift's runtime and Foundation come as DLLs beside the program; the installer put them in one folder.
+          $RuntimeDir = $env:Path -Split ';' | Where-Object { $_ -and (Test-Path (Join-Path $_ "swiftCore.dll")) } | Select-Object -First 1
+          if (-not $RuntimeDir) { Write-Host "::error::Swift's runtime DLLs weren't found on the search path"; exit 1 }
+          Write-Host "Swift's runtime: $RuntimeDir"
+          Get-ChildItem $RuntimeDir -Filter *.dll | Copy-Item -Destination $Dist
+          Get-ChildItem $Dist | ForEach-Object { "{0,12}  {1}" -f $_.Length, $_.Name }
+          Compress-Archive -Path "$Dist\*" -DestinationPath "edgeflash-$Version-windows-${{ matrix.arch }}.zip" -Force
+          (Get-FileHash "edgeflash-$Version-windows-${{ matrix.arch }}.zip" -Algorithm SHA256).Hash
+      - name: The program runs from its own folder, with Swift taken off the search path, and reads our list from GitHub
+        shell: pwsh
+        working-directory: imager
+        run: |
+          $ErrorActionPreference = "Stop"
+          $Version = (Get-Content VERSION -Raw).Trim()
+          $Try = Join-Path $env:RUNNER_TEMP "edgeflash-try"
+          Expand-Archive "edgeflash-$Version-windows-${{ matrix.arch }}.zip" -DestinationPath $Try -Force
+          $env:Path = (($env:Path -Split ';') | Where-Object { $_ -and ($_ -notmatch 'Swift') }) -Join ';'
+          Remove-Item Env:SDKROOT -ErrorAction SilentlyContinue
+          if (Get-Command swift -ErrorAction SilentlyContinue) { Write-Host "::error::Swift is still on the search path"; exit 1 }
+          $Fixtures = (Resolve-Path Tests\ImagerKitTests\Fixtures).Path
+          function Try-It([string[]]$A) {
+            Write-Host "> edgeflash $($A -Join ' ')"
+            & "$Try\edgeflash.exe" @A
+            if ($LASTEXITCODE -ne 0) { Write-Host "::error::edgeflash $($A -Join ' ') ended with $LASTEXITCODE"; exit 1 }
+          }
+          Try-It -A @("--version")
+          Try-It -A @("--ours")
+          Try-It -A @("--versions", "--list", "$Fixtures\sofa-box.rpi-imager-manifest")
+          Try-It -A @("--inspect", "$Fixtures\edgeventure-os-shape-arm64.img.xz")
+          Try-It -A @("--versions")
+          Try-It -A @("--versions", "--for", "pc")
+          & "$Try\edgeflash.exe" --disks
+          if ($LASTEXITCODE -ne 2) { Write-Host "::error::--disks should say it isn't here yet (2), it ended with $LASTEXITCODE"; exit 1 }
+          exit 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: edgeflash-windows-${{ matrix.arch }}
+          path: imager/edgeflash-*-windows-*.zip
+          if-no-files-found: error
 
   mac:
     name: ${{ matrix.mac }}
@@ -192,6 +300,12 @@ jobs:
           imager/build/EdgeFlash.app/Contents/MacOS/EdgeFlash \
             --list imager/Tests/ImagerKitTests/Fixtures/sofa-box.rpi-imager-manifest --versions --disks
           imager/build/EdgeFlash.app/Contents/MacOS/EdgeFlash --ours
+      - name: The command line for Windows and Linux, built here as EdgeFlashCLI, reads the same
+        working-directory: imager
+        run: |
+          swift build --product EdgeFlashCLI
+          .build/debug/EdgeFlashCLI --version
+          .build/debug/EdgeFlashCLI --versions --list Tests/ImagerKitTests/Fixtures/sofa-box.rpi-imager-manifest
       - uses: actions/upload-artifact@v4
         if: matrix.mac == 'macos-26'
         with:

@@ -13,9 +13,11 @@ universal imager: **other Linux systems** from their projects' own sites ([below
 **EdgeFlash was called Sofa Box Imager until 0.6.0.** Same app, new name, because it writes much more than Sofa Box
 cards now ([what kept the old name, and why](#the-name)).
 
-**Where it stands (version 0.4.0, 2026-11-14):**
+**Where it stands (version 0.7.0, 2026-12-11):**
 
-- macOS only, 13 or newer, Apple silicon and Intel. Windows and Linux builds of the app are wanted, and come next
+- The app is macOS only, 13 or newer, Apple silicon and Intel. On Windows and Linux there is a program, `edgeflash`,
+  that so far only reads (what our systems are, our list, what an image file is, the other systems' newest releases):
+  it's built and tried on GitHub's machines, and not published yet. Writing disks there comes next
   (see [On Windows and Linux](#on-windows-and-linux)).
 - **One real USB stick so far, and it worked.** On 2026-11-15 the owner wrote Microsoft's Windows 11 ISO to a 62 GB
   USB stick with it, on a Mac with an Intel Core i5-2400S on macOS 13.7.8 (the password prompt, the write, the
@@ -160,7 +162,10 @@ The app has one way to open a disk, `AuthOpener`, and one place that calls it, `
    **The first megabyte is held back** and written last, only once everything else is on the card and the
    SHA-256 of what was unpacked matches the list's `extract_sha256`.
 4. Asks macOS and the card reader to flush, then **reads every byte back** from the card and checks it
-   against the same SHA-256.
+   against the same SHA-256. Each megabyte also got a quick mark as it was written; if the card reads back wrong,
+   the marks say where: in a few places (a failing card, or a reader or port losing bytes), everything from a point
+   on (a card that holds less than it claims), or a megabyte that came back as one written further on (a fake card
+   that wraps around, and how much it really holds). The SHA-256 decides; the marks only say where.
 5. Ejects the card.
 
 If anything goes wrong (the download is damaged or isn't the listed card, the card reads back differently,
@@ -398,6 +403,8 @@ macOS, and runs on the Macs), and the speed test and the disks' maker, which run
 | Unpacking a real card | `ImagerKitTests/XZBenchTests` (1, when asked) | `SOFA_IMAGER_XZ_BENCH=<a .img.xz> SOFA_IMAGER_XZ_SHA=<its unpacked SHA-256>`, best with `swift test -c release -Xswiftc -enable-testing`. Unpacks it with each unpacker and hashes it with each SHA-256, says how long each took, and checks that they all agree with each other and the list. |
 | Reading and writing at a place | `ImagerKitTests/FileIOTests` (3) | The one part each system does its own way (`pread`, `pwrite` and `fsync`; on Windows `ReadFile`, `WriteFile` and `FlushFileBuffers`): a write and a read past 4 GB land where they were asked to and not 4 GB lower, the file's length is counted in 64 bits, a read at the end gets nothing without an error, line ends and a Ctrl-Z go in and come out as they are, and a file that isn't there doesn't open. |
 | Writing and checking | `ImagerKitTests/CardWriterTests` (14) | A plain file as the disk. Only whole-sector writes at megabyte offsets; the first megabyte last; nothing past the card but the disk's last megabyte; a wrong download, a card that reads back wrong, Stop and a card that never answers each leave the first megabyte blank. Our unpacker's pieces (up to 2 MiB) written in one call or in odd sizes give the same card. |
+| Saying where a read-back went wrong | `ImagerKitTests/ReadBackTests` (11) | Stand-in disks: a bit flipped in the first megabyte (written last), in a middle one and in the zero padding after the image's end is each found in its own megabyte, with or without a SHA-256 to check against; a fake card that drops what goes past its real end is named from that point on; one that wraps around is named with how much it really holds, and megabytes of zeros (written more than once) never suggest a wrap; nothing coming back is said as such; a stick that goes away after a difference still says where, and one that goes away before any is a read error as before; the words for each; any one changed word changes a megabyte's mark. Every failure leaves the disk blank. |
+| The reports, on every system | `ImagerKitTests/ReportsTests` (6) | `--versions` from a list file for a Pi and a PC, and a list that isn't there; EdgeVenture OS with and without a list; `--inspect` on a packed EdgeVenture OS image, a test build (refused, said straight after its size), noise and a missing file; the command line read the same everywhere (`--list`, `--for`, the environment, `~`); the version is `VERSION`'s; every core error has words. |
 | Downloading | `ImagerKitTests/DownloadTests` (9) | A web server inside the test: a whole download, carrying on after a drop, a server that ignores or mangles the range, the wrong size, giving up, and download-to-checked-card in one go. |
 | Finding disks | `ImagerMacTests/DiskListTests` (7) | The Mac running the tests: its startup disk is found and refused; a RAM disk is seen as a disk image and refused; the volumes on a disk are found, unmounted, and refused a mount while a write is on; `authopen` with no one to type a password opens nothing. |
 | The whole write | `ImagerMacTests/WriteJobTests` (8), `RealEdgeVentureOSTests` (1, when asked) | An EdgeVenture OS image from a file, through the app's own job onto a bigger RAM disk: what's on the disk is the file. A test build is never written, as an EdgeVenture OS image, as an image of the owner's own or from a list: each job stops before anything is unmounted and the disk keeps its volume. A file that changed since it was chosen writes nothing. When asked (`SOFA_IMAGER_EDGEVENTURE_OS_IMAGE=<the .img>`, and `SOFA_IMAGER_EDGEVENTURE_OS_SHA256` for its known sum): a real image written to a plain file attached as a disk 1 GB bigger, then compared byte for byte by a reader apart from the writer. And as before: The app's own `WriteJob` on a RAM disk with a volume on it: unmount, open the raw device, write, read back, eject. Two things differ from the app: the RAM disk is opened directly (it belongs to the user, so no password), and the policy is told to accept that one RAM disk. Also: a disk that changed since it was confirmed, a disk that turns out to be another once open, and the real policy refusing the RAM disk before anything is unmounted. |
@@ -585,7 +592,32 @@ the Mac. Asked how (2026-11-15), the owner chose:
 - **An unsigned beta first on Windows** (SmartScreen asks: More info, then Run anyway), signing once the owner has a
   certificate.
 
-**Where it stands (0.4.3): the shared core builds and passes its tests on Linux** (Intel and Arm, in the Swift
+**Where it stands (0.7.0): a program, `edgeflash`, runs the reading commands on Windows and Linux.** The reports
+that were inside the Mac app are part of the shared core now (`Reports` in `Sources/ImagerKit/Reports.swift`), and
+`edgeflash` (`Sources/CommandLine`) is a small program built from it:
+
+```
+edgeflash --ours                    our systems, and what each is written to
+edgeflash --versions [--for pc|dvd] Sofa Box OS's versions in our list (--list FILE-or-URL for another)
+edgeflash --inspect FILE            what an image file is (for a Windows ISO, the stick it would make)
+edgeflash --systems                 the other Linux systems' newest releases, from each project's own site
+edgeflash --version, --help
+```
+
+It opens no disk and writes nothing; `--disks` and `--write` say they aren't in this version. GitHub builds it on
+every change for Linux (Intel and Arm, in the Swift project's image, with Swift's own libraries linked into the
+program, `--static-swift-stdlib`; from the system it needs only glibc, libstdc++ and curl, which Foundation downloads
+with: on Ubuntu and Debian the `libcurl4t64` package) and Windows (Intel and Arm, with the Swift runtime's DLLs put beside it), and then
+runs it where Swift isn't installed: in Ubuntu 24.04's own image with only curl and the certificates added, and on
+Windows from its own folder with Swift taken off the search path. There it reads a list file and an image file, and our real list
+from GitHub over HTTPS. Tried here too, on 2026-12-11: built in `swift:6.4-noble` (Arm), then in a plain
+`ubuntu:24.04` it didn't start until `libcurl4t64` was added, and then read a list file, an image file, our list and
+`--for pc` from GitHub, and `--systems` from all six projects' sites. The builds are kept with each run as artifacts (`edgeflash-linux-x86_64`, `-linux-arm64`,
+`-windows-x86_64`, `-windows-arm64`), unsigned, and published nowhere yet: putting them on the release and on
+edgeventure.uk is the owner's word. On the Mac the same program builds as `EdgeFlashCLI` (on a Mac's disk "edgeflash"
+and "EdgeFlash" are one name), so the Mac's tests cover it too; the app keeps its own commands.
+
+**Before that (0.4.3): the shared core builds and passes its tests on Linux** (Intel and Arm, in the Swift
 project's own Linux image) **and on Windows** (Intel and Arm, on GitHub's Windows machines), as well as on the Mac.
 Only the core: there is no program to run on Windows or Linux yet (the `--inspect`, `--systems` and `--disks` reports
 are still part of the Mac app), and the core has never opened a disk on either. For that the core now has its own:
@@ -630,8 +662,7 @@ the Mac and Linux leave a hole).
 
 Still to do, in this order:
 
-- **The command line's reading parts off the Mac** (`--inspect`, `--systems`, `--versions`): a program of its own built
-  from the core, on Windows and Linux. They're inside the Mac app today.
+- ~~**The command line's reading parts off the Mac**~~: done in 0.7.0 (`edgeflash`, above).
 - **The disk side, per system**, with the same rule. Windows: an elevated helper that locks and dismounts the volumes,
   then writes `\\.\PhysicalDriveN` in whole sectors. Linux: removable disks found through sysfs and udev, written
   through polkit. Each fills its own version of `DiskPolicy`'s facts (what's removable, what's the system disk), with
@@ -688,13 +719,15 @@ Sources/ImagerKit/            no disks, no AppKit: CardList (the list), DiskPoli
                               BootCode (our MBR and boot sector), WindowsMedia (the Windows stick, the switches),
                               OurSystems (each system of ours, EdgeVenture OS's image, GPT, the test-build rule),
                               RandomAccess (files and layouts read anywhere, streamed), FileIO (open, read, write
-                              and flush at a place: the Mac's and Linux's calls, and Windows' own)
+                              and flush at a place: the Mac's and Linux's calls, and Windows' own), Reports (--ours,
+                              --versions, --inspect, --systems, and how the command line is read)
 Sources/ImagerMac/            macOS: DiskList (DiskArbitration, IOKit), DiskOps (unmount, eject, refuse mounts,
                               authopen, stay awake), WriteJob (one disk, start to finish)
 boot/                         the boot code's sources (assembly), assembled with clang
 Sources/CAuthOpen/            C: runs authopen and receives the open disk from it; the disk's flush and size
-Sources/EdgeFlash/            the app: SwiftUI window, Sofa's look (Theme), its model, the --ours, --versions,
-                              --disks, --systems and --inspect reports
+Sources/EdgeFlash/            the app: SwiftUI window, Sofa's look (Theme), its model, the --disks report (the
+                              others are the core's Reports)
+Sources/CommandLine/          edgeflash, the program for Windows and Linux (EdgeFlashCLI on the Mac): the reports
 CHANGES.md                    what's new in each version
 Tests/                        see "What's tested, and where"; Tests/FakeAuthOpen is the stand-in for authopen
 ```

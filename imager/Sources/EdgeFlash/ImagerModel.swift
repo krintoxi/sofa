@@ -255,46 +255,22 @@ final class ImagerModel: ObservableObject {
     }
 
     /// The list: ours on GitHub. For testing another one, `--list FILE-or-URL` or SOFA_BOX_IMAGER_LIST.
-    nonisolated static func chosenListURL() -> URL {
-        let args = CommandLine.arguments
-        var given = ProcessInfo.processInfo.environment["SOFA_BOX_IMAGER_LIST"]
-        if let i = args.firstIndex(of: "--list"), i + 1 < args.count { given = args[i + 1] }
-        guard let g = given, !g.isEmpty else { return CardListSource.defaultURL }
-        let url = g.contains("://") ? URL(string: g) : URL(fileURLWithPath: (g as NSString).expandingTildeInPath)
-        return url ?? CardListSource.defaultURL
-    }
+    nonisolated static func chosenListURL() -> URL { CommandLineChoices.current.listURL }
 
     /// `--for pc` (or `--for pi`) on the command line: what the window opens on. A Raspberry Pi otherwise.
-    nonisolated static func chosenTarget() -> CardTarget {
-        let args = CommandLine.arguments
-        if let i = args.firstIndex(of: "--for"), i + 1 < args.count, let t = CardTarget.named(args[i + 1]) { return t }
-        return .raspberryPi
-    }
+    nonisolated static func chosenTarget() -> CardTarget { CommandLineChoices.current.target }
 
     /// EdgeVenture OS's list, only when one is given: `--edgeventure-os-list FILE-or-URL` or EDGEVENTURE_OS_IMAGER_LIST.
-    nonisolated static func chosenOSListURL() -> URL? {
-        let args = CommandLine.arguments
-        var given = ProcessInfo.processInfo.environment["EDGEVENTURE_OS_IMAGER_LIST"]
-        if let i = args.firstIndex(of: "--edgeventure-os-list"), i + 1 < args.count { given = args[i + 1] }
-        guard let g = given, !g.isEmpty else { return nil }
-        return g.contains("://") ? URL(string: g) : URL(fileURLWithPath: (g as NSString).expandingTildeInPath)
-    }
+    nonisolated static func chosenOSListURL() -> URL? { CommandLineChoices.current.osListURL }
 
     /// `--for edgeventure-os`, `--for linux`, `--for windows` or `--for file`: the window opens on that. Sofa Box OS otherwise.
     nonisolated static func chosenMode() -> Mode {
-        let args = CommandLine.arguments
-        if let i = args.firstIndex(of: "--for"), i + 1 < args.count, let m = Mode.named(args[i + 1]) { return m }
-        return .sofaBox
+        CommandLineChoices.current.forWord.flatMap { Mode.named($0) } ?? .sofaBox
     }
 
     /// The list's bytes: a file on this Mac, or over HTTPS.
     nonisolated static func fetchList(_ url: URL) async throws -> Data {
-        if url.isFileURL { return try Data(contentsOf: url) }
-        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
-        req.setValue("EdgeFlash/\(version)", forHTTPHeaderField: "User-Agent")
-        let (data, resp) = try await URLSession.shared.data(for: req)
-        if let code = (resp as? HTTPURLResponse)?.statusCode, code != 200 { throw DownloadError.http(code) }
-        return data
+        try await Reports.fetchList(url, userAgent: "EdgeFlash/\(version)")
     }
 
     init(live: Bool = true) {

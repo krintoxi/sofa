@@ -74,6 +74,8 @@ final class RecordingDevice: BlockDevice {
     /// A write at exactly this offset never returns (until `release()`), as a counterfeit card's can.
     var hangWriteAt: Int64?
     var corruptReadAt: Int64?
+    /// Reads from here on fail, as a stick that dropped off the bus.
+    var failReadFrom: Int64?
     var syncs = 0
     private let hung = DispatchSemaphore(value: 0)
 
@@ -100,6 +102,9 @@ final class RecordingDevice: BlockDevice {
     }
 
     func read(into buffer: UnsafeMutableRawBufferPointer, at offset: Int64) throws {
+        if let f = failReadFrom, offset + Int64(buffer.count) > f {
+            throw WriteError.io(operation: "reading back", offset: max(offset, f), code: ENXIO)
+        }
         try inner.read(into: buffer, at: offset)
         if let c = corruptReadAt, c >= offset, c < offset + Int64(buffer.count) {
             buffer[Int(c - offset)] ^= 0x01

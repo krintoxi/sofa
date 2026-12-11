@@ -4,6 +4,40 @@ The Mac app in this folder. Each build on `main` replaces the zip on the
 [`sofa-box-imager` release](https://github.com/krintoxi/sofa/releases/tag/sofa-box-imager). Its version is `VERSION`
 here. Until 0.3.0 its changes were written up with Sofa Box OS's, in `deploy/sofa-box/CHANGES.md`.
 
+## 0.7.0
+
+**A read-back that says where it went wrong, and EdgeFlash's first program for Windows and Linux.**
+
+- **When a card or stick reads back wrong, EdgeFlash says where, and what that looks like.** Before, it said only
+  that the bytes differed. Now each megabyte gets a quick mark as it goes to the disk (the first megabyte, written
+  last, and the zero-padded last one included), and the read-back compares them, megabyte by megabyte, and reads on
+  to the end after the first difference. The message then says which of these it is:
+  - **here and there** ("in 3 of its 5,000 megabytes, the first at 1.29 GB and the last at 4.2 GB"): a failing card,
+    or a reader or USB port losing bytes. Try another port or reader first, then another card;
+  - **from a point on** ("from 3.9 GB on"): a card that holds less than it claims, as fake cards do, or one that has
+    failed there;
+  - **a card that wraps around**: a megabyte came back as one written further on, so the card really holds about
+    that distance ("it holds about 32 GB, not the 64 GB it claims");
+  - **almost everywhere**: nothing written came back as it was.
+  If the card then stops answering, that's said too, after where it differed, instead of only the read error. The
+  whole SHA-256 still decides; the marks only say where. The card is still left blank when it fails. This came from a
+  real stick that read back wrong once and dropped off the USB port during the read-back the next time: the message
+  couldn't tell a dying stick from a bad port.
+- **`edgeflash`, a program for Windows and Linux.** The reports that were inside the Mac app (`--ours`, `--versions`,
+  `--inspect FILE`, `--systems`) are now part of the shared core, and a small program built from it runs them on
+  Windows (Intel and Arm) and Linux (Intel and Arm). It reads only: it opens no disk and writes nothing; listing and
+  writing disks there come next (`--disks` and `--write` say so). The Mac app prints exactly what it printed, from
+  the same code.
+- **Built and tried on GitHub's machines, kept there only.** Each change builds `edgeflash` for the four systems, and
+  runs it where nothing of Swift is installed: on Linux in Ubuntu's own image (Swift's libraries are inside the
+  program; it needs the system's curl, the `libcurl4t64` package on Ubuntu and Debian), on Windows from its own folder with the Swift runtime's DLLs beside it and Swift taken off the search
+  path. There it reads our real list from GitHub. The builds are kept with each run (`edgeflash-linux-x86_64`,
+  `-linux-arm64`, `-windows-x86_64`, `-windows-arm64`); they aren't published anywhere yet, and aren't signed.
+- **What hasn't run**: a real Windows or Linux PC (only GitHub's machines and containers), any disk on Windows or
+  Linux, and the new read-back on a real failing or fake card (it's tested with made-up ones: a flipped bit in the
+  first, a middle and the padded last megabyte, a card that drops what goes past its real end, one that wraps
+  around, one where nothing comes back, and a stick that goes away mid-read).
+
 ## 0.6.0
 
 **Sofa Box Imager is EdgeFlash now.** It writes Sofa Box cards, EdgeVenture OS and your own images, and Linux and

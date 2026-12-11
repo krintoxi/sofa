@@ -4,8 +4,8 @@
 // Windows and Linux.
 import PackageDescription
 
-// On Windows and Linux only the shared core and its tests are built for now: the disk side and the window there are
-// still to come (see README, "On Windows and Linux").
+// On Windows and Linux the shared core, its tests and the command line (edgeflash, which reads only so far) are built:
+// the disk side and the window there are still to come (see README, "On Windows and Linux").
 #if os(macOS)
 let targets: [Target] = [
     // Spawns /usr/libexec/authopen and receives the disk's file descriptor from it (C: SCM_RIGHTS needs the CMSG macros).
@@ -19,6 +19,9 @@ let targets: [Target] = [
             linkerSettings: [.linkedFramework("DiskArbitration"), .linkedFramework("IOKit"),
                              .linkedFramework("Security"), .linkedFramework("DiscRecording")]),
     .executableTarget(name: "EdgeFlash", dependencies: ["ImagerKit", "ImagerMac"]),
+    // The command line for Windows and Linux, built here too so the Mac's tests cover it. Named apart from the app:
+    // "edgeflash" and "EdgeFlash" would be the same file on a Mac's disk.
+    .executableTarget(name: "EdgeFlashCLI", dependencies: ["ImagerKit"], path: "Sources/CommandLine"),
     .testTarget(name: "ImagerKitTests", dependencies: ["ImagerKit"], resources: [.copy("Fixtures")]),
     .testTarget(name: "EdgeFlashTests", dependencies: ["EdgeFlash", "ImagerKit", "ImagerMac"]),
     // Tests only: a stand-in for authopen, so the descriptor hand-over is tested without a password.
@@ -29,9 +32,12 @@ let products: [Product] = [.executable(name: "EdgeFlash", targets: ["EdgeFlash"]
 #else
 let targets: [Target] = [
     .target(name: "ImagerKit"),
+    // The command line: what EdgeFlash is on Windows and Linux so far (it reads only; see README).
+    .executableTarget(name: "edgeflash", dependencies: ["ImagerKit"], path: "Sources/CommandLine"),
     .testTarget(name: "ImagerKitTests", dependencies: ["ImagerKit"], resources: [.copy("Fixtures")]),
 ]
-let products: [Product] = [.library(name: "ImagerKit", targets: ["ImagerKit"])]
+let products: [Product] = [.library(name: "ImagerKit", targets: ["ImagerKit"]),
+                           .executable(name: "edgeflash", targets: ["edgeflash"])]
 #endif
 
 let package = Package(

@@ -120,7 +120,14 @@ final class CardWriterTests: XCTestCase {
         let rec = RecordingDevice(FileDescriptorDevice(fd: disk.fd))
         rec.corruptReadAt = 1_500_000
         XCTAssertThrowsError(try run(Fixture.card(), disk: disk, device: rec)) {
-            XCTAssertEqual($0 as? WriteError, .verifyMismatch)
+            guard case .verifyMismatch(let damage?)? = $0 as? WriteError else { return XCTFail("\($0)") }
+            // The second megabyte, and only that one.
+            XCTAssertEqual(damage.firstBad, mb)
+            XCTAssertEqual(damage.lastBad, mb)
+            XCTAssertEqual(damage.badBlocks, 1)
+            XCTAssertEqual(damage.blocks, 3)
+            XCTAssertEqual(damage.pattern, .inPlaces)
+            XCTAssertTrue(damage.description.contains("in one megabyte, at \(ByteSize.text(mb))"), damage.description)
         }
         XCTAssertTrue(disk.contents().prefix(1 << 20).allSatisfy { $0 == 0 })
     }
@@ -189,7 +196,7 @@ final class CardWriterTests: XCTestCase {
 
     func testMessagesAreSaid() {
         let all: [WriteError] = [.cancelled, .cardTooBig(card: 1, disk: 1), .tooMuchData(expected: 1),
-                                 .tooLittleData(got: 1, expected: 2), .downloadMismatch, .verifyMismatch,
+                                 .tooLittleData(got: 1, expected: 2), .downloadMismatch, .verifyMismatch(nil),
                                  .cardNotAnswering,
                                  .io(operation: "writing", offset: 0, code: EIO)]
         for e in all { XCTAssertFalse(e.description.isEmpty) }
@@ -223,7 +230,8 @@ final class RawPlanTests: XCTestCase {
         let dev = RecordingDevice(FileDescriptorDevice(fd: bad.fd))
         dev.corruptReadAt = 1_500_000
         XCTAssertThrowsError(try CardPipeline.run(plan: plan, device: dev, diskSize: bad.size, sectorBytes: 512)) {
-            XCTAssertEqual($0 as? WriteError, .verifyMismatch)
+            guard case .verifyMismatch(let damage?)? = $0 as? WriteError else { return XCTFail("\($0)") }
+            XCTAssertEqual(damage.firstBad, 1 << 20)
         }
         XCTAssertTrue(bad.contents().prefix(1 << 20).allSatisfy { $0 == 0 })
     }

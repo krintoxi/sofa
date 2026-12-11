@@ -19,7 +19,9 @@ public enum WriteError: Error, Equatable, CustomStringConvertible {
     case tooMuchData(expected: Int64)
     case tooLittleData(got: Int64, expected: Int64)
     case downloadMismatch
-    case verifyMismatch
+    /// The disk read back differently from what was written; where, when the megabytes say (nil: only the whole
+    /// SHA-256 differed).
+    case verifyMismatch(ReadBackDamage?)
     case cardNotAnswering
     case io(operation: String, offset: Int64, code: Int32)
 
@@ -35,8 +37,11 @@ public enum WriteError: Error, Equatable, CustomStringConvertible {
             return "The download unpacked to \(ByteSize.text(got)), not \(ByteSize.text(expected)). The card is blank."
         case .downloadMismatch:
             return "The download isn't the card the list describes (its SHA-256 differs). The card is left blank so it can't start half right."
-        case .verifyMismatch:
-            return "Reading the card back gave different bytes from the ones written: the card may be failing or fake. It's left blank; try another card."
+        case .verifyMismatch(let damage):
+            guard let damage else {
+                return "Reading the card back gave different bytes from the ones written: the card may be failing or fake. It's left blank; try another card."
+            }
+            return damage.description
         case .cardNotAnswering:
             return "The card stopped answering when its last megabyte was written. Cards that claim more room than they have do this: try another card. Take this one out before writing again."
         case .io(let op, let offset, let code):
@@ -92,6 +97,9 @@ public final class CardWriter {
     private var hasher = WriterSHA256()
     private var started = false
     private var unresponsive = false
+    /// One mark for each megabyte as it went to the disk (the held-back first one and the padded last one included), so
+    /// a read-back that differs can say where.
+    private(set) var marks: [UInt64] = []
 
     public init(device: BlockDevice, expectedSize: Int64, expectedSHA256: String?, diskSize: Int64, sectorBytes: Int,
                 endTimeout: Double = CardWriter.endTimeout,
@@ -190,6 +198,7 @@ public final class CardWriter {
     private func flush(length: Int) throws {
         if isCancelled() { throw WriteError.cancelled }
         precondition(offset + Int64(length) <= writtenLength && offset + Int64(length) <= diskSize)
+        marks.append(BlockMark.of(UnsafeRawPointer(buffer), count: length))
         if offset == 0 {
             firstBlock = Data(bytes: buffer, count: length)        // written last, in finish()
         } else {
@@ -222,22 +231,53 @@ public final class CardWriter {
         try device.synchronize()
     }
 
-    /// Reads every byte of the card back and checks it against the list's SHA-256.
+    /// Reads every byte of the card back and checks it against the list's SHA-256. The whole SHA-256 decides; each
+    /// megabyte's mark only says where it went wrong. After the first megabyte that differs it reads on to the end, so
+    /// the owner learns whether it's a few places (a failing card, a reader or port losing bytes) or everything from
+    /// some point on (a card holding less than it claims); if the card then stops answering, that's said too, and the
+    /// difference already found is still what's reported.
     public func verify() throws {
         var h = WriterSHA256()
         var at: Int64 = 0
         let total = writtenLength
+        var damage = ReadBackDamage(blockBytes: Int64(CardWriter.blockBytes), total: total, claimed: diskSize)
+        var block = 0
+        // Made at the first difference: which megabyte each mark was written as, for marks written only once.
+        var written: [UInt64: Int]?
         while at < total {
             if isCancelled() { throw WriteError.cancelled }
             let n = Int(min(Int64(CardWriter.blockBytes), total - at))
-            try device.read(into: UnsafeMutableRawBufferPointer(start: buffer, count: n), at: at)
+            do {
+                try device.read(into: UnsafeMutableRawBufferPointer(start: buffer, count: n), at: at)
+            } catch {
+                guard damage.badBlocks > 0 else { throw error }
+                damage.stopped(at: at, error)
+                throw WriteError.verifyMismatch(damage)
+            }
             let useful = Int(min(Int64(n), expectedSize - at))
             if useful > 0 { h.update(bufferPointer: UnsafeRawBufferPointer(start: buffer, count: useful)) }
+            let mark = block < marks.count ? BlockMark.of(UnsafeRawPointer(buffer), count: n) : nil
+            if let mark, mark != marks[block] {
+                damage.bad(at: at)
+                if written == nil {
+                    var once: [UInt64: Int] = [:]
+                    var twice: Set<UInt64> = []
+                    for (i, m) in marks.enumerated() where !twice.contains(m) {
+                        if once.updateValue(i, forKey: m) != nil { once[m] = nil; twice.insert(m) }
+                    }
+                    written = once
+                }
+                if let j = written?[mark] { damage.readAs(block, written: j) }
+            }
+            block += 1
             at += Int64(n)
+            damage.checked = at
             progress(WriteProgress(phase: .verifying, done: min(at, expectedSize), total: expectedSize))
         }
         let got = h.finalize().map { String(format: "%02x", $0) }.joined()
-        guard let want = reference ?? expectedSHA256, got == want else { throw WriteError.verifyMismatch }
+        guard let want = reference ?? expectedSHA256, got == want, damage.badBlocks == 0 else {
+            throw WriteError.verifyMismatch(damage.badBlocks > 0 ? damage : nil)
+        }
     }
 
     /// After a failure: blanks the first megabyte again, so a half-written or wrong card can't start. Best effort.
@@ -248,6 +288,163 @@ public final class CardWriter {
         memset(buffer, 0, n)
         try? device.write(UnsafeRawBufferPointer(start: buffer, count: n), at: 0)
         try? device.synchronize()
+    }
+}
+
+/// Where a disk read back differently from what was written, counted in megabytes, and what that suggests.
+public struct ReadBackDamage: Equatable, Sendable {
+    public var blockBytes: Int64
+    /// How far the disk was written (and is read back).
+    public var total: Int64
+    /// How far it was read back.
+    public var checked: Int64 = 0
+    /// Which megabytes differed (0 is the first), in order.
+    public private(set) var badIndexes: [Int] = []
+    /// The card stopped answering here, after a difference was found, with this error code.
+    public private(set) var stoppedAt: Int64?
+    public private(set) var stoppedCode: Int32?
+
+    /// The size the disk says it is.
+    public var claimed: Int64
+    /// The first megabyte that read back as another one written further on (a card that wraps around past its real
+    /// end, so writing there lands on its start): which one, and which it read as.
+    public private(set) var echo: (read: Int, written: Int)?
+
+    public init(blockBytes: Int64, total: Int64, claimed: Int64 = 0) {
+        self.blockBytes = blockBytes
+        self.total = total
+        self.claimed = claimed
+    }
+
+    mutating func bad(at offset: Int64) { badIndexes.append(Int(offset / blockBytes)) }
+
+    mutating func readAs(_ block: Int, written: Int) {
+        if echo == nil, written > block { echo = (block, written) }
+    }
+
+    public static func == (a: ReadBackDamage, b: ReadBackDamage) -> Bool {
+        a.blockBytes == b.blockBytes && a.total == b.total && a.checked == b.checked && a.badIndexes == b.badIndexes
+            && a.stoppedAt == b.stoppedAt && a.stoppedCode == b.stoppedCode && a.claimed == b.claimed
+            && a.echo?.read == b.echo?.read && a.echo?.written == b.echo?.written
+    }
+
+    /// How much a card that wraps around really holds: the distance between a megabyte and the one it read back as.
+    public var realSize: Int64? { echo.map { Int64($0.written - $0.read) * blockBytes } }
+
+    mutating func stopped(at offset: Int64, _ error: Error) {
+        stoppedAt = offset
+        if case .io(_, _, let code)? = error as? WriteError { stoppedCode = code } else { stoppedCode = EIO }
+    }
+
+    public var badBlocks: Int { badIndexes.count }
+    /// Where the first and the last megabyte that differed start (-1: none did).
+    public var firstBad: Int64 { badIndexes.first.map { Int64($0) * blockBytes } ?? -1 }
+    public var lastBad: Int64 { badIndexes.last.map { Int64($0) * blockBytes } ?? -1 }
+    /// How many megabytes the disk was written in, and how many were read back.
+    public var blocks: Int { Int((total + blockBytes - 1) / blockBytes) }
+    public var readBlocks: Int { Int((checked + blockBytes - 1) / blockBytes) }
+
+    /// Where the run of wrong megabytes that goes on to the end of what was read starts: the first wrong megabyte from
+    /// which at least nine in ten are wrong. (Not all: a megabyte of zeros can read back as zeros from wherever a fake
+    /// card really keeps it.) nil when there's no such run of 16 MB or more.
+    public var tailStart: Int? {
+        var start: Int?
+        for k in stride(from: badIndexes.count - 1, through: 0, by: -1) {
+            let b = badIndexes[k]
+            if (badIndexes.count - k) * 10 >= (readBlocks - b) * 9 { start = b }
+        }
+        guard let t = start, readBlocks - t >= 16 else { return nil }
+        return t
+    }
+
+    public enum Pattern: Equatable, Sendable {
+        /// A megabyte read back as one written further on: the card wraps around after `realSize`.
+        case wrapsAround
+        /// (Nearly) all of it: nothing written came back.
+        case everywhere
+        /// Fine up to a point, then (nearly) all wrong to the end: what a card that holds less than it claims does
+        /// (one that wraps around also spoils its start, written over by what went past its real end).
+        case fromAPointOn
+        /// Here and there.
+        case inPlaces
+    }
+
+    public var pattern: Pattern {
+        if echo != nil { return .wrapsAround }
+        if readBlocks > 0, badBlocks * 10 >= readBlocks * 9 { return .everywhere }
+        if let t = tailStart, t > 0 { return .fromAPointOn }
+        return .inPlaces
+    }
+
+    public var description: String {
+        var s = "Reading the card back gave different bytes from the ones written"
+        switch pattern {
+        case .wrapsAround:
+            let (r, w) = echo ?? (0, 0)
+            s += ": the megabyte at \(ByteSize.text(Int64(r) * blockBytes)) came back as the one written at"
+                + " \(ByteSize.text(Int64(w) * blockBytes)). The card wraps around: it holds about \(ByteSize.text(realSize ?? 0))"
+                + (claimed > 0 ? ", not the \(ByteSize.text(claimed)) it claims" : "") + ". Fake cards do this."
+        case .everywhere:
+            s += " almost everywhere (\(Count.text(badBlocks)) of its \(Count.text(readBlocks)) megabytes): "
+                + "nothing written came back as it was. The card may be fake or broken."
+        case .fromAPointOn:
+            let t = tailStart ?? 0
+            let inTail = badIndexes.filter { $0 >= t }.count
+            let before = badBlocks - inTail
+            s += " from \(ByteSize.text(Int64(t) * blockBytes)) on (\(Count.text(inTail)) of the \(Count.text(readBlocks - t)) megabytes"
+                + " from there on\(before > 0 ? ", and \(Count.text(before)) before that, the first at \(ByteSize.text(firstBad))" : "")):"
+                + " the card may hold less than it claims, as fake cards do, or have failed there."
+        case .inPlaces:
+            let places = badBlocks == 1 ? "in one megabyte, at \(ByteSize.text(firstBad))"
+                : "in \(Count.text(badBlocks)) of its \(Count.text(blocks)) megabytes, the first at \(ByteSize.text(firstBad)) and the last at \(ByteSize.text(lastBad))"
+            s += " \(places): the card may be failing, or the reader or USB port lost bytes on the way."
+        }
+        if let at = stoppedAt {
+            s += " Then it stopped answering at \(ByteSize.text(at)) (\(FileIO.words(for: stoppedCode ?? EIO)))."
+        }
+        s += pattern == .inPlaces ? " It's left blank: try another port or reader, then another card."
+            : " It's left blank; try another card."
+        return s
+    }
+}
+
+/// A whole number as the owner reads it: "4,985".
+enum Count {
+    static func text(_ n: Int) -> String {
+        let digits = Array(String(n.magnitude))
+        var out = ""
+        for (i, c) in digits.enumerated() {
+            if i > 0, (digits.count - i) % 3 == 0 { out.append(",") }
+            out.append(c)
+        }
+        return (n < 0 ? "-" : "") + out
+    }
+}
+
+/// A quick 64-bit mark of one megabyte as written, to find which megabyte read back differently. Not a checksum
+/// anyone relies on (the whole SHA-256 is the verdict): four lanes of multiply-and-xor, each step one-to-one, so any
+/// single changed word always changes the mark.
+enum BlockMark {
+    static let prime: UInt64 = 0x9E37_79B9_7F4A_7C15
+
+    static func of(_ p: UnsafeRawPointer, count: Int) -> UInt64 {
+        var a: UInt64 = 0x243F_6A88_85A3_08D3, b: UInt64 = 0x1319_8A2E_0370_7344
+        var c: UInt64 = 0xA409_3822_299F_31D0, d: UInt64 = 0x082E_FA98_EC4E_6C89
+        var i = 0
+        while i + 32 <= count {
+            a = (a ^ p.loadUnaligned(fromByteOffset: i, as: UInt64.self)) &* prime
+            b = (b ^ p.loadUnaligned(fromByteOffset: i + 8, as: UInt64.self)) &* prime
+            c = (c ^ p.loadUnaligned(fromByteOffset: i + 16, as: UInt64.self)) &* prime
+            d = (d ^ p.loadUnaligned(fromByteOffset: i + 24, as: UInt64.self)) &* prime
+            i += 32
+        }
+        while i < count {
+            a = (a ^ UInt64(p.load(fromByteOffset: i, as: UInt8.self))) &* prime
+            i += 1
+        }
+        var h = a
+        for lane in [b, c, d, UInt64(count)] { h = (h &* prime) ^ lane }
+        return h &* prime
     }
 }
 

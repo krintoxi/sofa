@@ -154,26 +154,12 @@ public enum JobError: Error, Equatable, CustomStringConvertible {
     }
 }
 
-/// What went wrong, in the words the owner reads.
+/// What went wrong, in the words the owner reads: the Mac's own disk errors, and the core's (`ErrorWords`).
 public func plainWords(_ error: Error) -> String {
     switch error {
-    case let e as WriteError: return e.description
-    case let e as DownloadError: return e.description
-    case let e as XZError: return e.description
     case let e as DiskOpError: return e.description
     case let e as JobError: return e.description
-    case let e as CardListError: return e.description
-    case let e as BurnError: return e.description
-    case let e as CatalogError: return e.description
-    case let e as UDFError: return e.description
-    case let e as WIMError: return e.description
-    case let e as FATError: return e.description
-    case let e as WindowsStickError: return e.description
-    case let e as WindowsMedia.DetectError: return e.description
-    case let e as ReadError: return e.description
-    case let e as TestBuildError: return e.description
-    case let e as EdgeVentureOSError: return e.description
-    default: return error.localizedDescription
+    default: return ErrorWords.plain(error)
     }
 }
 

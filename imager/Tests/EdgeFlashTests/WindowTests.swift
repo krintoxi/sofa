@@ -262,7 +262,7 @@ final class WindowTests: XCTestCase {
                      size, look, out.appendingPathComponent("3-writing.png"))
             try draw(ContentView().environmentObject(model(.done(card: "Sofa Box OS 1.1.54", disk: "Generic STORAGE DEVICE"))),
                      size, look, out.appendingPathComponent("4-done.png"))
-            try draw(ContentView().environmentObject(model(.failed(WriteError.verifyMismatch.description))),
+            try draw(ContentView().environmentObject(model(.failed(WriteError.verifyMismatch(nil).description))),
                      size, look, out.appendingPathComponent("5-failed.png"))
             let empty = model()
             empty.offered = []
