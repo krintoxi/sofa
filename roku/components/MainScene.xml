@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Sofa for Roku, all of it: find Sofa on the network, sign in with your phone (a code on the TV),
-  Home (Continue watching, Shows, Movies), a show's episodes, and Roku's own player.
+  Home (Continue watching, Shows, Movies, Live TV), a show's episodes, and Roku's own player.
 -->
 <component name="MainScene" extends="Scene">
+  <interface>
+    <!-- A deep link from source/main.brs: {id, kind} (Roku's contentId and mediaType). -->
+    <field id="deepLink" type="assocarray" alwaysNotify="true" onChange="onDeepLink" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/components/Logic.brs" />
   <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
   <children>
     <Rectangle id="bg" width="1920" height="1080" color="0x0A0E1AFF" />
@@ -43,6 +48,10 @@
     </Group>
 
     <Video id="video" width="1920" height="1080" visible="false" />
+    <!-- Waiting on Sofa: shown over everything, so a wait never looks like nothing happening. -->
+    <BusySpinner id="spinner" translation="[912,492]" visible="false" />
     <Timer id="pollTimer" repeat="true" duration="2" />
+    <Timer id="retryTimer" repeat="false" duration="3" />
+    <Timer id="refreshTimer" repeat="true" duration="60" />
   </children>
 </component>

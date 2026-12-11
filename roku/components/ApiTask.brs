@@ -25,7 +25,7 @@ sub go()
         t.AsyncGetToString()
     end if
     msg = wait(30000, port)
-    result = { code: 0, json: invalid, tag: req.tag }
+    result = { code: 0, json: invalid, tag: req.tag, seq: req.seq }   ' (seq: which request, so a late answer can be told apart)
     if type(msg) = "roUrlEvent" then
         result.code = msg.GetResponseCode()
         text = msg.GetString()

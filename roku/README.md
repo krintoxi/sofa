@@ -1,10 +1,14 @@
 # Sofa for Roku
 
-A Roku channel for Sofa: Continue watching (with the next episode once you finish one), Shows and
-Movies, a show's episodes by season (it opens on the one to watch), and Roku's own player. Files the
-Roku plays itself (MKV and MP4 with H.264, HEVC on 4K Rokus, AAC and Dolby sound) play as they are;
-the rest is converted by Sofa as it plays, and so is a file the Roku turns out not to play after all.
-Watch progress is shared with Sofa everywhere else. Sofa at an `https://` address works too.
+A Roku channel for Sofa: Continue watching (with the next episode once you finish one), Shows,
+Movies and Live TV, a show's episodes by season (it opens on the one to watch), and Roku's own player.
+Files the Roku plays itself (MKV and MP4 with H.264, HEVC on 4K Rokus, AAC and Dolby sound) play as
+they are; the rest is converted by Sofa as it plays, and so is a file the Roku turns out not to play
+after all. A 4K file on a Roku that isn't a 4K one is converted down to 1080p. Copies Sofa made ahead
+for TVs that can't play a show play as they are. Watch progress is shared with Sofa everywhere else.
+Sofa at an `https://` address works too.
+
+What's new in each version: [CHANGES.md](CHANGES.md).
 
 ## Installing it on a Roku
 
@@ -29,20 +33,59 @@ shows a new code to approve.
 
 ## On the remote
 
-- **OK** opens a show or plays; **Back** goes back (and stops playing, keeping your place).
+- **OK** opens a show, plays, or tunes in to a Live TV channel; **Back** goes back (and stops
+  playing, keeping your place). Back while Sofa gets something ready stops waiting for it. Back to
+  Home lands on what you picked, not at the top.
 - **\*** (options) on Home: use a different Sofa, or sign out.
-- In the player: Roku's own controls (◀◀ ▶▶, the **\*** menu for subtitles and sound).
+- In the player: Roku's own controls (◀◀ ▶▶, the **\*** menu for subtitles and sound). On a Live TV
+  channel, **up** and **down** go to the next channel in the row.
+
+## Live TV
+
+Home has a Live TV row when Sofa has channels for you (not on a Kids profile): your favourites
+first, then the rest, up to 150, without the ones that aren't answering. At home a channel plays
+through Sofa; away from home, straight from where it's streamed (Sofa's sign-in is never sent
+there). Sofa's own channels of old films (Retro TV, Classic Cinema) play what's on by the channel's
+clock, then the next film.
+
+## Deep links
+
+The channel opens a title from a Roku deep link, at launch or while it runs: `contentId` is Sofa's
+id for it (`m:heat:1995`, `e:the-sopranos:1:1`, a show's `s:…`) and `mediaType` is `movie`,
+`episode` or `series` (a show opens on its page), or `live` with a channel's id. To try one on a Roku
+in developer mode:
+
+    curl -d '' "http://<roku address>:8060/launch/dev?contentId=m%3Aheat%3A1995&mediaType=movie"
+    curl -d '' "http://<roku address>:8060/input?contentId=m%3Aheat%3A1995&mediaType=movie"   # while it runs
 
 ## How it's made
 
 SceneGraph and BrightScript, no build step: `manifest`, `source/main.brs`, and everything else in
-`components/` (`MainScene` is the channel; `ApiTask` talks to Sofa off the screen's thread;
-`DiscoveryTask` finds Sofa with an SSDP search). It uses Sofa's API (`docs/api.md`): pairing, a
-token in the `Authorization` header (the player sends it too), `/api/library`, `/api/progress`,
-`/api/play` and `/api/hls`.
+`components/` (`MainScene` is the channel; `Logic.brs` works things out without the screen or the
+network; `ApiTask` talks to Sofa off the screen's thread; `DiscoveryTask` finds Sofa with an SSDP
+search). It uses Sofa's API (`docs/api.md`): pairing, a token in the `Authorization` header (the
+player sends it too), `/api/library` (and `?since=` once a minute on Home), `/api/progress`,
+`/api/play`, `/api/details` (the file's kind, which the library leaves out), `/api/hls` and
+`/api/hls/stop`, `/api/live` and `/api/live/archive/<id>/now`.
 
 Messages go to the Roku's debug console: `telnet <roku address> 8085`.
 
-To check it without a Roku: `npx brighterscript --rootDir roku --createPackage false` (syntax), or
-run it in the brs-node emulator (`npx brs-cli sofa-roku.zip -e`, then press keys with
-`curl -X POST localhost:8060/keypress/Select`).
+### Checking it without a Roku
+
+- `sh roku/tests/run.sh`: the BrighterScript compiler and bslint over the channel (`bsconfig.json`,
+  `bslint.json`), then `tests/logic_test.brs`, the checks of `Logic.brs`, in brs-node. It needs Node;
+  the tools are fetched once. GitHub runs it for every change to `roku/` (`.github/workflows/roku.yml`).
+- `tests/test_roku_channel.py`, in Sofa's own tests: every call the channel makes, made against a
+  running Sofa the way the channel makes it, and every field it reads; and what `/roku.zip` holds
+  (every file it names, under Roku's 4 MB). A change to the server the channel would trip on fails
+  there.
+- The whole channel runs in brs-node too: `npx brs-cli sofa-roku.zip -e`, then press keys with
+  `curl -X POST localhost:8060/keypress/Select` and send deep links with `curl -X POST
+  "localhost:8060/input?contentId=…&mediaType=movie"`. Its `[sofa]` lines say what it's doing.
+
+### What only a Roku can show
+
+Video playback itself (direct MKV, converted HLS starting at its beginning, a copy made ahead),
+whether subtitle files are fetched with the sign-in header, Live TV channels through Sofa, finding
+Sofa with SSDP on a real network, the 4K check (a Roku that decodes H.264 at level 5.1), up and down
+in the player on a Live TV channel, and Roku's time limits on a slow Roku with a big library.

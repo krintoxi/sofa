@@ -1,10 +1,11 @@
 ' Sofa for Roku. One scene, a few views shown one at a time:
 '   find  - which Sofa (found on the network, or a typed address)
 '   pair  - a code to type on a phone that's signed in to Sofa (Sofa -> your picture -> Pair a TV)
-'   home  - Continue watching, Shows, Movies
+'   home  - Continue watching, Shows, Movies, Live TV
 '   show  - a show's episodes, a row per season
 '   video - Roku's own player
 ' Sofa's address and the sign-in are kept in the registry, so next time it goes straight to Home.
+' The parts that only work things out are in Logic.brs.
 
 sub init()
     m.reg = CreateObject("roRegistrySection", "sofa")
@@ -13,6 +14,19 @@ sub init()
     m.tasks = []
     m.view = ""
     m.back = "home"
+    m.seq = 0                                       ' the play request that counts; a later Back or pick makes older answers stale
+    m.waiting = false                               ' a play request is out (Back cancels it)
+    m.launched = false
+    m.library = invalid
+    m.progress = {}
+    m.byId = {}
+    m.live = []
+    m.liveById = {}
+    m.extOf = {}
+    m.hlsSession = ""
+    m.pendingLink = invalid
+    m.homeFocusId = ""
+    m.homeFocusRow = ""
     m.status = m.top.findNode("status")
     m.findView = m.top.findNode("findView")
     m.findHint = m.top.findNode("findHint")
@@ -26,7 +40,11 @@ sub init()
     m.showTitle = m.top.findNode("showTitle")
     m.episodes = m.top.findNode("episodes")
     m.video = m.top.findNode("video")
+    m.spinner = m.top.findNode("spinner")
+    m.spinner.poster.uri = "pkg:/images/spinner.png"
     m.pollTimer = m.top.findNode("pollTimer")
+    m.retryTimer = m.top.findNode("retryTimer")
+    m.refreshTimer = m.top.findNode("refreshTimer")
 
     m.serverList.observeField("itemSelected", "onServerChosen")
     m.rows.observeField("rowItemSelected", "onHomeChosen")
@@ -35,9 +53,12 @@ sub init()
     m.video.observeField("position", "onVideoPosition")
     m.video.notificationInterval = 1
     m.pollTimer.observeField("fire", "onPollTimer")
+    m.retryTimer.observeField("fire", "loadHome")
+    m.refreshTimer.observeField("fire", "onRefresh")
     m.caps = deviceCaps()
 
     if m.base <> "" and m.token <> "" then
+        busy(true)
         say("Connecting to Sofa…")
         api("GET", "/api/session", invalid, "session")
     else if m.base <> "" then
@@ -52,7 +73,7 @@ end sub
 sub api(method as string, path as string, body as object, tag as string)
     t = CreateObject("roSGNode", "ApiTask")
     t.observeField("response", "onApi")
-    t.request = { method: method, url: m.base + path, body: body, token: m.token, tag: tag }
+    t.request = { method: method, url: m.base + path, body: body, token: m.token, tag: tag, seq: m.seq }
     t.control = "run"
     m.tasks.Push(t)
 end sub
@@ -66,6 +87,9 @@ sub onApi(ev as object)
     end for
     m.tasks = keep
     tag = r.tag
+    if tag = "play" or tag = "fmt" or tag = "hls" or tag = "now" then
+        if r.seq <> m.seq then return               ' (asked for something else since, or pressed Back: not this one)
+    end if
     if tag = "session" then
         onSession(r)
     else if tag = "info" then
@@ -75,30 +99,39 @@ sub onApi(ev as object)
     else if tag = "pairPoll" then
         onPairPoll(r)
     else if tag = "library" then
-        m.library = r.json
-        if m.library = invalid then
-            failed(r)
-        else
-            api("GET", "/api/progress", invalid, "progress")
-        end if
+        onLibrary(r)
     else if tag = "progress" then
         m.progress = r.json
         if m.progress = invalid then m.progress = {}
         showHome()
+        api("GET", "/api/live", invalid, "live")      ' (Live TV's row comes when it comes: Home doesn't wait for it)
+    else if tag = "live" then
+        onLive(r)
+    else if tag = "libCheck" then
+        onLibCheck(r)
+    else if tag = "progressAgain" then
+        if r.json <> invalid then m.progress = r.json
+        if m.view = "home" then showHome()
     else if tag = "play" then
         onPlan(r)
+    else if tag = "fmt" then
+        onFormat(r)
     else if tag = "hls" then
         onHls(r)
+    else if tag = "now" then
+        onNow(r)
     end if
 end sub
 
 sub failed(r as object)
+    busy(false)
+    m.waiting = false
     if r.code = 401 then
         forgetSignIn()
         showPair()
     else if r.code = 0 then
         showFind("Sofa didn't answer at " + m.base + ". Is the Sofa computer on?")
-    else if r.json <> invalid and r.json.error <> invalid then
+    else if r.json <> invalid and strOf(r.json.error) <> "" then
         say(r.json.error)
     else
         say("Sofa said no (" + r.code.ToStr() + ").")
@@ -110,6 +143,19 @@ sub say(text as string)
     if text <> "" then print "[sofa] "; text
 end sub
 
+' The spinner, for every wait on Sofa (Roku wants one for anything that takes more than a moment).
+sub busy(on as boolean)
+    m.spinner.visible = on
+    if on then m.spinner.control = "start" else m.spinner.control = "stop"
+end sub
+
+' Roku's AppLaunchComplete beacon: once, when the first screen someone can use is up (or a deep link starts playing).
+sub launched()
+    if m.launched then return
+    m.launched = true
+    m.top.signalBeacon("AppLaunchComplete")
+end sub
+
 sub showOnly(view as string)
     print "[sofa] view: "; view
     m.view = view
@@ -119,21 +165,18 @@ sub showOnly(view as string)
     m.showView.visible = view = "show"
     m.video.visible = view = "video"
     if view <> "pair" then m.pollTimer.control = "stop"
+    if view = "home" then m.refreshTimer.control = "start" else m.refreshTimer.control = "stop"
     say("")
 end sub
 
-' What this Roku plays itself, so Sofa only converts what it has to.
+' What this Roku plays itself, so Sofa only converts what it has to. A Roku that decodes H.264 at level 5.1 is a 4K one.
 function deviceCaps() as string
     di = CreateObject("roDeviceInfo")
-    hevc = di.CanDecodeVideo({ Codec: "hevc" }).result = true
-    hevc10 = di.CanDecodeVideo({ Codec: "hevc", Profile: "main 10" }).result = true
-    ac3 = di.CanDecodeAudio({ Codec: "ac3" }).result = true
-    return "mkv=1&hevc=" + flag(hevc) + "&hevc10=" + flag(hevc10) + "&ac3=" + flag(ac3) + "&vp9=0"
-end function
-
-function flag(on as boolean) as string
-    if on then return "1"
-    return "0"
+    hevc = isTrue(di.CanDecodeVideo({ Codec: "hevc" }).result)
+    hevc10 = isTrue(di.CanDecodeVideo({ Codec: "hevc", Profile: "main 10" }).result)
+    ac3 = isTrue(di.CanDecodeAudio({ Codec: "ac3" }).result)
+    uhd = isTrue(di.CanDecodeVideo({ Codec: "h264", Profile: "high", Level: "5.1" }).result)
+    return capsQuery(hevc, hevc10, ac3, uhd)
 end function
 
 function esc(text as string) as string
@@ -142,7 +185,7 @@ end function
 
 ' "/art/shows/The Sopranos/folder.jpg?v=12" -> a full address with each part escaped, at `width` pixels.
 function artUrl(path as dynamic, width as integer) as string
-    if path = invalid or path = "" then return ""
+    if strOf(path) = "" then return ""
     parts = path.Split("?")
     segments = parts[0].Split("/")
     out = []
@@ -158,10 +201,12 @@ end function
 
 sub showFind(problem as string)
     showOnly("find")
+    busy(false)
     if problem <> "" then m.findHint.text = problem else m.findHint.text = "Looking for Sofa on your home network…"
     m.found = []
     fillServers()
     m.serverList.setFocus(true)
+    launched()
     d = CreateObject("roSGNode", "DiscoveryTask")
     d.observeField("servers", "onServers")
     d.control = "run"
@@ -218,12 +263,14 @@ sub onAddressTyped()
     m.tries = [typed]
     if CreateObject("roRegex", ":\d+$", "").IsMatch(typed) = false then m.tries = [typed + ":8090", typed]
     say("Looking at " + typed + "…")
+    busy(true)
     tryNext()
 end sub
 
 sub tryNext()
     if m.tries.Count() = 0 then
         m.findHint.text = "There's no Sofa at that address. Check it on Sofa's Server page (Addresses)."
+        busy(false)
         say("")
         return
     end if
@@ -232,7 +279,7 @@ sub tryNext()
 end sub
 
 sub onInfo(r as object)
-    if r.json <> invalid and r.json.sofa = true then
+    if r.json <> invalid and isTrue(r.json.sofa) then
         useServer(m.base)
     else
         tryNext()
@@ -245,6 +292,7 @@ sub useServer(url as string)
     if url = m.reg.Read("server") and m.token <> "" then
         showOnly("")
         m.top.setFocus(true)
+        busy(true)
         say("Connecting to Sofa…")
         api("GET", "/api/session", invalid, "session")
         return
@@ -259,6 +307,7 @@ end sub
 
 sub showPair()
     showOnly("pair")
+    busy(false)
     m.pairCode.text = "……"
     m.pairHint.text = "Getting a code from Sofa…"
     m.top.setFocus(true)
@@ -268,10 +317,11 @@ sub showPair()
 end sub
 
 sub onPairStart(r as object)
-    if r.json = invalid or r.json.code = invalid then
+    launched()
+    if r.json = invalid or strOf(r.json.code) = "" then
         if r.code = 0 then
             showFind("Sofa didn't answer at " + m.base + ". Is the Sofa computer on?")
-        else if r.json <> invalid and r.json.error <> invalid then
+        else if r.json <> invalid and strOf(r.json.error) <> "" then
             m.pairHint.text = r.json.error + " Press * to use a different Sofa."
         else
             m.pairHint.text = "Sofa didn't give a code (" + r.code.ToStr() + "). Press * to use a different Sofa."
@@ -281,7 +331,7 @@ sub onPairStart(r as object)
     code = r.json.code
     m.pairCode.text = code.Left(3) + " " + code.Mid(3)
     print "[sofa] pairing code "; code
-    m.pairHint.text = "On your phone, open Sofa, press your picture at the top, then Pair a TV, and type this code. Or open " + r.json.url + " on your phone. Press * to use a different Sofa."
+    m.pairHint.text = "On your phone, open Sofa, press your picture at the top, then Pair a TV, and type this code. Or open " + strOf(r.json.url) + " on your phone. Press * to use a different Sofa."
     m.poll = r.json.poll
     m.pollTimer.control = "start"
 end sub
@@ -324,60 +374,90 @@ end sub
 ' ---------------------------------------------------------------- Home
 
 sub loadHome()
+    busy(true)
     say("Loading your library…")
     api("GET", "/api/library", invalid, "library")
 end sub
 
-sub showHome()
-    showOnly("home")
-    m.byId = {}
-    for each s in m.library.shows
-        for each season in s.seasons
-            for each e in season.episodes
-                e.showId = s.id
-                m.byId[e.id] = e
-            end for
-        end for
-        m.byId[s.id] = s
-    end for
-    for each mv in m.library.movies
-        m.byId[mv.id] = mv
-    end for
+sub onLibrary(r as object)
+    j = r.json
+    if j = invalid or j.shows = invalid or j.movies = invalid then
+        failed(r)
+        return
+    end if
+    ' Sofa just started and hasn't read its library yet: ask again in a moment, rather than say it's empty.
+    if isTrue(j.reading) and j.shows.Count() = 0 and j.movies.Count() = 0 then
+        say("Sofa is still reading its library…")
+        m.retryTimer.control = "start"
+        return
+    end if
+    m.library = j
+    m.byId = indexLibrary(j)
+    api("GET", "/api/progress", invalid, "progress")
+end sub
 
+' Once a minute on Home: anything new in the library? (A few bytes when nothing is.)
+sub onRefresh()
+    if m.view <> "home" or m.library = invalid or m.token = "" then return
+    since = ""
+    if m.library.generated <> invalid then since = m.library.generated.ToStr()
+    api("GET", "/api/library?since=" + since, invalid, "libCheck")
+end sub
+
+sub onLibCheck(r as object)
+    j = r.json
+    if j = invalid or isTrue(j.same) or j.shows = invalid or j.movies = invalid then return
+    m.library = j
+    m.byId = indexLibrary(j)
+    api("GET", "/api/progress", invalid, "progressAgain")
+end sub
+
+' Live TV's channels for its row. None (a Kids profile, no lists, an older Sofa): no row, and Home is as it was.
+sub onLive(r as object)
+    chans = []
+    if r.code = 200 and r.json <> invalid then chans = liveRowChannels(r.json.channels, 150)
+    if chans.Count() = 0 and m.live.Count() = 0 then return
+    m.live = chans
+    m.liveById = {}
+    for each c in chans
+        m.liveById[c.id] = c
+    end for
+    if m.view = "home" then showHome()
+    if m.pendingLink <> invalid and m.pendingLink.kind = "live" then followLink()
+end sub
+
+' The item that has focus on Home, to come back to it (Back, a new row, a refresh: never back to the top).
+sub rememberFocus()
+    if m.rows.content = invalid then return
+    at = m.rows.rowItemFocused
+    if at = invalid or at.Count() < 2 or at[0] < 0 then return
+    row = m.rows.content.getChild(at[0])
+    if row = invalid then return
+    m.homeFocusRow = row.title
+    it = row.getChild(at[1])
+    if it <> invalid then m.homeFocusId = it.sofaId
+end sub
+
+sub showHome()
+    if m.library = invalid then
+        loadHome()
+        return
+    end if
+    if m.view = "home" then rememberFocus()
+    showOnly("home")
+    busy(false)
     root = CreateObject("roSGNode", "ContentNode")
-    latest = {}
-    for each id in m.progress
-        p = m.progress[id]
-        if m.byId.DoesExist(id) then
-            x = m.byId[id]
-            pick = invalid
-            if p.done <> true and p.t > 30 then
-                pick = x
-            else if p.done = true and x.kind = "episode" then
-                nxt = nextEpisode(x)                        ' finished: the next one is up
-                if nxt <> invalid and not m.progress.DoesExist(nxt.id) then pick = nxt
-            end if
-            if pick <> invalid then
-                at = p.at
-                if at = invalid then at = 0
-                key = pick.id
-                if pick.kind = "episode" then key = pick.showId
-                if not latest.DoesExist(key) or latest[key].at < at then latest[key] = { id: pick.id, at: at }
-            end if
-        end if
-    end for
-    going = []
-    for each key in latest
-        going.Push(latest[key])
-    end for
-    going.SortBy("at", "r")
+    sizes = []
+    heights = []
+    going = continueIds(m.byId, m.progress, 20)
     if going.Count() > 0 then
         row = root.CreateChild("ContentNode")
         row.title = "Continue watching"
-        for i = 0 to going.Count() - 1
-            if i >= 20 then exit for
-            addPoster(row, m.byId[going[i].id])
+        for each id in going
+            addPoster(row, m.byId[id])
         end for
+        sizes.Push([240, 420])
+        heights.Push(480)
     end if
     shows = m.library.shows
     shows.SortBy("name", "i")
@@ -387,6 +467,8 @@ sub showHome()
         for each s in shows
             addPoster(row, s)
         end for
+        sizes.Push([240, 420])
+        heights.Push(480)
     end if
     movies = m.library.movies
     movies.SortBy("title", "i")
@@ -396,11 +478,44 @@ sub showHome()
         for each mv in movies
             addPoster(row, mv)
         end for
+        sizes.Push([240, 420])
+        heights.Push(480)
+    end if
+    if m.live.Count() > 0 then
+        row = root.CreateChild("ContentNode")
+        row.title = "Live TV"
+        for each c in m.live
+            addChannel(row, c)
+        end for
+        sizes.Push([320, 240])
+        heights.Push(300)
+    end if
+    if sizes.Count() > 0 then
+        m.rows.rowItemSize = sizes
+        m.rows.rowHeights = heights
     end if
     m.rows.content = root
+    jump = focusAt(root)
+    if jump <> invalid then m.rows.jumpToRowItem = jump
     if root.getChildCount() = 0 then say("Nothing in the library yet. Add videos on the Sofa computer.") else say("Press * to change the Sofa computer or sign out.")
     m.rows.setFocus(true)
+    launched()
+    if m.pendingLink <> invalid then followLink()
 end sub
+
+' Where Home's focus goes back to: the same title, else the same row, else nowhere in particular (invalid).
+function focusAt(root as object) as dynamic
+    if m.homeFocusId = "" and m.homeFocusRow = "" then return invalid
+    sameRow = invalid
+    for r = 0 to root.getChildCount() - 1
+        row = root.getChild(r)
+        for i = 0 to row.getChildCount() - 1
+            if row.getChild(i).sofaId = m.homeFocusId then return [r, i]
+        end for
+        if row.title = m.homeFocusRow then sameRow = [r, 0]
+    end for
+    return sameRow
+end function
 
 sub addPoster(row as object, x as object)
     it = row.CreateChild("ContentNode")
@@ -416,22 +531,36 @@ sub addPoster(row as object, x as object)
         it.title = x.title
         it.HDPosterUrl = artUrl(x.poster, 360)
     end if
-    it.ShortDescriptionLine2 = part(x.id)
+    it.ShortDescriptionLine2 = partOf(m.progress, x.id)
 end sub
 
-' How much of it has been watched, "0".."1" ("" when not started).
-function part(id as string) as string
-    if m.progress = invalid or not m.progress.DoesExist(id) then return ""
-    p = m.progress[id]
-    if p.done = true then return "1"
-    if p.d = invalid or p.d <= 0 then return ""
-    return Str(p.t / p.d).Trim()
-end function
+' A Live TV channel's tile (PosterItem draws `wide` ones 16:9): its logo, or its name on its colour.
+sub addChannel(row as object, c as object)
+    it = row.CreateChild("ContentNode")
+    it.addFields({ sofaId: "live:" + c.id, wide: true })
+    it.title = strOf(c.name)
+    it.HDPosterUrl = logoUrl(m.base, c.logo)
+    it.ShortDescriptionLine1 = colorOf(c.color, "0x1B2030FF")
+    under = strOf(c.name)
+    if it.HDPosterUrl = "" then                      ' (the name is on the tile already: what's on, or its group, under it)
+        under = strOf(c.now)
+        if under = "" then under = strOf(c.group)
+    end if
+    it.ShortDescriptionLine2 = under
+end sub
 
 sub onHomeChosen()
     pick = m.rows.rowItemSelected
     it = m.rows.content.getChild(pick[0]).getChild(pick[1])
-    x = m.byId[it.sofaId]
+    rememberFocus()
+    id = it.sofaId
+    if Left(id, 5) = "live:" then
+        c = m.liveById[Mid(id, 6)]
+        if c <> invalid then playLive(c)
+        return
+    end if
+    x = m.byId[id]
+    if x = invalid then return
     if x.seasons <> invalid then
         showShow(x)
     else
@@ -444,44 +573,25 @@ end sub
 
 sub showShow(s as object)
     showOnly("show")
+    busy(false)
     m.show = s
     m.showTitle.text = s.name
     root = CreateObject("roSGNode", "ContentNode")
-    focusRow = 0
-    focusItem = 0
-    started = false
-    afterDone = false
-    r = 0
     for each season in s.seasons
         row = root.CreateChild("ContentNode")
         if season.n = 0 then row.title = "Specials" else row.title = "Season " + season.n.ToStr()
-        i = 0
         for each e in season.episodes
             it = row.CreateChild("ContentNode")
             it.addFields({ sofaId: e.id })
             name = "Episode " + e.e.ToStr()
-            if e.title <> invalid and e.title <> "" then name = e.title
+            if strOf(e.title) <> "" then name = e.title
             it.title = "E" + e.e.ToStr() + " · " + name
-            if e.thumb <> invalid then it.HDPosterUrl = artUrl(e.thumb, 400) else it.HDPosterUrl = artUrl(s.poster, 400)
-            p = part(e.id)
-            it.ShortDescriptionLine2 = p
-            if p <> "" and p <> "1" then                     ' started: this one
-                focusRow = r
-                focusItem = i
-                started = true
-            else if p = "1" then
-                afterDone = true
-            else if afterDone and not started then           ' the first not started after one that's finished
-                focusRow = r
-                focusItem = i
-                afterDone = false
-            end if
-            i = i + 1
+            if strOf(e.thumb) <> "" then it.HDPosterUrl = artUrl(e.thumb, 400) else it.HDPosterUrl = artUrl(s.poster, 400)
+            it.ShortDescriptionLine2 = partOf(m.progress, e.id)
         end for
-        r = r + 1
     end for
     m.episodes.content = root
-    m.episodes.jumpToRowItem = [focusRow, focusItem]
+    m.episodes.jumpToRowItem = showFocus(s.seasons, m.progress)
     m.episodes.setFocus(true)
 end sub
 
@@ -492,51 +602,103 @@ sub onEpisodeChosen()
     play(m.byId[it.sofaId])
 end sub
 
-' The episode after this one, or invalid.
-function nextEpisode(x as object) as object
-    if x.kind <> "episode" then return invalid
-    s = m.byId[x.showId]
-    take = false
-    for each season in s.seasons
-        for each e in season.episodes
-            if take then return e
-            if e.id = x.id then take = true
-        end for
-    end for
-    return invalid
-end function
+' ---------------------------------------------------------------- deep links (Roku's search, or ECP)
+
+sub onDeepLink()
+    m.pendingLink = m.top.deepLink
+    print "[sofa] deep link "; m.pendingLink.id; " ("; m.pendingLink.kind; ")"
+    if m.library <> invalid and (m.view = "home" or m.view = "show" or m.view = "video") then followLink()
+end sub
+
+sub followLink()
+    link = m.pendingLink
+    if link = invalid then return
+    if link.kind = "live" then
+        c = m.liveById[link.id]
+        if c = invalid then return                  ' (Live TV's list isn't here yet: onLive comes back to it)
+        m.pendingLink = invalid
+        if m.view = "video" then stopPlaying()
+        playLive(c)
+        return
+    end if
+    m.pendingLink = invalid
+    x = m.byId[link.id]
+    if x = invalid then
+        say("That isn't in this Sofa's library.")
+        return
+    end if
+    if m.view = "video" then stopPlaying()
+    if x.seasons <> invalid then
+        showShow(x)
+    else
+        m.back = "home"
+        play(x)
+    end if
+end sub
 
 ' ---------------------------------------------------------------- playing
 
 sub play(x as object)
+    if x = invalid then return
     m.item = x
+    m.channel = invalid
     m.converting = false
+    m.seq = m.seq + 1
+    m.waiting = true
+    busy(true)
     say("Getting it ready…")
     api("GET", "/api/play/" + esc(x.id) + "?" + m.caps, invalid, "play")
 end sub
 
 sub onPlan(r as object)
     p = r.json
-    if p = invalid then
+    if p = invalid or strOf(p.mode) = "" then
         failed(r)
         return
     end if
     if p.mode = "unsupported" then
-        say(p.message)
+        busy(false)
+        m.waiting = false
+        say(strOf(p.message))
         return
     end if
     m.plan = p
-    m.resume = 0
-    if m.progress.DoesExist(m.item.id) then
-        q = m.progress[m.item.id]
-        if q.done <> true and q.t > 30 and (p.duration = invalid or q.t < p.duration - 30) then m.resume = q.t
-    end if
+    if m.plan.subtitles = invalid then m.plan.subtitles = []
+    m.resume = resumeAt(m.progress[m.item.id], p.duration)
     if p.mode = "direct" then
-        startVideo(m.base + p.url, formatOf(m.item), m.resume, 0)
+        stopHls()                                   ' (the episode before was converted: that's done with)
+        if isTrue(p.ahead) then                     ' a copy Sofa made ahead for TVs like this one: always MP4
+            startVideo(m.base + p.url, "mp4", m.resume, 0)
+            return
+        end if
+        ext = extOf(m.item)
+        if ext = "" and m.extOf.DoesExist(m.item.id) then ext = m.extOf[m.item.id]
+        if ext = "" then                            ' (the library doesn't say the file's kind any more: Sofa's details do)
+            api("GET", "/api/details/" + esc(m.item.id) + "?" + m.caps, invalid, "fmt")
+            return
+        end if
+        startVideo(m.base + p.url, formatFor(ext), m.resume, 0)
     else
         say("Converting it for this Roku…")
-        api("GET", "/api/hls/" + esc(m.item.id) + "?mode=" + p.mode + "&t=" + Str(m.resume).Trim() + "&" + m.caps, invalid, "hls")
+        askHls(p.mode, m.resume)
     end if
+end sub
+
+' The file's kind, from /api/details (an older Sofa has none: MP4, and if that's wrong Sofa converts it after all).
+sub onFormat(r as object)
+    ext = ""
+    if r.json <> invalid and r.json.file <> invalid then ext = LCase(strOf(r.json.file.ext))
+    if ext <> "" then m.extOf[m.item.id] = ext
+    startVideo(m.base + m.plan.url, formatFor(ext), m.resume, 0)
+end sub
+
+' A converted stream from `at` seconds. One this Roku had going is replaced, not left running beside it.
+sub askHls(mode as string, at as float)
+    q = "?mode=" + mode + "&t=" + Str(at).Trim() + "&" + m.caps
+    h = num(m.plan.max_height, 0)
+    if h > 0 then q = q + "&h=" + Str(h).Trim()
+    if m.hlsSession <> "" then q = q + "&replace=" + esc(m.hlsSession)
+    api("GET", "/api/hls/" + esc(m.item.id) + q, invalid, "hls")
 end sub
 
 ' Sofa thought this Roku plays the file as it is, and it doesn't (a sound or picture format it can't do after all):
@@ -544,30 +706,26 @@ end sub
 sub convertInstead()
     m.converting = true
     at = m.resume
-    if m.started then at = m.video.position
+    if m.started then at = m.offset + m.video.position
     m.resume = at
     m.plan.mode = "transcode"
     m.video.control = "stop"
+    m.seq = m.seq + 1
+    m.waiting = true
+    busy(true)
     say("This Roku can't play this file as it is. Converting it…")
-    api("GET", "/api/hls/" + esc(m.item.id) + "?mode=transcode&t=" + Str(at).Trim() + "&" + m.caps, invalid, "hls")
+    askHls("transcode", at)
 end sub
 
 sub onHls(r as object)
-    if r.json = invalid or r.json.url = invalid then
-        if m.view = "video" then leaveVideo()             ' (converting instead didn't start: back, and say why)
+    if r.json = invalid or strOf(r.json.url) = "" then
+        if m.view = "video" then leaveVideo()       ' (converting instead didn't start: back, and say why)
         failed(r)
         return
     end if
-    startVideo(m.base + r.json.url, "hls", 0, m.resume)
+    m.hlsSession = strOf(r.json.session)
+    startVideo(m.base + r.json.url, "hls", 0, streamStart(r.json, m.resume))
 end sub
-
-function formatOf(x as object) as string
-    ext = ""
-    if x.ext <> invalid then ext = LCase(x.ext)
-    if ext = "" and x.file <> invalid then ext = LCase(x.file).Split(".").Peek()
-    if ext = "mkv" or ext = "mov" or ext = "m4v" then return ext
-    return "mp4"
-end function
 
 ' Converted video starts where they left off: 0 in the stream is `offset` seconds into the video.
 sub startVideo(url as string, fmt as string, start as float, offset as float)
@@ -587,38 +745,116 @@ sub startVideo(url as string, fmt as string, start as float, offset as float)
     for each s in m.plan.subtitles
         u = m.base + s.url
         if offset > 0 then u = u + "?offset=" + Str(offset).Trim()
-        subs.Push({ Language: s.lang, TrackName: u, Description: s.label })
+        subs.Push({ Language: strOf(s.lang), TrackName: u, Description: strOf(s.label) })
     end for
     c.SubtitleTracks = subs
     m.offset = offset
-    m.duration = 0
-    if m.plan.duration <> invalid then m.duration = m.plan.duration
+    m.duration = num(m.plan.duration, 0)
+    begin(c)
+end sub
+
+sub begin(c as object)
     m.lastSave = 0
     m.started = false
+    m.waiting = false
+    busy(false)                                     ' (the player shows its own while it loads)
     showOnly("video")
     m.video.content = c
     m.video.setFocus(true)
     m.video.control = "play"
 end sub
 
+' ---------------------------------------------------------------- Live TV
+
+' A channel: through this Sofa at home (/live/<id>/index.m3u8, signed in), straight from where it's streamed away
+' (`src`, never with Sofa's sign-in), or one of Sofa's own channels of old films (what's on now, from archive.org).
+sub playLive(c as object)
+    m.item = invalid
+    m.channel = c
+    m.seq = m.seq + 1
+    m.waiting = true
+    src = liveSource(m.base, c)
+    if src.kind = "archive" then
+        busy(true)
+        say("Tuning in to " + strOf(c.name) + "…")
+        api("GET", "/api/live/archive/" + esc(c.id) + "/now", invalid, "now")
+        return
+    end if
+    startLive(src.url, src.sofa, strOf(c.name), 0, "hls", true)
+end sub
+
+' What's on one of Sofa's own channels: the film and where in it the channel's clock is. When it ends, the next.
+sub onNow(r as object)
+    j = r.json
+    if j = invalid or j.film = invalid or strOf(j.film.url) = "" then
+        if m.view = "video" then leaveVideo()
+        if r.code = 0 or r.code = 401 then
+            failed(r)
+        else
+            busy(false)
+            m.waiting = false
+            say(strOf(m.channel.name) + " isn't on just now.")
+        end if
+        return
+    end if
+    name = strOf(m.channel.name)
+    if strOf(j.film.title) <> "" then name = name + "  ·  " + j.film.title
+    startLive(j.film.url, false, name, num(j.offset, 0), "mp4", false)
+end sub
+
+sub startLive(url as string, sofa as boolean, title as string, start as float, fmt as string, isLive as boolean)
+    c = CreateObject("roSGNode", "ContentNode")
+    c.url = url
+    c.streamFormat = fmt
+    c.title = title
+    c.live = isLive
+    if sofa then c.HttpHeaders = ["Authorization: Bearer " + m.token, "X-Sofa: 1"]
+    if start > 0 then c.PlayStart = start
+    m.plan = { mode: "live", subtitles: [] }
+    m.offset = 0
+    m.duration = 0
+    begin(c)
+end sub
+
+' Up and down in the player: the next channel in the row.
+sub changeChannel(by as integer)
+    n = m.live.Count()
+    if n < 2 or m.channel = invalid then return
+    at = 0
+    for i = 0 to n - 1
+        if m.live[i].id = m.channel.id then at = i
+    end for
+    m.video.control = "stop"
+    playLive(m.live[(at + by + n) mod n])
+end sub
+
+' ---------------------------------------------------------------- the player
+
 sub onVideoState()
     state = m.video.state
     if state = "playing" and not m.started then
         m.started = true
+        launched()
         ' A converted video's playlist grows as Sofa converts; Roku may start at its end. Start at the start.
-        if m.offset > 0 or m.plan.mode <> "direct" then
+        if m.item <> invalid and (m.offset > 0 or m.plan.mode <> "direct") then
             if m.video.position > 15 then m.video.seek = 0
         end if
     else if state = "finished" then
+        if m.channel <> invalid then
+            if isTrue(m.channel.archive) then playLive(m.channel) else leaveVideo()   ' (the next film on the channel's clock)
+            return
+        end if
         save(true)
-        nxt = nextEpisode(m.item)
+        nxt = nextEpisodeIn(m.byId, m.item)
         if nxt <> invalid then
             play(nxt)
         else
             leaveVideo()
         end if
     else if state = "error" then
-        if m.plan.mode = "direct" and not m.converting then
+        if m.channel <> invalid then
+            leaveVideo(strOf(m.channel.name) + " stopped: " + m.video.errorMsg)
+        else if m.plan.mode = "direct" and not m.converting then
             convertInstead()
         else
             leaveVideo("This video stopped: " + m.video.errorMsg)
@@ -627,6 +863,7 @@ sub onVideoState()
 end sub
 
 sub onVideoPosition()
+    if m.item = invalid then return
     if m.video.position - m.lastSave >= 10 or m.lastSave - m.video.position > 10 then
         m.lastSave = m.video.position
         save(false)
@@ -648,9 +885,31 @@ sub save(done as boolean)
     api("POST", "/api/progress/" + esc(m.item.id), { t: t, d: d, done: done }, "saved")
 end sub
 
-sub leaveVideo(message = "" as string)
+' Sofa stops converting for this Roku (it would go on for a minute and a half, and hold a place someone else could use).
+sub stopHls()
+    if m.hlsSession = "" then return
+    api("POST", "/api/hls/stop", {}, "stopped")
+    m.hlsSession = ""
+end sub
+
+' The player stops, keeping their place; nothing it asked for is waited on any more.
+sub stopPlaying()
+    save(false)
+    m.seq = m.seq + 1
+    m.waiting = false
     m.video.control = "stop"
     m.video.content = invalid
+    stopHls()
+end sub
+
+sub leaveVideo(message = "" as string)
+    m.seq = m.seq + 1
+    m.waiting = false
+    m.video.control = "stop"
+    m.video.content = invalid
+    stopHls()
+    m.item = invalid
+    m.channel = invalid
     if m.back = "show" then showShow(m.show) else showHome()
     if message <> "" then say(message)               ' (after: going back clears the line)
 end sub
@@ -660,8 +919,19 @@ end sub
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
     if key = "back" then
-        if m.view = "video" then
+        if m.waiting then                           ' Back while Sofa gets something ready: not that, then
+            m.seq = m.seq + 1
+            m.waiting = false
+            busy(false)
+            if m.view = "video" then
+                leaveVideo()
+            else
+                say("")
+            end if
+            return true
+        else if m.view = "video" then
             save(false)
+            m.back = backTo()
             leaveVideo()
             return true
         else if m.view = "show" then
@@ -671,6 +941,9 @@ function onKeyEvent(key as string, press as boolean) as boolean
             showFind("")
             return true
         end if
+    else if (key = "up" or key = "down") and m.view = "video" and m.channel <> invalid then
+        if key = "up" then changeChannel(1) else changeChannel(-1)
+        return true
     else if key = "options" then
         if m.view = "home" or m.view = "pair" then
             d = CreateObject("roSGNode", "StandardMessageDialog")
@@ -685,6 +958,12 @@ function onKeyEvent(key as string, press as boolean) as boolean
     return false
 end function
 
+' Where Back from the player goes: the show it came from, or Home (a channel, a movie, a deep link).
+function backTo() as string
+    if m.back = "show" and m.show <> invalid and m.item <> invalid and m.item.kind = "episode" then return "show"
+    return "home"
+end function
+
 sub onMenu()
     d = m.top.dialog
     choice = d.buttonSelected
@@ -695,11 +974,25 @@ sub onMenu()
         m.reg.Delete("token")
         m.reg.Delete("server")
         m.reg.Flush()
+        forgetLibrary()
         showFind("")
     else if choice = 1 then
         m.token = ""
         m.reg.Delete("token")
         m.reg.Flush()
+        forgetLibrary()
         showPair()
     end if
+end sub
+
+' Signed out, or another Sofa: nothing of the last one's library stays.
+sub forgetLibrary()
+    m.library = invalid
+    m.byId = {}
+    m.progress = {}
+    m.live = []
+    m.liveById = {}
+    m.extOf = {}
+    m.homeFocusId = ""
+    m.homeFocusRow = ""
 end sub

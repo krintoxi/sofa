@@ -14,8 +14,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Check the BrightScript and SceneGraph
-        run: npx --yes brighterscript@0.69.13 --rootDir roku --createPackage false --copyToStaging false
+      - name: Check the BrightScript and SceneGraph (BrighterScript and bslint), and Logic.brs's checks in brs-node
+        run: sh roku/tests/run.sh
       - name: Package it (what a Roku's developer page takes)
         run: cd roku && zip -r ../sofa-roku.zip manifest source components images
       - uses: actions/upload-artifact@v4

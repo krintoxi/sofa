@@ -1,0 +1,41 @@
+# Sofa for Roku: what's new
+
+The channel's version is in `manifest` (major, minor, build). Sofa serves the channel in its own folder as
+`/roku.zip`, so a Sofa that has updated hands out the newest one; a Roku gets it when it's installed again
+(roku/README.md, steps 2 and 3).
+
+## 1.2.0 (2026-12-11)
+
+- **MKV files play as they are again.** Sofa's library stopped saying what kind of file each video is (it was
+  trimmed for speed in October), so the channel took every file for MP4. An MKV then failed on the Roku and Sofa
+  converted it, though the Roku plays it as it is. The channel now asks Sofa for the file's kind before it plays.
+  (Admins weren't affected: their library still names the file.)
+- **Copies made ahead play.** Sofa makes MP4 copies ahead for TVs that can't play a show. The channel played them
+  as the original's kind (an MKV's), which failed, and the episode was converted after all.
+- **Converted video stops when you stop.** Leaving the player, a converted video went on being converted for a
+  minute and a half, and held a place another TV could have used ("the server is busy converting"). Back, the next
+  episode and switching to converting now stop or replace it.
+- **Subtitles and your place line up on converted video.** Sofa's stream starts on the keyframe before the place
+  asked for; the channel now takes that as its start, for subtitles and for the place it saves.
+- **4K files on a Roku that isn't 4K** are converted down to 1080p, instead of failing first. Converted video is
+  never taller than Sofa said it should be.
+- **Live TV.** A Live TV row on Home: your favourites first, at most 150 channels, none that isn't answering. At
+  home a channel plays through Sofa; away, straight from where it's streamed, without Sofa's sign-in. Sofa's own
+  channels of old films play what's on by the channel's clock, then the next film. Up and down in the player change
+  the channel. No row on a Kids profile, and Home doesn't wait for it.
+- **Deep links.** A movie, an episode, a show's page or a Live TV channel opens from a Roku deep link, at launch or
+  while the channel runs (`supports_input_launch`). See the README for trying one.
+- **A spinner while Sofa gets things ready**, and Back cancels the wait (it used to leave the channel).
+- **Home keeps your place.** Back from a show or the player lands on what you picked, not at the top. New titles
+  show up within a minute, without leaving Home.
+- **A Sofa that has just started** says it's still reading its library and asks again, rather than "nothing in the
+  library yet".
+- **Roku's launch beacon** (AppLaunchComplete) is sent when the first usable screen is up, as Roku's channel
+  certification asks.
+- **Checks without a Roku:** `roku/tests/run.sh` (the BrighterScript compiler, bslint, and the channel's logic in
+  brs-node), and `tests/test_roku_channel.py` in Sofa's tests (every call the channel makes, against a running
+  Sofa, and what `/roku.zip` holds).
+
+## Before 1.2.0
+
+- The channel's earlier changes are in Sofa's own [CHANGES.md](../CHANGES.md) (Sofa 1.4.3 and before).

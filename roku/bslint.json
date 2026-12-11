@@ -1,0 +1,23 @@
+{
+  "rules": {
+    "assign-all-paths": "error",
+    "unsafe-path-loop": "error",
+    "unsafe-iterators": "error",
+    "unreachable-code": "error",
+    "unused-variable": "error",
+    "consistent-return": "error",
+    "no-stop": "error",
+    "case-sensitivity": "off",
+    "inline-if-style": "off",
+    "block-if-style": "off",
+    "condition-style": "off",
+    "named-function-style": "off",
+    "anon-function-style": "off",
+    "aa-comma-style": "off",
+    "type-annotations": "off",
+    "no-print": "off",
+    "no-todo": "off",
+    "eol-last": "off",
+    "color-format": "off"
+  }
+}
