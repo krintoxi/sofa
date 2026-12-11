@@ -103,8 +103,14 @@ public struct EdgeVentureOSImage: Equatable, Sendable {
         /// The list's device tag for it.
         public var tag: String { "edgeventure-os-" + rawValue }
         /// The GPT type of its root partition (the Discoverable Partitions Specification's, one per chip).
+        static let x86RootType = "4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709"
+        static let arm64RootType = "B921B045-1DF0-41C3-AF44-4C6F280D3FAE"
+
         var rootType: String {
-            self == .x86_64 ? "4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709" : "B921B045-1DF0-41C3-AF44-4C6F280D3FAE"
+            switch self {
+            case .x86_64: return Chip.x86RootType
+            case .arm64: return Chip.arm64RootType
+            }
         }
 
         /// The chip a file's name says ("…-amd64.img", "…-arm64.img.xz"), when it says one and only one.
@@ -213,7 +219,9 @@ public enum EdgeVentureOS {
 
     @inline(never)
     static func chip(rootType: String) -> EdgeVentureOSImage.Chip? {
-        for c in EdgeVentureOSImage.Chip.allCases where c.rootType == rootType { return c }
+        // Each compared on its own: Swift 6.4's optimiser on Windows crashed on a loop comparing with `rootType`.
+        if rootType == EdgeVentureOSImage.Chip.x86RootType { return .x86_64 }
+        if rootType == EdgeVentureOSImage.Chip.arm64RootType { return .arm64 }
         return nil
     }
 

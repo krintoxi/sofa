@@ -152,6 +152,13 @@ final class OurSystemsTests: XCTestCase {
     }
 
     /// A packed image (`.img.xz`): the partition table is read from the first bytes unpacked, the size from the index.
+    func testEachChipIsFoundByItsRootType() {
+        for c in EdgeVentureOSImage.Chip.allCases { XCTAssertEqual(EdgeVentureOS.chip(rootType: c.rootType), c) }
+        XCTAssertNotEqual(EdgeVentureOSImage.Chip.x86_64.rootType, EdgeVentureOSImage.Chip.arm64.rootType)
+        XCTAssertNil(EdgeVentureOS.chip(rootType: ShapeDisk.linuxData))
+        XCTAssertNil(EdgeVentureOS.chip(rootType: ""))
+    }
+
     func testAPackedImage() throws {
         let name = "edgeventure-os-shape-arm64.img.xz"
         let f = try FileRandomAccess(url: Fixture.url(name))
