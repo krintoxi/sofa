@@ -76,7 +76,8 @@ class TheTwoBuilds(unittest.TestCase):
 
     def test_github_builds_both_and_checks_the_keys(self):
         flow = read(".github", "workflows", "android.yml")
-        self.assertIn("gradle assembleFiretvRelease assembleGoogletvDebug bundleGoogletvRelease", flow)
+        # the app's own rules are tested first (android/app/src/test), then both apps are built
+        self.assertIn("gradle testFiretvDebugUnitTest assembleFiretvRelease assembleGoogletvDebug bundleGoogletvRelease", flow)
         self.assertIn("app-firetv-release.apk sofa-firetv.apk", flow)                  # the name Sofa fetches (sofa/apps.py)
         self.assertIn("app-googletv-release.aab sofa-googletv.aab", flow)              # Google Play takes bundles
         self.assertIn('[ "$firetv" = "$sideload" ]', flow)                             # the Fire TV app keeps its key,
@@ -87,6 +88,12 @@ class TheTwoBuilds(unittest.TestCase):
         self.assertNotIn("googletv", published)                                        # nothing of the TV build is published
         self.assertIn("target: android-tv", flow)
         self.assertIn("python3 android/tv_check.py sofa-googletv-debug.apk", flow)
+        # the emulator's Sofa has a film to play (tv_check.py plays it, resumes it, and hands back one that can't play)
+        self.assertIn('Test Card (2024).mp4"', flow)
+        self.assertIn('Test Card (2024).en.srt"', flow)
+        check = read("android", "tv_check.py")
+        self.assertIn("def playback(page, phone):", check)
+        self.assertIn("    playback(page, phone)\n", check)
         self.assertRegex(flow, r"(?m)^permissions:\n  contents: read$")                # only the Fire TV release writes
 
 
