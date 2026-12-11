@@ -13,6 +13,6 @@ if [ ! -x "$tools/node_modules/.bin/brs-cli" ] || [ ! -x "$tools/node_modules/.b
 fi
 cd "$roku"
 "$tools/node_modules/.bin/bsc" --project bsconfig.json --plugins "$tools/node_modules/@rokucommunity/bslint"
-out=$("$tools/node_modules/.bin/brs-cli" -n tests/logic_test.brs components/Logic.brs 2>&1)
+out=$("$tools/node_modules/.bin/brs-cli" -n tests/logic_test.brs components/Logic.brs 2>&1) || true   # (judged by its PASS line below)
 echo "$out" | grep -E "^(PASS|FAIL)" || true
-echo "$out" | grep -q "^PASS" || { echo "$out"; exit 1; }
+echo "$out" | grep -q "^PASS" || { echo "brs-node didn't finish the checks:"; echo "$out"; exit 1; }
