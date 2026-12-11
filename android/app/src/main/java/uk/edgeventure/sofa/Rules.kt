@@ -35,11 +35,12 @@ object Rules {
 
     /**
      * What to tell Sofa this device plays itself (GET /api/play's query: docs/api.md): only what its video chip
-     * decodes, so Sofa converts what would stutter. `ac3`: Dolby sound, decoded here or passed on to the TV or
-     * sound bar over HDMI. `maxh` (only when known): the tallest picture the chip's H.264 decoder takes, so a 4K film
-     * on a 1080p stick is converted down instead of failing.
+     * decodes, so Sofa converts what would stutter. `ac3`: Dolby sound, decoded here (passing it on to the TV over
+     * HDMI isn't counted: when Android is wrong about that, a film plays with no sound and no error to fall back on).
+     * `maxh` (only when known): the tallest picture the chip's H.264 decoder takes, so a 4K film on a 1080p stick is
+     * converted down instead of failing.
      */
-    fun caps(decoders: List<Decoder>, ac3Passthrough: Boolean): Map<String, Any> {
+    fun caps(decoders: List<Decoder>): Map<String, Any> {
         val chip = decoders.filter { !it.softwareOnly }
         fun has(type: String, list: List<Decoder>) = list.any { d -> d.types.any { it.equals(type, ignoreCase = true) } }
         val out = LinkedHashMap<String, Any>()
@@ -47,7 +48,7 @@ object Rules {
         out["hevc"] = has("video/hevc", chip)
         out["hevc10"] = chip.any { d -> d.main10 && d.types.any { it.equals("video/hevc", ignoreCase = true) } }
         // sound decoders are fine on the processor (and on a Fire TV, Dolby's are)
-        out["ac3"] = ac3Passthrough || has("audio/ac3", decoders) || has("audio/eac3", decoders)
+        out["ac3"] = has("audio/ac3", decoders) || has("audio/eac3", decoders)
         out["vp9"] = has("video/x-vnd.on2.vp9", chip)
         val tallest = chip.filter { d -> d.types.any { it.equals("video/avc", ignoreCase = true) } }.maxOfOrNull { it.tallest } ?: 0
         if (tallest >= 720) out["maxh"] = tallest
@@ -59,6 +60,13 @@ object Rules {
 
     /** A 16:9 picture's width for a height (3840 for 2160). */
     fun widthFor(height: Int): Int = height * 16 / 9
+
+    /**
+     * A size rounded up to what a decoder works in (`alignment`: 2, or 16 on some chips). A decoder asked about
+     * 1920x1080 exactly says no when it works in blocks of 16 lines, though it plays 1080p (as 1088 lines, cropped):
+     * Android's own player asks about the rounded size, and so does this app.
+     */
+    fun align(size: Int, alignment: Int): Int = if (alignment <= 1) size else (size + alignment - 1) / alignment * alignment
 
     /** What the player does after an error. */
     enum class Next {

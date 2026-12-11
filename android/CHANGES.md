@@ -13,10 +13,11 @@ Releases page as `firetv-<build>`. Sofa's own changes are in [../CHANGES.md](../
 - **A dropped connection is tried again.** If Sofa stops answering while a video plays (Sofa restarting for an update,
   Wi-Fi dropping), the player opens it again where it was, three times. When Sofa is still gone, it stops there and
   keeps the place, so **Resume** starts from it.
-- **The app says only what the video chip plays.** It used to count Android's software decoders, so a 2014 Fire TV
-  stick, which has a software HEVC decoder and no HEVC on its chip, was sent HEVC films as they are, and they
-  stuttered. It now tells Sofa the tallest picture the chip takes (`maxh`), so a 4K film on a 1080p stick is converted
-  down instead of failing, and that Dolby sound plays when the TV or sound bar takes it over HDMI.
+- **The app says only what the video chip plays.** It used to count Android's software decoders too. A stick with a
+  software HEVC decoder and no HEVC on its chip (the 2014 Fire TV stick's Android lists one) was told it plays HEVC,
+  so Sofa sent HEVC films as they are, for the processor to decode: that should stutter at 1080p (not seen on a real
+  stick; worked out from the decoder lists). It now also tells Sofa the tallest picture the chip takes (`maxh`), so a
+  4K film on a 1080p stick is converted down instead of failing.
 - **Sofa off, or at a new address: the app waits for it.** When Sofa doesn't answer, the start page says so and
   connects by itself as soon as it does (the TV switched on before the Sofa computer, or Sofa restarting). If the
   router gave the Sofa computer a new address, the app finds the same Sofa on the network by its id and opens it

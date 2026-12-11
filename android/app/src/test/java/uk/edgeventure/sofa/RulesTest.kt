@@ -33,7 +33,7 @@ class RulesTest {
             chip("OMX.google.hevc.decoder", "video/hevc", main10 = true, tallest = 2160),
             chip("OMX.google.vp9.decoder", "video/x-vnd.on2.vp9"),
             chip("OMX.google.aac.decoder", "audio/mp4a-latm"),
-        ), ac3Passthrough = false)
+        ))
         assertEquals(false, caps["hevc"])
         assertEquals(false, caps["hevc10"])
         assertEquals(false, caps["vp9"])
@@ -49,7 +49,7 @@ class RulesTest {
             chip("OMX.MTK.VIDEO.DECODER.HEVC", "video/hevc", main10 = true, tallest = 2160),
             chip("OMX.MTK.VIDEO.DECODER.VP9", "video/x-vnd.on2.vp9"),
             chip("OMX.dolby.ac3.decoder", "audio/ac3"),
-        ), ac3Passthrough = false)
+        ))
         assertEquals(true, caps["hevc"])
         assertEquals(true, caps["hevc10"])
         assertEquals(true, caps["vp9"])
@@ -58,14 +58,26 @@ class RulesTest {
     }
 
     @Test
-    fun dolbySoundPassedOnOverHdmiCounts() {
-        val caps = Rules.caps(listOf(chip("c2.amlogic.avc.decoder", "video/avc", tallest = 1080)), ac3Passthrough = true)
-        assertEquals(true, caps["ac3"])
+    fun dolbySoundCountsOnlyWithADecoder() {
+        // (passing it on over HDMI isn't counted: Android can be wrong about it, and then there's no sound and no error)
+        val caps = Rules.caps(listOf(chip("c2.amlogic.avc.decoder", "video/avc", tallest = 1080)))
+        assertEquals(false, caps["ac3"])
+        assertEquals(true, Rules.caps(listOf(chip("c2.android.eac3.decoder", "audio/eac3")))["ac3"])
+    }
+
+    @Test
+    fun aSizeIsRoundedUpToTheDecodersAlignment() {
+        assertEquals(1088, Rules.align(1080, 16))       // (1080p on a chip that works in blocks of 16 lines)
+        assertEquals(1920, Rules.align(1920, 16))
+        assertEquals(1080, Rules.align(1080, 2))
+        assertEquals(1080, Rules.align(1080, 1))
+        assertEquals(720, Rules.align(720, 16))
+        assertEquals(2160, Rules.align(2160, 16))
     }
 
     @Test
     fun hevcWithoutMain10IsEightBitOnly() {
-        val caps = Rules.caps(listOf(chip("OMX.amlogic.hevc.decoder.awesome", "video/hevc", tallest = 1080)), false)
+        val caps = Rules.caps(listOf(chip("OMX.amlogic.hevc.decoder.awesome", "video/hevc", tallest = 1080)))
         assertEquals(true, caps["hevc"])
         assertEquals(false, caps["hevc10"])
     }
@@ -73,9 +85,9 @@ class RulesTest {
     @Test
     fun maxhIsLeftOutWhenNoChipSaysHowTall() {
         // a device whose decoders are all software: Sofa decides as it always has
-        val caps = Rules.caps(listOf(chip("c2.android.avc.decoder", "video/avc", tallest = 2160)), false)
+        val caps = Rules.caps(listOf(chip("c2.android.avc.decoder", "video/avc", tallest = 2160)))
         assertFalse(caps.containsKey("maxh"))
-        val unknown = Rules.caps(listOf(chip("OMX.qcom.video.decoder.avc", "video/avc", tallest = 0)), false)
+        val unknown = Rules.caps(listOf(chip("OMX.qcom.video.decoder.avc", "video/avc", tallest = 0)))
         assertFalse(unknown.containsKey("maxh"))
     }
 

@@ -81,7 +81,7 @@ class MainActivity : Activity() {
         web.isFocusable = true
         web.isFocusableInTouchMode = true
         // Codecs.caps lists the device's decoders once, here, rather than while the page waits for its answer
-        thread { Codecs.caps(this) }
+        thread { Codecs.caps() }
         val saved = server()
         if (saved != null) {
             open(saved)
@@ -258,7 +258,7 @@ class MainActivity : Activity() {
         fun device(): String = BuildConfig.DEVICE_NAME
 
         @JavascriptInterface
-        fun caps(): String = Codecs.caps(this@MainActivity).toString()
+        fun caps(): String = Codecs.caps().toString()
 
         @JavascriptInterface
         fun play(json: String) {

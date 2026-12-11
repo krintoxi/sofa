@@ -9,7 +9,8 @@ which is new and has only run in an emulator. What changed in each version: [CHA
 ## What it does for you
 
 - **Plays what the device can, and hands the rest back.** It tells Sofa what the device's video chip decodes (HEVC,
-  10-bit HEVC, VP9, Dolby sound, and the tallest picture it takes), so Sofa converts only what the device can't play.
+  10-bit HEVC, VP9, Dolby sound it decodes, and the tallest picture it takes), so Sofa converts only what the device
+  can't play.
   If Android's player still can't open a video, the page's own player plays it instead, converted by Sofa.
 - **Keeps your place.** The player saves where you are to Sofa every 10 seconds and when you stop; Resume starts
   there. A dropped connection is tried again three times before it stops, keeping the place.
@@ -17,7 +18,7 @@ which is new and has only run in an emulator. What changed in each version: [CHA
   by itself when it does. If the router gave the Sofa computer a new address, the app finds the same Sofa on the
   network by its id.
 - **The remote:** the arrows and OK everywhere; in the player, right and left skip 30 seconds and back 10 when the
-  controls are hidden, fast-forward and rewind do the same, OK shows the controls (subtitles, sound), Back closes
+  controls are hidden, fast-forward and rewind do the same, OK shows the controls (subtitles, which start off, and sound), Back closes
   them and then the video. **Skip Intro** takes the highlight when an intro or recap starts.
 
 What it doesn't do yet: Live TV plays in Sofa's page player inside the app, not in Android's player (only the Sofa
@@ -97,7 +98,7 @@ shows Sofa's sign-in for a TV; the code on the TV, approved through Sofa's own A
 TV in and Home shows; the arrows move the highlight there. Then a film (a test card made on the spot, with English
 subtitles beside it) plays from its page's **Play** in Android's player: it moves, it has the subtitles, Sofa keeps its
 place, Back ends it there, and **Resume** starts it again from that place; a video the player can't open goes back to
-the page as failed, for the page's own player. Last, Back leaves. Screenshots of each step are kept with the run
+the page as failed (the page's own player taking it over is the web app's part, not run here). Last, Back leaves. Screenshots of each step are kept with the run
 (`google-tv-screenshots`). It can't check a real TV, its remote, its sound, or a film on a real decoder (HEVC, Dolby).
 
 Before that, on every build, the app's own rules are tested on GitHub's machine (`app/src/test`, `gradle
