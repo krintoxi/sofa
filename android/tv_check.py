@@ -9,7 +9,8 @@ What it proves, on a real Android TV system (the emulator's), with a Sofa runnin
 4. it reaches Sofa and shows Sofa's own sign-in for a TV: a code;
 5. the code, approved as a phone would approve it (Sofa's own API), signs the TV in, and Home shows in TV mode;
 6. the arrows move the highlight on Home;
-7. what the app tells Sofa it plays (only what the video chip decodes; an emulator's are all software);
+7. what the app tells Sofa it plays (what the video chip decodes: on the emulator, its own decoders, which count as a
+   chip's, so HEVC, VP9 and 2160 lines);
 8. a film (the workflow's own test card, with English subtitles beside it) plays in Android's player from its page's
    Play: it moves, it has the subtitles, Sofa keeps its place every 10 seconds, and Back ends it there;
 9. Resume starts it where it was;

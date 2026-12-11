@@ -72,7 +72,7 @@ class RulesTest {
 
     @Test
     fun maxhIsLeftOutWhenNoChipSaysHowTall() {
-        // an emulator, or a device whose decoders are all software: Sofa decides as it always has
+        // a device whose decoders are all software: Sofa decides as it always has
         val caps = Rules.caps(listOf(chip("c2.android.avc.decoder", "video/avc", tallest = 2160)), false)
         assertFalse(caps.containsKey("maxh"))
         val unknown = Rules.caps(listOf(chip("OMX.qcom.video.decoder.avc", "video/avc", tallest = 0)), false)

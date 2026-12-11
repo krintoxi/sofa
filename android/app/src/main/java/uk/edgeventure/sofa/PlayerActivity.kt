@@ -164,7 +164,7 @@ class PlayerActivity : Activity() {
                 player.prepare()
             }
             Rules.Next.STOP -> {
-                Toast.makeText(this, "Sofa stopped answering. Resume starts from here.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Sofa stopped sending the video. Resume starts from here.", Toast.LENGTH_LONG).show()
                 done(false)
             }
             Rules.Next.FALL_BACK -> done(false, Rules.words(code))
