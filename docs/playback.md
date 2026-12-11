@@ -28,6 +28,12 @@ someone is watching something that needs live conversion. It's on by default:
 - **Keep the originals** (on by default): each original is moved to
   `~/Entertainment/Converted Originals`, in the same folders as before. Once you're happy,
   turn this off to have originals deleted instead, or empty that folder yourself.
+- **Room on the disk:** a file is converted only while its disk keeps the room Sofa leaves
+  free for everything else (15 GB, the same as copies made ahead; `ahead_keep_free_gb` in
+  `data/config.json`). Otherwise it waits, and its row says so.
+- **Didn't work:** with automatic converting on, each newer Sofa tries a file that didn't
+  convert once more (three tries in all), unless the file has no picture. **Try again**
+  on its row tries it now.
 
 What converting keeps: the picture (copied as it is when it's H.264 or HEVC, so no quality is
 lost), every sound track (the first one also as AAC stereo so everything can play it),

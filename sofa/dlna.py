@@ -5,6 +5,7 @@ consoles list it as a media server. DLNA has no logins, so it only answers
 devices on the home network and can be switched off on the admin page.
 """
 import email.utils
+import errno
 import hashlib
 import html
 import re
@@ -365,12 +366,34 @@ def _usn(nt):
 
 
 def _local_ip_for(peer):
+    """The address of this computer that faces `peer`, or None when none does just now (the network went away)."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect((peer, 9))
         return s.getsockname()[0]
+    except OSError:
+        return None
     finally:
         s.close()
+
+
+_sock = [None]           # the socket the searches come in on, once it's listening
+_joined = set()          # the home network addresses it listens for searches on
+
+
+def _join(sock):
+    """Listen for searches on every home network this computer is on now. Asked when Sofa starts and every minute
+    after, so a computer that moves from its cable to Wi-Fi (another address), or starts before its network is up,
+    still hears them. Sofa used to ask only when it started."""
+    now = set(lan_addresses())
+    _joined.intersection_update(now)                 # (an address that went away is asked for again when it's back)
+    for ip in sorted(now - _joined):
+        try:
+            sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton(SSDP_ADDR) + socket.inet_aton(ip))
+        except OSError as exc:
+            if exc.errno != errno.EADDRINUSE:        # (EADDRINUSE: listening on that network already)
+                continue                             # not ready yet: asked again in a minute
+        _joined.add(ip)
 
 
 def _listener():
@@ -379,36 +402,42 @@ def _listener():
     if hasattr(socket, "SO_REUSEPORT"):
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
     sock.bind(("", SSDP_PORT))
-    for ip in lan_addresses():
-        try:
-            sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton(SSDP_ADDR) + socket.inet_aton(ip))
-        except OSError:
-            pass
+    _join(sock)
+    _sock[0] = sock
     while True:
         try:
             data, peer = sock.recvfrom(4096)
         except OSError:          # Windows: an ICMP "port unreachable" for an earlier reply surfaces here (WSAECONNRESET)
             time.sleep(0.05)
             continue
-        text = data.decode("utf-8", "replace")
-        if not text.startswith("M-SEARCH"):
-            continue
-        st = (re.search(r"(?im)^ST:\s*(.+?)\s*$", text) or [None, ""])[1]
-        here = _local_ip_for(peer[0])
-        if st in (SOFA_ST, "ssdp:all"):
-            reply = ("HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nEXT:\r\nLOCATION: http://%s:%d/api/info\r\n"
-                     "SERVER: Sofa/1.0\r\nST: %s\r\nUSN: %s::%s\r\nContent-Length: 0\r\n\r\n"
-                     % (here, config.get("port"), SOFA_ST, UDN, SOFA_ST))
-            _send(sock, reply, peer)
-        if not config.get("dlna"):
-            continue
-        targets = TYPES if st == "ssdp:all" else [st] if st in TYPES else []
-        for nt in targets:
-            reply = ("HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nDATE: %s\r\nEXT:\r\n"
-                     "LOCATION: http://%s:%d/dlna/device.xml\r\nSERVER: Sofa/1.0 UPnP/1.0 DLNADOC/1.50\r\n"
-                     "ST: %s\r\nUSN: %s\r\nContent-Length: 0\r\n\r\n"
-                     % (email.utils.formatdate(usegmt=True), here, config.get("port"), nt, _usn(nt)))
-            _send(sock, reply, peer)
+        try:
+            _answer(sock, data, peer)
+        except Exception:        # one search that can't be answered never ends the listening (it ended it once, for
+            pass                 # four days on a household's iMac: no TV or Sofa app found Sofa until it restarted)
+
+
+def _answer(sock, data, peer):
+    text = data.decode("utf-8", "replace")
+    if not text.startswith("M-SEARCH"):
+        return
+    st = (re.search(r"(?im)^ST:\s*(.+?)\s*$", text) or [None, ""])[1]
+    here = _local_ip_for(peer[0])
+    if not here:                 # no address of ours faces this searcher just now: its next search is answered
+        return
+    if st in (SOFA_ST, "ssdp:all"):
+        reply = ("HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nEXT:\r\nLOCATION: http://%s:%d/api/info\r\n"
+                 "SERVER: Sofa/1.0\r\nST: %s\r\nUSN: %s::%s\r\nContent-Length: 0\r\n\r\n"
+                 % (here, config.get("port"), SOFA_ST, UDN, SOFA_ST))
+        _send(sock, reply, peer)
+    if not config.get("dlna"):
+        return
+    targets = TYPES if st == "ssdp:all" else [st] if st in TYPES else []
+    for nt in targets:
+        reply = ("HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nDATE: %s\r\nEXT:\r\n"
+                 "LOCATION: http://%s:%d/dlna/device.xml\r\nSERVER: Sofa/1.0 UPnP/1.0 DLNADOC/1.50\r\n"
+                 "ST: %s\r\nUSN: %s\r\nContent-Length: 0\r\n\r\n"
+                 % (email.utils.formatdate(usegmt=True), here, config.get("port"), nt, _usn(nt)))
+        _send(sock, reply, peer)
 
 
 def _send(sock, text, peer):
@@ -438,6 +467,11 @@ def notify(kind="ssdp:alive"):
 
 def _announcer():
     while True:
+        if _sock[0] is not None:     # (the Sofa apps' own search is answered with TV sharing off too)
+            try:
+                _join(_sock[0])
+            except Exception:
+                pass
         if config.get("dlna"):
             notify()
         time.sleep(60)

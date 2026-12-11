@@ -8,6 +8,36 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
 
 
+## 1.5.52 (2026-12-11)
+
+What a household's Sofa logged over three weeks, gone through and mended.
+
+- **TVs and Sofa apps keep finding Sofa when the network blips.** The Roku channel, the Fire TV app and Sofa Boxes
+  find Sofa by asking the home network (SSDP). One night the iMac's network went away for a moment while one of them
+  was asking. Sofa couldn't work out which of its addresses to answer from, and that error stopped it hearing any
+  more questions. For four days, until Sofa was restarted, nothing found it that way. Now a question that can't be
+  answered is let go, and the next one is answered (`tests/test_found_on_the_network.py`).
+- **Sofa hears those questions on a network it joins later.** It used to listen only on the networks it was on when
+  it started. A computer that moved from its cable to Wi-Fi, or started before its network was up, wasn't heard on the
+  new one. Now it looks every minute and listens on each home network it's on.
+- **A conversion that didn't work is tried again after an update.** Before 1.5.46, converting failed on every file on
+  older Intel Macs ("Nothing was written into output file"). 1.5.46 mended that, but on that iMac the 91 files that
+  had failed stayed "Didn't work" for good: automatic converting only picks up files it hasn't seen. Now each newer
+  Sofa tries those files once more, at most three tries a file. A file with no picture in it isn't tried again. This
+  happens only while **Convert new files automatically** is on, and in gentle mode only in the quiet hours.
+  **Try again** on a row still tries it at once.
+- **Converting leaves room on the disk.** It never leaves less free than copies made ahead do: 15 GB, or
+  `ahead_keep_free_gb`. That iMac's disk is nearly full, and a website's nightly backup needs room on it. A file
+  without room waits, its row says how much is free, and a smaller file that fits goes first.
+- **Live TV says when it's the internet, not the list.** One evening that iMac couldn't look up any web address for
+  two and a half hours. Every channel list said "the site in its link doesn't exist any more", and each took a minute
+  and a half to give up. Now, when a list's address can't be looked up, Sofa tries two names that always exist. If
+  those fail too, the list's row says the computer's internet is down. The activity list says it once, and the other
+  lists wait for the next try instead of each waiting out the same failure.
+- **A list's trouble is written down once, not every hour.** One list whose site really is gone wrote the same line
+  every hour for days: over a thousand Live TV lines in the activity list. Now a line is written when the trouble
+  starts or changes, and one when the list updates again. The Server page shows each list's trouble as before.
+
 ## 1.5.51 (2026-12-02)
 
 - **Copies made ahead leave room for everything else.** They used to stop only at 5 GB free. On a household's iMac

@@ -484,6 +484,7 @@ _soon = {"busy": False, "again": None}   # the reading that goes on behind a req
 _gen = [0]                               # counts each time the channels were put together again (rev)
 _home = {}                               # a list's address -> does it lead to the home network (looked up when it's fetched)
 _errors = {}                             # a list's address -> what went wrong the last time it was fetched
+_said = {}                               # ...and what the activity list was last told about it ("": the lookups)
 
 
 def _saved_as(url):
@@ -538,11 +539,16 @@ def reading():
 
 
 def _fetch_lists(force, only):
+    cut_off = None                     # this computer can't look any name up: the rest of the lists wait for next time
     for pl in playlists():
         url, name = pl["url"], pl.get("name") or pl["url"]
         path = _saved_as(url)
         stale = not os.path.exists(path) or time.time() - os.path.getmtime(path) > REFRESH_EVERY
         if not (only == url or (only is None and (force or stale))):
+            continue
+        what = "an adult channel list" if pl.get("adult") else "channel list \"%s\"" % name    # (no names of those)
+        if cut_off:
+            _errors[url] = cut_off
             continue
         try:
             with fetch(url, timeout=30) as r:
@@ -553,11 +559,53 @@ def _fetch_lists(force, only):
                 f.write(data)
             os.replace(path + ".tmp", path)
             _errors.pop(url, None)
+            if _said.pop("", None):
+                store.log("live", "Sofa can look up web addresses again: the channel lists update again")
+            if _said.pop(url, None):
+                store.log("live", "%s updates again" % (what[0].upper() + what[1:]))
         except Exception as exc:
-            _errors[url] = list_trouble(exc)
-            store.log("live", "Couldn't update %s: %s" % ("an adult channel list" if pl.get("adult") else   # (no names of those)
-                                                          "channel list \"%s\"" % name, _errors[url]))
+            trouble = list_trouble(exc)
+            if _lookup_failed(exc) and not _names_work():
+                trouble = cut_off = NO_LOOKUPS
+                _errors[url] = trouble
+                if _said.get("") != trouble:            # once for the whole outage, not once a list every hour
+                    _said[""] = trouble
+                    store.log("live", "Couldn't update the channel lists: " + trouble)
+                continue
+            _errors[url] = trouble
+            if _said.get(url) != trouble:               # when the trouble starts or changes, not every hour
+                _said[url] = trouble
+                store.log("live", "Couldn't update %s: %s" % (what, trouble))
         _home[url] = at_home(url)                       # (looking a name up can take a while: here, not in a request)
+
+
+NO_LOOKUPS = ("this computer couldn't look up any web address (is its internet down?). Sofa tries again every hour")
+ALWAYS_THERE = ("github.com", "archive.org")       # names Sofa uses anyway (updates, Archive channels): never gone
+
+
+def _lookup_failed(exc):
+    reason = getattr(exc, "reason", exc)
+    return isinstance(reason, socket.gaierror) or "nodename nor servname" in str(exc) or \
+        "Name or service not known" in str(exc) or "getaddrinfo failed" in str(exc)
+
+
+def _names_work(wait=10):
+    """Can this computer look names up at all? A list's name that can't be found is that list's news (its site
+    is gone) only when these can be. A lookup can hang for a long while with the internet down: `wait` seconds."""
+    got = []
+
+    def look():
+        for host in ALWAYS_THERE:
+            try:
+                socket.getaddrinfo(host, 443, socket.AF_UNSPEC, socket.SOCK_STREAM)
+                got.append(True)
+                return
+            except (OSError, UnicodeError):
+                continue
+    t = threading.Thread(target=look, daemon=True, name="live-lookup")
+    t.start()
+    t.join(wait)
+    return bool(got)
 
 
 def list_trouble(exc):

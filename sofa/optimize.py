@@ -16,18 +16,24 @@ live conversion.
   are dropped; the original keeps them.
 * The new MP4 is checked (same length) before the original is moved to
   "Converted Originals" (or deleted, if the admin chose that).
+* A file waits while its disk hasn't the room for the new MP4 beside it and the
+  floor Sofa keeps free for everything else (the one copies made ahead keep).
+* A conversion that didn't work is tried once more by each newer Sofa (at most
+  three tries in all), when converting automatically is on.
 
 Watch progress is tied to what an item is, not its file name, so nobody loses
 their place.
 """
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import threading
 import time
 
-from . import config, encoders, fileops, machine, media, naming, places, store
+from . import __version__ as VERSION
+from . import ahead, config, encoders, fileops, machine, media, naming, places, store
 
 VIDEO_KINDS = ("episode", "movie", "extra", "musicvideo")
 COPY_AUDIO = ("aac", "mp3", "ac3", "eac3")
@@ -45,10 +51,13 @@ def _table():
         path TEXT PRIMARY KEY, item TEXT, title TEXT, state TEXT NOT NULL, added INTEGER NOT NULL,
         started INTEGER, finished INTEGER, error TEXT, before INTEGER, after INTEGER, how TEXT)""")
     if not _columns:
-        try:                                    # "redo": convert again from the original kept aside (0.7)
-            store.ex("ALTER TABLE conversions ADD COLUMN redo TEXT")
-        except sqlite3.OperationalError:
-            pass
+        # "redo": convert again from the original kept aside (0.7); "tries", "tried_with": how often it didn't work,
+        # and the last Sofa that tried (1.5.52)
+        for column in ("redo TEXT", "tries INTEGER", "tried_with TEXT"):
+            try:
+                store.ex("ALTER TABLE conversions ADD COLUMN " + column)
+            except sqlite3.OperationalError:
+                pass
         _columns.append("redo")
 
 
@@ -186,6 +195,94 @@ def retry(path):
     _table()
     store.ex("UPDATE conversions SET state = 'queued', error = NULL WHERE path = ? AND state = 'failed'", path)
     _wake.set()
+
+
+# ---------------------------------------------------------------- trying again after an update
+
+MOST_TRIES = 3
+NOT_AGAIN = ("there's no video in this file",)       # the file's own: no Sofa will convert it
+
+
+def again_after_update():
+    """Queue once more the conversions that didn't work with an older Sofa: a newer one may convert them (1.5.46
+    mended converting on older Intel Macs, but the files that had failed stayed "Didn't work" for good). At most
+    MOST_TRIES in all, only while converting automatically is on (they're automatic: in gentle mode they wait for
+    the quiet hours), and never a file that isn't there or has no picture. Returns how many were queued."""
+    _table()
+    if not config.get("auto_convert"):
+        return 0
+    again = []
+    for r in store.q("SELECT path, redo, error, tries, tried_with FROM conversions WHERE state = 'failed'"):
+        if (r["tried_with"] or "") == VERSION or (r["tries"] or 1) >= MOST_TRIES or (r["error"] or "") in NOT_AGAIN:
+            continue
+        if not os.path.exists(r["redo"] or r["path"]):
+            continue
+        again.append(r["path"])
+    for path in again:
+        store.ex("UPDATE conversions SET state = 'queued', error = NULL, tries = COALESCE(tries, 1) WHERE path = ? "
+                 "AND state = 'failed'", path)
+    if again:
+        store.log("convert", "%d conversion%s that didn't work before %s tried again with Sofa %s"
+                  % (len(again), "" if len(again) == 1 else "s", "is" if len(again) == 1 else "are", VERSION))
+        _wake.set()
+    return len(again)
+
+
+# ---------------------------------------------------------------- room on the disk
+
+GB = 1024 ** 3
+
+
+def _keep_free():
+    """The room Sofa leaves free for everything else on the computer: the same as copies made ahead
+    (`ahead_keep_free_gb`, 15 GB unless data/config.json says otherwise)."""
+    return ahead.keep_free()
+
+
+def _free(path):
+    folder = os.path.dirname(path)
+    while folder and not os.path.isdir(folder):
+        folder = os.path.dirname(folder)
+    try:
+        return shutil.disk_usage(folder or ".").free
+    except OSError:
+        return None
+
+
+def _need(row):
+    """About what converting a row's file takes while it's under way: the new MP4 beside the original. A picture
+    that's copied makes about the same size again; one that's converted is guessed from Sofa's bit rate for it."""
+    src = row.get("redo") or row["path"]
+    try:
+        size = os.path.getsize(src)
+    except OSError:
+        return 0
+    need = int(size * 1.2)
+    info = media.probe(src, cached_only=True) or {}
+    video = info.get("video")
+    if video and not media.video_playable(video, {"hevc": True}):
+        try:
+            need = max(need, ahead._estimate(info, int(video.get("height") or 720)))
+        except Exception:
+            pass
+    return need
+
+
+def _next(rows):
+    """The first of `rows` whose disk has room for it now, or None. Those without are told why on the Server page
+    (their row says it), and wait."""
+    keep = _keep_free()
+    for r in rows:
+        free = _free(r["path"])
+        if free is None or free - _need(r) >= keep:
+            return r                                  # (its "not enough room" goes when it starts: _run_one)
+        store.ex("UPDATE conversions SET error = ? WHERE path = ? AND state = 'queued'",
+                 "%s yet (%.1f GB free; Sofa keeps %d GB free for everything else)" % (ROOM, free / GB, round(keep / GB)),
+                 r["path"])
+    return None
+
+
+ROOM = "not enough room on its disk"
 
 
 def clear_finished():
@@ -369,8 +466,8 @@ def _run_one(row):
         store.ex("DELETE FROM conversions WHERE path = ?", path)
         store.log("convert", "Stopped converting %s" % ("a private video" if row["title"] == PRIVATE else row["title"]))
     except Exception as exc:
-        store.ex("UPDATE conversions SET state = 'failed', finished = ?, error = ? WHERE path = ?",
-                 int(time.time()), str(exc)[:400], path)
+        store.ex("UPDATE conversions SET state = 'failed', finished = ?, error = ?, tries = COALESCE(tries, 0) + 1, "
+                 "tried_with = ? WHERE path = ?", int(time.time()), str(exc)[:400], VERSION, path)
         if row["title"] == PRIVATE:
             store.log_private("convert", "Couldn't convert a private video")
         else:
@@ -394,6 +491,10 @@ def _run_one(row):
 def _loop():
     _table()
     store.ex("UPDATE conversions SET state = 'queued' WHERE state = 'working'")    # interrupted by a restart
+    try:
+        again_after_update()
+    except Exception as exc:
+        store.log("error", "Trying conversions again: %s" % exc)
     while True:
         _wake.wait(60)
         _wake.clear()
@@ -408,13 +509,20 @@ def _loop():
             rows = store.q("SELECT * FROM conversions WHERE state = 'queued' ORDER BY added, path")
             if not rows:
                 break
-            row = rows[0] if machine.heavy_ok() else next((r for r in rows if r["path"] in _asked), None)
-            if not row:                              # gentle mode: the automatic ones wait for the quiet hours
-                with _lock:
-                    _current["waiting"] = "quiet hours"
-                time.sleep(120)
+            rows = [dict(r) for r in rows]
+            if not machine.heavy_ok():               # gentle mode: the automatic ones wait for the quiet hours
+                rows = [r for r in rows if r["path"] in _asked]
+                if not rows:
+                    with _lock:
+                        _current["waiting"] = "quiet hours"
+                    time.sleep(120)
+                    continue
+            row = _next(rows)
+            if not row:                              # no room for any of them: looked at again in ten minutes
+                _wake.wait(600)
+                _wake.clear()
                 continue
-            _run_one(dict(row))
+            _run_one(row)
 
 
 def start():
