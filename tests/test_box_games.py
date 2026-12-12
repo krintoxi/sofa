@@ -814,6 +814,44 @@ console.log(JSON.stringify(out));
         self.assertTrue(re.search(r"E\.demo = /demo/\.test\(H\)", self.read("low3d.js")))
 
 
+class TheArcadeCopy(unittest.TestCase):
+    """The site's copy of the games: every page names the shared scripts by what's in them, so a web cache can't
+    pair a new page with an old engine, whichever way the page is reached."""
+
+    def test_stamped_by_content_and_only_once(self):
+        tool = os.path.join(os.path.dirname(BOX), os.pardir, "tools", "arcade-stamp.py")
+        spec = importlib.util.spec_from_file_location("arcade_stamp", tool); mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        with tempfile.TemporaryDirectory() as play:
+            for name, body in (("pad.js", "pad"), ("low3d.js", "low3d one")):
+                with open(os.path.join(play, name), "w") as f: f.write(body)
+            os.makedirs(os.path.join(play, "game")); os.makedirs(os.path.join(play, "notes"))
+            page = os.path.join(play, "game", "index.html")
+            with open(page, "w") as f:
+                f.write('<script src="../pad.js"></script>\n<script defer src="../low3d.js?v=1.1.113"></script>\n'
+                        '<script src="../other.js"></script>\n<script src="own.js"></script>\n<p>../low3d.js</p>\n')
+            def read():
+                with open(page) as f: return f.read()
+            pages, changed = mod.stamp(play, check=True)
+            self.assertEqual((pages, len(changed)), (1, 2))                          # (a check changes nothing)
+            self.assertIn('src="../pad.js"', read())
+            mod.stamp(play)
+            text = read()
+            import hashlib
+            v = lambda b: hashlib.sha256(b.encode()).hexdigest()[:10]
+            self.assertIn('<script src="../pad.js?v=' + v("pad") + '"></script>', text)
+            self.assertIn('<script defer src="../low3d.js?v=' + v("low3d one") + '"></script>', text)
+            for kept in ('<script src="../other.js"></script>', '<script src="own.js"></script>', "<p>../low3d.js</p>"):
+                self.assertIn(kept, text)                                            # (not a shared script of the copy)
+            self.assertEqual(mod.stamp(play), (1, []))                               # (twice: nothing more)
+            with open(os.path.join(play, "low3d.js"), "w") as f: f.write("low3d two")
+            import contextlib, io
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(mod.main([play, "--check"]), 1)                     # (a new engine: the page is out of date)
+                mod.stamp(play)
+                self.assertIn("low3d.js?v=" + v("low3d two"), read())
+                self.assertEqual(mod.main([play, "--check"]), 0)
+
+
 class TheEngine(unittest.TestCase):
     """Low3D (games/low3d.js), the box's own game engine: offline, on the controller, and the drawing each box gets."""
     GAMES = os.path.join(BOX, "games")
