@@ -2185,6 +2185,32 @@ class TheWyrd(unittest.TestCase):
         return json.loads(r.stdout), page
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_gems_from_the_rock_and_thread_knots(self):
+        """Mining's rare find: five gems, each one power, in three grades that each give more; found more often as the
+        miner learns and the ore is richer, never more than 1 in 17; knots on the rarer pieces, none on rings and charms
+        or a common piece, all a slot can hold on an epic or a legend. Old saves load with no gems, and a piece without
+        knots is as it was."""
+        out, page = self.rules(r"""
+out.gems = R.GEMS.map(g => g.id); out.powers = R.GEMS.map(g => g.power); out.grades = R.GRADES;
+out.rising = Object.values(R.GEM_POWER).every(v => v[0] < v[1] && v[1] < v[2]);
+out.chance = [R.gemChance(1, 0), R.gemChance(40, 2), R.gemChance(75, 5), R.gemChance(99, 9)];
+out.knots = { common: R.knotsFor("weapon", 0, 0.99), fineLow: R.knotsFor("weapon", 1, 0), fineHigh: R.knotsFor("weapon", 1, 0.99), epic: R.knotsFor("chest", 3, 0),
+  legend: R.knotsFor("weapon", 4, 0), helmEpic: R.knotsFor("helm", 3, 0.5), ring: R.knotsFor("ring", 4, 0.99), charm: R.knotsFor("charm", 3, 0.99) };
+out.cut = R.CUT;""")
+        self.assertEqual(out["gems"], ["ember", "root", "ward", "gale", "star"])
+        self.assertEqual(out["powers"], ["might", "vigor", "guard", "haste", "keen"])
+        self.assertEqual(out["grades"], ["rough", "cut", "bright"]); self.assertTrue(out["rising"])
+        c = out["chance"]; self.assertAlmostEqual(c[0], 0.0084, places=4); self.assertTrue(c[0] < c[1] < c[2] <= 0.06); self.assertEqual(c[3], 0.06)
+        self.assertEqual(out["knots"], {"common": 0, "fineLow": 0, "fineHigh": 2, "epic": 2, "legend": 2, "helmEpic": 1, "ring": 0, "charm": 0})
+        self.assertEqual(out["cut"], {"lvl": [8, 30], "xp": [40, 140]})
+        for part in ("d.gems = d.gems || Array(WR.GEMS.length * 3).fill(0);",            # (an old save: no gems yet)
+                     "if (it.kn) for (const g of it.kn) if (g >= 0)",                      # (a piece without knots: as it was)
+                     "Math.random() < WR.gemChance(lv(\"mine\"), tier)",               # (its own dice: the play's chances don't move)
+                     "keepGems(it); D.bag.splice(i, 1);", "D.coin += v.coin; keepGems(it); }",   # (salvage gives the gems back)
+                     "Tie a thread-knot into ", "Cut three ", "Set a "):
+            self.assertIn(part, page)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_five_skills_to_75_in_hours(self):
         """The curve: 75 is the top, each level costs more than the last, the six kinds of ore and tree open on the way,
         and a skill takes hours at a steady pace, not days: the gathering ones about three, the ones that use up what
