@@ -3704,7 +3704,7 @@ function renderShop() {
     D.bag.forEach((it, i) => SHOP.push({ label: "To the stash: " + it.n, pay: {}, col: itemCol(it), act: () => { if (D.stash.length >= 40) { toast("The stash is full", PINK); return; } D.stash.push(D.bag.splice(i, 1)[0]); } }));
     if (!SHOP.length) SHOP.push({ label: "Nothing to move", pay: { coin: 1e9 }, act: () => {} });
   }
-  $("shoplist").innerHTML = SHOP.map((o, i) => { const c = cost(o.pay); return `<div class="item row${c.ok ? "" : " off"}" data-do="do" data-i="${i}"${o.col ? ` style="color:${hex(o.col)}"` : ""}><span>${esc(o.label)}</span><span class="cost">${esc(c.ok || o.pay.coin < 1e9 ? c.text : "")}</span></div>`; }).join("");
+  $("shoplist").innerHTML = SHOP.map((o, i) => { const c = cost(o.pay); return `<div class="item row${c.ok ? "" : " off"}" data-do="do" data-i="${i}"${o.col ? ` style="color:${hex(o.col)}"` : ""}><span>${esc(o.label)}</span><span class="cost">${esc(c.ok || !(o.pay.coin >= 1e9) ? c.text : "")}</span></div>`; }).join("");
   const mats = (kind, names, word) => { const out = []; for (let t = 0; t < 6; t++) { const n = matHave(kind, t); if (n) out.push(n + " " + names[t] + word); } return out; };
   $("shopHave").textContent = shopKind === "kin" ? "Summoning " + lv("summon") + " · " + D.kin.have.length + " of " + WR.KIN.length + " bound"
     : [D.coin + " coin", D.thread + " thread"].concat(mats("ore", ORES, " ore"), mats("bars", ORES, " bars"), mats("logs", WR.TREES, " logs"), D.embers ? [D.embers + " embers"] : [], D.herbs.some(Boolean) ? [D.herbs.reduce((a, b) => a + b, 0) + " herbs"] : []).join(" · ");
