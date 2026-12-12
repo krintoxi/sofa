@@ -390,7 +390,11 @@ shimmer); `air({top, horizon, fog, hill, hills, near, far})`; `draw(camera…)`;
 - A painted look, still at no cost a frame: `L.wrap` (0 to 1) lets the light reach round a shape's dark side, soft as
   a brush rather than a hard terminator; `L.mottle` (0 to 0.3) gives each spot its own small shift in brightness and
   hue, fixed by where it is, so a wall or a field looks laid on by hand; `L.warmth` (0 to 1) leans that shift warm
-  in the light and cool in the shade. All three at 0 is the light as it always was, byte for byte.
+  in the light and cool in the shade; `L.facet` (0 to 0.4) gives each flat face a tone of its own, a little lighter
+  or darker and warmer or cooler than the face beside it, the same on every vertex of the face, so a cut stone, a
+  plank or a roof reads as laid on stroke by stroke (upright faces take more than floors). All four at 0 is the light
+  as it always was, byte for byte. `g3.light({wrap})` gives what moves (`LIT_VS`, `MOVE_VS`: people, foes, what's
+  carried) the same soft wrap as the baked world, at no cost a vertex more than the light it had.
 - `Mesh.join(list)` merges meshes; each vertex is 20 bytes. `mesh.turn(yaw, pitch, roll, pivot…)` turns all
   that's built about a point. Build a body's parts separately, turn them, and join them: legs that walk, a body
   that leans, falls or lies down.
@@ -680,9 +684,11 @@ right button). Nothing here draws or needs WebGL: it works the same in 2D throug
   a click: more than `slop`, 6 px) and from a press held too long (`hold`, 450 ms); `button` 0 is the left, 2 the
   right. It keeps the browser's own menu off the canvas and leaves touch to pad.js. `ok()` says when clicks count
   (not behind a menu). With `touch: true` a tap that misses the drawn controls (pad.js's `onTap`) is a left click,
-  `on(0, x, y, {pointerType: "touch"})`; a swipe isn't. `hover(x, y)` is told where a mouse rests, a tenth of a second
-  apart at most (`every`), and `hover(null)` when it leaves or a button goes down: for the name of what's under it
-  and a pointing hand, as WYRD shows them.
+  `on(0, x, y, {pointerType: "touch"})`; a swipe isn't, and a touch held still for half a second is the right button,
+  `on(2, …)`, for the menu of what can be done there. `hover(x, y)` is told where a mouse rests, a tenth of a second
+  apart at most (`every`), again every `again` ms while it rests (the world moving under a still mouse), and
+  `hover(null)` when it leaves the canvas or the page, the window loses the keyboard, or a button goes down: for the
+  name of what's under it and a pointing hand, as WYRD shows them.
 - `Pick.ground(project, ground, x, y, w, h, x0, z0, out, far)` finds the spot on the ground under a point of the
   picture, from the game's own `project(x, y, z, w, h, out)` and `ground(x, z)`: a few steps of Newton's method from
   where the player stands, so hills and the camera's tilt need nothing of their own. `Pick.thing(project, list, x,
@@ -872,7 +878,9 @@ would reach it, then A; its other screens are worked with the stick, OK, BACK an
 A Low2D game's own screen worked by tapping alone says so with `covered()` (Cosmic Cascade's puzzles).
 
 **A game's own gestures**, where they help: `touch.onTap(fn)` hears a tap or a swipe that missed the controls (page
-pixels; true when taken). Low2D passes them on in the picture's pixels: `tap(x, y, G)` and `swipe(dx, dy, x, y, G)`
+pixels; true when taken). `touch.onTap(fn, {hold: true})` also hears a hold, `{kind: "hold", x, y}`, a touch still
+for half a second, even where the stick or the look would start: taken, that touch steers nothing more and is no
+tap when it lifts. Low2D passes them on in the picture's pixels: `tap(x, y, G)` and `swipe(dx, dy, x, y, G)`
 in `game({...})`, and `G.press(b)` presses a button for the fixed steps' `take()`. Rune Tactics: a tile tapped takes
 the cursor there, tapped again it's A (choices and the map's places too). Cosmic Cascade: tap a column, swipe to
 move, down to slam, up to hold. Neon Dodge: a tap or a swipe to either side changes lane.
@@ -1137,6 +1145,10 @@ once outside the game, kept the boards that have a way to clear them, and the ga
   its governor, loop, tiles, particles and saves in node; `TheCinderKnight` plays every one of Cinder Knight's stages
   with the moves you'd have by then. `TheTouchScreen` checks the touch controls: the button names they give, hidden
   with no touch screen, tilt and vibration, the engines' taps, and every game's layout and home-screen app.
+- **The arcade's copy** on edgeventure.uk: the games and the engine copied side by side as here, then
+  `python3 tools/arcade-stamp.py <the copy's play folder>`, which gives every page's `../low3d.js`, `../low2d.js` and
+  `../pad.js` a `?v=` of the file's own content, so a web cache can't pair a new page with an old engine however
+  the page is reached; `--check` says whether a copy is out of date. The box's own pages stay unstamped.
 
 ## Next, as games need it
 

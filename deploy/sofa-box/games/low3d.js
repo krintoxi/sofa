@@ -280,12 +280,12 @@ Mesh.prototype = {
 const LIT_VS = `
 attribute vec3 aPos; attribute vec3 aNor; attribute vec4 aCol;
 uniform mat4 uVP; uniform mat4 uM; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb; uniform vec3 uGround;
-uniform vec3 uEye; uniform vec2 uFog; uniform vec4 uTint;
+uniform vec3 uEye; uniform vec2 uFog; uniform vec4 uTint; uniform vec2 uWrap;
 varying vec3 vCol; varying float vFog;
 void main() {
   vec4 w = uM * vec4(aPos, 1.0);
   vec3 n = normalize((uM * vec4(aNor, 0.0)).xyz);
-  float d = max(dot(n, uSun), 0.0);
+  float d = max((dot(n, uSun) + uWrap.x) * uWrap.y, 0.0);
   vec3 c = aCol.rgb * uTint.rgb;
   vCol = mix(c * (mix(uGround, uAmb, 0.5 + 0.5 * n.y) + uSunCol * d), c, uTint.a);
   vFog = clamp((length(w.xyz - uEye) - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0);
@@ -453,7 +453,7 @@ void main() { vec2 e = fract(vec2(1.0, 255.0) * gl_FragCoord.z); e.x -= e.y / 25
 const MOVE_VS = `
 attribute vec3 aPos; attribute vec4 aNor; attribute vec4 aCol;
 uniform mat4 uVP; uniform mat4 uM; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb; uniform vec3 uGround;
-uniform vec3 uEye; uniform vec2 uAir; uniform vec3 uFogCol; uniform vec3 uFogSun; uniform vec4 uTint; uniform float uFlip; uniform float uRim; uniform float uCap;
+uniform vec3 uEye; uniform vec2 uAir; uniform vec3 uFogCol; uniform vec3 uFogSun; uniform vec4 uTint; uniform float uFlip; uniform float uRim; uniform float uCap; uniform vec2 uWrap;
 varying vec3 vCol; varying vec4 vFog;
 void main() {
   vec4 w = uM * vec4(aPos, 1.0);
@@ -461,7 +461,7 @@ void main() {
   vec3 rel = w.xyz - uEye; float d = length(rel);
   float rim = 1.0 + dot(n, rel) / d; rim = clamp(rim, 0.0, 1.0); rim *= rim;   // its edge catches the sky's light
   vec3 c = aCol.rgb * uTint.rgb;
-  vec3 lit = c * (mix(uGround, uAmb, 0.5 + 0.5 * n.y) + uSunCol * max(dot(n, uSun), 0.0)) + uAmb * (rim * uRim);
+  vec3 lit = c * (mix(uGround, uAmb, 0.5 + 0.5 * n.y) + uSunCol * max((dot(n, uSun) + uWrap.x) * uWrap.y, 0.0)) + uAmb * (rim * uRim);
   vCol = mix(min(lit, vec3(uCap)), c, max(uTint.a, aNor.w));
   w.y = mix(w.y, -w.y, uFlip);
   rel = w.xyz - uEye; d = length(rel);
@@ -625,7 +625,7 @@ function GL(canvas, opts) {
   this.frame = 0; this.cur = null; this.curBuf = null; this.calls = 0; this.tris = 0;
   this.L = { sun: new Float32Array([0.4, 0.8, 0.3]), sunCol: new Float32Array([1, 0.95, 0.85]), amb: new Float32Array([0.42, 0.47, 0.55]),
     ground: new Float32Array([0.25, 0.22, 0.2]), fogCol: new Float32Array([0.7, 0.8, 0.9]), fog: new Float32Array([60, 200]),
-    top: new Float32Array([0.25, 0.45, 0.8]), horizon: new Float32Array([0.7, 0.8, 0.9]), fogSun: new Float32Array([0.7, 0.8, 0.9]) };
+    top: new Float32Array([0.25, 0.45, 0.8]), horizon: new Float32Array([0.7, 0.8, 0.9]), fogSun: new Float32Array([0.7, 0.8, 0.9]), wrap: 0 };
   const q = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
   this.quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.quad); gl.bufferData(gl.ARRAY_BUFFER, q, gl.STATIC_DRAW);
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
@@ -739,6 +739,7 @@ GL.prototype = {
     if (u.uFogCol) gl.uniform3fv(u.uFogCol, L.fogCol);
     if (u.uSun) gl.uniform3fv(u.uSun, L.sun);
     if (u.uSunCol) gl.uniform3fv(u.uSunCol, L.sunCol);
+    if (u.uWrap) gl.uniform2f(u.uWrap, L.wrap, 1 / (1 + L.wrap));
     if (u.uAmb) gl.uniform3fv(u.uAmb, L.amb);
     if (u.uGround) gl.uniform3fv(u.uGround, L.ground);
     if (u.uSkyCol) gl.uniform3fv(u.uSkyCol, L.horizon);
@@ -1012,6 +1013,7 @@ GL.prototype = {
     if (o.sun) { const l = Math.hypot(o.sun[0], o.sun[1], o.sun[2]); L.sun[0] = o.sun[0] / l; L.sun[1] = o.sun[1] / l; L.sun[2] = o.sun[2] / l; }
     if (o.near != null) L.fog[0] = o.near;
     if (o.far != null) L.fog[1] = o.far;
+    if (o.wrap != null) L.wrap = Math.max(0, Math.min(1, o.wrap));   // (things that move and turn: the sun reaching round them, as Mesh.light's wrap)
     this.frame++;                                    // (sent again on next use)
   }
 };
@@ -1483,8 +1485,10 @@ Mesh.prototype.light = function (L, o) {
   // A painted look, all of it worked out here as the mesh is lit (no new draw, no new shader, the same on every rung):
   // wrap (0..1) lets the sun reach round a shape, so its shade is soft rather than cut; mottle (0..0.3) varies each
   // corner's light a little by where it is, like brushwork, and the same place always the same (corners that meet
-  // match, so a surface goes smoothly light to dark); warmth (0..1) leans that variation from cool (bluer) to warm.
-  const wr = L.wrap || 0, mo = L.mottle || 0, wm = L.warmth || 0;
+  // match, so a surface goes smoothly light to dark); warmth (0..1) leans that variation from cool (bluer) to warm;
+  // facet (0..0.4) gives each flat face a tone of its own, as a painter lays a stroke on each plane of a rock or a wall
+  // (by the face's plane, so a quad's two triangles agree): most on what stands up, little on level ground.
+  const wr = L.wrap || 0, mo = L.mottle || 0, wm = L.warmth || 0, fa = L.facet || 0;
   for (let i = this.lit || 0; i < this.n; i++) {
     const q = i * 20;
     if (u8[q + 19] === 254) { i8[q + 15] = 127; u8[q + 19] = 255; continue; }
@@ -1498,6 +1502,14 @@ Mesh.prototype.light = function (L, o) {
       let h = Math.imul(Math.round(x * 1.7) | 0, 73856093) ^ Math.imul(Math.round(y * 1.7) | 0, 19349663) ^ Math.imul(Math.round(z * 1.7) | 0, 83492791);
       h = Math.imul(h ^ (h >>> 13), 1274126177); const v = ((h >>> 8) & 255) / 127.5 - 1, t = ((h >>> 16) & 255) / 255;   // (-1..1 how light, 0..1 which way its hue leans)
       const lk = 1 + v * mo, hk = (t - 0.5 + (wm - 0.5) * 0.6) * mo * 0.6;
+      r *= lk * (1 + hk); g *= lk; b *= lk * (1 - hk);
+    }
+    if (fa) {
+      const pd = nx * x + ny * y + nz * z;
+      let h = Math.imul(Math.round(nx * 6) + 7, 73856093) ^ Math.imul(Math.round(ny * 6) + 7, 19349663) ^ Math.imul(Math.round(nz * 6) + 7, 83492791) ^ Math.imul(Math.round(pd * 2) | 0, 2654435761);
+      h = Math.imul(h ^ (h >>> 15), 2246822519); h ^= h >>> 13;
+      const v = ((h >>> 8) & 255) / 127.5 - 1, t = ((h >>> 16) & 255) / 255, up = 1 - ny * ny * 0.8;   // (level ground: a fifth as much)
+      const lk = 1 + v * fa * up, hk = (t - 0.5 + (wm - 0.5) * 0.6) * fa * up * 0.5;
       r *= lk * (1 + hk); g *= lk; b *= lk * (1 - hk);
     }
     u8[q + 16] = r > 255 ? 255 : r; u8[q + 17] = g > 255 ? 255 : g; u8[q + 18] = b > 255 ? 255 : b;
@@ -3349,19 +3361,24 @@ Route.prototype = {
 // within slop pixels (6) of where it went down and within hold ms (450); button 0 the left, 2 the right. A drag is the
 // camera's (Follow.mouse) and is left alone. ok() says when (not in a menu). The right button's own menu is kept off.
 // Touch is left to the game's drawn controls (pad.js), unless touch: true, when a tap that misses them is a left click
-// (on(0, x, y, {pointerType: "touch"})). hover(x, y) is told where a mouse rests over el, at most every `every` ms (100),
-// and hover(null) when it leaves or a button goes down (what's under it shown: a name, a cursor).
+// (on(0, x, y, {pointerType: "touch"})) and a hold (still for half a second) the right button. hover(x, y) is told where a mouse rests over el, at most every `every` ms (100),
+// again every `again` ms while it rests there (the world moving under a still mouse: 0, never), and hover(null) when it
+// leaves (el, or the page when el is the window, or the window losing the keyboard) or a button goes down (what's
+// under it shown: a name, a cursor).
 function Pointer(o) {
   this.on = o.on; this.ok = o.ok || null; this.slop = o.slop || 6; this.hold = o.hold || 450; this.x = 0; this.y = 0; this.t = 0; this.b = -1;
   const el = o.el || window;
-  if (o.touch) { const T = TOUCH(); if (T) T.onTap(t => { if (t.kind !== "tap" || (this.ok && !this.ok())) return false; this.on(0, t.x, t.y, { pointerType: "touch" }); return true; }); }
+  if (o.touch) { const T = TOUCH(); if (T) T.onTap(t => {   // (a tap: the left button; a hold: the right, for what can be done there)
+    if ((t.kind !== "tap" && t.kind !== "hold") || (this.ok && !this.ok())) return false;
+    this.on(t.kind === "hold" ? 2 : 0, t.x, t.y, { pointerType: "touch" }); return true; }, { hold: true }); }
   if (o.hover) {
-    const every = o.every || 100; let last = 0, hx = 0, hy = 0, due = 0;
-    const tell = () => { if (due) clearTimeout(due); due = 0; last = performance.now(); o.hover(hx, hy); };
-    el.addEventListener("pointermove", e => { if (e.pointerType === "touch" || e.buttons) return; hx = e.clientX; hy = e.clientY;
-      const t = performance.now(); if (t - last >= every) tell(); else if (!due) due = setTimeout(tell, every - (t - last)); });
-    const gone = () => { if (due) { clearTimeout(due); due = 0; } o.hover(null); };
-    el.addEventListener("pointerleave", gone); el.addEventListener("pointerdown", e => { if (e.pointerType !== "touch") gone(); });
+    const every = o.every || 100, again = o.again || 0; let last = 0, hx = 0, hy = 0, due = 0, inside = false;
+    const tell = () => { if (due) clearTimeout(due); due = 0; last = performance.now(); o.hover(hx, hy); if (again && inside) due = setTimeout(tell, again); };
+    el.addEventListener("pointermove", e => { if (e.pointerType === "touch" || e.buttons) return; hx = e.clientX; hy = e.clientY; inside = true;
+      const t = performance.now(); if (t - last >= every) tell(); else if (!due || again) { if (due) clearTimeout(due); due = setTimeout(tell, every - (t - last)); } });
+    const gone = () => { inside = false; if (due) { clearTimeout(due); due = 0; } o.hover(null); };
+    (el === window ? document.documentElement : el).addEventListener("pointerleave", gone); if (el === window) addEventListener("blur", gone);
+    el.addEventListener("pointerdown", e => { if (e.pointerType !== "touch") gone(); });
   }
   el.addEventListener("pointerdown", e => { if (e.pointerType === "touch" || (this.ok && !this.ok())) { this.b = -1; return; } this.b = e.button; this.x = e.clientX; this.y = e.clientY; this.t = performance.now(); });
   el.addEventListener("pointerup", e => {

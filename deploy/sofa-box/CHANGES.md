@@ -9,6 +9,37 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.115
+
+**WYRD's world painted stroke by stroke, and orders one after another.** Each flat face of the houses, the rocks,
+the cobbles and the riftgates now has a tone of its own, a little lighter or darker, warmer or cooler than the one
+beside it, as if each were a stroke of paint. The delver and everyone in the world are lit as softly as the land
+round them. Nothing more is drawn, on any rung.
+
+- **Orders one after another.** Hold Shift as you click and the order waits for the one before it: fell this tree,
+  then that one, then walk home ("Then: …" says what's next). Alt or Ctrl with a click on the ground fights your way
+  there, taking on every foe that comes near on the road; both are in the right-click menu as well ("Fight your way
+  here", "Walk here after"). Moving with the keys or a stick ends the orders, and so does leaving the place they
+  were given in.
+- **A long press on a phone.** Holding a finger still on a tree, a rock, a foe or the ground for half a second
+  opens the menu of what can be done there, even where the drawn stick would start.
+- **What the pointer is on stays true** when the world moves under a still mouse (a tree felled, a foe walking up),
+  and the name goes when the pointer leaves the window.
+- **Gems from the rock.** Mining now and then turns up a gem with the ore: Emberstone (damage), Rootstone (life),
+  Wardstone (armour), Galestone (attack speed) and Starstone (critical chance), about 1 in 100 ores at the start and
+  up to 1 in 17 for a master on the richest rock. Three of a grade (rough, cut, bright) cut into one of the next at
+  the anvil, for Smithing. Found pieces come with thread-knots (more on rarer ones; none on rings and charms), the
+  Loom ties more, and the anvil sets a gem in an empty knot. Salvaging a piece gives its gems back. Old saves carry
+  on as they were.
+- **A choice that can't be made yet says why**: at the anvil, the furnace or a kinstone, a row you can't afford now
+  names the level or the bars it wants, where before it showed nothing.
+
+**For those who make games**: Low3D's `L.facet` paints each face its own tone (baked, no cost a frame), and
+`g3.light({wrap})` gives what moves the same soft wrap as the baked world. `Pointer` makes a touch held still the right
+button (`touch: true`) and tells `hover` again while the mouse rests (`again`). pad.js's `onTap(fn, {hold: true})`
+hears a hold, even where the stick or the look would start. `tools/arcade-stamp.py` gives the arcade's copy of each
+page the shared scripts by what's in them, so a web cache can't hand a new page an old engine.
+
 ## 1.1.113
 
 **WYRD in high summer.** The game has a look of its own now: a warm sun in a blue sky, the land green and gold,

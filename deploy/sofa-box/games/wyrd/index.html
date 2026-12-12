@@ -296,7 +296,19 @@ function hours(skill, o) {
   }
   return t;
 }
-const R = { MAX, SKILLS, SKILL, need, TOTAL, levelOf, into, TIER_LVL, ORES, TREES, GATHER_XP, SMELT_XP, FORGE_XP, BURN_XP, tierFor, swing, chance, NODE, PACK, EMBER_BARS, HEAT_TIER,
+// Gems: Mining's rare find, five kinds (each strengthens one power) in three grades. One sits in a thread-knot, a
+// socket tied into a piece: knots come with what's found (more on the rarer), and the Loom ties more. Three of a grade
+// cut into one of the next at the anvil, for Smithing.
+const GEMS = [{ id: "ember", name: "Emberstone", power: "might", col: 0xff7a3a }, { id: "root", name: "Rootstone", power: "vigor", col: 0x5ad86a },
+  { id: "ward", name: "Wardstone", power: "guard", col: 0x8ab4d8 }, { id: "gale", name: "Galestone", power: "haste", col: 0xd8ecff },
+  { id: "star", name: "Starstone", power: "keen", col: 0xffe27a }];
+const GRADES = ["rough", "cut", "bright"];
+const GEM_POWER = { might: [4, 9, 16], vigor: [12, 28, 50], guard: [4, 9, 16], haste: [2, 4.5, 8], keen: [1.5, 3.5, 6] };   // (each grade, set in a knot)
+const gemChance = (L, tier) => Math.min(0.06, 0.008 + L * 0.0004 + tier * 0.004);   // (each ore mined: about 1 in 100 at the start, 1 in 17 at the top)
+const CUT = { lvl: [8, 30], xp: [40, 140] };          // (rough into cut, cut into bright: the Smithing level, the xp)
+const KNOTS = { weapon: 2, chest: 2, helm: 1, gloves: 1, boots: 1, ring: 0, charm: 0 };   // (the most a piece can hold)
+function knotsFor(slot, r, roll) { const m = KNOTS[slot] || 0; return !m || r === 0 ? 0 : r >= 3 ? m : Math.min(m, Math.floor(roll * (m + 1))); }   // (roll 0..1)
+const R = { MAX, SKILLS, SKILL, need, TOTAL, levelOf, into, TIER_LVL, GEMS, GRADES, GEM_POWER, gemChance, CUT, KNOTS, knotsFor, ORES, TREES, GATHER_XP, SMELT_XP, FORGE_XP, BURN_XP, tierFor, swing, chance, NODE, PACK, EMBER_BARS, HEAT_TIER,
   FIRE, fireCan, TOOL, KIN, KINSHIP, FIND, MASTERY, UNDER, MASTER_POWERS, masteryWeapon, betterDrop, hours };
 if (typeof module !== "undefined" && module.exports) module.exports = R; else root.WyrdRules = R;
 })(typeof window !== "undefined" ? window : globalThis);
@@ -505,9 +517,13 @@ function makeItem(slot, tier, lvl, r, kind) {
     const L = LEGENDS.filter(l => l.k === slot && (!l.kind || l.kind === kind));
     if (L.length) { const l = pick(L); it.n = l.n; if (l.kind) it.kind = l.kind; it.a = l.a.map(x => [x[0], affixVal(x[0], lvl, x[1] * 1.15)]); }
   }
+  const kn = WR.knotsFor(slot, r, ((Math.imul(it.id, 2654435761) >>> 8) & 1023) / 1024); if (kn) it.kn = Array(kn).fill(-1);
   nameItem(it);
   return it;
 }
+const gemName = g => WR.GRADES[g % 3] + " " + WR.GEMS[g / 3 | 0].name;
+const gemLine = g => { const G = WR.GEMS[g / 3 | 0]; return gemName(g) + ": " + AFFIX[G.power].f(WR.GEM_POWER[G.power][g % 3]); };
+function keepGems(it) { if (it.kn) for (const g of it.kn) if (g >= 0) D.gems[g]++; }   // (a piece salvaged gives back what was set in it)
 function nameItem(it) {
   if (it.r === 4 && it.n && LEGENDS.some(l => l.n === it.n)) return it;
   const base = BASES[it.k === "weapon" ? it.kind : it.k][it.tier];
@@ -538,6 +554,7 @@ function itemLines(it) {
   if (it.k === "weapon") out.push(power(it) + " damage · " + KINDS[it.kind].name.toLowerCase());
   else if (it.p) out.push(power(it) + " armour");
   for (const [a, v] of it.a) out.push(AFFIX[a].f(v));
+  if (it.kn) for (const g of it.kn) out.push(g < 0 ? "an empty thread-knot" : gemLine(g));
   if (it.m) out.push(it.k === "weapon" ? "keeps two under your best find, and grows with it" : WR.MASTERY[it.m].perk);
   if (it.up) out.push("tempered +" + it.up);
   return out;
@@ -1454,6 +1471,7 @@ function ensure(d) {
   d.tools = d.tools || { pick: 0, axe: 0 };
   d.kin = d.kin || { have: [], found: [], pet: null, ride: null, seek: {}, at: {} };
   d.mastered = d.mastered || []; d.best = d.best || null;
+  d.gems = d.gems || Array(WR.GEMS.length * 3).fill(0);   // (a gem: kind * 3 + grade)
   d.well = d.well || 0; d.wells = d.wells || {}; d.gates = d.gates || [0]; d.hollow = d.hollow || 0;
   if (!("mantle" in d.gear)) d.gear.mantle = null;
   if (!d.best) for (const it of d.bag.concat(d.stash, [d.gear.weapon])) if (it && it.k === "weapon" && !it.m && WR.betterDrop(d.best, it)) d.best = { p: it.p, lvl: it.lvl, tier: it.tier };
@@ -1471,7 +1489,8 @@ function recalc() {
   heroStale = true;
   const s = { might: 0, vigor: 0, guard: 0, haste: 0, keen: 0, leech: 0, focus: 0, fortune: 0, swift: 0, delve: 0 };
   let armour = 0;
-  for (const k of WORN) { const it = D.gear[k]; if (!it) continue; for (const [a, v] of it.a) s[a] += v; if (k !== "weapon") armour += power(it); }
+  for (const k of WORN) { const it = D.gear[k]; if (!it) continue; for (const [a, v] of it.a) s[a] += v; if (k !== "weapon") armour += power(it);
+    if (it.kn) for (const g of it.kn) if (g >= 0) { const P = WR.GEMS[g / 3 | 0].power; s[P] += WR.GEM_POWER[P][g % 3]; } }
   const wpn = D.gear.weapon, L = D.level;
   s.kind = wpn ? wpn.kind : "blade";
   s.armour = Math.round(armour + s.guard);
@@ -1502,6 +1521,7 @@ function spawnFoe(key, x, z, lvl, elite, boss) {
   return f;
 }
 function enterWorld(kind, fi, place) {
+  stopGoing();                                       // (orders are for the place they were given in)
   if (STREAM && W && W.over) STREAM.free();
   const under = kind !== "town" && place ? place : null;
   const seed = kind === "town" ? 77 : under ? (D.seed + under.seed * 7919 + 13) | 0 : (D.seed + fi * 7919) | 0;
@@ -1548,7 +1568,8 @@ function moveInput() {
     if (input.held("left") || (ar && input.key("aL"))) mx = -1; else if (input.held("right") || (ar && input.key("aR"))) mx = 1;
     if (input.held("up") || (ar && input.key("aU"))) mz = -1; else if (input.held("down") || (ar && input.key("aD"))) mz = 1;
     if (CAM.turn && E.mode === "gl") { CAM.move(mx, mz, WAY); mx = WAY[0]; mz = WAY[1]; }   // (up: away from the eye, however it's turned)
-    if (mx || mz) GO.way.length = 0, GO.thing = null; else if (GO.way.length || GO.thing) { const g = goStep(); mx = g[0]; mz = g[1]; }
+    if (mx || mz) stopGoing();
+    else { goNext(); if (GO.way.length || GO.thing) { const g = goStep(); mx = g[0]; mz = g[1]; } }
   }
   const l = Math.sqrt(mx * mx + mz * mz); if (l > 1) { mx /= l; mz /= l; }
   MV[0] = l < 0.18 ? 0 : mx; MV[1] = l < 0.18 ? 0 : mz;
@@ -1799,6 +1820,9 @@ function workDone(g) {
       let n = 1; if (R() < petHelp("gather")) n++; if (mastered(g.k) && R() < 1 / 6) n++; if (R() * 100 < stat("delve")) n++;
       n = Math.min(n, room);
       (ore ? D.ore : D.logs)[tier] += n; sfx(ore ? "ore" : "log");
+      if (ore && Math.random() < WR.gemChance(lv("mine"), tier)) {   // (its own dice: the play's chances stay as they were)
+        const G = Math.random() * WR.GEMS.length | 0; D.gems[G * 3]++; toast("A rough " + WR.GEMS[G].name + " in the rock", WR.GEMS[G].col); sfx("unseal");
+        burst(nd.x, nd.y + 1.0, nd.z, 12, WR.GEMS[G].col, 4); }
       drop(nd.x, nd.y + 2.6, nd.z, "+" + n + " " + (ore ? ORES[tier] : WR.TREES[tier]), mix(col, 0xffffff, ore ? 0.25 : 0.55)); gainSkill(g.k, WR.GATHER_XP[tier] * n, nd.x, nd.y + 2.1, nd.z);
       burst(nd.x, nd.y + 0.8, nd.z, 8, col, 3); seek(g.k);
       nd.left--;
@@ -2240,7 +2264,7 @@ function landColour(w) {
     return st.ground[v > 0.25 ? 2 : v > -0.2 ? 1 : 0];
   };
 }
-function lightOf(w) { const st = w.st; return { sun: st.sun, sunCol: st.sunCol, amb: st.amb, ground: st.low, fog: st.fog, fogSun: st.fog, top: st.fog, horizon: st.fog }; }
+function lightOf(w) { const st = w.st; return { sun: st.sun, sunCol: st.sunCol, amb: st.amb, ground: st.low, fog: st.fog, fogSun: st.fog, top: st.fog, horizon: st.fog, wrap: PAINT.wrap }; }   // (wrap: the bodies, softly lit as the world is)
 function prepare() {
   if (!W || !E.ready && !E.g3 && !E.flat) return;
   freeGPU();
@@ -2280,7 +2304,7 @@ function airAt(w, x, z) {
 // The art directions (Summer, the game's own look since 1.1.113; #art=ember and #art=grim to compare; #art=was: the look
 // before Summer, neon on dusk). Each is the same world
 // lit and coloured another way: the sun and the sky, the ground and leaves of every region, each region's air, how the
-// picture is graded, and how the light is painted on as each chunk is built (Mesh.light's wrap, mottle and warmth).
+// picture is graded, and how the light is painted on as each chunk is built (Mesh.light's wrap, mottle, warmth and facet; the bodies get the same wrap, from GL.light).
 // Nothing in a frame costs more, on any rung; only the colours change.
 const SKY = { top: 0x14122e, mid: 0x4a2f6a, horizon: 0xff7a7a, haze: 0xffa98c, seed: 9,
   sun: { el: 0.12, size: 0.2, col: 0xfff0c8, low: 0xff6a7a, glow: 0xff7a5a, halo: 1.0, bars: 0xc0507a }, clouds: { n: 22, col: 0x3a2a5a, lit: 0xff9ab0, hi: 0.5, len: 0.7 }, stars: 80,
@@ -2288,11 +2312,11 @@ const SKY = { top: 0x14122e, mid: 0x4a2f6a, horizon: 0xff7a7a, haze: 0xffa98c, s
 // FOGD: where the air begins and is whole, metres from the eye, on the lighter look and the fuller one (near, far each);
 // PAVE: the square's stones
 const FOGD = { near: [28, 38], far: [60, 86] }, PAVE = [0x7a766c, 0x6e6a62, 0x86817a];
-const PAINT = { wrap: 0, mottle: 0, warmth: 0 }, RIFT = { stone: [0x23262e, 0x1a1c22, 0x14161c], line: 0xff2e88 };
+const PAINT = { wrap: 0, mottle: 0, warmth: 0, facet: 0 }, RIFT = { stone: [0x23262e, 0x1a1c22, 0x14161c], line: 0xff2e88 };
 const ARTS = {
   // the boldest: high summer, hand-painted. A strong warm sun, a blue sky in the shade, the land green and gold, soft
   // shading that reaches round each shape, and brushwork in the light
-  summer: { light: { sun: [-0.5, 0.8, 0.45], sunCol: 0xffe2b0, amb: 0x86a4d8, low: 0x5a4632, fog: 0xa6c6e2 }, paint: { wrap: 0.45, mottle: 0.16, warmth: 0.7 },
+  summer: { light: { sun: [-0.5, 0.8, 0.45], sunCol: 0xffe2b0, amb: 0x86a4d8, low: 0x5a4632, fog: 0xa6c6e2 }, paint: { wrap: 0.45, mottle: 0.16, warmth: 0.7, facet: 0.3 },
     sky: { top: 0x2f6cc0, mid: 0x6ea8e4, horizon: 0xcfe6f6, haze: 0xf4ead2, sun: { el: 0.62, size: 0.16, col: 0xfffbe8, low: 0xffe6a8, glow: 0xfff0c4, halo: 0.6, bars: 0xf0f0f0 },
       clouds: { n: 16, col: 0xe4ecf6, lit: 0xffffff, hi: 0.55, len: 0.8 }, stars: 0, ridges: [{ h: 0.06, col: 0x7a9cc4, seed: 4 }, { h: 0.04, col: 0x5f86b0, seed: 8 }] },
     ground: [[0x557a3c, 0x628844, 0x70964e], [0x3c6234, 0x486e3a, 0x547a42], [0x4a6a58, 0x587864, 0x66866e], [0x8c7e62, 0x9a8c6e, 0xa89a7a], [0x5e3e30, 0x6c4836, 0x7a523c], [0x5e5478, 0x6c6286, 0x7a7094]],
@@ -2303,7 +2327,7 @@ const ARTS = {
     hud: { accent: 0xf4e6c2, second: 0xd8562e }, rift: { stone: [0x8a8478, 0x7a7468, 0x6a6458], line: 0x7ad8ff },
     fogd: { near: [40, 42], far: [64, 88] }, pave: [0x6c6152, 0x625848, 0x77695a] },   // (its air is light: it begins past the delver on every rung, or the near ground washes out; it's whole about where drawing stops)
   // a storybook at evening: the sun low and orange, lavender shade, peach haze, everything soft
-  ember: { light: { sun: [-0.72, 0.42, 0.56], sunCol: 0xffae6a, amb: 0x8c7cba, low: 0x5c3c3c, fog: 0xe0a88a }, paint: { wrap: 0.7, mottle: 0.11, warmth: 0.9 },
+  ember: { light: { sun: [-0.72, 0.42, 0.56], sunCol: 0xffae6a, amb: 0x8c7cba, low: 0x5c3c3c, fog: 0xe0a88a }, paint: { wrap: 0.7, mottle: 0.11, warmth: 0.9, facet: 0.24 },
     sky: { top: 0x3c4c96, mid: 0xb688b2, horizon: 0xffc48c, haze: 0xffd6a6, sun: { el: 0.14, size: 0.24, col: 0xfff2d0, low: 0xff9a5a, glow: 0xffa868, halo: 1.1, bars: 0xff8a7a },
       clouds: { n: 20, col: 0x8a6a9a, lit: 0xffb8a0, hi: 0.5, len: 0.8 }, stars: 10, ridges: [{ h: 0.06, col: 0x8a6a8e, seed: 4 }, { h: 0.04, col: 0x6a5078, seed: 8 }] },
     ground: [[0x6a8a3c, 0x7a9a46, 0x8aa850], [0x4a7036, 0x56803c, 0x648e44], [0x56765c, 0x648468, 0x729274], [0xa48a66, 0xb49a72, 0xc4aa80], [0x704434, 0x804e38, 0x90583e], [0x74608c, 0x846e9c, 0x947eac]],
@@ -2312,7 +2336,7 @@ const ARTS = {
     air: { fog: 0xe0a88a, mix: 0.3, far: 1.05, colour: 1.08, warm: [1.1, 1.0, 0.88], cool: [0.94, 0.92, 1.08] }, grade: { gain: 1.06, curve: 0.26, edge: 0.45 },
     hud: { accent: 0xffd8b0, second: 0xd85a6a }, rift: { stone: [0x7a6a70, 0x6a5a62, 0x5a4c54], line: 0xffb070 } },
   // grim and cold, for a dungeon-crawler's dread: moonlight, the colour drained, the lamps the only warmth
-  grim: { light: { sun: [0.3, 0.72, -0.5], sunCol: 0xa4b6d8, amb: 0x3c4664, low: 0x0e0c12, fog: 0x10131c }, paint: { wrap: 0.1, mottle: 0.2, warmth: 0.2 },
+  grim: { light: { sun: [0.3, 0.72, -0.5], sunCol: 0xa4b6d8, amb: 0x3c4664, low: 0x0e0c12, fog: 0x10131c }, paint: { wrap: 0.1, mottle: 0.2, warmth: 0.2, facet: 0.32 },
     sky: { top: 0x04050a, mid: 0x111828, horizon: 0x283246, haze: 0x384256, sun: { el: 0.42, size: 0.12, col: 0xe2eaff, low: 0xb0c0e0, glow: 0x8a9cc0, halo: 0.8, bars: 0x3a4a6a },
       clouds: { n: 14, col: 0x1a2030, lit: 0x5a6a8a, hi: 0.5, len: 0.9 }, stars: 220, ridges: [{ h: 0.06, col: 0x1a2030, seed: 4 }, { h: 0.04, col: 0x10141e, seed: 8 }] },
     ground: [[0x2e3628, 0x363e2e, 0x404834], [0x263224, 0x2e3a2a, 0x364230], [0x283632, 0x30403a, 0x384a42], [0x3e3c36, 0x48463e, 0x524e46], [0x2e2220, 0x382826, 0x42302c], [0x302c38, 0x3a3644, 0x444050]],
@@ -2334,7 +2358,7 @@ if (ART) {
   if (a.hud) { GREEN = a.hud.accent; PINK = a.hud.second; const v = $("view").style; v.setProperty("--green", hex(GREEN)); v.setProperty("--pink", hex(PINK)); }
 }
 // the light a still mesh is lit by as it's built: a place's sun, sky and ground, and how it's painted on
-const stLight = st => ({ sun: st.sun, sunCol: st.sunCol, amb: st.amb, ground: st.low, wrap: PAINT.wrap, mottle: PAINT.mottle, warmth: PAINT.warmth });
+const stLight = st => ({ sun: st.sun, sunCol: st.sunCol, amb: st.amb, ground: st.low, wrap: PAINT.wrap, mottle: PAINT.mottle, warmth: PAINT.warmth, facet: PAINT.facet });
 const BLOOM = { hold: 0.9, from: 0.9, to: 0.985, pure: [0.3, 0.56], power: 0.85, size: 0.25, wide: 0.55 };   // (only what's a light of its own: a lamp, a lit line. What's lit is held under `hold`, so skin and leaves in the sun never glow)
 const TPL = new Map(), NOGPU = { upload: () => null, free() {} };
 const GIVES = { tuft: 0.45, bloom: 0.34, grass: 0.6, fern: 0.75, reeds: 1.7, bramble: 0.8 };   // what gives way to the wind, and the height at which it gives most (Mesh.sway)
@@ -3241,7 +3265,7 @@ function volumes() { synth.volume(save.opts.music / 10, save.opts.sound / 10); }
 // works it (or fights it); the right button opens a menu of what can be done there. Keys to move, click to act (the
 // hybrid): you walk by the keys or a stick, and a click works the thing under the pointer or swings that way. Keys or a
 // controller: the pointer only turns the camera. Auto: point and click where there's a mouse, keys on a box.
-const GO = { way: [], thing: null, act: false, stuck: 0, lx: 0, lz: 0, out: [0, 0] }, ROUTE = new L3.Route({ cell: 0.5, reach: 40 }), PICKG = [0, 0];
+const GO = { way: [], thing: null, act: false, stuck: 0, lx: 0, lz: 0, out: [0, 0], queue: [], fight: null }, ROUTE = new L3.Route({ cell: 0.5, reach: 40 }), PICKG = [0, 0];
 let POP = null;
 function playStyle() {
   const p = save.opts.play;
@@ -3263,19 +3287,43 @@ function goStep() {                                   // the way's next step, as
   if (!GO.way.length) { if (!t) return o; tx = t.x; tz = t.z; }
   const dx = tx - H.x, dz = tz - H.z, l = Math.sqrt(dx * dx + dz * dz) || 1;
   GO.stuck = Math.abs(H.x - GO.lx) + Math.abs(H.z - GO.lz) < 0.004 ? GO.stuck + 1 : 0; GO.lx = H.x; GO.lz = H.z;
-  if (GO.stuck > 90) { GO.way.length = 0; GO.thing = null; GO.stuck = 0; return o; }   // (a second and a half without getting anywhere)
+  if (GO.stuck > 90) { GO.way.length = 0; GO.thing = null; GO.stuck = 0; GO.fight = null; return o; }   // (a second and a half without getting anywhere)
   o[0] = dx / l; o[1] = dz / l; return o;
+}
+// orders one after another (shift and a click: after what's being done), and fighting the way there (alt or ctrl and a
+// click, or "Fight your way here"): any foe that comes near on the way is fought, and then on
+const FIGHTNEAR = 6;
+function stopGoing() { GO.way.length = 0; GO.thing = null; GO.queue.length = 0; GO.fight = null; }
+function busy() { return GO.way.length || GO.thing || H.gather || (H.act && H.act !== "walk"); }
+function goNext() {
+  if (GO.fight && !GO.thing) {                        // fighting the way there: the nearest foe that's near, else on
+    let best = null, bd = FIGHTNEAR * FIGHTNEAR;
+    for (const f of G.foes) { if (f.st === "dead" || f.hidden) continue; const d = dist2(H.x, H.z, f.x, f.z); if (d < bd) { bd = d; best = f; } }
+    if (best) { if (canAct()) goTo(best.x, best.z, best, true, true); return; }
+    if (!GO.way.length && !busy()) { const F = GO.fight; if (dist2(H.x, H.z, F.x, F.z) < 1) GO.fight = null; else goTo(F.x, F.z, null, false, true); }
+    return;
+  }
+  if (GO.fight || !GO.queue.length || busy()) return;
+  const o = GO.queue.shift(); if (o.fight) { GO.fight = { x: o.x, z: o.z }; return; }
+  goTo(o.x, o.z, o.thing, o.act, true);
+}
+function order(o, after) {                            // a click's order: now, or after the ones before it
+  if (after && (busy() || GO.queue.length || GO.fight)) { GO.queue.push(o); G.rings.push({ x: o.x, z: o.z, r: 0.2, grow: 1.6, life: 0.5, col: BONE }); toast((GO.queue.length === 1 ? "Then: " : "Then (" + GO.queue.length + "): ") + o.say, BONE); return; }
+  GO.queue.length = 0; GO.fight = null;
+  if (o.fight) { GO.fight = { x: o.x, z: o.z }; G.rings.push({ x: o.x, z: o.z, r: 0.25, grow: 2.5, life: 0.45, col: RED }); return; }
+  goTo(o.x, o.z, o.thing, o.act);
 }
 function arrive(t) {                                  // at the thing pointed at: work it, or fight it
   H.yaw = Math.atan2(t.x - H.x, t.z - H.z);
   if (t.def) { if (canAct()) startAttack(); }
   else if (GO.act !== false && canAct()) interact(t);
 }
-function goTo(x, z, thing, act) {
+function goTo(x, z, thing, act, keep) {
+  if (!keep) { GO.queue.length = 0; GO.fight = null; }
   GO.thing = thing || null; GO.act = act; GO.stuck = 0;
   if (thing && dist2(H.x, H.z, thing.x, thing.z) < reachOf(thing) * reachOf(thing)) { GO.way.length = 0; GO.thing = null; arrive(thing); return; }
   const way = ROUTE.find(walkable, H.x, H.z, x, z); GO.way.length = 0; for (const p of way) GO.way.push(p);
-  if (!thing) G.rings.push({ x, z, r: 0.25, grow: 2.5, life: 0.35, col: GREEN });
+  if (!thing && !keep) G.rings.push({ x, z, r: 0.25, grow: 2.5, life: 0.35, col: GREEN });
 }
 function pointedAt(cx, cy) {                          // what's under the pointer: {thing} or {x, z} on the ground, or null
   const r = $("view").getBoundingClientRect(), sx = cx - r.left, sy = cy - r.top, w = r.width, h = r.height;
@@ -3296,19 +3344,22 @@ function onPoint(b, cx, cy, e) {
   const p = pointedAt(cx, cy); if (!p) return;
   if (b === 2) {                                      // the right button: what can be done here
     const items = [], t = p.thing;
-    if (t && t.def) items.push({ name: "Attack " + t.def.name, act: () => goTo(t.x, t.z, t, true) });
-    else if (t) items.push({ name: nodeLabel(t).toLowerCase(), act: () => goTo(t.x, t.z, t, true) });
-    items.push({ name: "Walk here", act: () => goTo(p.x, p.z, null, false) });
+    if (t && t.def) items.push({ name: "Attack " + t.def.name, act: () => order({ x: t.x, z: t.z, thing: t, act: true, say: "attack " + t.def.name }) });
+    else if (t) items.push({ name: nodeLabel(t).toLowerCase(), act: () => order({ x: t.x, z: t.z, thing: t, act: true, say: nodeLabel(t).toLowerCase() }) });
+    items.push({ name: "Walk here", act: () => order({ x: p.x, z: p.z, thing: null, act: false, say: "walk" }) });
+    if (!t) items.push({ name: "Fight your way here", act: () => order({ x: p.x, z: p.z, fight: true, say: "fight the way" }) });
+    if (!t && busy()) items.push({ name: "Walk here after", act: () => order({ x: p.x, z: p.z, thing: null, act: false, say: "walk" }, true) });
     if (t && !t.def) items.push({ name: "Look", act: () => toast(t.label || nodeLabel(t), BONE) });
     items.push({ name: "Cancel", act: null });
     if (!POP) POP = new L3.Popup($("view"));
     POP.show(cx, cy, items, t ? thingName(t) : null); return;
   }
   if (b !== 0) return;
-  if (style === "hybrid" && !p.thing && !touch) {               // keys move you; a click swings toward the pointer
+  if (style === "hybrid" && !p.thing && !touch && !(e && (e.shiftKey || e.altKey || e.ctrlKey))) {               // keys move you; a click swings toward the pointer
     H.yaw = Math.atan2(p.x - H.x, p.z - H.z); if (canAct()) startAttack(); return;
   }
-  if (p.thing) goTo(p.thing.x, p.thing.z, p.thing, true); else goTo(p.x, p.z, null, false);
+  const after = !!(e && e.shiftKey), fight = !!(e && (e.altKey || e.ctrlKey)) && !p.thing, t = p.thing;
+  order(fight ? { x: p.x, z: p.z, fight: true, say: "fight the way" } : t ? { x: t.x, z: t.z, thing: t, act: true, say: t.def ? "attack " + t.def.name : nodeLabel(t).toLowerCase() } : { x: p.x, z: p.z, thing: null, act: false, say: "walk" }, after);
 }
 const pointOk = () => state === "play" && !menu.at && !pendingWorld && !E.demo && !AI.on && !!H && !(POP && POP.open);
 // what the mouse rests on: its name by the pointer, the pointer a hand (point and click, and both)
@@ -3322,7 +3373,7 @@ function hoverAt(cx, cy) {
   TIP.textContent = t.def ? "Attack " + t.def.name : nodeLabel(t).toLowerCase(); TIP.hidden = false; placeTip(cx, cy);
 }
 function placeTip(cx, cy) { const r = $("view").getBoundingClientRect(); TIP.style.left = (cx - r.left + 16) + "px"; TIP.style.top = (cy - r.top + 18) + "px"; }
-const pointer = new L3.Pointer({ on: onPoint, ok: pointOk, touch: true, hover: (x, y) => hoverAt(x, y) });
+const pointer = new L3.Pointer({ on: onPoint, ok: pointOk, touch: true, hover: (x, y) => hoverAt(x, y), again: 250 });   // (again: a foe walking under a still pointer)
 
 // ---------------------------------------------------------------- the controller and the keys
 const KEYS = { ArrowUp: "aU", ArrowDown: "aD", ArrowLeft: "aL", ArrowRight: "aR", w: "up", s: "down", a: "left", d: "right", W: "up", S: "down", A: "left", D: "right",
@@ -3551,7 +3602,7 @@ function renderBag() {
   BAG.render();
   const ores = D.ore.map((n, i) => n ? n + " " + ORES[i] : "").filter(Boolean).join(", ") || "none", herbs = D.herbs.map((n, i) => n ? n + " " + HERBS[i] : "").filter(Boolean).join(", ") || "none";
   $("herostats").innerHTML = [["Level", D.level], ["Life", S.hpMax], ["Damage", Math.round(S.dmg)], ["Armour", S.armour], ["Critical", S.crit.toFixed(1) + "%"], ["Coin", D.coin], ["Thread", D.thread], ["Draughts", D.draughts + "/" + maxDraughts()], ["Pack", packCount() + "/" + packMax()], ["Ore", ores],
-    ["Bars", D.bars.map((n, i) => n ? n + " " + ORES[i] : "").filter(Boolean).join(", ") || "none"], ["Logs", D.logs.map((n, i) => n ? n + " " + WR.TREES[i] : "").filter(Boolean).join(", ") || "none"], ["Embers", D.embers], ["Herbs", herbs]]
+    ["Bars", D.bars.map((n, i) => n ? n + " " + ORES[i] : "").filter(Boolean).join(", ") || "none"], ["Logs", D.logs.map((n, i) => n ? n + " " + WR.TREES[i] : "").filter(Boolean).join(", ") || "none"], ["Embers", D.embers], ["Herbs", herbs], ["Gems", D.gems.map((n, g) => n ? n + " " + gemName(g) : "").filter(Boolean).join(", ") || "none"]]
     .map(r => `<span>${r[0]}</span><b>${esc(String(r[1]))}</b>`).join("");
   bagAbout(); return Math.min(menu.i || 0, 29);
 }
@@ -3572,7 +3623,7 @@ function salvageValue(it) { return { ore: 1 + it.r + (it.up >> 1), coin: Math.ro
 function salvageFocused() {
   const i = menu.i, it = D.bag[i]; if (!it) return;
   if (it.m) { sfx("no"); $("bagabout").innerHTML += '<br><span class="worse">Mastery is kept: it can\'t be salvaged.</span>'; return; }
-  const v = salvageValue(it); D.ore[it.tier] += v.ore; D.coin += v.coin; D.bag.splice(i, 1);
+  const v = salvageValue(it); D.ore[it.tier] += v.ore; D.coin += v.coin; keepGems(it); D.bag.splice(i, 1);
   sfx("smash"); store(); renderBag(); menu.focus(i);
   $("bagabout").innerHTML += `<br><span class="better">Salvaged: +${v.ore} ${ORES[it.tier]}, +${v.coin} coin</span>`;
 }
@@ -3597,9 +3648,9 @@ function cost(o) {                                   // can it be paid? (and how
 function pay(o) { if (o.bars) matTake("bars", o.bars[0], o.bars[1]); if (o.logs) matTake("logs", o.logs[0], o.logs[1]); if (o.coin) D.coin -= o.coin; if (o.thread) D.thread -= o.thread; if (o.ore) D.ore[o.ore[0]] -= o.ore[1]; if (o.herbs) { let n = o.herbs; for (let i = 0; i < 6 && n > 0; i++) { const k = Math.min(n, D.herbs[i]); D.herbs[i] -= k; n -= k; } } }
 let SHOP = [];
 function renderShop() {
-  const T = { smith: ["The smith", "Ore from the floors becomes new gear here, and what you wear can be tempered: each step adds a tenth to its power."],
+  const T = { smith: ["The smith", "Ore from the floors becomes new gear here, and what you wear can be tempered: each step adds a tenth to its power. Gems from the rock are cut here, and set in a piece's thread-knots."],
     herbalist: ["The herbalist", "Two herbs of any kind and a little coin make a draught: half your life back, in a moment."],
-    loom: ["The Loom", "Wyrd thread from the deep reweaves a piece: its powers rolled again, or one more power woven in."],
+    loom: ["The Loom", "Wyrd thread from the deep reweaves a piece: its powers rolled again, or one more power woven in, or a thread-knot tied for a gem."],
     stash: ["Your stash", "What's kept here stays in Hearthrim. Ore, bars and logs put by here are still to hand at the furnace and the anvil."],
     furnace: ["The furnace", "Ore into bars, one for one. Silver and better want the heat of an ember: every log you burn leaves one, and one fires five bars."],
     kin: ["The kinstone", "Creatures that take to you are bound here, and a saddle calls a mount. One pet walks with you and gives its help; your mount comes when you call."] }[shopKind];
@@ -3615,7 +3666,13 @@ function renderShop() {
     for (const c of WR.KIN) { if (c.kind !== "mount" || D.kin.have.indexOf(c.id) >= 0 || D.kin.found.indexOf(c.id) >= 0 || lv("summon") < c.lvl) continue;
       SHOP.push({ label: "Make a saddle for a " + c.name, pay: { need: ["smith", c.saddle.smith], bars: [c.saddle.tier, c.saddle.bars], logs: [c.saddle.tier - 1, c.saddle.logs] }, act: () => { D.kin.found.push(c.id); smithXp(c.saddle.tier, c.saddle.bars); toast("Take the saddle to the kinstone", WR.SKILL.summon.col); } }); }
     for (const k of SLOTS) { const it = D.gear[k]; if (!it || it.up >= 5 || it.m) continue; SHOP.push({ label: "Temper " + it.n + " to +" + (it.up + 1), pay: { bars: [it.tier, 1 + it.up], coin: 15 + it.tier * 20 + it.up * 25 }, act: () => { it.up++; recalc(); smithXp(it.tier, it.up); toast(it.n + " is now +" + it.up, GREEN); } }); }
-    const junk = D.bag.filter(it => it.r <= 1); if (junk.length) SHOP.push({ label: "Salvage the " + junk.length + " common and fine pieces in the bag", pay: {}, act: () => { for (const it of junk) { const v = salvageValue(it); D.ore[it.tier] += v.ore; D.coin += v.coin; } D.bag = D.bag.filter(it => it.r > 1); toast("Salvaged " + junk.length + " pieces", GREEN); } });
+    for (let g = 0; g < D.gems.length; g++) { const gr = g % 3; if (gr === 2 || D.gems[g] < 3) continue;   // (three of a grade into one of the next)
+      SHOP.push({ label: "Cut three " + gemName(g).toLowerCase() + "s into one " + WR.GRADES[gr + 1], col: WR.GEMS[g / 3 | 0].col, pay: { need: ["smith", WR.CUT.lvl[gr]] },
+        act: () => { D.gems[g] -= 3; D.gems[g + 1]++; gainSkill("smith", WR.CUT.xp[gr], H.x, H.y + 2.4, H.z); seek("smith"); toast("A " + gemName(g + 1).toLowerCase(), WR.GEMS[g / 3 | 0].col); } }); }
+    for (const k of SLOTS) { const it = D.gear[k], e = it && it.kn ? it.kn.indexOf(-1) : -1; if (e < 0) continue;   // (the best of each kind held, into the first empty knot)
+      for (let G = 0; G < WR.GEMS.length; G++) { let g = -1; for (let gr = 2; gr >= 0; gr--) if (D.gems[G * 3 + gr]) { g = G * 3 + gr; break; } if (g < 0) continue;
+        SHOP.push({ label: "Set a " + gemName(g).toLowerCase() + " in " + it.n, col: WR.GEMS[G].col, pay: { coin: 10 + it.tier * 10 }, act: () => { D.gems[g]--; it.kn[e] = g; recalc(); toast(it.n + ": " + gemLine(g), WR.GEMS[G].col); } }); } }
+    const junk = D.bag.filter(it => it.r <= 1); if (junk.length) SHOP.push({ label: "Salvage the " + junk.length + " common and fine pieces in the bag", pay: {}, act: () => { for (const it of junk) { const v = salvageValue(it); D.ore[it.tier] += v.ore; D.coin += v.coin; keepGems(it); } D.bag = D.bag.filter(it => it.r > 1); toast("Salvaged " + junk.length + " pieces", GREEN); } });
   } else if (shopKind === "herbalist") {
     const room = maxDraughts() - D.draughts;
     SHOP.push({ label: room > 0 ? "Brew a draught (" + D.draughts + "/" + maxDraughts() + ")" : "Your belt is full (" + D.draughts + "/" + maxDraughts() + ")", pay: room > 0 ? { herbs: 2, coin: 8 } : { coin: 1e9 }, act: () => { D.draughts++; } });
@@ -3623,6 +3680,7 @@ function renderShop() {
   } else if (shopKind === "loom") {
     for (const k of SLOTS) { const it = D.gear[k]; if (!it || it.m) continue;
       if (it.a.length && it.r < 4) SHOP.push({ label: "Reweave " + it.n, pay: { thread: 2 + it.r, coin: 10 + it.tier * 15 }, act: () => { reweave(it); toast(it.n, RARITY[it.r].col); } });
+      if ((it.kn || []).length < (WR.KNOTS[k] || 0)) SHOP.push({ label: "Tie a thread-knot into " + it.n + " (a place for a gem)", pay: { thread: 5 + 3 * (it.kn || []).length, coin: 20 + it.tier * 25 }, act: () => { (it.kn || (it.kn = [])).push(-1); toast(it.n + " has a thread-knot", BONE); } });
       if (it.r < 3) SHOP.push({ label: "Weave a power into " + it.n + " (to " + RARITY[it.r + 1].name + ")", pay: { thread: 4 + it.r * 4, coin: 25 + it.tier * 30 }, act: () => { strengthen(it); toast(it.n + " is " + RARITY[it.r].name, RARITY[it.r].col); } }); }
     if (!SHOP.length) SHOP.push({ label: "Nothing worn the Loom can work", pay: { coin: 1e9 }, act: () => {} });
   } else if (shopKind === "furnace") {
@@ -3646,7 +3704,7 @@ function renderShop() {
     D.bag.forEach((it, i) => SHOP.push({ label: "To the stash: " + it.n, pay: {}, col: itemCol(it), act: () => { if (D.stash.length >= 40) { toast("The stash is full", PINK); return; } D.stash.push(D.bag.splice(i, 1)[0]); } }));
     if (!SHOP.length) SHOP.push({ label: "Nothing to move", pay: { coin: 1e9 }, act: () => {} });
   }
-  $("shoplist").innerHTML = SHOP.map((o, i) => { const c = cost(o.pay); return `<div class="item row${c.ok ? "" : " off"}" data-do="do" data-i="${i}"${o.col ? ` style="color:${hex(o.col)}"` : ""}><span>${esc(o.label)}</span><span class="cost">${esc(c.ok || o.pay.coin < 1e9 ? c.text : "")}</span></div>`; }).join("");
+  $("shoplist").innerHTML = SHOP.map((o, i) => { const c = cost(o.pay); return `<div class="item row${c.ok ? "" : " off"}" data-do="do" data-i="${i}"${o.col ? ` style="color:${hex(o.col)}"` : ""}><span>${esc(o.label)}</span><span class="cost">${esc(c.ok || !(o.pay.coin >= 1e9) ? c.text : "")}</span></div>`; }).join("");
   const mats = (kind, names, word) => { const out = []; for (let t = 0; t < 6; t++) { const n = matHave(kind, t); if (n) out.push(n + " " + names[t] + word); } return out; };
   $("shopHave").textContent = shopKind === "kin" ? "Summoning " + lv("summon") + " · " + D.kin.have.length + " of " + WR.KIN.length + " bound"
     : [D.coin + " coin", D.thread + " thread"].concat(mats("ore", ORES, " ore"), mats("bars", ORES, " bars"), mats("logs", WR.TREES, " logs"), D.embers ? [D.embers + " embers"] : [], D.herbs.some(Boolean) ? [D.herbs.reduce((a, b) => a + b, 0) + " herbs"] : []).join(" · ");

@@ -43,8 +43,10 @@
      SofaPad.touch.draw(paint, w, h)    draws them through paint.disc / ring / text into a picture w × h over the
                                          element given to attach(el) (the engines do this); draw2d(ctx, w, h, text)
                                          for a plain 2D canvas
-     SofaPad.touch.onTap(fn)            fn({kind: "tap" | "swipe", x, y, dx, dy, target}) for a touch that missed the
-                                         controls (page pixels); return true when it was taken
+     SofaPad.touch.onTap(fn, o)         fn({kind: "tap" | "swipe", x, y, dx, dy, target}) for a touch that missed the
+                                         controls (page pixels); return true when it was taken. o {hold: true}: told of
+                                         a hold too (kind "hold": still for half a second, told while it's held; taken,
+                                         it's no tap when it lifts)
      SofaPad.touch.tilt(on)             tilting the device moves the left stick (asks first where the browser does,
                                          so call it from a tap); wanted(), can() (a touch screen with a tilt sensor)
      SofaPad.touch.on                   shown now; SofaPad.real(): a controller (not the touch one) is connected */
@@ -192,7 +194,7 @@
   const TILTKEY = "sofa:tilt:" + location.pathname;
 
   const T = {
-    on: false, seen: false, L: null, sets: null, el: null, covered: false, drawnAt: -1e9, placedAt: -1e9, taps: [],
+    on: false, seen: false, L: null, sets: null, el: null, covered: false, drawnAt: -1e9, placedAt: -1e9, taps: [], holds: [],
     pad: TP, ver: 0, coarse: false, setL: {},        // the gamepad itself (a game that reads controllers on its own); ver: changes with every touch
     box: { l: 0, t: 0, w: 1, h: 1 }, ctl: [], stick: null, look: null, s: 1, p2d: null,
     // the game's controls, as data (see the top of this file); a set: one of layout.sets
@@ -229,7 +231,7 @@
       T.drawnAt = now; return true;
     },
     live() { return T.on && !T.covered && performance.now() - T.drawnAt < 300; },
-    onTap(fn) { if (typeof fn === "function") T.taps.push(fn); },
+    onTap(fn, o) { if (typeof fn === "function") { T.taps.push(fn); if (o && o.hold) T.holds.push(fn); } },
     wanted() { return !!tiltWant; },
     tilting() { return tiltOn; },
     tilt(on) {
@@ -430,12 +432,21 @@
       } else if (T.L.look && x >= (A.l + A.r) / 2 && !T.look) role = T.look = { kind: "look", x0: x, y0: y, ox: x, oy: y, dx: 0, dy: 0, t0: performance.now(), far: 0, target: e.target };
     }
     if (!role) role = { kind: "tap", x0: x, y0: y, t0: performance.now(), target: e.target, far: 0 };
+    // still for half a second, off the buttons (where the floating stick or the look would start too): a hold, for
+    // those who asked; taken, that touch steers nothing more and is no tap when it lifts
+    if (T.holds.length && (role.kind === "tap" || role.kind === "stick" || role.kind === "look")) { const r = role, id = e.pointerId; r.hold = setTimeout(() => {
+      if (ptrs.get(id) !== r || r.far >= 12) return;
+      const t = { kind: "hold", x: r.x0, y: r.y0, dx: 0, dy: 0, target: r.target };
+      for (const fn of T.holds) { let took = false; try { took = fn(t); } catch (err) { slip(err); } if (took) { r.held = true; break; } }
+      if (r.held && (r.kind === "stick" || r.kind === "look")) { r.dx = r.dy = 0; axes(); }
+    }, 500); }
     ptrs.set(e.pointerId, role);
     axes();
   }
   function move(e) {
     const role = ptrs.get(e.pointerId); if (!role) return;
     const x = e.clientX, y = e.clientY;
+    if (role.held) return;                           // (a hold that was taken: this touch is done steering)
     if (role.kind === "stick" || role.kind === "look") { stickTo(role, x, y, T.R.stick); role.far = Math.max(role.far, Math.sqrt(role.dx * role.dx + role.dy * role.dy)); }
     else if (role.kind === "dpad") dpadTo(x, y);
     else if (role.kind === "btn") {                  // a thumb rolled onto the next button
@@ -448,14 +459,16 @@
     const role = ptrs.get(e.pointerId); if (!role) return;
     ptrs.delete(e.pointerId);
     const ms = performance.now() - (role.t0 || 0);
+    if (role.hold) clearTimeout(role.hold);
     if (role.kind === "btn") setBtn(role.c.i, false);
     else if (role.kind === "stick" || role.kind === "look") {
       if (role.kind === "stick") T.stick = null; else T.look = null;
       // (a short touch that didn't move, where the stick lives: a tap after all, for a menu or the game drawn there)
-      if (e.type === "pointerup" && role.far < 12 && ms < 350) offer("tap", e.clientX, e.clientY, 0, 0, role.target);
+      if (e.type === "pointerup" && role.far < 12 && ms < 350 && !role.held) offer("tap", e.clientX, e.clientY, 0, 0, role.target);
     }
     else if (role.kind === "dpad") { if (T.dpadAt >= 0) setBtn(DIRB[DIRN[T.dpadAt]], false); T.dpadAt = -1; }
-    else if (e.type === "pointerup") {
+    if (role.kind === "tap" && role.held) { /* (a hold that was taken: no tap) */ }
+    else if (role.kind === "tap" && e.type === "pointerup") {
       const dx = e.clientX - role.x0, dy = e.clientY - role.y0, d = Math.sqrt(dx * dx + dy * dy);
       const kind = role.far < 16 && d < 16 && ms < 600 ? "tap" : d > 28 && ms < 700 ? "swipe" : null;
       if (kind) offer(kind, e.clientX, e.clientY, dx, dy, role.target);

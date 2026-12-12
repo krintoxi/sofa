@@ -814,6 +814,44 @@ console.log(JSON.stringify(out));
         self.assertTrue(re.search(r"E\.demo = /demo/\.test\(H\)", self.read("low3d.js")))
 
 
+class TheArcadeCopy(unittest.TestCase):
+    """The site's copy of the games: every page names the shared scripts by what's in them, so a web cache can't
+    pair a new page with an old engine, whichever way the page is reached."""
+
+    def test_stamped_by_content_and_only_once(self):
+        tool = os.path.join(os.path.dirname(BOX), os.pardir, "tools", "arcade-stamp.py")
+        spec = importlib.util.spec_from_file_location("arcade_stamp", tool); mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        with tempfile.TemporaryDirectory() as play:
+            for name, body in (("pad.js", "pad"), ("low3d.js", "low3d one")):
+                with open(os.path.join(play, name), "w") as f: f.write(body)
+            os.makedirs(os.path.join(play, "game")); os.makedirs(os.path.join(play, "notes"))
+            page = os.path.join(play, "game", "index.html")
+            with open(page, "w") as f:
+                f.write('<script src="../pad.js"></script>\n<script defer src="../low3d.js?v=1.1.113"></script>\n'
+                        '<script src="../other.js"></script>\n<script src="own.js"></script>\n<p>../low3d.js</p>\n')
+            def read():
+                with open(page) as f: return f.read()
+            pages, changed = mod.stamp(play, check=True)
+            self.assertEqual((pages, len(changed)), (1, 2))                          # (a check changes nothing)
+            self.assertIn('src="../pad.js"', read())
+            mod.stamp(play)
+            text = read()
+            import hashlib
+            v = lambda b: hashlib.sha256(b.encode()).hexdigest()[:10]
+            self.assertIn('<script src="../pad.js?v=' + v("pad") + '"></script>', text)
+            self.assertIn('<script defer src="../low3d.js?v=' + v("low3d one") + '"></script>', text)
+            for kept in ('<script src="../other.js"></script>', '<script src="own.js"></script>', "<p>../low3d.js</p>"):
+                self.assertIn(kept, text)                                            # (not a shared script of the copy)
+            self.assertEqual(mod.stamp(play), (1, []))                               # (twice: nothing more)
+            with open(os.path.join(play, "low3d.js"), "w") as f: f.write("low3d two")
+            import contextlib, io
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(mod.main([play, "--check"]), 1)                     # (a new engine: the page is out of date)
+                mod.stamp(play)
+                self.assertIn("low3d.js?v=" + v("low3d two"), read())
+                self.assertEqual(mod.main([play, "--check"]), 0)
+
+
 class TheEngine(unittest.TestCase):
     """Low3D (games/low3d.js), the box's own game engine: offline, on the controller, and the drawing each box gets."""
     GAMES = os.path.join(BOX, "games")
@@ -1060,10 +1098,16 @@ const hs2 = {}, el2 = { addEventListener: (k, f) => { hs2[k] = f; } }, got2 = []
 new L.Pointer({ el: el2, touch: true, on: (b, x, y, e) => got2.push([b, x, y, e && e.pointerType]), ok: () => !menu, hover: (x, y) => seen.push(x == null ? null : [x, y]) });
 const tap = t => taps.map(fn => fn(t));
 out.tapTaken = tap({ kind: "tap", x: 30, y: 40 }); tap({ kind: "swipe", x: 1, y: 1, dx: 50, dy: 0 }); menu = true; tap({ kind: "tap", x: 9, y: 9 }); menu = false;
+tap({ kind: "hold", x: 3, y: 4 });
 out.taps = got2;
 const mv = (x, y, o) => hs2.pointermove(Object.assign({ pointerType: "mouse", buttons: 0, clientX: x, clientY: y }, o));
 clock = 10000; mv(5, 5); clock += 30; mv(6, 6); clock += 120; mv(7, 7); mv(8, 8, { buttons: 1 }); mv(9, 9, { pointerType: "touch" }); hs2.pointerleave({});
 out.hover = seen;
+// facet: each flat face a tone of its own, a quad's two halves the same; none asked, none given
+const faces = fa => { const m = new L.Mesh(64); m.box(3, 0, 7, 2, 2, 2, 0x808080, 0x808080); m.light({ sun: [-0.5, 0.8, 0.45], sunCol: 0xffe2b0, amb: 0x86a4d8, ground: 0x5a4632, facet: fa });
+  const f = []; for (let i = 0; i < m.n; i += 3) f.push(m.u8[i * 20 + 16] * 65536 + m.u8[i * 20 + 17] * 256 + m.u8[i * 20 + 18]); return f; };
+const f0 = faces(0), f3 = faces(0.3);
+out.facetHalves = f3.every((c, i) => i % 2 === 0 || c === f3[i - 1]); out.facetChanged = f3.filter((c, i) => c !== f0[i]).length; out.facetSides = new Set(f3.filter((c, i) => i % 2 === 0)).size;
 out.presets = L.PRESETS;
 // the painted light
 const lit = Lx => { const m = new L.Mesh(64); m.box(0, 0, 0, 2, 2, 2, 0x808080); m.light(Object.assign({ sun: [0.3, 1, 0.4], sunCol: 0xffe0c0, amb: 0x6070a0, ground: 0x403020 }, Lx)); return Array.from(m.u8.slice(0, m.n * 20)); };
@@ -1086,7 +1130,8 @@ console.log(JSON.stringify(out));
         self.assertEqual(out["shut"], "near"); self.assertTrue(out["shutNear"])        # (shut in: as near as can be stood)
         self.assertEqual(out["clicks"], [[0, 103, 101], [2, 50, 60]])                  # (the drag, the long press, touch and the menu's: none)
         self.assertFalse(out["menuKept"]); self.assertTrue(out["gameKept"])
-        self.assertEqual(out["tapTaken"], [True]); self.assertEqual(out["taps"], [[0, 30, 40, "touch"]])   # (the swipe and the tap behind a menu: not taken)
+        self.assertEqual(out["tapTaken"], [True]); self.assertEqual(out["taps"], [[0, 30, 40, "touch"], [2, 3, 4, "touch"]])   # (the swipe and the tap behind a menu: not taken; a hold: the right button)
+        self.assertTrue(out["facetHalves"]); self.assertGreater(out["facetChanged"], 0); self.assertEqual(out["facetSides"], 6)
         self.assertEqual(out["hover"], [[5, 5], [7, 7], None])                         # (30 ms after the last: wait; a drag and a finger: not hovering)
         self.assertEqual(out["presets"], {"low": 4, "medium": 6, "high": 7, "ultra": 8})
         self.assertTrue(out["offSame"]); self.assertEqual(out["wrap"], [True, 0]); self.assertEqual(out["mottle"], [True, True])
@@ -2178,6 +2223,33 @@ class TheWyrd(unittest.TestCase):
         return json.loads(r.stdout), page
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_gems_from_the_rock_and_thread_knots(self):
+        """Mining's rare find: five gems, each one power, in three grades that each give more; found more often as the
+        miner learns and the ore is richer, never more than 1 in 17; knots on the rarer pieces, none on rings and charms
+        or a common piece, all a slot can hold on an epic or a legend. Old saves load with no gems, and a piece without
+        knots is as it was."""
+        out, page = self.rules(r"""
+out.gems = R.GEMS.map(g => g.id); out.powers = R.GEMS.map(g => g.power); out.grades = R.GRADES;
+out.rising = Object.values(R.GEM_POWER).every(v => v[0] < v[1] && v[1] < v[2]);
+out.chance = [R.gemChance(1, 0), R.gemChance(40, 2), R.gemChance(75, 5), R.gemChance(99, 9)];
+out.knots = { common: R.knotsFor("weapon", 0, 0.99), fineLow: R.knotsFor("weapon", 1, 0), fineHigh: R.knotsFor("weapon", 1, 0.99), epic: R.knotsFor("chest", 3, 0),
+  legend: R.knotsFor("weapon", 4, 0), helmEpic: R.knotsFor("helm", 3, 0.5), ring: R.knotsFor("ring", 4, 0.99), charm: R.knotsFor("charm", 3, 0.99) };
+out.cut = R.CUT;""")
+        self.assertEqual(out["gems"], ["ember", "root", "ward", "gale", "star"])
+        self.assertEqual(out["powers"], ["might", "vigor", "guard", "haste", "keen"])
+        self.assertEqual(out["grades"], ["rough", "cut", "bright"]); self.assertTrue(out["rising"])
+        c = out["chance"]; self.assertAlmostEqual(c[0], 0.0084, places=4); self.assertTrue(c[0] < c[1] < c[2] <= 0.06); self.assertEqual(c[3], 0.06)
+        self.assertEqual(out["knots"], {"common": 0, "fineLow": 0, "fineHigh": 2, "epic": 2, "legend": 2, "helmEpic": 1, "ring": 0, "charm": 0})
+        self.assertEqual(out["cut"], {"lvl": [8, 30], "xp": [40, 140]})
+        for part in ("d.gems = d.gems || Array(WR.GEMS.length * 3).fill(0);",            # (an old save: no gems yet)
+                     "if (it.kn) for (const g of it.kn) if (g >= 0)",                      # (a piece without knots: as it was)
+                     "Math.random() < WR.gemChance(lv(\"mine\"), tier)",               # (its own dice: the play's chances don't move)
+                     "keepGems(it); D.bag.splice(i, 1);", "D.coin += v.coin; keepGems(it); }",   # (salvage gives the gems back)
+                     "Tie a thread-knot into ", "Cut three ", "Set a ",
+                     'c.ok || !(o.pay.coin >= 1e9) ? c.text : ""'):                       # (a row that can't be paid says what's missing)
+            self.assertIn(part, page)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_five_skills_to_75_in_hours(self):
         """The curve: 75 is the top, each level costs more than the last, the six kinds of ore and tree open on the way,
         and a skill takes hours at a steady pace, not days: the gathering ones about three, the ones that use up what
@@ -2544,13 +2616,22 @@ out.plain = /still: \(\) => mk\(STILL_VS, STILL_FS, ""\)/.test(src);
             page = f.read()
         for part in ("ART = ARTHASH ? ARTS[ARTHASH[1]] || null : ARTS.summer", "const FOGD = { near: [28, 38], far: [60, 86] }, PAVE = [",
                      "fogd: { near: [40, 42], far: [64, 88] }", "FOGD.near[rich() ? 1 : 0]", "U.shade(PAVE[",
-                     '(style === "direct" && !touch)', "new L3.Pointer({ on: onPoint, ok: pointOk, touch: true, hover: (x, y) => hoverAt(x, y) })",
+                     '(style === "direct" && !touch)', "new L3.Pointer({ on: onPoint, ok: pointOk, touch: true, hover: (x, y) => hoverAt(x, y), again: 250 })",
                      "if (TIPON && !pointOk()) hoverAt(null);"):
             self.assertIn(part, page)
         self.assertNotIn("(rich() ? 38 : 28)", page)                       # (the air's distances only from FOGD)
+        # pass 3: each face its own tone and the bodies softly lit; orders one after another and fighting the way there
+        for part in ("facet: 0.3 }", "facet: PAINT.facet", "wrap: PAINT.wrap }", "const FIGHTNEAR = 6;", "function order(o, after)",
+                     "const after = !!(e && e.shiftKey), fight = !!(e && (e.altKey || e.ctrlKey)) && !p.thing",
+                     '"Fight your way here"', "  stopGoing();                                       // (orders are for the place they were given in)", "if (mx || mz) stopGoing();"):
+            self.assertIn(part, page)
         with open(os.path.join(BOX, "games", "maker", "index.html"), encoding="utf-8") as f:
             maker = f.read()
         self.assertIn('{ id: "mouse", name: "point and click" }', maker)
+        with open(os.path.join(BOX, "games", "pad.js"), encoding="utf-8") as f:
+            pad = f.read()
+        self.assertIn("if (o && o.hold) T.holds.push(fn);", pad)                # (a hold only for those who asked: Sky Hop's taps unchanged)
+        self.assertIn('if (role.kind === "tap" && role.held)', pad)
 
 
 class TheStreets(unittest.TestCase):
