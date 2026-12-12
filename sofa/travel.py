@@ -105,6 +105,7 @@ def _make(item, k):
     for with_subs in (True, False):                  # a broken subtitle file mustn't sink the whole copy
         proc = subprocess.Popen(_command(item, info, part, with_subs), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         for line in proc.stdout:
+            loops.moving(within=loops.WORK)
             m = re.match(r"out_time_(?:us|ms)=(\d+)", line.strip())
             if m and total:
                 with _lock:
@@ -133,6 +134,7 @@ def _loop():
     _prune()
     pruned = time.time()
     while True:
+        loops.moving(within=3600 + loops.WORK)
         _wake.wait(3600)
         _wake.clear()
         if time.time() - pruned > 86400:
@@ -144,7 +146,9 @@ def _loop():
             if not item:
                 break
             while media.should_wait():               # someone is watching something converted live: they come first
+                loops.moving(within=600)
                 time.sleep(20)
+            loops.moving(within=loops.WORK)
             k = _key(item)
             with _lock:
                 _jobs[k]["state"] = "working"

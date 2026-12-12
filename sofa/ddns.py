@@ -100,6 +100,7 @@ def _loop():
     time.sleep(20)
     while True:
         update()
+        loops.moving(within=600 + 600)
         time.sleep(600)
 
 

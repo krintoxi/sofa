@@ -233,6 +233,7 @@ def _renew_loop():
                 obtain()
         except Exception as exc:
             _state["error"] = str(exc)[:300]
+        loops.moving(within=6 * 3600 + 3600)
         time.sleep(6 * 3600 if not _state["error"] else 3600)
 
 

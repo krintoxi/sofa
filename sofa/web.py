@@ -413,7 +413,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({"ok": True, "name": config.get("name"), "version": __version__})
             return self.json({"ok": True, "name": config.get("name"), "version": __version__,
                               "uptime": int(time.time() - STARTED), "library": LIBRARY.counts(),
-                              **({"came_back": back} if (back := loops.times()) else {})})   # loops that ended with an error
+                              **({"came_back": back} if (back := loops.times()) else {}),    # loops that ended with an error
+                              **({"stuck": stuck} if (stuck := loops.stuck()) else {})})     # ...and ones past their time
         m = re.match(r"^/s/([\w-]{6,64})/?$", path)
         if m:
             return self.visitor_entry(m.group(1))

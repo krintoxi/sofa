@@ -139,6 +139,7 @@ def _loop(library):
         store.log("error", "Scrubbing previews: %s" % exc)
     time.sleep(60)
     while True:
+        loops.moving(within=300 + loops.WORK)
         item = _next(library) if config.get("trickplay") and media.tool("ffmpeg") else None
         if not item:
             _wake.wait(300)

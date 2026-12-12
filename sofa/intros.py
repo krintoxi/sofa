@@ -180,6 +180,7 @@ def analyze_season(episodes):
     def fp(ep, where):
         key = (ep["id"], where)
         if key not in prints:
+            loops.moving(within=loops.WORK)              # (an episode at a time: a whole season takes longer)
             d = durations[ep["id"]]
             if where == "start":
                 prints[key] = fingerprint(ep["path"], 0, min(INTRO_WINDOW, d * 0.4)) + (0.0,)
@@ -296,17 +297,21 @@ def _loop(library):
                 while _urgent:                           # what people are watching first, busy or not
                     key = _urgent.pop(0)
                     if key in seasons:
+                        loops.moving(within=loops.WORK)
                         _analyze(key, *seasons[key])
                 for key, (sig, eps) in seasons.items():
                     if _urgent:
                         break                            # someone started something: go back and do that first
                     while (media.should_wait() or not machine.heavy_ok()) and not _urgent:
+                        loops.moving(within=600)
                         time.sleep(30)
+                    loops.moving(within=loops.WORK)
                     _analyze(key, sig, eps)
                 if _urgent:
                     continue
         except Exception as exc:
             store.log("error", "Intro finder: %s" % exc)
+        loops.moving(within=1800 + loops.WORK)
         _wake.wait(1800)
 
 

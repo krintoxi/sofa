@@ -52,6 +52,7 @@ def _watch():
                 _warm()
         except Exception as exc:   # keep watching whatever happens
             store.log("error", "Library watcher: %s" % exc)
+        loops.moving(within=INTERVAL + loops.WORK)  # (a big library's scan, with its pictures, takes a while)
         time.sleep(INTERVAL)
 
 
@@ -89,6 +90,7 @@ def _prober():
     (LIBRARY.refresh), not file by file: each change makes every open app fetch the list again."""
     unreadable, waiting, told = set(), set(), time.time()
     while True:
+        loops.moving(within=300 + 3600)           # (the longest rest below; a batch of files read well inside it)
         if not media.tool("ffprobe"):
             time.sleep(300)
             continue

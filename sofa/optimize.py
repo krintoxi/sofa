@@ -407,6 +407,7 @@ def convert(path, item_id=None, source=None):
         with _lock:
             _current["proc"] = proc
         for line in proc.stdout:
+            loops.moving(within=loops.WORK)              # (ffmpeg says how far it is twice a second)
             m = re.match(r"out_time_(?:us|ms)=(\d+)", line.strip())
             if m and total:
                 with _lock:
@@ -496,9 +497,11 @@ def _loop():
     except Exception as exc:
         store.log("error", "Trying conversions again: %s" % exc)
     while True:
+        loops.moving(within=60 + loops.WORK)
         _wake.wait(60)
         _wake.clear()
         while media.tool("ffmpeg"):
+            loops.moving(within=600 + loops.WORK)        # (the longest wait below, and a conversion's first steps)
             if media.should_wait():               # someone is watching something converted live: they come first
                 with _lock:
                     _current["waiting"] = True

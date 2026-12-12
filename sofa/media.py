@@ -1108,6 +1108,7 @@ def stop_all():
 
 def _hls_reaper():
     while True:
+        loops.moving(within=600)
         time.sleep(30)
         with _hls_lock:
             idle = [sid for sid, s in _hls.items() if time.time() - s["seen"] > HLS_IDLE]

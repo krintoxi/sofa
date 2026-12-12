@@ -311,6 +311,7 @@ def _loop():
                 drop_removed()
         except Exception:
             pass
+        loops.moving(within=86400 + 3600)
         time.sleep(86400)
 
 

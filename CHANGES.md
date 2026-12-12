@@ -8,6 +8,20 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
 
 
+## 1.5.58 (2026-12-12)
+
+- **A background loop that stops moving without ending is noticed.** 1.5.57 starts a loop again when an error ends
+  it; one can also get stuck without an error, waiting on a drive or a website that never answers, or on an ffmpeg
+  that stopped making progress. Each loop now says when it moves on, with the longest it may take before it says so
+  again (its rest and its work: ten minutes for the recordings' and the TV announcer's, two hours between ffmpeg's
+  progress lines for a conversion, a day and an hour for the apps list). Once a minute Sofa looks; one that's past
+  its time goes on the activity list once, with where in Sofa's code it waits (the whole stack goes in the server's
+  log), and again when it moves. Nothing is started beside it: a stuck thread can't be stopped from outside, and two
+  converters would write the same file; restarting Sofa starts it afresh. A copy made ahead that's paused for
+  someone watching counts as moving; so does a computer that slept (every loop's time moves on by as long). The SSDP
+  listener, the HTTPS listener and Bonjour wait on purpose and aren't judged.
+- `/healthz`, signed in, also names the loops past their time (`stuck`), without where they wait.
+
 ## 1.5.57 (2026-12-12)
 
 - **Sofa's background work starts again by itself when an error stops it.** Sofa does its steady work in loops that

@@ -185,6 +185,7 @@ def _loop():
                 make()
         except Exception as exc:
             store.log("error", "Backup failed: %s" % exc)
+        loops.moving(within=300 + 3600)
         time.sleep(300)
 
 

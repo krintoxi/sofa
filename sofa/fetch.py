@@ -462,6 +462,7 @@ def _run_one(job):
         with _lock:
             _current["proc"] = proc
         for line in proc.stdout:
+            loops.moving(within=loops.WORK)
             line = line.strip()
             m = PROGRESS.search(line)
             t = TITLE.match(line)
@@ -535,6 +536,7 @@ def _loop():
     store.ex("UPDATE downloads SET state = 'queued' WHERE state = 'working'")      # interrupted by a restart
     shutil.rmtree(STAGING, ignore_errors=True)
     while True:
+        loops.moving(within=300 + loops.WORK)
         _wake.wait(300)
         _wake.clear()
         try:
@@ -542,6 +544,7 @@ def _loop():
         except Exception:
             pass
         while tool():
+            loops.moving(within=loops.WORK)
             if media.should_wait():
                 with _lock:
                     _current["waiting"] = True

@@ -572,6 +572,7 @@ def _loop():
                 tick()
         except Exception as exc:
             store.log("error", "Recording: %s" % exc)
+        loops.moving(within=600)
         time.sleep(TICK)
 
 

@@ -257,7 +257,9 @@ def seconds_until(hhmm, now=None):
 
 def _nightly():
     while True:
-        time.sleep(seconds_until(config.get("demo_reset")))
+        rest = seconds_until(config.get("demo_reset"))
+        loops.moving(within=rest + 3600)
+        time.sleep(rest)
         try:
             reset()
         except Exception as exc:

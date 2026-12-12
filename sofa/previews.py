@@ -223,6 +223,7 @@ def _loop(library):
     time.sleep(90)                  # let the library be read first
     pruned = 0
     while True:
+        loops.moving(within=300 + loops.WORK)
         item = None
         try:
             if config.get("previews") and media.tool("ffmpeg") and library.generated:

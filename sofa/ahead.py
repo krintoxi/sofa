@@ -338,12 +338,16 @@ def make(row, item, busy=None, tick=0.5):
     err = []
     threading.Thread(target=lambda: err.append(proc.stderr.read()), daemon=True).start()
     try:
+        last = None
         while proc.poll() is None:
             wait = bool(busy())
             if wait != _current.get("paused"):
                 _pause(proc, wait)
                 with _lock:
                     _current["paused"] = wait
+            if wait or _current.get("progress") != last:   # paused for someone watching, or ffmpeg moving on
+                last = _current.get("progress")
+                loops.moving(within=loops.WORK)
             time.sleep(tick)
     finally:
         if proc.poll() is None:
@@ -476,6 +480,7 @@ def may_run():
 def _loop(library):
     swept = 0.0
     while True:
+        loops.moving(within=300 + loops.WORK)
         if time.time() - swept > 300:
             try:
                 sweep(library)

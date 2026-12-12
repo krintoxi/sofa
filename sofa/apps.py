@@ -118,6 +118,7 @@ def _loop():
                 fetch()
             except Exception:
                 pass
+        loops.moving(within=24 * 3600 + 3600)
         time.sleep(24 * 3600)
 
 

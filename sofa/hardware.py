@@ -466,8 +466,10 @@ def give_back(collect=False):
 def _give_back_now_and_then():
     """Every half minute; every other minute after the cycle collector (what a request leaves in a cycle waited for
     it: Sofa on a Sofa Box grew a little with every visit, 31 to 38 MB in eight evenings' worth on a 1 GB stand-in)."""
+    from . import loops
     n = 0
     while True:
+        loops.moving(within=600)
         time.sleep(30)
         n += 1
         give_back(collect=n % 4 == 0)

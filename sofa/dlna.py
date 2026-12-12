@@ -485,6 +485,7 @@ def _announcer():
                 pass
         if config.get("dlna"):
             notify()
+        loops.moving(within=600)
         time.sleep(60)
 
 

@@ -1437,6 +1437,7 @@ def _check_loop():
             n = 0
             store.log("error", "Live TV channel check: %s" % exc)
         _check_wake.clear()
+        loops.moving(within=300 + 1800)
         _check_wake.wait(20 if n and not cut_off() else 300)
 
 
@@ -1453,6 +1454,7 @@ def _loop():
             guide.refresh()
         except Exception as exc:
             store.log("error", "Live TV's guide: %s" % exc)
+        loops.moving(within=3600 + loops.WORK)
         time.sleep(3600)
 
 

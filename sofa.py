@@ -137,7 +137,7 @@ if __name__ == "__main__" and sys.argv[1:2] == ["serve"]:
     finish_swap()
     watch_update()
 
-from sofa import __version__, apps, auth, awake, ddns, demo, tls, upnp, backup, children, config, discovery, dlna, dvr, organizer, store, updater, watcher, web, windows  # noqa: E402
+from sofa import __version__, apps, auth, awake, ddns, demo, tls, upnp, backup, children, config, discovery, dlna, dvr, loops, organizer, store, updater, watcher, web, windows  # noqa: E402
 from sofa.library import LIBRARY  # noqa: E402
 
 windows.retry_file_moves()          # (Windows only: see sofa/windows.py)
@@ -238,6 +238,7 @@ def main(argv):
         parts = (dlna.start, discovery.start, watcher.start, apps.start, awake.start, tls.start, ddns.start, upnp.start)
         if config.demo_on():       # the public demo: nothing for a home network, nothing fetched for one (sofa/demo.py)
             parts = (watcher.start, demo.start)
+        parts += (loops.watch,)    # each background loop still moving (sofa/loops.py)
         for part in parts:
             try:
                 part()

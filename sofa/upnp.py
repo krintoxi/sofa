@@ -132,6 +132,7 @@ def refresh_loop():
     while True:
         if config.get("upnp") and config.get("https") != "off":
             open_ports()
+        loops.moving(within=6 * 3600 + 3600)
         time.sleep(6 * 3600)
 
 

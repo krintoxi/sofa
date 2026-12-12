@@ -425,6 +425,7 @@ def _loop():
                     s.get("latest") or "newer", container_note() if in_container() else "Update it from the Server page."))
         except Exception:
             pass
+        loops.moving(within=CHECK_EVERY + 3600)
         time.sleep(CHECK_EVERY)
 
 
