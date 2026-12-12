@@ -1212,6 +1212,30 @@ html { overflow-x: clip; } .hero { overflow: hidden; }
 #pageFilter { flex: 0 1 340px; min-width: 200px; padding: 9px 14px; border-radius: 999px; border: 1px solid var(--line);
   background: rgba(var(--slate-rgb), .7); color: var(--paper); font: inherit; font-size: 14px; }
 #pageFilter:focus { outline: none; border-color: var(--amber); }
+/* Movies and Shows on a phone: the box, Surprise me and "Sort and filter" on one row, the rest under it when it's open
+   (app.js filterTools). On a bigger screen the button isn't there and its rows sit in the line as before. */
+.tools-btn, .tools-more .sort-here { display: none; }
+.tools-more { display: contents; }
+.tools-n { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--amber); color: var(--ink); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.no-match .link-btn { padding: 4px 10px; color: var(--paper); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 760px) {
+  html:not(.tv):not(.box) .lib-page .page-head { margin-bottom: 18px; gap: 6px 16px; }
+  html:not(.tv):not(.box) .lib-page .page-head > .sorter { display: none; }
+  html:not(.tv):not(.box) .lib-page .genre-chips { margin: -6px 0 12px; }
+  html:not(.tv):not(.box) .lib-page .filter-tools { gap: 8px; margin: 0 0 18px; }
+  html:not(.tv):not(.box) .lib-page #pageFilter { flex: 1 1 0; min-width: 0; }
+  html:not(.tv):not(.box) .lib-page .filter-tools > .btn { order: 1; position: relative; flex: none; width: 42px; height: 42px; padding: 0; justify-content: center; }
+  html:not(.tv):not(.box) .lib-page .filter-tools > .btn svg { width: 20px; height: 20px; }
+  html:not(.tv):not(.box) .lib-page .filter-tools > .btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  html:not(.tv):not(.box) .lib-page .filter-tools > .tools-btn { order: 2; display: inline-flex; }
+  html:not(.tv):not(.box) .lib-page .filter-tools.open > .tools-btn { background: var(--paper); color: var(--ink); }
+  html:not(.tv):not(.box) .lib-page .tools-more { order: 3; display: none; flex-basis: 100%; gap: 10px; justify-items: start; }
+  html:not(.tv):not(.box) .lib-page .filter-tools.open .tools-more { display: grid; }
+  html:not(.tv):not(.box) .lib-page .tools-more .sort-here { display: flex; }
+  html:not(.tv):not(.box) .lib-page .tools-more .sorter { margin: 0; max-width: 100%; flex-wrap: wrap; overflow: visible; border-radius: 21px; }
+  html:not(.tv):not(.box) .lib-page .tools-more .sorter button { flex: none; white-space: nowrap; }
+}
 .tv #pageFilter:focus { outline: 4px solid var(--amber); outline-offset: 2px; }
 .warn-box { margin: 14px 0; padding: 14px 16px; border-radius: 14px; background: rgba(229, 72, 77, .12); border: 1px solid rgba(229, 72, 77, .35); }
 .warn-box p { margin: 6px 0 12px; color: var(--soft); font-size: 14px; }

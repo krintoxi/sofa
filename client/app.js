@@ -1219,7 +1219,7 @@ const detailsBox = (id, open) => `<section class="file-details${open ? "" : " in
 /* Filters on the Shows and Movies pages: a genre, what you've watched, and a box that matches names,
    genres, networks, studios, collections and years. A genre also lists titles with its name in the title
    (Adventure Time under Adventure), apart, since the services don't always file them there. */
-let pageFilter = "", seenFilter = "all", filterPage = "";
+let pageFilter = "", seenFilter = "all", filterPage = "", toolsOpen = false;
 const SEEN = { all: "All", new: "Not started", watching: "Watching", done: "Watched" };
 function seenState(x) {
   if (x.seasons) {
@@ -1233,12 +1233,20 @@ function filterMatch(x, q) {
   return [x.name, x.title, x.network, x.studio, x.collection, String(yearOf(x) || "")].concat(x.genres || [])
     .some(v => fold(v).includes(q));
 }
-function filterTools(kind) {
-  const seen = seenFilter;
-  return `<div class="filter-tools"><button class="btn" data-surprise="${kind}">${icon("i-shuffle")}Surprise me</button><input id="pageFilter" type="search" placeholder="Filter by name, genre, network or year" aria-label="Filter ${kind}" value="${esc(pageFilter)}" autocomplete="off">
-    <div class="sorter" role="group" aria-label="What you've watched">${Object.keys(SEEN).map(k =>
-      `<button data-seen="${k}" aria-pressed="${k === seen}">${SEEN[k]}</button>`).join("")}</div>${langChips(kind === "shows" ? shows : movies)}</div>`;
+/* On a phone these took most of the first screen (the sort, a box, what you've watched and the audio, a row each, under
+   the genres: at 375 x 667 the first poster started 525 px down, and on a 320 px phone not at all), so there the box,
+   Surprise me (its icon) and "Sort and filter" share one row, and the rest opens under it (sofa.css). The sort is
+   drawn twice for that: by the page's name on a bigger screen, under "Sort and filter" on a phone. What's chosen
+   while it's shut shows as a number on it. */
+function filterTools(kind, sortRow) {
+  const seen = seenFilter, langs = langChips(kind === "shows" ? shows : movies), on = (seen !== "all") + !!langFilter;
+  return `<div class="filter-tools${toolsOpen ? " open" : ""}"><button class="btn" data-surprise="${kind}" title="Surprise me">${icon("i-shuffle")}<span>Surprise me</span></button><input id="pageFilter" type="search" placeholder="Filter by name, genre, network or year" aria-label="Filter ${kind}" value="${esc(pageFilter)}" autocomplete="off">
+    <button class="btn tools-btn" data-tools aria-expanded="${toolsOpen}" aria-controls="toolsMore" title="Sort and filter">${icon("i-sliders")}<span>Sort and filter</span>${on ? `<b class="tools-n">${on}</b>` : ""}</button>
+    <div class="tools-more" id="toolsMore">${sortRow ? sortRow.replace('class="sorter"', 'class="sorter sort-here"') : ""}<div class="sorter" role="group" aria-label="What you've watched">${Object.keys(SEEN).map(k =>
+      `<button data-seen="${k}" aria-pressed="${k === seen}">${SEEN[k]}</button>`).join("")}</div>${langs}</div></div>`;
 }
+/* "No movies match": with a button that clears what's chosen, wherever it is (on a phone it can be shut away). */
+const noMatch = words => `<p class="count no-match">${words}${pageFilter || seenFilter !== "all" || langFilter ? ` <button class="link-btn" data-clear-filters>Clear the filter</button>` : ""}</p>`;
 function applyFilters(list) {
   const seen = seenFilter, q = fold(pageFilter).trim();
   return list.filter(x => (seen === "all" || seenState(x) === seen) && langMatch(x) && filterMatch(x, q));
@@ -1256,12 +1264,13 @@ function viewShows(genre) {
   const sort = SORTS[prefs.get("sort", "name")] ? prefs.get("sort", "name") : "name";
   const list = applyFilters(pool).sort(SORTS[sort][1]);
   const named = genre ? applyFilters(namedLike(shows, genre, pool)).sort(SORTS[sort][1]) : [];
-  return `<section class="page"><div class="page-head"><h1>${esc(genre || "Shows")}</h1><span class="count">${plural(list.length, "show")}</span>${keepOn() && !genre ? `<a class="btn keep-entry" href="#/free/shows">${icon("i-download")}Free to keep</a>` : ""}
-    <div class="sorter" role="group" aria-label="Sort shows">${Object.keys(SORTS).map(k =>
-      `<button data-sort="${k}" aria-pressed="${k === sort}">${SORTS[k][0]}</button>`).join("")}</div></div>
+  const sortRow = `<div class="sorter" role="group" aria-label="Sort shows">${Object.keys(SORTS).map(k =>
+      `<button data-sort="${k}" aria-pressed="${k === sort}">${SORTS[k][0]}</button>`).join("")}</div>`;
+  return `<section class="page lib-page"><div class="page-head"><h1>${esc(genre || "Shows")}</h1><span class="count">${plural(list.length, "show")}</span>${keepOn() && !genre ? `<a class="btn keep-entry" href="#/free/shows">${icon("i-download")}Free to keep</a>` : ""}
+    ${sortRow}</div>
     ${genreChips(gm, "#/shows", genre)}
-    ${filterTools("shows")}
-    ${list.length ? grid(list.map(posterCard)) : `<p class="count">No shows match.${pageFilter || seenFilter !== "all" || langFilter ? " Try clearing the filter." : ""}</p>`}
+    ${filterTools("shows", sortRow)}
+    ${list.length ? grid(list.map(posterCard)) : noMatch("No shows match.")}
     ${named.length ? `<h2 class="collection-title">With "${esc(genre)}" in the name</h2><div class="grid">${named.map(posterCard).join("")}</div>` : ""}</section>`;
 }
 const MSORTS = {
@@ -1284,13 +1293,14 @@ function viewMovies(list, heading, base, genre) {
   const shown = applyFilters(list), groups = collections(shown);
   const sorted = shown.sort(MSORTS[sort][1]);
   const named = genre ? applyFilters(namedLike(all, genre, list)).sort(MSORTS[sort][1]) : [];
-  let html = `<section class="page"><div class="page-head"><h1>${esc(heading)}</h1><span class="count">${plural(shown.length, "movie")}</span>${keepOn() && heading === "Movies" ? `<a class="btn keep-entry" href="#/free/movies">${icon("i-download")}Free to keep</a>` : ""}
-    <div class="sorter" role="group" aria-label="Sort movies">${Object.keys(MSORTS).map(k =>
-      `<button data-msort="${k}" aria-pressed="${k === sort}">${MSORTS[k][0]}</button>`).join("")}</div></div>`;
+  const sortRow = `<div class="sorter" role="group" aria-label="Sort movies">${Object.keys(MSORTS).map(k =>
+      `<button data-msort="${k}" aria-pressed="${k === sort}">${MSORTS[k][0]}</button>`).join("")}</div>`;
+  let html = `<section class="page${list.length ? " lib-page" : ""}"><div class="page-head"><h1>${esc(heading)}</h1><span class="count">${plural(shown.length, "movie")}</span>${keepOn() && heading === "Movies" ? `<a class="btn keep-entry" href="#/free/movies">${icon("i-download")}Free to keep</a>` : ""}
+    ${sortRow}</div>`;
   html += genreChips(gm, base, genre);
-  if (list.length) html += filterTools("movies");
+  if (list.length) html += filterTools("movies", sortRow);
   if (!list.length) html += `<p class="count">No movies yet. Drop one in the Inbox, named like "Title (1999)".</p>`;
-  else if (!shown.length) html += `<p class="count">No movies match. Try clearing the filter.</p>`;
+  else if (!shown.length) html += noMatch("No movies match.");
   if (groups.size && !genre && !filtering) html += `<h2 class="collection-title">Collections</h2><div class="grid">${[...groups].sort((a, b) => a[0].localeCompare(b[0]))
     .map(([name, l]) => collectionCard(name, l)).join("")}</div><h2 class="collection-title">All movies</h2>`;
   return html + grid(sorted.map(movieCard)) +
@@ -4810,7 +4820,7 @@ function route(animate) {
     return;
   }
   let html, nav = "";
-  if ((name === "shows" || name === "movies") && name !== filterPage) { pageFilter = ""; seenFilter = "all"; langFilter = ""; filterPage = name; }
+  if ((name === "shows" || name === "movies") && name !== filterPage) { pageFilter = ""; seenFilter = "all"; langFilter = ""; filterPage = name; toolsOpen = false; }
   if (name === "show") { const arg = rest.join("/"); const cut = arg.lastIndexOf("|"); const sid = cut > 0 ? arg.slice(0, cut) : arg;
     html = viewShow(sid, cut > 0 ? arg.slice(cut + 1) : null); nav = (byId.get(sid) || {}).adult ? "adult" : "shows"; }
   else if (name === "shows") { html = viewShows(rest.join("/") || null); nav = "shows"; }
@@ -4841,6 +4851,7 @@ function route(animate) {
   // (the public demo: the Sofa Box isn't sold beside free channels, so its link is off the Live TV page)
   $("#navSofaBox").hidden = !!window.SofaBox || (!!session.demo && nav === "live");
   fitBar();
+  chipsInSight(view);
   if (animate !== false) revealRails(view); else view.querySelectorAll(".row").forEach(r => r.classList.add("rail-in"));
   if (animate !== false && motion() !== "off") {
     view.classList.remove("enter"); void view.offsetWidth; view.classList.add("enter");
@@ -4866,6 +4877,17 @@ function route(animate) {
   }
 }
 function rerender() { const y = scrollY; route(false); scrollTo(0, y); }
+/* After a redraw, focus the one of these that's in sight (Movies and Shows draw their sort twice: sofa.css shows one). */
+function focusShown(sel) { const b = [...document.querySelectorAll(sel)].find(x => x.getClientRects().length); if (b) b.focus({ preventScroll: true }); }
+/* A row of chips that scrolls sideways keeps the chosen one in sight (a genre far along the row was off the edge). */
+function chipsInSight(root) {
+  root.querySelectorAll(".genre-chips, .lang-filter").forEach(row => {
+    const on = row.querySelector('[aria-current="true"], [aria-pressed="true"]');
+    if (!on || row.scrollWidth <= row.clientWidth) return;
+    const r = on.getBoundingClientRect(), box = row.getBoundingClientRect();
+    if (r.left < box.left || r.right > box.right) row.scrollLeft += r.left - box.left - (box.width - r.width) / 2;
+  });
+}
 window.addEventListener("hashchange", e => {
   // (back on Live TV after a while elsewhere: its channels are asked for again; the ones that stopped answering are gone)
   const backOnLive = liveData && !liveData.error && onLive() && !/#\/(adult\/)?live/.test(String(e.oldURL || ""));
@@ -4891,7 +4913,7 @@ window.sofaRouteNow = () => route();      // the box sets the address and draws 
 
 /* ---------- interactions ---------- */
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-lang-filter],[data-live-peek],[data-ep-details],[data-slide],[data-intros-recheck],[data-manage],[data-machine-test],[data-drive-use],[data-place-remove],[data-new-pictures],[data-empty-deleted],[data-free-space],[data-retry-details],[data-adult-nav],[data-adult-age],[data-keep-tab],[data-keep-save],[data-preview-sound],[data-keep],[data-atop],[data-top-site],[data-asort],[data-afilter],[data-aview],[data-adult-play],[data-like],[data-download],[data-surprise],[data-pair-profile],[data-session-end],[data-forget],[data-seen],[data-wipe-logs],[data-trailer-sound],[data-trailer-replay],[data-redo-damaged],[data-add-link],[data-send-files],[data-dl-retry],[data-dl-cancel],[data-dl-clear],[data-dl-install],[data-enable-adult],[data-conv-retry],[data-conv-cancel],[data-conv-all],[data-conv-clear],[data-update],[data-user-adult],[data-user-kids],[data-dupes],[data-kids-title],[data-act-kind],[data-key-clear],[data-fix],[data-msort],[data-adult-tab],[data-play-start],[data-srv-tab],[data-mlike],[data-mplay],[data-mplay-one],[data-mplay-list],[data-mshuffle-list],[data-station],[data-mtab],[data-play-mv],[data-guest-clear],[data-play],[data-watched],[data-season],[data-sort],[data-nudge],[data-season-watched],[data-dismiss],[data-admin],[data-setting],[data-user-pass],[data-user-del],[data-live],[data-live-look],[data-rec-now],[data-fav],[data-group],[data-era],[data-preset],[data-live-remove],[data-live-down],[data-live-check],[data-share-setting],[data-share-new],[data-copy],[data-share-title]");
+  const t = e.target.closest("[data-tools],[data-clear-filters],[data-lang-filter],[data-live-peek],[data-ep-details],[data-slide],[data-intros-recheck],[data-manage],[data-machine-test],[data-drive-use],[data-place-remove],[data-new-pictures],[data-empty-deleted],[data-free-space],[data-retry-details],[data-adult-nav],[data-adult-age],[data-keep-tab],[data-keep-save],[data-preview-sound],[data-keep],[data-atop],[data-top-site],[data-asort],[data-afilter],[data-aview],[data-adult-play],[data-like],[data-download],[data-surprise],[data-pair-profile],[data-session-end],[data-forget],[data-seen],[data-wipe-logs],[data-trailer-sound],[data-trailer-replay],[data-redo-damaged],[data-add-link],[data-send-files],[data-dl-retry],[data-dl-cancel],[data-dl-clear],[data-dl-install],[data-enable-adult],[data-conv-retry],[data-conv-cancel],[data-conv-all],[data-conv-clear],[data-update],[data-user-adult],[data-user-kids],[data-dupes],[data-kids-title],[data-act-kind],[data-key-clear],[data-fix],[data-msort],[data-adult-tab],[data-play-start],[data-srv-tab],[data-mlike],[data-mplay],[data-mplay-one],[data-mplay-list],[data-mshuffle-list],[data-station],[data-mtab],[data-play-mv],[data-guest-clear],[data-play],[data-watched],[data-season],[data-sort],[data-nudge],[data-season-watched],[data-dismiss],[data-admin],[data-setting],[data-user-pass],[data-user-del],[data-live],[data-live-look],[data-rec-now],[data-fav],[data-group],[data-era],[data-preset],[data-live-remove],[data-live-down],[data-live-check],[data-share-setting],[data-share-new],[data-copy],[data-share-title]");
   if (!t) return;
   if (t.dataset.fix) { fixDialog(t.dataset.fix); return; }
   if (t.dataset.shareTitle) {                   // Share on a title's page (or Stop sharing in Server → Sharing)
@@ -4945,7 +4967,7 @@ document.addEventListener("click", e => {
   if (t.dataset.userAdult) { const on = t.getAttribute("aria-checked") !== "true"; adminAction(async () => { await api("/api/admin/users/" + t.dataset.userAdult + "/adult", { on }); if (+t.dataset.userAdult === session.user.id) boot(); }); return; }
   if (t.dataset.actKind) { activityKind = t.dataset.actKind; rerender(); return; }
   if (t.dataset.keyClear) { if (confirm("Remove this key?")) adminAction(() => api("/api/admin/settings", { [t.dataset.keyClear]: "" })); return; }
-  if (t.dataset.msort) { prefs.set("msort", t.dataset.msort); rerender(); return; }
+  if (t.dataset.msort) { prefs.set("msort", t.dataset.msort); rerender(); focusShown(`[data-msort="${t.dataset.msort}"]`); return; }
   if (t.dataset.adultTab) { location.hash = "#/adult/" + t.dataset.adultTab; return; }
   if (t.dataset.adultNav) { location.hash = "#/adult/" + t.dataset.adultNav.split("/").map(encodeURIComponent).join("/"); return; }
   if (t.dataset.previewSound !== undefined) { prefs.set("trailerSound", !clipSound()); rerender(); const b = $("[data-preview-sound]"); if (b) b.focus(); return; }
@@ -5027,6 +5049,8 @@ document.addEventListener("click", e => {
     adminAction(() => api("/api/admin/sessions", { id: t.dataset.sessionEnd }));
     return;
   }
+  if (t.dataset.tools !== undefined) { toolsOpen = !toolsOpen; rerender(); focusShown("[data-tools]"); return; }
+  if (t.dataset.clearFilters !== undefined) { pageFilter = ""; seenFilter = "all"; langFilter = ""; rerender(); focusShown("#pageFilter"); return; }
   if (t.dataset.surprise) {                 // something you haven't watched, from what's on this page
     const hash = decodeURIComponent(location.hash.replace(/^#\/?/, "")).split("/"), genre = hash.slice(1).join("/");
     const all = t.dataset.surprise === "shows" ? shows : movies, gm = genreMap(all);
@@ -5109,7 +5133,7 @@ document.addEventListener("click", e => {
     history.replaceState(null, "", "#/show/" + encodeURIComponent(id + "|" + t.dataset.season));
     rerender();
   }
-  else if (t.dataset.sort) { prefs.set("sort", t.dataset.sort); rerender(); }
+  else if (t.dataset.sort) { prefs.set("sort", t.dataset.sort); rerender(); focusShown(`[data-sort="${t.dataset.sort}"]`); }
   else if (t.dataset.nudge) { const r = t.parentElement.querySelector(".rail"); r.scrollBy({ left: r.clientWidth * 0.85 * t.dataset.nudge, behavior: "smooth" }); }
   else if (t.dataset.seasonWatched) {
     const ids = [...$(".episodes").querySelectorAll("[data-watched]")].map(b => b.dataset.watched);
