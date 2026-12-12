@@ -2275,13 +2275,17 @@ function airAt(w, x, z) {
   A.fog = (Math.round(r / n) << 16) | (Math.round(g / n) << 8) | Math.round(b / n); A.far = far / n; A.grade.colour = col / n;
   return true;
 }
-// The art directions on trial (#art=summer, #art=ember, #art=grim; none: the look as it was). Each is the same world
+// The art directions (Summer, the game's own look since 1.1.113; #art=ember and #art=grim to compare; #art=was: the look
+// before Summer, neon on dusk). Each is the same world
 // lit and coloured another way: the sun and the sky, the ground and leaves of every region, each region's air, how the
 // picture is graded, and how the light is painted on as each chunk is built (Mesh.light's wrap, mottle and warmth).
 // Nothing in a frame costs more, on any rung; only the colours change.
 const SKY = { top: 0x14122e, mid: 0x4a2f6a, horizon: 0xff7a7a, haze: 0xffa98c, seed: 9,
   sun: { el: 0.12, size: 0.2, col: 0xfff0c8, low: 0xff6a7a, glow: 0xff7a5a, halo: 1.0, bars: 0xc0507a }, clouds: { n: 22, col: 0x3a2a5a, lit: 0xff9ab0, hi: 0.5, len: 0.7 }, stars: 80,
   ridges: [{ h: 0.06, col: 0x4a3a5a, seed: 4 }, { h: 0.04, col: 0x2e2440, seed: 8 }] };
+// FOGD: where the air begins and is whole, metres from the eye, on the lighter look and the fuller one (near, far each);
+// PAVE: the square's stones
+const FOGD = { near: [28, 38], far: [60, 86] }, PAVE = [0x7a766c, 0x6e6a62, 0x86817a];
 const PAINT = { wrap: 0, mottle: 0, warmth: 0 }, RIFT = { stone: [0x23262e, 0x1a1c22, 0x14161c], line: 0xff2e88 };
 const ARTS = {
   // the boldest: high summer, hand-painted. A strong warm sun, a blue sky in the shade, the land green and gold, soft
@@ -2294,7 +2298,8 @@ const ARTS = {
     grass: [[0x6a9a48, 0x78a852, 0x86b45c, 0x5e8e42], [0x3e7a3c, 0x4a8644, 0x366e38, 0x56904a], [0x648a64, 0x5a7c6a, 0x729868, 0x507460], [0xac9c68, 0xbaaa76, 0x9c8e5c, 0xc2b282], [0x7c6050, 0x6e5448, 0x8a6c5a, 0x624a40], [0x8a78b0, 0x7c6aa2, 0x9886be, 0x725e96]],
     leaves: [0x3a743c, 0x9cb048, 0x528a3a, 0x6c4a7c, 0x7094ac, 0xe88ccc],
     air: { fog: 0xa6c6e2, mix: 0.25, far: 1.25, colour: 1.0, warm: [1.06, 1.01, 0.92], cool: [0.92, 0.98, 1.08] }, grade: { gain: 1.04, curve: 0.3, edge: 0.32 },
-    hud: { accent: 0xf4e6c2, second: 0xd8562e }, rift: { stone: [0x8a8478, 0x7a7468, 0x6a6458], line: 0x7ad8ff } },
+    hud: { accent: 0xf4e6c2, second: 0xd8562e }, rift: { stone: [0x8a8478, 0x7a7468, 0x6a6458], line: 0x7ad8ff },
+    fogd: { near: [40, 42], far: [64, 88] }, pave: [0x6c6152, 0x625848, 0x77695a] },   // (its air is light: it begins past the delver on every rung, or the near ground washes out; it's whole about where drawing stops)
   // a storybook at evening: the sun low and orange, lavender shade, peach haze, everything soft
   ember: { light: { sun: [-0.72, 0.42, 0.56], sunCol: 0xffae6a, amb: 0x8c7cba, low: 0x5c3c3c, fog: 0xe0a88a }, paint: { wrap: 0.7, mottle: 0.11, warmth: 0.9 },
     sky: { top: 0x3c4c96, mid: 0xb688b2, horizon: 0xffc48c, haze: 0xffd6a6, sun: { el: 0.14, size: 0.24, col: 0xfff2d0, low: 0xff9a5a, glow: 0xffa868, halo: 1.1, bars: 0xff8a7a },
@@ -2313,7 +2318,7 @@ const ARTS = {
     air: { fog: 0x10131c, mix: 0.4, far: 0.85, colour: 0.82, warm: [1.08, 1.0, 0.9], cool: [0.86, 0.94, 1.12] }, grade: { gain: 1.0, curve: 0.55, edge: 0.75 },
     hud: { accent: 0xe0d6c4, second: 0xc0282e }, rift: { stone: [0x2c2a2e, 0x242226, 0x1c1a1e], line: 0xff3a2a } }
 };
-const ARTHASH = /[#&]art=(\w+)/.exec(location.hash), ART = ARTHASH && ARTS[ARTHASH[1]] || null;
+const ARTHASH = /[#&]art=(\w+)/.exec(location.hash), ART = ARTHASH ? ARTS[ARTHASH[1]] || null : ARTS.summer;   // (Summer is the game's look; #art=was: the look before it)
 if (ART) {
   const a = ART, L = a.light; Object.assign(TOWN, { sun: L.sun, sunCol: L.sunCol, amb: L.amb, low: L.low, fog: L.fog }); Object.assign(PAINT, a.paint); Object.assign(SKY, a.sky);
   REGIONS.forEach((R_, i) => { if (a.ground) R_.ground = a.ground[i]; if (a.wall) R_.wall = a.wall[i]; });
@@ -2323,6 +2328,7 @@ if (ART) {
   if (a.leaves) for (let i = 0; i < TREECOL.length; i++) TREECOL[i] = a.leaves[i];
   Object.assign(AIRNOW.grade, a.grade); AIRNOW.fog = L.fog;
   if (a.rift) Object.assign(RIFT, a.rift);
+  if (a.fogd) Object.assign(FOGD, a.fogd); if (a.pave) for (let i = 0; i < 3; i++) PAVE[i] = a.pave[i];
   if (a.hud) { GREEN = a.hud.accent; PINK = a.hud.second; const v = $("view").style; v.setProperty("--green", hex(GREEN)); v.setProperty("--pink", hex(PINK)); }
 }
 // the light a still mesh is lit by as it's built: a place's sun, sky and ground, and how it's painted on
@@ -2421,7 +2427,7 @@ function pave(w, c, base, gc) {
       if (mx < c.x0 || mx >= c.x1 || mz < c.z0 || mz >= c.z1) continue;
       const hsh = Math.abs(Math.sin(i * 12.9898 + rr * 78.233) * 43758.5453) % 1, out = mx * mx + (mz - 4) * (mz - 4); if (out > 150 || out > 110 && hsh < 0.3) continue;
       let lit = 0; for (const l of w.lamps) lit = Math.max(lit, 0.3 - 0.075 * Math.hypot(mx - l[0], mz - l[2]));
-      const r0 = rr + 0.04, r1 = rr + step - 0.05, g = mix(U.shade([0x7a766c, 0x6e6a62, 0x86817a][(hsh * 97 | 0) % 3], 0.94 + hsh * 0.12), 0xffc27a, Math.max(0, lit));
+      const r0 = rr + 0.04, r1 = rr + step - 0.05, g = mix(U.shade(PAVE[(hsh * 97 | 0) % 3], 0.94 + hsh * 0.12), 0xffc27a, Math.max(0, lit));
       const ax = cx + Math.cos(a0) * r0, az = cz + Math.sin(a0) * r0, bx = cx + Math.cos(a1) * r0, bz = cz + Math.sin(a1) * r0, ex = cx + Math.cos(a1) * r1, ez = cz + Math.sin(a1) * r1, fx = cx + Math.cos(a0) * r1, fz = cz + Math.sin(a0) * r1;
       base.quad(ax, w.on(ax, az) + lift, az, bx, w.on(bx, bz) + lift, bz, ex, w.on(ex, ez) + lift, ez, fx, w.on(fx, fz) + lift, fz, g, mx, -50, mz);
     }
@@ -2750,7 +2756,7 @@ function matOf(M, x, y, z, yaw, s, sy) { M4.model(M, x, y, z, yaw, 0, 0, s); if 
 function drawGL(now) {
   const g3 = E.g3, w = W, R_ = E.rung, sk = SIGHTK[save.opts.sight], far = (w.kind === "town" ? (rich() ? 86 : 60) : 52) * sk, t = G.t, glowOn = save.opts.glow && R_.look === 1 && R_.h >= 720;
   g3.hold(glowOn ? BLOOM.hold : 0); g3.wind(t, rich() && w.over && save.opts.wind ? 0.09 : 0);
-  if (w.over && airAt(w, cam.tx, cam.tz)) g3.light({ fog: AIRNOW.fog, fogSun: AIRNOW.fog, near: (rich() ? 38 : 28) * AIRNOW.far * sk, far: (rich() ? 86 : 60) * AIRNOW.far * sk });
+  if (w.over && airAt(w, cam.tx, cam.tz)) g3.light({ fog: AIRNOW.fog, fogSun: AIRNOW.fog, near: FOGD.near[rich() ? 1 : 0] * AIRNOW.far * sk, far: FOGD.far[rich() ? 1 : 0] * AIRNOW.far * sk });
   caveAir(g3);
   L3.begin(E, cam, SHOW && !SHOW.game ? 0.5 : cam.near || 0.5, far + 30);
   // the shadows of what moves, on the fuller look in the open country: the sun's picture of them first (the still world's own are laid on the ground)
@@ -3041,7 +3047,7 @@ function applyRung() {
   // (the air thickens with distance from the eye, which stands 17 m off: a cave's dark is how soon past the delver it closes in)
   const see = W.dark ? ((WR.fireCan(lv("fire"), "Torch") ? 0.5 : 0) + (petHelp("light") ? 0.5 : 0)) : 1;
   const sk = W.kind === "town" ? SIGHTK[save.opts.sight] : 1; AIRNOW.at[0] = 1e9;
-  if (E.mode === "gl" && E.g3) E.g3.light({ near: W.kind === "town" ? (rich() ? 38 : 28) * sk : 15.5 + 1.5 * see, far: W.kind === "town" ? (rich() ? 86 : 60) * sk : 27 + 9 * see });
+  if (E.mode === "gl" && E.g3) E.g3.light({ near: W.kind === "town" ? FOGD.near[rich() ? 1 : 0] * sk : 15.5 + 1.5 * see, far: W.kind === "town" ? FOGD.far[rich() ? 1 : 0] * sk : 27 + 9 * see });
   CAVEAIR[0] = 15.5 + 1.5 * see; CAVEAIR[1] = 27 + 9 * see; CAVEAIR[2] = 0;
   if (E.mode === "flat" && E.flat) E.flat.air({ near: 24, far: 60 });
   AIRNOW.at[0] = 1e9; hudKey = "";
