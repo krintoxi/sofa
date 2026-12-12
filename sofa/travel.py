@@ -12,7 +12,7 @@ import subprocess
 import threading
 import time
 
-from . import config, media, store
+from . import config, loops, media, store
 
 CACHE = os.path.join(config.DATA_DIR, "cache", "travel")
 KEEP_DAYS = 14
@@ -162,4 +162,4 @@ def _loop():
 
 
 def start():
-    threading.Thread(target=_loop, daemon=True, name="travel").start()
+    loops.start("travel", _loop)

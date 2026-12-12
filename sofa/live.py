@@ -39,7 +39,7 @@ import time
 import urllib.parse
 import urllib.request
 
-from . import config, net, store
+from . import config, loops, net, store
 
 CACHE = os.path.join(config.DATA_DIR, "cache", "live")
 REFRESH_EVERY = 12 * 3600
@@ -1457,5 +1457,5 @@ def _loop():
 
 
 def start():
-    threading.Thread(target=_loop, daemon=True, name="live-refresh").start()
-    threading.Thread(target=_check_loop, daemon=True, name="live-check-loop").start()
+    loops.start("live-refresh", _loop)
+    loops.start("live-check-loop", _check_loop)

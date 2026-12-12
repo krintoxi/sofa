@@ -16,7 +16,7 @@ import time
 import urllib.request
 import zipfile
 
-from . import adb, config, net, store
+from . import adb, config, loops, net, store
 
 FIRETV_APK = os.path.join(config.DATA_DIR, "apps", "sofa-firetv.apk")
 FIRETV_INFO = os.path.join(config.DATA_DIR, "apps", "sofa-firetv.json")
@@ -122,7 +122,7 @@ def _loop():
 
 
 def start():
-    threading.Thread(target=_loop, daemon=True, name="apps").start()
+    loops.start("apps", _loop)
 
 
 # ---------------------------------------------------------------- installing it on a Fire TV

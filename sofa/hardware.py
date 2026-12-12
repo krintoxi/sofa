@@ -474,7 +474,8 @@ def _give_back_now_and_then():
 
 
 def start():
-    threading.Thread(target=_give_back_now_and_then, daemon=True, name="give-back").start()
+    from . import loops
+    loops.start("give-back", _give_back_now_and_then)
 
 
 def summary():

@@ -30,7 +30,7 @@ import threading
 import time
 import urllib.request
 
-from . import __version__, backup, config, net, store, swap
+from . import __version__, backup, config, loops, net, store, swap
 
 CODE = ("sofa", "client", "deploy", "tools", "docs", "integrations", "roku", "sofa.py", "README.md", "LICENSE",
         "NOTICE", "TRADEMARKS.md", ".gitignore")                                  # (PARTS in tools/update.sh: the same list)
@@ -429,4 +429,4 @@ def _loop():
 
 
 def start():
-    threading.Thread(target=_loop, daemon=True, name="update-check").start()
+    loops.start("update-check", _loop)
