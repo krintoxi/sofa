@@ -73,6 +73,8 @@
   .pop .pt { padding: calc(var(--u) * .5) calc(var(--u) * 1.4); color: var(--green); border-bottom: calc(var(--u) * .2) solid rgba(239, 230, 210, .2); }
   .pop .pi { padding: calc(var(--u) * .6) calc(var(--u) * 1.4); cursor: pointer; }
   .pop .pi:hover { background: var(--green); color: var(--ink); }
+  .tip { position: absolute; z-index: 4; pointer-events: none; background: rgba(11, 13, 16, .82); color: var(--green); font-size: calc(var(--u) * 2); text-transform: uppercase; letter-spacing: .04em; padding: calc(var(--u) * .4) calc(var(--u) * 1.1); white-space: nowrap; }
+  #view.over { cursor: pointer; }
   #loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 3); background: #0b0d10; text-transform: uppercase; letter-spacing: .1em; }
   #loading.see { background: none; }
   #loading .bar { width: calc(var(--u) * 50); height: calc(var(--u) * 1.2); background: rgba(239, 230, 210, .15); overflow: hidden; }
@@ -2670,6 +2672,7 @@ function foePose(f) {
 let frozen = false, menuWas = null;
 function draw(now, dt) {
   if (menu.at !== menuWas) { menuWas = menu.at; frozen = false; hudKey = ""; }
+  if (TIPON && !pointOk()) hoverAt(null);                // (a menu, a new place: the pointer's name goes)
   const solid = menu.at && menu.at !== "title" && menu.at !== "pause" && menu.at !== "fallen" && menu.at !== "create";
   if (solid && frozen) return false;
   frozen = solid;
@@ -3285,8 +3288,10 @@ function pointedAt(cx, cy) {                          // what's under the pointe
   return g ? { thing: null, x: g[0], z: g[1] } : null;
 }
 function thingName(t) { return t.def ? t.def.name + (t.elite ? " (elite)" : "") : t.kind === "tree" ? WR.TREES[t.tree] : t.kind === "ore" ? ORES[t.ore] + " rock" : t.label || t.kind; }
-function onPoint(b, cx, cy) {
-  const style = playStyle(); if (style === "direct" || !H || H.dead) return;
+function onPoint(b, cx, cy, e) {
+  const style = playStyle(), touch = !!(e && e.pointerType === "touch");   // (a tap off the drawn controls walks and acts, whatever the style)
+  if ((style === "direct" && !touch) || !H || H.dead) return;
+  hoverAt(null);
   synth.start(); volumes();
   const p = pointedAt(cx, cy); if (!p) return;
   if (b === 2) {                                      // the right button: what can be done here
@@ -3300,12 +3305,24 @@ function onPoint(b, cx, cy) {
     POP.show(cx, cy, items, t ? thingName(t) : null); return;
   }
   if (b !== 0) return;
-  if (style === "hybrid" && !p.thing) {               // keys move you; a click swings toward the pointer
+  if (style === "hybrid" && !p.thing && !touch) {               // keys move you; a click swings toward the pointer
     H.yaw = Math.atan2(p.x - H.x, p.z - H.z); if (canAct()) startAttack(); return;
   }
   if (p.thing) goTo(p.thing.x, p.thing.z, p.thing, true); else goTo(p.x, p.z, null, false);
 }
-const pointer = new L3.Pointer({ on: onPoint, ok: () => state === "play" && !menu.at && !pendingWorld && !E.demo && !AI.on && !!H && !(POP && POP.open) });
+const pointOk = () => state === "play" && !menu.at && !pendingWorld && !E.demo && !AI.on && !!H && !(POP && POP.open);
+// what the mouse rests on: its name by the pointer, the pointer a hand (point and click, and both)
+let TIP = null, TIPON = null;
+function hoverAt(cx, cy) {
+  const t = cx == null || !pointOk() || playStyle() === "direct" ? null : (pointedAt(cx, cy) || {}).thing || null;
+  if (t === TIPON && (!t || !TIP || TIP.hidden === false)) { if (t) placeTip(cx, cy); return; }
+  TIPON = t; $("view").classList.toggle("over", !!t);
+  if (!t) { if (TIP) TIP.hidden = true; return; }
+  if (!TIP) { TIP = document.createElement("div"); TIP.className = "tip"; $("view").appendChild(TIP); }
+  TIP.textContent = t.def ? "Attack " + t.def.name : nodeLabel(t).toLowerCase(); TIP.hidden = false; placeTip(cx, cy);
+}
+function placeTip(cx, cy) { const r = $("view").getBoundingClientRect(); TIP.style.left = (cx - r.left + 16) + "px"; TIP.style.top = (cy - r.top + 18) + "px"; }
+const pointer = new L3.Pointer({ on: onPoint, ok: pointOk, touch: true, hover: (x, y) => hoverAt(x, y) });
 
 // ---------------------------------------------------------------- the controller and the keys
 const KEYS = { ArrowUp: "aU", ArrowDown: "aD", ArrowLeft: "aL", ArrowRight: "aR", w: "up", s: "down", a: "left", d: "right", W: "up", S: "down", A: "left", D: "right",

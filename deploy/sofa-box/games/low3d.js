@@ -3348,10 +3348,21 @@ Route.prototype = {
 // A click told from a drag, for a game that plays by pointing: on(button, x, y, e) when a button goes down and comes up
 // within slop pixels (6) of where it went down and within hold ms (450); button 0 the left, 2 the right. A drag is the
 // camera's (Follow.mouse) and is left alone. ok() says when (not in a menu). The right button's own menu is kept off.
-// Touch is left to the game's drawn controls (pad.js).
+// Touch is left to the game's drawn controls (pad.js), unless touch: true, when a tap that misses them is a left click
+// (on(0, x, y, {pointerType: "touch"})). hover(x, y) is told where a mouse rests over el, at most every `every` ms (100),
+// and hover(null) when it leaves or a button goes down (what's under it shown: a name, a cursor).
 function Pointer(o) {
   this.on = o.on; this.ok = o.ok || null; this.slop = o.slop || 6; this.hold = o.hold || 450; this.x = 0; this.y = 0; this.t = 0; this.b = -1;
   const el = o.el || window;
+  if (o.touch) { const T = TOUCH(); if (T) T.onTap(t => { if (t.kind !== "tap" || (this.ok && !this.ok())) return false; this.on(0, t.x, t.y, { pointerType: "touch" }); return true; }); }
+  if (o.hover) {
+    const every = o.every || 100; let last = 0, hx = 0, hy = 0, due = 0;
+    const tell = () => { if (due) clearTimeout(due); due = 0; last = performance.now(); o.hover(hx, hy); };
+    el.addEventListener("pointermove", e => { if (e.pointerType === "touch" || e.buttons) return; hx = e.clientX; hy = e.clientY;
+      const t = performance.now(); if (t - last >= every) tell(); else if (!due) due = setTimeout(tell, every - (t - last)); });
+    const gone = () => { if (due) { clearTimeout(due); due = 0; } o.hover(null); };
+    el.addEventListener("pointerleave", gone); el.addEventListener("pointerdown", e => { if (e.pointerType !== "touch") gone(); });
+  }
   el.addEventListener("pointerdown", e => { if (e.pointerType === "touch" || (this.ok && !this.ok())) { this.b = -1; return; } this.b = e.button; this.x = e.clientX; this.y = e.clientY; this.t = performance.now(); });
   el.addEventListener("pointerup", e => {
     if (e.pointerType === "touch" || e.button !== this.b) return; const b = this.b; this.b = -1;

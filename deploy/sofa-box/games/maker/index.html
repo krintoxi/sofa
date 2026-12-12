@@ -577,7 +577,7 @@ const TYPES = [
 ];
 const LOOKS = [{ id: "pixel", name: "Pixel", like: "a small picture, shown crisp" }, { id: "flat", name: "Low-poly, flat", like: "light baked into the colours" }];
 const PLAYERS = [{ id: 1, name: "1" }, { id: 2, name: "2 on one screen" }, { id: 4, name: "up to 4 on one screen" }];
-const CONTROLS = [{ id: "pad", name: "controller" }, { id: "keys", name: "keyboard" }, { id: "touch", name: "touch" }, { id: "remote", name: "TV remote" }];
+const CONTROLS = [{ id: "pad", name: "controller" }, { id: "keys", name: "keyboard" }, { id: "mouse", name: "point and click" }, { id: "touch", name: "touch" }, { id: "remote", name: "TV remote" }];
 const TIERS = [
   { id: "pi3", name: "Sofa Box, Pi 3", gets: "the light look, 360 lines at 60 (3D rung 4); 2D on the light look" },
   { id: "pi4", name: "Pi 4", gets: "the full look, 540 lines (3D rung 6)" },
@@ -663,6 +663,7 @@ function render() {
   }
   const tl = $("#o-tools"); tl.textContent = "";
   li(tl, "this setup, which writes the profile and camera blocks");
+  if (pick.controls.has("mouse")) li(tl, "pointing, as WYRD plays: L3.Pointer (a click told from a drag; touch: true for taps off the controls; hover for the name of what's under it), Pick.ground and Pick.thing through the game's own project(), Route for a way round what's in the way, Popup for the right button's menu");
   if (kind(t) === "3d") li(tl, "poses: bodies on Low3D's Rig, once the game marks its poses and bodies");
   li(tl, "the bench: node tools/games-bench.mjs --games <id> --box " + (pick.floor === "pi3" ? "pi3" : pick.floor === "pi4" ? "pi4" : "pc"));
   const w = $("#o-warn"); w.textContent = "";
@@ -674,6 +675,7 @@ function render() {
   if (pick.targets.has("box") && pick.floor !== "pi3") li(w, "Every Sofa Box card also runs on a Pi 3. The Games page would have to hide this game on boxes below its floor (not built yet).");
   if (pick.controls.has("touch") && !pick.targets.has("web")) li(w, "Touch only matters on phones and tablets, which open the web page.");
   if (!pick.controls.has("touch") && pick.targets.has("web")) li(w, "Phones and tablets will open the web page too. Without touch, they need a controller.");
+  if (pick.controls.has("mouse") && pick.targets.has("box") && !pick.controls.has("pad")) li(w, "The box has no mouse: point and click is a way beside a controller, never the only one. WYRD offers both, and both at once.");
   if (/^follow/.test(pick.camera) && pick.floor === "pi3") li(w, "A camera that comes down low sees more of the world, so it draws more. The bench checks each height on your floor.");
   if (!w.children.length) li(w, "Nothing to warn about: this fits.", "ok");
   const lt = $("#o-letters"); lt.textContent = "";

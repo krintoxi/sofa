@@ -679,7 +679,10 @@ right button). Nothing here draws or needs WebGL: it works the same in 2D throug
 - `Pointer({on(button, x, y), ok(), slop, hold, el})` tells a click from a drag (a drag turns the camera, so it isn't
   a click: more than `slop`, 6 px) and from a press held too long (`hold`, 450 ms); `button` 0 is the left, 2 the
   right. It keeps the browser's own menu off the canvas and leaves touch to pad.js. `ok()` says when clicks count
-  (not behind a menu).
+  (not behind a menu). With `touch: true` a tap that misses the drawn controls (pad.js's `onTap`) is a left click,
+  `on(0, x, y, {pointerType: "touch"})`; a swipe isn't. `hover(x, y)` is told where a mouse rests, a tenth of a second
+  apart at most (`every`), and `hover(null)` when it leaves or a button goes down: for the name of what's under it
+  and a pointing hand, as WYRD shows them.
 - `Pick.ground(project, ground, x, y, w, h, x0, z0, out, far)` finds the spot on the ground under a point of the
   picture, from the game's own `project(x, y, z, w, h, out)` and `ground(x, z)`: a few steps of Newton's method from
   where the player stands, so hills and the camera's tilt need nothing of their own. `Pick.thing(project, list, x,

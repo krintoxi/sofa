@@ -9,6 +9,23 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.113
+
+**WYRD in high summer.** The game has a look of its own now: a warm sun in a blue sky, the land green and gold,
+soft shading that reaches round each shape, and brushwork in the light, as if painted by hand. The square's stones are
+warm cobbles, and the riftgates are weathered stone with a blue line. The Maw underground keeps its own dark.
+
+- The same on every box: nothing more is drawn, on any rung, only the colours change. On the lighter look (a Pi) the
+  air begins past your delver, so the ground near you stays clear and bright.
+- **Tap to walk and act.** On a phone or a tablet, a tap that misses the drawn controls walks there, or walks up to
+  the tree, rock or foe tapped and works it or fights it, whatever the Controls option says.
+- **What the pointer is on.** With a mouse, resting on a tree, a rock, a foe or a well names it by the pointer
+  ("Fell fir", "Attack" and the foe's name, or the level a skill needs) and the pointer becomes a hand.
+
+**For those who make games**: Low3D's `Pointer` takes taps off the drawn controls as clicks (`touch: true`) and says
+where a mouse rests (`hover`). The maker asks about point and click with the other controls, names the parts to use,
+and warns that a box game needs a controller too.
+
 ## 1.1.112
 
 **WYRD: three ways to play, and a Graphics screen.**

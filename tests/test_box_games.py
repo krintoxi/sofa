@@ -1010,7 +1010,8 @@ console.log(JSON.stringify(out));
         eye, drawn huge off the picture); Route a way round a
         wall that never cuts its corner, straight where nothing's in the way, to the edge of a pool clicked in, as near
         as can be stood when the goal is shut in; Pointer a
-        click from a drag and from a press held; PRESETS a rung for each word; and Mesh.light's painted look: nothing
+        click from a drag and from a press held, a tap off the drawn controls as a click, and where a mouse rests a tenth
+        of a second apart; PRESETS a rung for each word; and Mesh.light's painted look: nothing
         changed when it's off, the dark side reached round with wrap, mottle the same at the same place."""
         script = """
 const noop = () => {};
@@ -1018,6 +1019,7 @@ globalThis.window = globalThis; globalThis.addEventListener = noop; globalThis.l
 globalThis.document = { hidden: false, createElement: () => ({ getContext: () => null }) };
 globalThis.screen = { width: 1920, height: 1080 }; globalThis.innerWidth = 960; globalThis.innerHeight = 540;
 let clock = 0; globalThis.performance = { now: () => clock };
+const taps = []; globalThis.SofaPad = { touch: { onTap: fn => taps.push(fn) } };
 eval(require("fs").readFileSync(process.argv[1], "utf8"));
 const L = window.Low3D, out = {}, r = v => Math.round(v * 10) / 10 + 0;
 // an eye at (0, 10, 12) looking down toward -z, 45 degrees: a pinhole of 480 px focal length on a 960 x 540 picture
@@ -1053,6 +1055,15 @@ ev("pointerdown", { clientX: 10, clientY: 10 }); clock += 900; ev("pointerup", {
 ev("pointerdown", { pointerType: "touch", clientX: 10, clientY: 10 }); ev("pointerup", { pointerType: "touch", clientX: 10, clientY: 10 });
 menu = true; ev("pointerdown", { clientX: 10, clientY: 10 }); ev("pointerup", { clientX: 10, clientY: 10 }); out.menuKept = ev("contextmenu", {}).prevented;
 menu = false; out.gameKept = ev("contextmenu", {}).prevented; out.clicks = got;
+// touch: a tap off the drawn controls is a left click (when it counts); hover: where a mouse rests, a tenth of a second apart
+const hs2 = {}, el2 = { addEventListener: (k, f) => { hs2[k] = f; } }, got2 = [], seen = [];
+new L.Pointer({ el: el2, touch: true, on: (b, x, y, e) => got2.push([b, x, y, e && e.pointerType]), ok: () => !menu, hover: (x, y) => seen.push(x == null ? null : [x, y]) });
+const tap = t => taps.map(fn => fn(t));
+out.tapTaken = tap({ kind: "tap", x: 30, y: 40 }); tap({ kind: "swipe", x: 1, y: 1, dx: 50, dy: 0 }); menu = true; tap({ kind: "tap", x: 9, y: 9 }); menu = false;
+out.taps = got2;
+const mv = (x, y, o) => hs2.pointermove(Object.assign({ pointerType: "mouse", buttons: 0, clientX: x, clientY: y }, o));
+clock = 10000; mv(5, 5); clock += 30; mv(6, 6); clock += 120; mv(7, 7); mv(8, 8, { buttons: 1 }); mv(9, 9, { pointerType: "touch" }); hs2.pointerleave({});
+out.hover = seen;
 out.presets = L.PRESETS;
 // the painted light
 const lit = Lx => { const m = new L.Mesh(64); m.box(0, 0, 0, 2, 2, 2, 0x808080); m.light(Object.assign({ sun: [0.3, 1, 0.4], sunCol: 0xffe0c0, amb: 0x6070a0, ground: 0x403020 }, Lx)); return Array.from(m.u8.slice(0, m.n * 20)); };
@@ -1075,6 +1086,8 @@ console.log(JSON.stringify(out));
         self.assertEqual(out["shut"], "near"); self.assertTrue(out["shutNear"])        # (shut in: as near as can be stood)
         self.assertEqual(out["clicks"], [[0, 103, 101], [2, 50, 60]])                  # (the drag, the long press, touch and the menu's: none)
         self.assertFalse(out["menuKept"]); self.assertTrue(out["gameKept"])
+        self.assertEqual(out["tapTaken"], [True]); self.assertEqual(out["taps"], [[0, 30, 40, "touch"]])   # (the swipe and the tap behind a menu: not taken)
+        self.assertEqual(out["hover"], [[5, 5], [7, 7], None])                         # (30 ms after the last: wait; a drag and a finger: not hovering)
         self.assertEqual(out["presets"], {"low": 4, "medium": 6, "high": 7, "ultra": 8})
         self.assertTrue(out["offSame"]); self.assertEqual(out["wrap"], [True, 0]); self.assertEqual(out["mottle"], [True, True])
 
@@ -2522,6 +2535,22 @@ out.plain = /still: \(\) => mk\(STILL_VS, STILL_FS, ""\)/.test(src);
         for opt in ('play: "auto"', "sight: 1", "grass: 2", "shade: 1", "grade: 1", "wind: 1"):
             self.assertIn(opt, fresh)
         self.assertEqual(page.count("light: sun"), 0)                      # (every light in the world through stLight: one look)
+
+    def test_wyrd_is_summer_and_says_what_the_pointer_is_on(self):
+        """WYRD's look is Summer unless the address asks for another (#art=was: the look before it); the air and the
+        square's stones are the look's own; a tap off the drawn controls walks and acts whatever the style; what a mouse
+        rests on is named by the pointer, and the name goes when a menu comes."""
+        with open(os.path.join(BOX, "games", "wyrd", "index.html"), encoding="utf-8") as f:
+            page = f.read()
+        for part in ("ART = ARTHASH ? ARTS[ARTHASH[1]] || null : ARTS.summer", "const FOGD = { near: [28, 38], far: [60, 86] }, PAVE = [",
+                     "fogd: { near: [40, 42], far: [64, 88] }", "FOGD.near[rich() ? 1 : 0]", "U.shade(PAVE[",
+                     '(style === "direct" && !touch)', "new L3.Pointer({ on: onPoint, ok: pointOk, touch: true, hover: (x, y) => hoverAt(x, y) })",
+                     "if (TIPON && !pointOk()) hoverAt(null);"):
+            self.assertIn(part, page)
+        self.assertNotIn("(rich() ? 38 : 28)", page)                       # (the air's distances only from FOGD)
+        with open(os.path.join(BOX, "games", "maker", "index.html"), encoding="utf-8") as f:
+            maker = f.read()
+        self.assertIn('{ id: "mouse", name: "point and click" }', maker)
 
 
 class TheStreets(unittest.TestCase):
