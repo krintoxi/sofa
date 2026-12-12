@@ -839,7 +839,8 @@ SofaPad.touch.layout({ stick: "stick", buttons: [["a", "JUMP"], ["x", "STRIKE"],
 ```
 
 - `stick`: `"stick"`, a floating left stick (where the left thumb lands, anywhere on the left half), `"dpad"` (fixed,
-  four ways: menus, grids, lanes) or `"none"`. `look: true`: a drag on the right half, off the buttons, is the right
+  four ways: menus, grids), `"lr"` (◀ and ▶ in the two bottom corners, the buttons over ▶: a game that only steers
+  left and right, such as Neon Dodge, keeps them beside its road) or `"none"`. `look: true`: a drag on the right half, off the buttons, is the right
   stick (aiming, turning).
 - `buttons`: what each is called in this game, the first the big one in the bottom right corner, up to four round it
   (spread so a thumb finds each), three more on a ring outside those. A thumb rolled from one to the next presses
