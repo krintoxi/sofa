@@ -350,7 +350,7 @@ of §3 in QEMU as GitHub boots it (no decoder, no Wi-Fi, no Bluetooth, no HDMI).
 | Power and heat note | Works | Works | Works | No | No | `vcgencmd` only; nothing shown elsewhere, by design (proven: `power` is null). |
 | Hardware video decoding | Works (H.264, V4L2) | Works | Works | Partly | No | PC: VA-API per the §2 table, read from vendor docs, not run. VM: `vainfo` 0 profiles, proven. |
 | Updates (`sofa-box update`, the stable/testing channel, the weekly update) | Works | Works | Works | Untested | Untested | The same code: it downloads that version's `install.sh`, which takes the non-Pi path again. Not run on a PC. |
-| Sofa Shield (ad blocking) | Works | Works | Works | Untested | Untested | `/etc/hosts`, arch-neutral; the image build fetches the list when it has network. |
+| Sofa Shield (ad blocking) | Works | Works | Works | Untested | Untested | `/etc/hosts`, arch-neutral; the image build fetches the list when it has network. The 1.1.111 Pi card itself has run it in an arm64 virtual machine with a Pi 3's processor and memory ([capabilities](capabilities.md), 2026-12-12); not yet on a real Pi. |
 | Send a report | Works | Works | Works | Untested | Untested | `report` skips the `vcgencmd` lines when there is none. |
 | First start (grows the disk, makes keys) | Works | Works | Works | Untested | Partly | VM: SSH keys and `machine-id` at first boot proven by the boot; the partition growth needs a bigger disk than the test gives it. |
 
