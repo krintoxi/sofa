@@ -663,7 +663,7 @@ function render() {
   }
   const tl = $("#o-tools"); tl.textContent = "";
   li(tl, "this setup, which writes the profile and camera blocks");
-  if (pick.controls.has("mouse")) li(tl, "pointing, as WYRD plays: L3.Pointer (a click told from a drag; touch: true for taps off the controls; hover for the name of what's under it), Pick.ground and Pick.thing through the game's own project(), Route for a way round what's in the way, Popup for the right button's menu");
+  if (pick.controls.has("mouse")) li(tl, "pointing, as WYRD plays: L3.Pointer (a click told from a drag; touch: true for taps off the controls and a held touch as the right button; hover for the name of what's under it, again: 250 to keep it true as the world moves), Pick.ground and Pick.thing through the game's own project(), Route for a way round what's in the way, Popup for the right button's menu");
   if (kind(t) === "3d") li(tl, "poses: bodies on Low3D's Rig, once the game marks its poses and bodies");
   li(tl, "the bench: node tools/games-bench.mjs --games <id> --box " + (pick.floor === "pi3" ? "pi3" : pick.floor === "pi4" ? "pi4" : "pc"));
   const w = $("#o-warn"); w.textContent = "";
@@ -799,7 +799,8 @@ const LIGHTS = [
   { id: "day", name: "day", o: { sun: [-0.4, 0.85, 0.35], sunCol: 0xefe6d2, amb: 0x46525e, ground: 0x1a1612 } },
   { id: "evening", name: "evening", o: { sun: [-0.6, 0.56, 0.7], sunCol: 0xffc296, amb: 0x60669a, ground: 0x241c30 } },
   { id: "overcast", name: "overcast", o: { sun: [0.2, 1, 0.1], sunCol: 0x6a7078, amb: 0x8a9098, ground: 0x2a2c2e } },
-  { id: "night", name: "night", o: { sun: [0.3, 0.6, -0.5], sunCol: 0x30406a, amb: 0x1a2030, ground: 0x0a0c12 } }
+  { id: "night", name: "night", o: { sun: [0.3, 0.6, -0.5], sunCol: 0x30406a, amb: 0x1a2030, ground: 0x0a0c12 } },
+  { id: "summer", name: "summer, soft", o: { sun: [-0.5, 0.8, 0.45], sunCol: 0xffe2b0, amb: 0x86a4d8, ground: 0x3a3020, wrap: 0.45 } }   // (WYRD's: the light reaching round)
 ];
 let thing = KIT[0], detail = 1, seed = 1, row = false, pixels = true, light = LIGHTS[0], yaw = 0.6, drag = null, idleT = 0, floor = "pi3";
 let made = [], B = [0, 1, 0, 1], count = { tris: 0, glow: 0, w: 0, h: 0 }, last = 0, fps = 0, fpsN = 0, fpsT = 0, hudT = -1e9;
@@ -864,7 +865,7 @@ function draw() {
   size();
   const n = made.length, gap = B[0] * 1.7 + 0.6, span = (n - 1) * gap / 2 + B[0], aspect = cv.width / Math.max(1, cv.height), fov = 0.7, k = Math.tan(fov / 2);
   const dist = Math.max(B[0] * 1.25 / k, (span + 1.2) / (k * aspect)) + B[0] * 0.4, cy = B[1], ex = Math.sin(yaw) * dist, ez = Math.cos(yaw) * dist;
-  g3.light(Object.assign({ fog: 0x050706, top: 0x0b1a12, horizon: 0x0f2a1c, near: dist * 2, far: dist * 6 }, light.o));
+  g3.light(Object.assign({ fog: 0x050706, top: 0x0b1a12, horizon: 0x0f2a1c, near: dist * 2, far: dist * 6, wrap: 0 }, light.o));   // (wrap: kept by the engine till told)
   g3.begin(ex, cy + dist * 0.2, ez, 0, cy, 0, fov, 0.1, dist * 8);
   g3.lit(ground, null, 1, 1, 1, 0); g3.lit(lines, null, 1, 1, 1, 0);
   for (let i = 0; i < n; i++) { L3.M4.model(M, (i - (n - 1) / 2) * gap, 0, 0, 0, 0, 0, 1); g3.lit(made[i].h, M, 1, 1, 1, 0); if (made[i].g) g3.lit(made[i].g, M, 1, 1, 1, 1); }
