@@ -3270,6 +3270,7 @@ function goTo(x, z, thing, act) {
 }
 function pointedAt(cx, cy) {                          // what's under the pointer: {thing} or {x, z} on the ground, or null
   const r = $("view").getBoundingClientRect(), sx = cx - r.left, sy = cy - r.top, w = r.width, h = r.height;
+  if (sx < 0 || sy < 0 || sx > w || sy > h) return null;  // (off the picture: nothing)
   const list = []; for (const f of G.foes) if (f.st !== "dead" && f.st !== "sleep") list.push(f);
   for (const nd of W.nodes) if (nd.on && !nd.hidden && nd.kind !== "urn") list.push(nd);
   const thing = L3.Pick.thing(project, list, sx, sy, w, h, { tall: thingTall, base: thingBase });

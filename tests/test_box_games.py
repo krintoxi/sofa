@@ -1006,8 +1006,10 @@ console.log(JSON.stringify(out));
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_playing_by_pointing(self):
         """Low3D's parts for a game played with a mouse: Pick.ground finds the spot under a point of the picture on flat
-        ground and on a hill, and none past the horizon; Pick.thing the nearest thing drawn there; Route a way round a
-        wall that never cuts its corner, straight where nothing's in the way, none when the goal is shut in; Pointer a
+        ground and on a hill, and none past the horizon; Pick.thing the nearest thing drawn there (never one right at the
+        eye, drawn huge off the picture); Route a way round a
+        wall that never cuts its corner, straight where nothing's in the way, to the edge of a pool clicked in, as near
+        as can be stood when the goal is shut in; Pointer a
         click from a drag and from a press held; PRESETS a rung for each word; and Mesh.light's painted look: nothing
         changed when it's off, the dark side reached round with wrap, mottle the same at the same place."""
         script = """
@@ -1027,7 +1029,7 @@ const P = new Float64Array(3), at = (g, x, z) => { project(x, g(x, z), z, 960, 5
 let s = at(flat, 3, -4); out.flat = L.Pick.ground(project, flat, s[0], s[1], 960, 540, 0, 0, [0, 0]).map(r);
 s = at(hill, 0.5, -2); out.hill = L.Pick.ground(project, hill, s[0], s[1], 960, 540, 0, 4, [0, 0]).map(r);
 out.sky = L.Pick.ground(project, flat, 480, -400, 960, 540, 0, 0, [0, 0]);
-const things = [{ x: -4, y: 0, z: -3, n: "well" }, { x: 4, y: 0, z: -3, n: "tree" }, { x: 0, y: 0, z: -20, n: "far" }];
+const things = [{ x: -4, y: 0, z: -3, n: "well" }, { x: 4, y: 0, z: -3, n: "tree" }, { x: 0, y: 0, z: -20, n: "far" }, { x: 0, y: 9, z: 11, n: "at the eye" }];
 s = at(flat, 4, -3); out.thing = (L.Pick.thing(project, things, s[0], s[1] - 20, 960, 540) || {}).n;
 out.none = L.Pick.thing(project, things, 20, 20, 960, 540);
 out.skip = (L.Pick.thing(project, things, s[0], s[1], 960, 540, { ok: t => t.n !== "tree" }) || {}).n || null;
@@ -1036,6 +1038,7 @@ const walk = (x, z) => !(Math.abs(x) < 0.6 && z > -5 && z < 5), route = new L.Ro
 const way = route.find(walk, -3, 0, 3, 0); out.wayEnd = way[way.length - 1]; out.wayAround = way.every(p => walk(p[0], p[1])) && way.some(p => Math.abs(p[1]) >= 5);
 let ok = true, ax = -3, az = 0; for (const p of way) { if (!route.clear(walk, ax, az, p[0], p[1])) ok = false; ax = p[0]; az = p[1]; } out.wayClear = ok;
 out.straight = route.find(() => true, 0, 0, 6, 3);
+const pool = (x, z) => Math.hypot(x - 10, z) > 4; out.pool = route.find(pool, 0, 0, 10, 0).map(p => p.map(r));
 const box = (x, z) => !(Math.abs(x - 6) <= 1.2 && Math.abs(z) <= 1.2 && !(Math.abs(x - 6) < 0.3 && Math.abs(z) < 0.3));
 out.shut = route.find(box, 0, 0, 6, 0).length > 0 ? "near" : "none";
 const near = route.find(box, 0, 0, 6, 0), last = near[near.length - 1]; out.shutNear = box(last[0], last[1]) && Math.hypot(last[0] - 6, last[1]) < 2;
@@ -1068,6 +1071,7 @@ console.log(JSON.stringify(out));
         self.assertEqual(out["thing"], "tree"); self.assertIsNone(out["none"]); self.assertIsNone(out["skip"])
         self.assertEqual(out["wayEnd"], [3, 0]); self.assertTrue(out["wayAround"]); self.assertTrue(out["wayClear"])
         self.assertEqual(out["straight"], [[6, 3]])                                    # (nothing in the way: one step)
+        self.assertEqual(out["pool"], [[5.5, 0]])                                      # (a click in a pool: to its edge, a cell short, not round it)
         self.assertEqual(out["shut"], "near"); self.assertTrue(out["shutNear"])        # (shut in: as near as can be stood)
         self.assertEqual(out["clicks"], [[0, 103, 101], [2, 50, 60]])                  # (the drag, the long press, touch and the menu's: none)
         self.assertFalse(out["menuKept"]); self.assertTrue(out["gameKept"])

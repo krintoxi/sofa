@@ -3261,14 +3261,17 @@ const Pick = {
     out[0] = x; out[1] = z; return out;
   },
   // which of list (each {x, y?, z}; tall(t): its height, 1.6 when left out; base(t): where it stands, t.y when left out) the point sx sy is on: the one whose middle
-  // is nearest, within its own drawn height or at least near pixels (28) of it; ok(t) to skip some. null: none.
+  // is nearest: within its drawn height up and down and half that across (a lamp is thin), or at least near pixels (20)
+  // of it; ok(t) to skip some. null: none. (A thing
+  // right at the eye is drawn huge, off the picture: no more than a quarter of the picture's height counts, or it would
+  // be "near" every point.)
   thing(project, list, sx, sy, w, h, o) {
-    o = o || {}; const near = o.near || 28, P = PICKP, Q = PICKQ; let best = null, bk = 1;
+    o = o || {}; const near = o.near || 20, P = PICKP, Q = PICKQ; let best = null, bk = 1;
     for (let i = 0; i < list.length; i++) {
       const t = list[i]; if (o.ok && !o.ok(t)) continue;
       const tall = o.tall ? o.tall(t) : 1.6, y = o.base ? o.base(t) : t.y || 0;
       if (!project(t.x, y + tall * 0.5, t.z, w, h, P) || !project(t.x, y + tall, t.z, w, h, Q)) continue;
-      const r = Math.max(near, Math.abs(Q[1] - P[1]) * 1.15), dx = sx - P[0], dy = sy - P[1], k = Math.sqrt(dx * dx + dy * dy) / r;
+      const r = Math.min(Math.max(near, Math.abs(Q[1] - P[1]) * 1.15), h * 0.25), rx = Math.max(near, r * 0.5), dx = (sx - P[0]) / rx, dy = (sy - P[1]) / r, k = Math.sqrt(dx * dx + dy * dy);
       if (k < bk) { bk = k; best = t; }
     }
     return best;
@@ -3277,7 +3280,8 @@ const Pick = {
 // A way over open ground from one point to another round what's in the way: walk(x, z) says whether a point can be
 // stood on. A grid of cell metres (0.5) within reach metres (40) of the start, searched nearest-first toward the goal
 // (A*: steps across and corner to corner), then pulled straight: only the corners a straight line can't cut are kept.
-// Returns [[x, z], …] ending at the goal (or as near it as can be stood), [] when there's no way. Its arrays are made
+// Returns [[x, z], …] ending at the goal (a goal that can't be stood on, in a wall or in water: the first point short of
+// it, on the line back to the start, that can be), or as near it as can be reached; [] when there's no way. Its arrays are made
 // once and kept; the way returned is new (a click's worth, never a frame's).
 function Route(o) {
   o = o || {}; this.cell = o.cell || 0.5; this.reach = o.reach || 40;
@@ -3289,6 +3293,13 @@ Route.prototype = {
   find(walk, x0, z0, x1, z1) {
     const c = this.cell, n = this.n, R = this.reach, ox = x0 - R, oz = z0 - R, g = this.g, from = this.from, seen = this.seen, shut = this.shut, heap = this.heap, hf = this.hf;
     const mark = ++this.mark, at = (i, j) => j * n + i;
+    if (!walk(x1, z1)) {                              // (a goal in a wall or in water: the nearest point short of it that can be stood on, on the way to it)
+      const dx = x0 - x1, dz = z0 - z1, l = Math.sqrt(dx * dx + dz * dz), st = c * 0.5, ox = x0 - this.reach, oz = z0 - this.reach;
+      for (let d = st; d < l; d += st) {
+        const px = x1 + dx * d / l, pz = z1 + dz * d / l;
+        if (walk(px, pz) && walk(ox + Math.round((px - ox) / c) * c, oz + Math.round((pz - oz) / c) * c)) { x1 = px; z1 = pz; break; }   // (its cell too)
+      }
+    }
     let gi = Math.round((x1 - ox) / c), gj = Math.round((z1 - oz) / c);
     gi = U.clamp(gi, 0, n - 1); gj = U.clamp(gj, 0, n - 1);
     const si = Math.round((x0 - ox) / c), sj = Math.round((z0 - oz) / c), s = at(si, sj), goal = at(gi, gj);

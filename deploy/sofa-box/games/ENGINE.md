@@ -684,9 +684,10 @@ right button). Nothing here draws or needs WebGL: it works the same in 2D throug
   picture, from the game's own `project(x, y, z, w, h, out)` and `ground(x, z)`: a few steps of Newton's method from
   where the player stands, so hills and the camera's tilt need nothing of their own. `Pick.thing(project, list, x,
   y, w, h, {near, tall, base, ok})` finds the thing nearest the point, each judged by its foot and its height on the
-  screen.
+  screen: as far as its drawn height up and down, half that across (a lamp is thin), 20 px at least.
 - `Route({cell, reach}).find(walk(x, z), x0, z0, x1, z1)` is a way round what's in the way: A* on a grid of `cell`
-  metres, no further than `reach` from the start, corners never cut, then straightened where the way is clear. Its
+  metres, no further than `reach` from the start, corners never cut, then straightened where the way is clear. A goal
+  that can't be stood on (a click on water or a wall) becomes the first point short of it that can, on the line back. Its
   arrays are kept between calls, so a click makes no garbage.
 - `Popup(parent, className)`: `show(x, y, items, title)`, a small menu of `{name, act}` at a point, kept inside the
   screen; `close()`, `open`. A press anywhere else, or Escape, closes it.
