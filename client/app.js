@@ -1963,8 +1963,9 @@ function searchResults(q) {
   if (!q.trim()) return `<p class="count">Type part of a title, an episode name, a genre or a year.</p>`;
   const { sh, mv, eps } = searchAll(q);
   const total = sh.length + mv.length + eps.length;
+  // (nothing found: one line that says so, not "0 results" and then "Nothing matches" under it)
+  if (!total) return `<p class="count">Nothing matches "${esc(q.trim())}". Try fewer letters, or one word of the name.</p>`;
   return `<p class="count">${plural(total, "result")} for "${esc(q.trim())}"</p>
-    ${total ? "" : `<p class="count">Nothing matches. Try part of an episode title.</p>`}
     ${sh.length || mv.length ? grid(sh.map(posterCard).concat(mv.map(movieCard))) : ""}
     ${eps.length ? `<div class="episodes" style="margin-top:28px">${eps.slice(0, 80).map(ep =>
       episodeRow(ep, ep.show.name + ", " + epCode(ep))).join("")}</div>` : ""}`;
@@ -5284,8 +5285,9 @@ function openSuggest(q) {
       : row("#/movie/" + encodeURIComponent(x.id), x.poster, false, x.title, ["Movie", x.year, (x.genres || [])[0]].filter(Boolean).join(" · ")))
     .concat(eps.slice(0, 4).map(ep => row("#/show/" + encodeURIComponent(ep.show.id) + "|" + (ep.kind === "extra" ? "extras" : ep.s),
       ep.thumb || ep.show.backdrop || ep.show.poster, true, title(ep), ep.show.name + " · " + epCode(ep))));
-  suggest.innerHTML = (items.length ? items.join("") : `<p class="sg-none">Nothing matches "${esc(q.trim())}" yet.</p>`) +
-    `<a class="sg-all" href="#/search/${encodeURIComponent(q.trim())}">See all results for "${esc(q.trim())}"</a>`;
+  // (with nothing to show, no "See all results": it led to a page that said the same)
+  suggest.innerHTML = items.length ? items.join("") + `<a class="sg-all" href="#/search/${encodeURIComponent(q.trim())}">See all results for "${esc(q.trim())}"</a>`
+    : `<p class="sg-none">Nothing matches "${esc(q.trim())}" yet.</p>`;
   const r = $("#searchBox").getBoundingClientRect();
   const w = Math.min(440, innerWidth - 24);
   suggest.style.cssText = `top:${r.bottom + 8}px;left:${Math.max(12, Math.min(innerWidth - w - 12, r.right - w))}px;width:${w}px`;

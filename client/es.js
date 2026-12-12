@@ -94,7 +94,6 @@
     // ---- search and My List
     "Shows, movies, episodes, genres, years": "Series, películas, episodios, géneros, años",
     "Type part of a title, an episode name, a genre or a year.": "Escribe parte de un título, el nombre de un episodio, un género o un año.",
-    "Nothing matches. Try part of an episode title.": "No hay coincidencias. Prueba con parte del título de un episodio.",
     "Nothing here yet. Press": "Aún no hay nada aquí. Presiona",
     "on a show or a movie (or on the card that opens when you point at one) to keep it here for later.": "en una serie o película (o en la tarjeta que se abre al señalarla) para guardarla aquí.",
     "Added to My List.": "Agregado a Mi lista.", "Removed.": "Quitado.",
@@ -257,6 +256,7 @@
     ["Library updated {}. New files in the Inbox show up on their own.", "Biblioteca actualizada: {1}. Los archivos nuevos del Inbox aparecen solos."],
     ["Library updated {}.", "Biblioteca actualizada: {1}."],
     ["{n} results for \"{}\"", "{1} resultados para «{2}»"], ["1 result for \"{}\"", "1 resultado para «{1}»"],
+    ["Nothing matches \"{}\". Try fewer letters, or one word of the name.", "No hay coincidencias para «{1}». Prueba con menos letras o con una palabra del nombre."],
     ["Nothing matches \"{}\" yet.", "Aún no hay coincidencias para «{1}»."],
     ["See all results for \"{}\"", "Ver todos los resultados para «{1}»"],
     ["With \"{}\" in the name", "Con «{1}» en el nombre"],

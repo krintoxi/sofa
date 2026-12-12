@@ -229,7 +229,7 @@ class InABrowser(unittest.TestCase):
         self.assertEqual(self.texts(".seasons button"), ["Temporada 1"])
         self.assertEqual(self.texts(".who .name, #who .name"), ["Guest"])      # the person called Guest: not "Invitado"
         self.go("#/search/zzzz", "document.querySelector('.search-page .count') !== null")
-        self.assertIn("0 resultados para «zzzz»", self.texts(".search-page .count"))
+        self.assertEqual(self.texts(".search-page .count"), ["No hay coincidencias para «zzzz». Prueba con menos letras o con una palabra del nombre."])
         self.assertEqual(self.page.value("window.confirm.toString().includes('say(')"), True)
 
     def test_the_choice_is_under_theme(self):

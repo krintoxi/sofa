@@ -23,6 +23,13 @@ The web app's Movies and Shows pages on a phone:
 - A genre far along its row is scrolled into sight when it's the one chosen.
 - Bigger screens, TV mode and the Sofa Box are as they were.
 
+And a search that finds nothing:
+
+- **The search page says so once.** It said "0 results for "zzzz"" and, under it, "Nothing matches. Try part of an
+  episode title." Now it's one line: Nothing matches "zzzz". Try fewer letters, or one word of the name.
+- **The list under the search box has no "See all results" when there are none.** It led to a page that said the
+  same.
+
 ## 1.5.55 (2026-12-12)
 
 - **A TV that can't draw a QR code shows Sofa's.** Signing in with a phone, a TV shows a code and a QR code of the

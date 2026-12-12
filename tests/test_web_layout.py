@@ -354,5 +354,40 @@ class ASofaBoxIsAsItWas(InABrowser):
         self.assertEqual((m["tools"], m["headSort"], m["seen"], m["surpriseWords"]), (False, True, True, True))
 
 
+
+class ASearchThatFindsNothing(InABrowser):
+    """A search that found nothing said "0 results for ..." and, under it, "Nothing matches"; and the list under the
+    header's box offered "See all results" for nothing, a page that said the same. Now it's said once, and the link is
+    there only when there's something to see."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        phone_library()
+
+    def counts(self):
+        return self.page.value("[...document.querySelectorAll('.search-page .count')].map(p => p.textContent.trim())")
+
+    def test_the_search_page_says_it_once(self):
+        for width in (375, 1280):
+            with self.subTest(width=width):
+                self.open("#/search/zzzz", width=width)
+                self.until("!!document.querySelector('.search-page .count')")
+                self.assertEqual(self.counts(), ['Nothing matches "zzzz". Try fewer letters, or one word of the name.'])
+                self.page.value("location.hash = '#/search/pocket'; 1")
+                self.until("!!document.querySelector('.search-page .grid')")
+                self.assertEqual(self.counts(), ['1 result for "pocket"'])
+
+    def test_the_list_under_the_box_has_no_link_to_nothing(self):
+        p = self.open("#/movies", width=1280)
+        type_in = "(q => { q.focus(); q.value = %s; q.dispatchEvent(new Event('input', { bubbles: true })); return 1; })(document.querySelector('#q'))"
+        p.value(type_in % json.dumps("zzzz"))
+        self.until("!document.querySelector('.suggest').hidden && !!document.querySelector('.suggest .sg-none')")
+        self.assertFalse(p.value("!!document.querySelector('.suggest .sg-all')"))
+        p.value(type_in % json.dumps("pocket"))
+        self.until("!!document.querySelector('.suggest .sg-item')")
+        self.assertTrue(p.value("!!document.querySelector('.suggest .sg-all')"))
+
+
 if __name__ == "__main__":
     unittest.main()
