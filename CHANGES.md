@@ -8,6 +8,16 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
 
 
+## 1.5.55 (2026-12-12)
+
+- **A TV that can't draw a QR code shows Sofa's.** Signing in with a phone, a TV shows a code and a QR code of the
+  address where a phone approves it. The Roku has no way to draw one, so its pairing screen had only the code and a
+  long address to type. Sofa now draws it: `/api/pair/qr.png?code=…`, a plain PNG, made by Sofa itself (no other
+  module), at home only and only while the code waits. Sofa for Roku 1.2.1 shows it.
+- **The API's notes for apps (docs/api.md) caught up:** `reading` in the library, the file's kind now only in
+  `/api/details`, copies made ahead in `/api/play`, `/api/hls`'s `session` and `start`, `replace=`, `/api/hls/stop`,
+  and a Live TV section.
+
 ## 1.5.54 (2026-12-11)
 
 Sofa for Windows, after a round of installing it on Windows 11 the way a person does (in a virtual machine, the x64

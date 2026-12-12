@@ -23,7 +23,7 @@ import threading
 from . import (archive, __version__, acme, apps, artwork, auth, awake, backup, config, ddns, demo, dlna, dvr, fetch, guide, housekeeping, intros, live, media, metadata, music,
                outside,
                kids, machine, net, optimize, organizer, places, previews, report, screens, store, tls, trickplay, updater, upnp,
-               discovery, pairing, sharing, slow, together, travel, tuners, uploads)
+               discovery, pairing, qr, sharing, slow, together, travel, tuners, uploads)
 from . import ahead, details, disc, freeadult, freefilms, history, toplists
 from .library import LIBRARY
 
@@ -879,7 +879,18 @@ class Handler(BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------ API
 
+    def pair_url(self, code):
+        """Where a phone approves a TV's code: the QR code's address."""
+        return "http://%s/#/pair/%s" % (self.headers.get("Host") or self.host_header(), code)
+
     def api_get(self, path, qs):
+        if path == "/api/pair/qr.png":                # a TV that can't draw a QR code (Roku): Sofa draws it
+            if self.network() not in HOME_NETS:
+                return self.error(403, "Signing in with a phone works at home or over Tailscale.")
+            p = pairing.lookup((qs.get("code") or [""])[0])
+            if not p:                                 # only a code waiting now: not a QR code of anything for anyone
+                return self.error(404, "That code isn't waiting any more.")
+            return self.send_body(qr.png(self.pair_url(p["code"])), "image/png", headers={"Cache-Control": "no-store"})
         if path == "/api/pair/poll":                  # a TV: "was my code approved?"
             state, user_id, name = pairing.poll((qs.get("poll") or [""])[0])
             if state != "approved":
@@ -1289,8 +1300,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.network() not in HOME_NETS:
                 return self.error(403, "Signing in with a phone works at home or over Tailscale.")
             code, poll = pairing.start(str(data.get("name") or "TV"), ip)
-            return self.json({"code": code, "poll": poll, "expires": pairing.LIFETIME,
-                              "url": "http://%s/#/pair/%s" % (self.headers.get("Host") or self.host_header(), code)})
+            return self.json({"code": code, "poll": poll, "expires": pairing.LIFETIME, "url": self.pair_url(code),
+                              "qr": "/api/pair/qr.png?code=" + code})
         if path == "/api/login":
             if auth.throttled(ip, auth.account_key(data.get("name"))):
                 return self.error(429, "Too many attempts. Wait 15 minutes and try again.")

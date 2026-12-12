@@ -25,7 +25,8 @@ isn't in the store, so:
    with the password you chose, press **Upload**, pick `sofa-roku.zip`, then **Install with zip**.
    Sofa opens on the TV.
 4. **First time:** pick your Sofa (it's found on the network by itself, or type its address), then
-   approve the code the TV shows on your phone (Sofa → your picture → Pair a TV).
+   point your phone's camera at the QR code on the TV, or approve the code it shows on your phone
+   (Sofa → your picture → Pair a TV).
 
 Updating: the same steps 2-3 with a newer zip. The sign-in is kept. A Roku keeps one sideloaded
 channel at a time. If the Roku's sign-in runs out, or someone signs it out on Sofa's Server page, it
@@ -63,7 +64,7 @@ in developer mode:
 SceneGraph and BrightScript, no build step: `manifest`, `source/main.brs`, and everything else in
 `components/` (`MainScene` is the channel; `Logic.brs` works things out without the screen or the
 network; `ApiTask` talks to Sofa off the screen's thread; `DiscoveryTask` finds Sofa with an SSDP
-search). It uses Sofa's API (`docs/api.md`): pairing, a token in the `Authorization` header (the
+search). It uses Sofa's API (`docs/api.md`): pairing (with `/api/pair/qr.png` for the QR code), a token in the `Authorization` header (the
 player sends it too), `/api/library` (and `?since=` once a minute on Home), `/api/progress`,
 `/api/play`, `/api/details` (the file's kind, which the library leaves out), `/api/hls` and
 `/api/hls/stop`, `/api/live` and `/api/live/archive/<id>/now`.
