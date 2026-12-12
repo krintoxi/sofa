@@ -2558,7 +2558,7 @@ out.plain = /still: \(\) => mk\(STILL_VS, STILL_FS, ""\)/.test(src);
         # pass 3: each face its own tone and the bodies softly lit; orders one after another and fighting the way there
         for part in ("facet: 0.3 }", "facet: PAINT.facet", "wrap: PAINT.wrap }", "const FIGHTNEAR = 6;", "function order(o, after)",
                      "const after = !!(e && e.shiftKey), fight = !!(e && (e.altKey || e.ctrlKey)) && !p.thing",
-                     '"Fight your way here"', "stopGoing(); enterWorld(k, f, pl);", "if (mx || mz) stopGoing();"):
+                     '"Fight your way here"', "  stopGoing();                                       // (orders are for the place they were given in)", "if (mx || mz) stopGoing();"):
             self.assertIn(part, page)
         with open(os.path.join(BOX, "games", "maker", "index.html"), encoding="utf-8") as f:
             maker = f.read()

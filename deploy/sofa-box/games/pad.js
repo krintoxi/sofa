@@ -431,20 +431,22 @@
         role = T.stick = { kind: "stick", x0: x, y0: y, ox, oy, dx: 0, dy: 0, t0: performance.now(), far: 0, target: e.target };
       } else if (T.L.look && x >= (A.l + A.r) / 2 && !T.look) role = T.look = { kind: "look", x0: x, y0: y, ox: x, oy: y, dx: 0, dy: 0, t0: performance.now(), far: 0, target: e.target };
     }
-    if (!role) {
-      role = { kind: "tap", x0: x, y0: y, t0: performance.now(), target: e.target, far: 0, held: false, hold: 0 };
-      if (T.holds.length) { const r = role, id = e.pointerId; r.hold = setTimeout(() => {   // (still for half a second: a hold, for those who asked)
-        if (ptrs.get(id) !== r || r.far >= 12) return;
-        const t = { kind: "hold", x: r.x0, y: r.y0, dx: 0, dy: 0, target: r.target };
-        for (const fn of T.holds) { let took = false; try { took = fn(t); } catch (err) { slip(err); } if (took) { r.held = true; break; } }
-      }, 500); }
-    }
+    if (!role) role = { kind: "tap", x0: x, y0: y, t0: performance.now(), target: e.target, far: 0 };
+    // still for half a second, off the buttons (where the floating stick or the look would start too): a hold, for
+    // those who asked; taken, that touch steers nothing more and is no tap when it lifts
+    if (T.holds.length && (role.kind === "tap" || role.kind === "stick" || role.kind === "look")) { const r = role, id = e.pointerId; r.hold = setTimeout(() => {
+      if (ptrs.get(id) !== r || r.far >= 12) return;
+      const t = { kind: "hold", x: r.x0, y: r.y0, dx: 0, dy: 0, target: r.target };
+      for (const fn of T.holds) { let took = false; try { took = fn(t); } catch (err) { slip(err); } if (took) { r.held = true; break; } }
+      if (r.held && (r.kind === "stick" || r.kind === "look")) { r.dx = r.dy = 0; axes(); }
+    }, 500); }
     ptrs.set(e.pointerId, role);
     axes();
   }
   function move(e) {
     const role = ptrs.get(e.pointerId); if (!role) return;
     const x = e.clientX, y = e.clientY;
+    if (role.held) return;                           // (a hold that was taken: this touch is done steering)
     if (role.kind === "stick" || role.kind === "look") { stickTo(role, x, y, T.R.stick); role.far = Math.max(role.far, Math.sqrt(role.dx * role.dx + role.dy * role.dy)); }
     else if (role.kind === "dpad") dpadTo(x, y);
     else if (role.kind === "btn") {                  // a thumb rolled onto the next button
@@ -457,14 +459,14 @@
     const role = ptrs.get(e.pointerId); if (!role) return;
     ptrs.delete(e.pointerId);
     const ms = performance.now() - (role.t0 || 0);
+    if (role.hold) clearTimeout(role.hold);
     if (role.kind === "btn") setBtn(role.c.i, false);
     else if (role.kind === "stick" || role.kind === "look") {
       if (role.kind === "stick") T.stick = null; else T.look = null;
       // (a short touch that didn't move, where the stick lives: a tap after all, for a menu or the game drawn there)
-      if (e.type === "pointerup" && role.far < 12 && ms < 350) offer("tap", e.clientX, e.clientY, 0, 0, role.target);
+      if (e.type === "pointerup" && role.far < 12 && ms < 350 && !role.held) offer("tap", e.clientX, e.clientY, 0, 0, role.target);
     }
     else if (role.kind === "dpad") { if (T.dpadAt >= 0) setBtn(DIRB[DIRN[T.dpadAt]], false); T.dpadAt = -1; }
-    else if (role.hold) clearTimeout(role.hold);
     if (role.kind === "tap" && role.held) { /* (a hold that was taken: no tap) */ }
     else if (role.kind === "tap" && e.type === "pointerup") {
       const dx = e.clientX - role.x0, dy = e.clientY - role.y0, d = Math.sqrt(dx * dx + dy * dy);
