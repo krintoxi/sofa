@@ -1,6 +1,6 @@
 """The web app in a browser, at the sizes people use it: the header on one line from a tablet held upright to a wide
-screen, an admin's episode rows, and a video the Fire TV app's own player couldn't play going on in the page from where
-it stopped."""
+screen, an admin's episode rows, a video the Fire TV app's own player couldn't play going on in the page from where
+it stopped, and Movies and Shows on a phone with their posters in sight."""
 import json
 import os
 import shutil
@@ -214,6 +214,108 @@ class TheTvAppsPlayerCouldntPlayIt(InABrowser):
         self.assertIn("This TV's player couldn't play this (this device can't decode it)", toast)
         self.assertNotIn("box", toast)
         p.value("document.querySelector('#player [data-act=close]').click(); 1")
+
+
+# Movies and Shows on a phone: where the first poster starts, a word on two lines, a control past the screen's edge.
+PHONE = """(() => {
+  const shown = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+  const lines = e => { const tops = new Set(); for (const n of e.childNodes) if (n.nodeType === 3 && n.textContent.trim()) {
+    const r = document.createRange(); r.selectNodeContents(n); [...r.getClientRects()].forEach(x => x.width > 1 && tops.add(Math.round(x.top / 6))); } return tops.size; };
+  const card = document.querySelector('#view .grid > *');
+  return {
+    poster: card ? Math.round(card.getBoundingClientRect().top + scrollY) : null,
+    wraps: [...document.querySelectorAll('#view .sorter button, #view .filter-tools button, #view .page-head .btn')].filter(b => shown(b) && lines(b) > 1).map(b => b.textContent.trim()),
+    past: [...document.querySelectorAll('#view .page-head *, #view .filter-tools *')].filter(e => shown(e) && !e.closest('.genre-chips')
+      && (e.getBoundingClientRect().right > innerWidth + 0.5 || e.getBoundingClientRect().left < -0.5)).map(e => (e.textContent || e.id).trim()),
+    tools: shown(document.querySelector('[data-tools]')),
+    headSort: shown(document.querySelector('.page-head .sorter')),
+    seen: shown(document.querySelector('[data-seen]')),
+    surpriseWords: document.querySelector('[data-surprise]').getBoundingClientRect().width > 80,      // (its words, not only its icon)
+    open: document.querySelector('.filter-tools').classList.contains('open'),
+    expanded: (document.querySelector('[data-tools]') || { getAttribute: () => null }).getAttribute('aria-expanded'),
+    badge: (document.querySelector('.tools-n') || {}).textContent || '',
+    focus: document.activeElement ? document.activeElement.outerHTML.slice(0, 60) : '',
+  };
+})()"""
+
+
+class MoviesAndShowsOnAPhone(InABrowser):
+    """On a phone, Movies and Shows put a row each for the sort, Surprise me and the box, what you've watched and the
+    audio under the genres, and words on two lines in them: at 375 x 667 the first poster started 525 px down, and on a
+    320 px phone none was in sight. Now the box, Surprise me and "Sort and filter" share a row, and the rest opens
+    under it; a bigger screen, TV mode and a Sofa Box are as they were."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        for name, genres, lang in (("Phone Row Film (2002)", ("Drama", "Comedy"), "Spanish"), ("Pocket Film (2004)", ("Drama", "Mystery"), "English")):
+            folder = os.path.join(LIBRARY, "Movies", name)
+            video(os.path.join(folder, "%s [%s].mp4" % (name, lang)))
+            with open(os.path.join(folder, "movie.nfo"), "w") as f:
+                f.write("<movie>%s</movie>" % "".join("<genre>%s</genre>" % g for g in genres))
+        video(os.path.join(LIBRARY, "Shows", "Phone Row Show", "Season 1", "Phone Row Show - S01E01.mp4"))
+        with open(os.path.join(LIBRARY, "Shows", "Phone Row Show", "tvshow.nfo"), "w") as f:
+            f.write("<tvshow><genre>Drama</genre><genre>Comedy</genre></tvshow>")
+        LIB.scan("tests")
+
+    def at(self, where, width, lang="en", height=667):
+        self.open(where, who="layout-viewer", lang=lang, width=width)
+        self.size(width, height)
+        self.until("!!document.querySelector('#view .grid > *') && !!document.querySelector('.genre-chips') && !!document.querySelector('.filter-tools')")
+        time.sleep(0.3)
+        return self.page.value(PHONE)
+
+    def click(self, selector):
+        """Clicks the one in sight (the sort is drawn twice), and waits for the redraw."""
+        self.page.value("[...document.querySelectorAll(%s)].find(b => b.getClientRects().length).click(); 1" % json.dumps(selector))
+        time.sleep(0.3)
+        return self.page.value(PHONE)
+
+    def test_the_posters_start_in_the_first_screen(self):
+        for where in ("#/movies", "#/shows"):
+            for width, lang in ((320, "en"), (375, "en"), (414, "en"), (320, "es"), (375, "es")):
+                m = self.at(where, width, lang)
+                with self.subTest(where=where, width=width, lang=lang):
+                    self.assertLess(m["poster"], 320)          # (was 470 to 546; the header and the genres are above it)
+                    self.assertEqual(m["wraps"], [])
+                    self.assertEqual(m["past"], [])
+                    self.assertEqual((m["tools"], m["headSort"], m["seen"], m["surpriseWords"]), (True, False, False, False))
+
+    def test_sort_and_filter_opens_and_stays_open_while_you_choose(self):
+        for where, sort in (("#/movies", '[data-msort="year"]'), ("#/shows", '[data-sort="added"]')):
+            with self.subTest(where=where):
+                m = self.at(where, 375)
+                self.assertEqual((m["open"], m["expanded"], m["badge"]), (False, "false", ""))
+                m = self.click("[data-tools]")
+                self.assertEqual((m["open"], m["expanded"], m["seen"]), (True, "true", True))
+                self.assertIn("data-tools", m["focus"])
+                self.assertEqual(m["wraps"], [])
+                self.assertEqual(m["past"], [])
+                m = self.click(sort)                                   # (a redraw: it stays open, the choice keeps the focus)
+                self.assertTrue(m["open"])
+                self.assertIn(sort[1:-1].split("=")[0], m["focus"])
+                self.assertTrue(self.page.value("[...document.querySelectorAll(%s)].find(b => b.getClientRects().length).getAttribute('aria-pressed') === 'true'" % json.dumps(sort)))
+                m = self.click('[data-seen="done"]')                   # nothing's watched here: nothing matches
+                m = self.click("[data-tools]")
+                self.assertEqual((m["open"], m["badge"]), (False, "1"))   # shut, and what's chosen still shows
+                self.assertTrue(self.page.value("!!document.querySelector('.no-match [data-clear-filters]')"))
+                m = self.click("[data-clear-filters]")
+                self.assertEqual(m["badge"], "")
+                self.assertIsNotNone(m["poster"])
+                self.click(sort.replace("year", "name").replace("added", "name"))
+
+    def test_a_bigger_screen_is_as_it_was(self):
+        for width in (761, 1280):
+            m = self.at("#/movies", width)
+            with self.subTest(width=width):
+                self.assertEqual((m["tools"], m["headSort"], m["seen"], m["surpriseWords"]), (False, True, True, True))
+
+    def test_tv_mode_is_as_it_was(self):
+        self.open("#/movies", who="layout-viewer", width=700)
+        self.page.value("localStorage.setItem('sofa.tv', 'true'); location.reload(); 1")
+        self.until("document.documentElement.classList.contains('tv') && !!document.querySelector('#view .grid > *')")
+        m = self.page.value(PHONE)
+        self.assertEqual((m["tools"], m["headSort"], m["seen"]), (False, True, True))
 
 
 if __name__ == "__main__":

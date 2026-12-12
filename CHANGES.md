@@ -8,6 +8,21 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
 
 
+## 1.5.56 (2026-12-12)
+
+The web app's Movies and Shows pages on a phone:
+
+- **The posters start on the first screen.** Under the genres came a row each for the sort, Surprise me and the
+  filter box, what you've watched, and the audio: at 375 × 667 the first poster started 525 px down, and on a 320 px
+  phone none was in sight. "Recently added", "Most episodes" and "Not started" took two lines, and on Shows the sort
+  ran past the screen's edge below 375 px. Now the filter box, Surprise me (its icon) and **Sort and filter** share one
+  row, and the sort, what you've watched and the audio open under it, each choice on one line. The first poster
+  starts 259 px down on every phone we tried, in English and Spanish (314 for an admin, with Free to keep).
+- **What's chosen still shows when it's shut**, as a number on Sort and filter, and "No movies match" has a
+  **Clear the filter** button where it said "Try clearing the filter".
+- A genre far along its row is scrolled into sight when it's the one chosen.
+- Bigger screens, TV mode and the Sofa Box are as they were.
+
 ## 1.5.54 (2026-12-11)
 
 Sofa for Windows, after a round of installing it on Windows 11 the way a person does (in a virtual machine, the x64
