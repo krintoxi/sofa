@@ -19,7 +19,7 @@ first step and waited.
 
 - A new card keeps them off from its first start.
 - A box that already has them waiting stops them when it updates, before the update installs anything, and they
-  stay off.
+  stay off. The TV goes back to Sofa's screen.
 
 ## 1.1.115
 

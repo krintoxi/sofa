@@ -185,7 +185,10 @@ class ImagerSettings(unittest.TestCase):
         first_apt = next(i for i, l in enumerate(code) if l.startswith(("apt-get", "apt ", "dpkg ")))
         self.assertLess(next(i for i, l in enumerate(code) if "systemctl stop userconfig.service" in l), first_apt)
         self.assertLess(next(i for i, l in enumerate(code) if "systemctl disable userconfig.service" in l), first_apt)
-        self.assertIn('[ -n "$IMAGE" ] || systemctl stop userconfig.service', install)   # (nothing to stop in a card being built)
+        block = install.split("systemctl stop userconfig.service", 1)[0].rsplit("\n", 2)[-2]
+        self.assertIn('if [ -z "$IMAGE" ]', block)                                    # (nothing to stop in a card being built)
+        # they leave the TV on their own screen (tty8, seen in the virtual machine): back to Sofa's (tty1)
+        self.assertIn('[ "$(cat /sys/class/tty/tty0/active 2>/dev/null)" != tty8 ] || chvt 1', install)
 
     def test_sofa_shield_comes_back_after_cloud_init_rewrites_hosts(self):
         """Imager's host name comes with `manage_etc_hosts: true`: cloud-init writes /etc/hosts from its template at the

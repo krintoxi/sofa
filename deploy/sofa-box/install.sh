@@ -67,9 +67,13 @@ export DEBIAN_FRONTEND=noninteractive
 # Raspberry Pi OS's "new user name?" questions (userconf-pi's userconfig.service) never belong on a TV. On a card
 # made before 1.1.116 systemd's first start turned them back on (below: the presets), and they wait on tty8 for a
 # keyboard inside `dpkg-reconfigure keyboard-configuration`, holding apt's lock: every apt-get here would wait for
-# ever. So they stop before the first one, and stay off. (Nothing when it isn't there: not a Raspberry Pi OS card.)
+# ever. So they stop before the first one, and stay off, and the TV goes back to Sofa's screen (tty1) from theirs
+# (tty8), which they leave showing when stopped. (Nothing when it isn't there: not a Raspberry Pi OS card.)
 if [ -f /usr/lib/systemd/system/userconfig.service ] || [ -f /lib/systemd/system/userconfig.service ]; then
-  [ -n "$IMAGE" ] || systemctl stop userconfig.service 2>/dev/null || true
+  if [ -z "$IMAGE" ]; then                         # (a oneshot: "activating" while it waits, so no is-active here)
+    systemctl stop userconfig.service 2>/dev/null || true
+    [ "$(cat /sys/class/tty/tty0/active 2>/dev/null)" != tty8 ] || chvt 1 2>/dev/null || true
+  fi
   systemctl disable userconfig.service >/dev/null 2>&1 || true
 fi
 apt-get update -qq
