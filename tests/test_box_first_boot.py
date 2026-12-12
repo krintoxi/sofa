@@ -170,8 +170,22 @@ class ImagerSettings(unittest.TestCase):
         self.assertIn("systemctl disable userconfig.service", read(os.path.join(HERE, "tools", "build-sofa-box-image.sh")))
         # no login on the TV's screen from the start: systemd's presets enable getty@tty1 at a card's first start (seen
         # booting the 1.1.54 card), and it's off on a box set up over an older Raspberry Pi OS
-        self.assertIn('echo "disable getty@.service" > /etc/systemd/system-preset/10-sofa-box.preset', install)
         self.assertIn("systemctl disable getty@tty1.service", install)
+        # nor Raspberry Pi OS's "new user name?" questions: the same first-start presets turned userconfig.service back
+        # on (the 1.1.111 card in a virtual machine, 2026-12-12), and it sat in dpkg-reconfigure holding apt's lock
+        line = [l for l in install.splitlines() if "/etc/systemd/system-preset/10-sofa-box.preset" in l]
+        self.assertEqual(len(line), 1)
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["sh", "-c", line[0].replace("/etc/systemd/system-preset", d)], check=True)
+            self.assertEqual(read(os.path.join(d, "10-sofa-box.preset")).split("\n"),
+                             ["disable getty@.service", "disable userconfig.service", ""])
+        # and on a box that has them waiting already, they stop before the installer's first apt-get (an update ran
+        # into the lock and waited for ever)
+        code = [l.strip() for l in install.splitlines() if not l.lstrip().startswith("#")]
+        first_apt = next(i for i, l in enumerate(code) if l.startswith(("apt-get", "apt ", "dpkg ")))
+        self.assertLess(next(i for i, l in enumerate(code) if "systemctl stop userconfig.service" in l), first_apt)
+        self.assertLess(next(i for i, l in enumerate(code) if "systemctl disable userconfig.service" in l), first_apt)
+        self.assertIn('[ -n "$IMAGE" ] || systemctl stop userconfig.service', install)   # (nothing to stop in a card being built)
 
     def test_sofa_shield_comes_back_after_cloud_init_rewrites_hosts(self):
         """Imager's host name comes with `manage_etc_hosts: true`: cloud-init writes /etc/hosts from its template at the

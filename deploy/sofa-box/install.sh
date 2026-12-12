@@ -64,6 +64,14 @@ have_pkg() { apt-cache policy "$1" 2>/dev/null | grep -q 'Candidate: [0-9]'; }
 
 say "Installing what the Sofa box needs (a few minutes)"
 export DEBIAN_FRONTEND=noninteractive
+# Raspberry Pi OS's "new user name?" questions (userconf-pi's userconfig.service) never belong on a TV. On a card
+# made before 1.1.116 systemd's first start turned them back on (below: the presets), and they wait on tty8 for a
+# keyboard inside `dpkg-reconfigure keyboard-configuration`, holding apt's lock: every apt-get here would wait for
+# ever. So they stop before the first one, and stay off. (Nothing when it isn't there: not a Raspberry Pi OS card.)
+if [ -f /usr/lib/systemd/system/userconfig.service ] || [ -f /lib/systemd/system/userconfig.service ]; then
+  [ -n "$IMAGE" ] || systemctl stop userconfig.service 2>/dev/null || true
+  systemctl disable userconfig.service >/dev/null 2>&1 || true
+fi
 apt-get update -qq
 apt-get install -y --no-install-recommends python3 python3-pil python3-evdev mpv curl avahi-utils v4l-utils bluez \
   fonts-dejavu-core sudo udisks2 eject
@@ -500,8 +508,10 @@ fi
 
 # tty1 is the TV's screen, and Sofa's: no login there. (systemd's own presets turn one on at a card's first start, and
 # it only ever lost to Sofa's screen; Raspberry Pi OS's cancel-rename turns it on too: `sofa-box own-screen`.)
+# A card starts with no machine-id, so at its first start systemd turns on every service no preset says to keep off,
+# whatever the card was made with: userconf-pi's "new user name?" questions too (above), which then held apt's lock.
 mkdir -p /etc/systemd/system-preset
-echo "disable getty@.service" > /etc/systemd/system-preset/10-sofa-box.preset
+printf 'disable getty@.service\ndisable userconfig.service\n' > /etc/systemd/system-preset/10-sofa-box.preset
 systemctl daemon-reload
 systemctl set-default graphical.target >/dev/null
 systemctl disable getty@tty1.service >/dev/null 2>&1 || true

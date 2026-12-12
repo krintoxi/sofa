@@ -9,6 +9,18 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.116
+
+**No "new user name?" questions at a card's first start.** Raspberry Pi OS has its own first-start questions (a
+keyboard layout, then a new user name and password), and our cards switch them off. On a new card they switched
+themselves back on: systemd's first start turns on every service nothing says to keep off. They change the screen to
+their own and wait for a keyboard, and while they wait the box can't install anything, so an update stopped at its
+first step and waited.
+
+- A new card keeps them off from its first start.
+- A box that already has them waiting stops them when it updates, before the update installs anything, and they
+  stay off.
+
 ## 1.1.115
 
 **WYRD's world painted stroke by stroke, and orders one after another.** Each flat face of the houses, the rocks,
