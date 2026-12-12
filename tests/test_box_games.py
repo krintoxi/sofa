@@ -317,6 +317,12 @@ T.layout({ stick: "dpad", buttons: [["a", "CHOOSE"]] }); T.frame(false); log.len
 finger("pointerdown", 8, T.R.sx - 40, T.R.sy + 5); frame(); out.dpad = [P.held("left"), P.button("left"), P.held("down")];
 finger("pointermove", 8, T.R.sx + 3, T.R.sy + 40); frame(); out.dpad2 = [P.button("left"), P.button("down")]; finger("pointerup", 8, 0, 0); frame();
 out.dlog = log.splice(0).filter(x => !x.startsWith("joined"));
+T.layout({ stick: "lr", buttons: [["a", "GO"]] }); T.frame(false); log.length = 0;   // steering only: ◀ and ▶ in the corners
+const Lb = T.ctl.find(c => c.label === "◀"), Rb = T.ctl.find(c => c.label === "▶"), Ab = T.ctl.find(c => c.label === "A");
+out.lr = [Lb.x < T.area.l + 60, Rb.x > T.area.r - 60, Lb.y === Rb.y, Ab.y < Rb.y - Rb.r - Ab.r, Math.abs(Ab.x - Rb.x) < Ab.r];
+finger("pointerdown", 10, Lb.x, Lb.y); frame(); finger("pointerup", 10, Lb.x, Lb.y); frame();
+finger("pointerdown", 11, Rb.x, Rb.y); frame(); finger("pointerup", 11, Rb.x, Rb.y); frame();
+out.lrlog = log.splice(0).filter(x => !x.startsWith("joined"));
 console.log(JSON.stringify(out));
 """)
         self.assertEqual(out["shown"], [True, True, False, ["1 touch"], ["joined 1"]])
@@ -336,6 +342,8 @@ console.log(JSON.stringify(out));
         self.assertEqual(out["dpad"], [True, True, False])
         self.assertEqual(out["dpad2"], [False, True])
         self.assertEqual(out["dlog"], ["left press 1", "down press 1", "left release 1", "down release 1"])   # (in a frame: pad.js's order)
+        self.assertEqual(out["lr"], [True, True, True, True, True])     # ◀ and ▶ in the corners, A over ▶ (off a road down the middle)
+        self.assertEqual(out["lrlog"], ["left press 1", "left release 1", "right press 1", "right release 1"])
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_hidden_without_a_touch_screen(self):
@@ -460,7 +468,7 @@ console.log(JSON.stringify(out)); })();
         names = {"a", "b", "x", "y", "lb", "rb", "lt", "rt", "select", "start"}
         for gid, lay in L.items():
             html, m = found[gid]
-            self.assertIn(lay.get("stick", "stick"), ("stick", "dpad", "none"), gid)
+            self.assertIn(lay.get("stick", "stick"), ("stick", "dpad", "lr", "none"), gid)
             self.assertIn(lay.get("tilt", "xy"), ("x", "xy", False), gid)
             if lay.get("none"):
                 continue

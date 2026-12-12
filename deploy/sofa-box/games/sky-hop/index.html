@@ -18,10 +18,13 @@ SofaPad.touch.layout({ stick: "stick", buttons: [["a", "GO"]], pause: false, til
   const VW = 480, VH = 270;
   const cv = document.getElementById("c"), ctx = cv.getContext("2d", { alpha: false });
   function fit() {
-    const s = Math.min(innerWidth / VW, innerHeight / VH);
+    // (measured with the picture folded away: on a phone held upright its own width would widen the page; Low2D's G.fit)
+    cv.style.width = cv.style.height = "0px";
+    const vv = window.visualViewport, iw = Math.min(innerWidth, document.documentElement.clientWidth || innerWidth, vv ? vv.width * (vv.scale || 1) : innerWidth);
+    const s = Math.min(iw / VW, innerHeight / VH);
     const w = Math.round(VW * s), h = Math.round(VH * s);
     cv.style.width = w + "px"; cv.style.height = h + "px";
-    cv.style.left = ((innerWidth - w) >> 1) + "px"; cv.style.top = ((innerHeight - h) >> 1) + "px";
+    cv.style.left = ((iw - w) >> 1) + "px"; cv.style.top = ((innerHeight - h) >> 1) + "px";
     ctx.imageSmoothingEnabled = false;
   }
   addEventListener("resize", fit); fit();
@@ -196,7 +199,7 @@ SofaPad.touch.layout({ stick: "stick", buttons: [["a", "GO"]], pause: false, til
     "4":["#...#","#...#","#####","....#","....#"],"5":["#####","#....","####.","....#","####."],
     "6":[".###.","#....","####.","#...#",".###."],"7":["#####","....#","...#.","..#..","..#.."],
     "8":[".###.","#...#",".###.","#...#",".###."],"9":[".###.","#...#",".####","....#",".###."],
-    "!":["#","#","#",".","#"]," ":["...","...","...","...","..."],
+    "!":["#","#","#",".","#"],"'":["#","#",".",".","."]," ":["...","...","...","...","..."],
     "-":["....","....","####","....","...."],":":["#.","#.","..","#.","#."]
   };
 
@@ -503,7 +506,7 @@ SofaPad.touch.layout({ stick: "stick", buttons: [["a", "GO"]], pause: false, til
 
     if (state === "title") {
       ctx.fillStyle = "rgba(13,11,20,0.72)";
-      ctx.fillRect(60, 50, 360, 160);
+      ctx.fillRect(60, 50, 360, SofaPad.touch.can() ? 180 : 160);   // (with the tilt line inside it, off the platforms)
       drawCenter(ctx, "SKY HOP", 60, "#b8e070", 3);
       drawCenter(ctx, "BOUNCE UP! DON'T FALL!", 100, "#7ad8f0", 1);
       ctx.drawImage(S.frog_jump, 220, 115);
@@ -522,15 +525,17 @@ SofaPad.touch.layout({ stick: "stick", buttons: [["a", "GO"]], pause: false, til
     drawTouch();
   }
 
-  // a touch screen (pad.js's SofaPad.touch): its controls drawn in the game's own letters; a tap starts; the line under the title turns tilt on or off (there's no options screen)
-  const TILT_Y = 232, ASCII = /^[ -~]*$/;
+  // a touch screen (pad.js's SofaPad.touch): its controls drawn in the game's own letters; a tap starts; the last line of the title's panel (or the
+  // game over one) turns tilt on or off (there's no options screen)
+  const ASCII = /^[ -~]*$/;
   function touchText(s, x, y, px, col) {
     const sc = Math.max(1, Math.round(px / 7));
     if (ASCII.test(s)) drawText(ctx, s, Math.round(x - textW(s, sc) / 2), Math.round(y - 3.5 * sc), col, sc);
     else { ctx.fillStyle = col; ctx.font = "700 " + Math.round(px * 1.2) + "px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(s, x, y); }
   }
+  const tiltY = () => state === "gameover" ? 188 : 216;
   function drawTouch() {
-    if (state !== "playing" && SofaPad.touch.can()) drawCenter(ctx, "TILT TO STEER: " + (SofaPad.touch.wanted() ? "ON" : "OFF") + "   TAP HERE", TILT_Y, "#9a94a8", 1);
+    if (state !== "playing" && SofaPad.touch.can()) drawCenter(ctx, "TILT TO STEER: " + (SofaPad.touch.wanted() ? "ON" : "OFF") + "   TAP HERE", tiltY(), "#9a94a8", 1);
     if (SofaPad.touch.frame(false)) SofaPad.touch.draw2d(ctx, VW, VH, touchText);
   }
   SofaPad.touch.attach(cv);
@@ -538,7 +543,7 @@ SofaPad.touch.layout({ stick: "stick", buttons: [["a", "GO"]], pause: false, til
     wakeAudio();
     const r = cv.getBoundingClientRect(), x = (t.x - r.left) * VW / r.width, y = (t.y - r.top) * VH / r.height;
     if (state !== "playing") {
-      if (SofaPad.touch.can() && y > TILT_Y - 10 && y < TILT_Y + 18) { SofaPad.touch.tilt(!SofaPad.touch.wanted()); return true; }
+      if (SofaPad.touch.can() && y > tiltY() - 10 && y < tiltY() + 18) { SofaPad.touch.tilt(!SofaPad.touch.wanted()); return true; }
       if (t.kind === "tap") { startGame(); return true; }
       return false;
     }

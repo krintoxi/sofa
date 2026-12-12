@@ -9,6 +9,20 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.114
+
+**The small games on a phone.** Neon Dodge, Sky Hop and Gloamwell fit a phone held upright: the picture ran off the
+right edge, and the line that says to turn the phone was cut off.
+
+- **Neon Dodge:** ◀ and ▶ are in the two bottom corners, beside the road, where the four-way pad covered its left
+  edge; A is over ▶. A tap or a swipe to either side still changes lane. The best score is in whole points (it showed
+  as 20.9719999).
+- **Sky Hop:** the tilt line is inside the title's panel (and the game over one), not over the platforms, and the
+  title's "DON'T" has its apostrophe.
+
+**For those who make games**: pad.js's touch layout takes `stick: "lr"`, ◀ and ▶ in the bottom corners and the
+buttons over ▶, for a game that only steers left and right and keeps the middle of the picture for its road.
+
 ## 1.1.113
 
 **WYRD in high summer.** The game has a look of its own now: a warm sun in a blue sky, the land green and gold,

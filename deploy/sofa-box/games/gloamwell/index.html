@@ -26,9 +26,12 @@ const cv = document.getElementById("c"), ctx0 = cv.getContext("2d", { alpha: fal
 let ctx = ctx0, ctxMain = ctx0;       // (ctx: where drawing goes now; the HUD's small pictures borrow it, see hudPanel)
 let dirty = true;
 function fit() {
-  const s = Math.min(innerWidth / VW, innerHeight / VH), w = Math.round(VW * s), h = Math.round(VH * s);
+  // (measured with the picture folded away: on a phone held upright its own width would widen the page; Low2D's G.fit)
+  cv.style.width = cv.style.height = "0px";
+  const vv = window.visualViewport, iw = Math.min(innerWidth, document.documentElement.clientWidth || innerWidth, vv ? vv.width * (vv.scale || 1) : innerWidth);
+  const s = Math.min(iw / VW, innerHeight / VH), w = Math.round(VW * s), h = Math.round(VH * s);
   cv.style.width = w + "px"; cv.style.height = h + "px";
-  cv.style.left = ((innerWidth - w) >> 1) + "px"; cv.style.top = ((innerHeight - h) >> 1) + "px";
+  cv.style.left = ((iw - w) >> 1) + "px"; cv.style.top = ((innerHeight - h) >> 1) + "px";
   ctx.imageSmoothingEnabled = false; dirty = true;
 }
 const rnd = Math.random, ri = n => (rnd() * n) | 0, rr = (a, b) => a + rnd() * (b - a);
