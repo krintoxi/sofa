@@ -35,6 +35,7 @@
    on the box and on computers it never shows and costs one call a frame. Nothing of it is laid over the picture:
    the engine that owns the canvas draws it (Low3D's E.ui, Low2D's hud), or the game with draw2d().
      SofaPad.touch.layout({...})        the game's controls, as data: { stick: "stick" (a floating left stick) | "dpad"
+                                         | "lr" (◀ and ▶ in the bottom corners, the buttons over ▶: steering only)
                                          | "none", look: true (drag on the right: the right stick), buttons: [["a",
                                          "JUMP"], ["x", "HIT"], …] (the first the big one, bottom right), pause: "start"
                                          | false, tilt: "x" | "xy" | false, sets: { name: {...} } }; use(name) picks a set
@@ -334,7 +335,11 @@
     const L = T.L, stick = 52 * s, dpad = 58 * s;
     T.R = { stick, dpad, sx: L0 + m + (L.stick === "dpad" ? dpad : stick), sy: B0 - m - (L.stick === "dpad" ? dpad : stick) };
     const big = 34 * s, small = 26 * s, col = L.color != null ? L.color : BONE, ctl = [];
-    const px = R0 - m - big, py = B0 - m - big - 6 * s;   // (room for the word under it)
+    // "lr": ◀ and ▶ in the two bottom corners, where a game that only steers left and right keeps them off its road;
+    // they're buttons like the others (left and right), and the game's own buttons go over ▶
+    const lr = L.stick === "lr", ar = 30 * s, lift = lr ? 2 * ar + 12 * s : 0;
+    if (lr) for (const [i, x, label] of [[DIRB.left, L0 + m + ar, "◀"], [DIRB.right, R0 - m - ar, "▶"]]) ctl.push({ i, label, word: "", x, y: B0 - m - ar, r: ar, col: BONE });
+    const px = R0 - m - big, py = B0 - m - big - 6 * s - lift;   // (room for the word under it)
     // the first button big in the corner, up to four round it (far enough out that they don't touch), three more on a
     // ring outside those
     const n = L.buttons.length, ANG = [[], [205], [185, 265], [180, 225, 270], [180, 210, 240, 270]], gap = 2 * small + 10 * s;
