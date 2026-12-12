@@ -93,6 +93,9 @@ class Channel(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertRegex(start["code"], r"^\d{6}$")                    # shown as "482 917": Left(3), Mid(3)
         self.assertTrue(start["poll"] and start["url"])
+        self.assertEqual(start["qr"], "/api/pair/qr.png?code=" + start["code"])     # pairQrUrl: the pairing screen's picture
+        with tv.opener.open(urllib.request.Request(self.base + start["qr"]), timeout=30) as r:
+            self.assertEqual((r.status, r.headers["Content-Type"], r.read()[:4]), (200, "image/png", b"\x89PNG"))
         self.assertEqual(tv.call("GET", "/api/pair/poll?poll=" + esc(start["poll"]))[1], {"state": "waiting"})
         self.assertEqual(self.admin.call("POST", "/api/pair/approve", {"code": start["code"], "profile": self.ids[profile]})[0], 200)
         status, done = tv.call("GET", "/api/pair/poll?poll=" + esc(start["poll"]))
@@ -192,7 +195,7 @@ class Channel(unittest.TestCase):
 
     def test_every_call_the_channel_makes_is_covered_here(self):
         """A new call in the channel gets a check in this file: its path's start is listed below."""
-        covered = ("/api/session", "/api/info", "/api/pair/start", "/api/pair/poll?poll=", "/api/library", "/api/library?since=",
+        covered = ("/api/session", "/api/info", "/api/pair/start", "/api/pair/qr", "/api/pair/poll?poll=", "/api/library", "/api/library?since=",
                    "/api/progress", "/api/progress/", "/api/live", "/api/play/", "/api/details/", "/api/hls/", "/api/hls/stop",
                    "/api/live/archive/")
         made = set(re.findall(r'"(/api/[a-z/]*(?:\?[a-z]+=)?)', channel_code()))
