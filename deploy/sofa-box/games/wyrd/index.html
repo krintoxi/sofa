@@ -1502,6 +1502,7 @@ function spawnFoe(key, x, z, lvl, elite, boss) {
   return f;
 }
 function enterWorld(kind, fi, place) {
+  stopGoing();                                       // (orders are for the place they were given in)
   if (STREAM && W && W.over) STREAM.free();
   const under = kind !== "town" && place ? place : null;
   const seed = kind === "town" ? 77 : under ? (D.seed + under.seed * 7919 + 13) | 0 : (D.seed + fi * 7919) | 0;
@@ -2214,7 +2215,7 @@ let pendingWorld = null;
 function toWorld(kind, fi, place) { pendingWorld = [kind, fi, place || null]; fadeT = 0.35; }
 let fadeT = 0, fadeIn = 0;
 function updateWorldChange(dt) {
-  if (pendingWorld) { fadeT -= dt; if (fadeT <= 0) { const [k, f, pl] = pendingWorld; pendingWorld = null; stopGoing(); enterWorld(k, f, pl); fadeIn = 0.5; } }
+  if (pendingWorld) { fadeT -= dt; if (fadeT <= 0) { const [k, f, pl] = pendingWorld; pendingWorld = null; enterWorld(k, f, pl); fadeIn = 0.5; } }
   else if (fadeIn > 0) fadeIn = Math.max(0, fadeIn - dt);
 }
 
