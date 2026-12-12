@@ -1060,10 +1060,16 @@ const hs2 = {}, el2 = { addEventListener: (k, f) => { hs2[k] = f; } }, got2 = []
 new L.Pointer({ el: el2, touch: true, on: (b, x, y, e) => got2.push([b, x, y, e && e.pointerType]), ok: () => !menu, hover: (x, y) => seen.push(x == null ? null : [x, y]) });
 const tap = t => taps.map(fn => fn(t));
 out.tapTaken = tap({ kind: "tap", x: 30, y: 40 }); tap({ kind: "swipe", x: 1, y: 1, dx: 50, dy: 0 }); menu = true; tap({ kind: "tap", x: 9, y: 9 }); menu = false;
+tap({ kind: "hold", x: 3, y: 4 });
 out.taps = got2;
 const mv = (x, y, o) => hs2.pointermove(Object.assign({ pointerType: "mouse", buttons: 0, clientX: x, clientY: y }, o));
 clock = 10000; mv(5, 5); clock += 30; mv(6, 6); clock += 120; mv(7, 7); mv(8, 8, { buttons: 1 }); mv(9, 9, { pointerType: "touch" }); hs2.pointerleave({});
 out.hover = seen;
+// facet: each flat face a tone of its own, a quad's two halves the same; none asked, none given
+const faces = fa => { const m = new L.Mesh(64); m.box(3, 0, 7, 2, 2, 2, 0x808080, 0x808080); m.light({ sun: [-0.5, 0.8, 0.45], sunCol: 0xffe2b0, amb: 0x86a4d8, ground: 0x5a4632, facet: fa });
+  const f = []; for (let i = 0; i < m.n; i += 3) f.push(m.u8[i * 20 + 16] * 65536 + m.u8[i * 20 + 17] * 256 + m.u8[i * 20 + 18]); return f; };
+const f0 = faces(0), f3 = faces(0.3);
+out.facetHalves = f3.every((c, i) => i % 2 === 0 || c === f3[i - 1]); out.facetChanged = f3.filter((c, i) => c !== f0[i]).length; out.facetSides = new Set(f3.filter((c, i) => i % 2 === 0)).size;
 out.presets = L.PRESETS;
 // the painted light
 const lit = Lx => { const m = new L.Mesh(64); m.box(0, 0, 0, 2, 2, 2, 0x808080); m.light(Object.assign({ sun: [0.3, 1, 0.4], sunCol: 0xffe0c0, amb: 0x6070a0, ground: 0x403020 }, Lx)); return Array.from(m.u8.slice(0, m.n * 20)); };
@@ -1086,7 +1092,8 @@ console.log(JSON.stringify(out));
         self.assertEqual(out["shut"], "near"); self.assertTrue(out["shutNear"])        # (shut in: as near as can be stood)
         self.assertEqual(out["clicks"], [[0, 103, 101], [2, 50, 60]])                  # (the drag, the long press, touch and the menu's: none)
         self.assertFalse(out["menuKept"]); self.assertTrue(out["gameKept"])
-        self.assertEqual(out["tapTaken"], [True]); self.assertEqual(out["taps"], [[0, 30, 40, "touch"]])   # (the swipe and the tap behind a menu: not taken)
+        self.assertEqual(out["tapTaken"], [True]); self.assertEqual(out["taps"], [[0, 30, 40, "touch"], [2, 3, 4, "touch"]])   # (the swipe and the tap behind a menu: not taken; a hold: the right button)
+        self.assertTrue(out["facetHalves"]); self.assertGreater(out["facetChanged"], 0); self.assertEqual(out["facetSides"], 6)
         self.assertEqual(out["hover"], [[5, 5], [7, 7], None])                         # (30 ms after the last: wait; a drag and a finger: not hovering)
         self.assertEqual(out["presets"], {"low": 4, "medium": 6, "high": 7, "ultra": 8})
         self.assertTrue(out["offSame"]); self.assertEqual(out["wrap"], [True, 0]); self.assertEqual(out["mottle"], [True, True])
@@ -2544,13 +2551,22 @@ out.plain = /still: \(\) => mk\(STILL_VS, STILL_FS, ""\)/.test(src);
             page = f.read()
         for part in ("ART = ARTHASH ? ARTS[ARTHASH[1]] || null : ARTS.summer", "const FOGD = { near: [28, 38], far: [60, 86] }, PAVE = [",
                      "fogd: { near: [40, 42], far: [64, 88] }", "FOGD.near[rich() ? 1 : 0]", "U.shade(PAVE[",
-                     '(style === "direct" && !touch)', "new L3.Pointer({ on: onPoint, ok: pointOk, touch: true, hover: (x, y) => hoverAt(x, y) })",
+                     '(style === "direct" && !touch)', "new L3.Pointer({ on: onPoint, ok: pointOk, touch: true, hover: (x, y) => hoverAt(x, y), again: 250 })",
                      "if (TIPON && !pointOk()) hoverAt(null);"):
             self.assertIn(part, page)
         self.assertNotIn("(rich() ? 38 : 28)", page)                       # (the air's distances only from FOGD)
+        # pass 3: each face its own tone and the bodies softly lit; orders one after another and fighting the way there
+        for part in ("facet: 0.3 }", "facet: PAINT.facet", "wrap: PAINT.wrap }", "const FIGHTNEAR = 6;", "function order(o, after)",
+                     "const after = !!(e && e.shiftKey), fight = !!(e && (e.altKey || e.ctrlKey)) && !p.thing",
+                     '"Fight your way here"', "stopGoing(); enterWorld(k, f, pl);", "if (mx || mz) stopGoing();"):
+            self.assertIn(part, page)
         with open(os.path.join(BOX, "games", "maker", "index.html"), encoding="utf-8") as f:
             maker = f.read()
         self.assertIn('{ id: "mouse", name: "point and click" }', maker)
+        with open(os.path.join(BOX, "games", "pad.js"), encoding="utf-8") as f:
+            pad = f.read()
+        self.assertIn("if (o && o.hold) T.holds.push(fn);", pad)                # (a hold only for those who asked: Sky Hop's taps unchanged)
+        self.assertIn('if (role.kind === "tap" && role.held)', pad)
 
 
 class TheStreets(unittest.TestCase):

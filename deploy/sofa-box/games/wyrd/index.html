@@ -1548,7 +1548,8 @@ function moveInput() {
     if (input.held("left") || (ar && input.key("aL"))) mx = -1; else if (input.held("right") || (ar && input.key("aR"))) mx = 1;
     if (input.held("up") || (ar && input.key("aU"))) mz = -1; else if (input.held("down") || (ar && input.key("aD"))) mz = 1;
     if (CAM.turn && E.mode === "gl") { CAM.move(mx, mz, WAY); mx = WAY[0]; mz = WAY[1]; }   // (up: away from the eye, however it's turned)
-    if (mx || mz) GO.way.length = 0, GO.thing = null; else if (GO.way.length || GO.thing) { const g = goStep(); mx = g[0]; mz = g[1]; }
+    if (mx || mz) stopGoing();
+    else { goNext(); if (GO.way.length || GO.thing) { const g = goStep(); mx = g[0]; mz = g[1]; } }
   }
   const l = Math.sqrt(mx * mx + mz * mz); if (l > 1) { mx /= l; mz /= l; }
   MV[0] = l < 0.18 ? 0 : mx; MV[1] = l < 0.18 ? 0 : mz;
@@ -2213,7 +2214,7 @@ let pendingWorld = null;
 function toWorld(kind, fi, place) { pendingWorld = [kind, fi, place || null]; fadeT = 0.35; }
 let fadeT = 0, fadeIn = 0;
 function updateWorldChange(dt) {
-  if (pendingWorld) { fadeT -= dt; if (fadeT <= 0) { const [k, f, pl] = pendingWorld; pendingWorld = null; enterWorld(k, f, pl); fadeIn = 0.5; } }
+  if (pendingWorld) { fadeT -= dt; if (fadeT <= 0) { const [k, f, pl] = pendingWorld; pendingWorld = null; stopGoing(); enterWorld(k, f, pl); fadeIn = 0.5; } }
   else if (fadeIn > 0) fadeIn = Math.max(0, fadeIn - dt);
 }
 
@@ -3241,7 +3242,7 @@ function volumes() { synth.volume(save.opts.music / 10, save.opts.sound / 10); }
 // works it (or fights it); the right button opens a menu of what can be done there. Keys to move, click to act (the
 // hybrid): you walk by the keys or a stick, and a click works the thing under the pointer or swings that way. Keys or a
 // controller: the pointer only turns the camera. Auto: point and click where there's a mouse, keys on a box.
-const GO = { way: [], thing: null, act: false, stuck: 0, lx: 0, lz: 0, out: [0, 0] }, ROUTE = new L3.Route({ cell: 0.5, reach: 40 }), PICKG = [0, 0];
+const GO = { way: [], thing: null, act: false, stuck: 0, lx: 0, lz: 0, out: [0, 0], queue: [], fight: null }, ROUTE = new L3.Route({ cell: 0.5, reach: 40 }), PICKG = [0, 0];
 let POP = null;
 function playStyle() {
   const p = save.opts.play;
@@ -3263,19 +3264,43 @@ function goStep() {                                   // the way's next step, as
   if (!GO.way.length) { if (!t) return o; tx = t.x; tz = t.z; }
   const dx = tx - H.x, dz = tz - H.z, l = Math.sqrt(dx * dx + dz * dz) || 1;
   GO.stuck = Math.abs(H.x - GO.lx) + Math.abs(H.z - GO.lz) < 0.004 ? GO.stuck + 1 : 0; GO.lx = H.x; GO.lz = H.z;
-  if (GO.stuck > 90) { GO.way.length = 0; GO.thing = null; GO.stuck = 0; return o; }   // (a second and a half without getting anywhere)
+  if (GO.stuck > 90) { GO.way.length = 0; GO.thing = null; GO.stuck = 0; GO.fight = null; return o; }   // (a second and a half without getting anywhere)
   o[0] = dx / l; o[1] = dz / l; return o;
+}
+// orders one after another (shift and a click: after what's being done), and fighting the way there (alt or ctrl and a
+// click, or "Fight your way here"): any foe that comes near on the way is fought, and then on
+const FIGHTNEAR = 6;
+function stopGoing() { GO.way.length = 0; GO.thing = null; GO.queue.length = 0; GO.fight = null; }
+function busy() { return GO.way.length || GO.thing || H.gather || (H.act && H.act !== "walk"); }
+function goNext() {
+  if (GO.fight && !GO.thing) {                        // fighting the way there: the nearest foe that's near, else on
+    let best = null, bd = FIGHTNEAR * FIGHTNEAR;
+    for (const f of G.foes) { if (f.st === "dead" || f.hidden) continue; const d = dist2(H.x, H.z, f.x, f.z); if (d < bd) { bd = d; best = f; } }
+    if (best) { if (canAct()) goTo(best.x, best.z, best, true, true); return; }
+    if (!GO.way.length && !busy()) { const F = GO.fight; if (dist2(H.x, H.z, F.x, F.z) < 1) GO.fight = null; else goTo(F.x, F.z, null, false, true); }
+    return;
+  }
+  if (GO.fight || !GO.queue.length || busy()) return;
+  const o = GO.queue.shift(); if (o.fight) { GO.fight = { x: o.x, z: o.z }; return; }
+  goTo(o.x, o.z, o.thing, o.act, true);
+}
+function order(o, after) {                            // a click's order: now, or after the ones before it
+  if (after && (busy() || GO.queue.length || GO.fight)) { GO.queue.push(o); G.rings.push({ x: o.x, z: o.z, r: 0.2, grow: 1.6, life: 0.5, col: BONE }); toast((GO.queue.length === 1 ? "Then: " : "Then (" + GO.queue.length + "): ") + o.say, BONE); return; }
+  GO.queue.length = 0; GO.fight = null;
+  if (o.fight) { GO.fight = { x: o.x, z: o.z }; G.rings.push({ x: o.x, z: o.z, r: 0.25, grow: 2.5, life: 0.45, col: RED }); return; }
+  goTo(o.x, o.z, o.thing, o.act);
 }
 function arrive(t) {                                  // at the thing pointed at: work it, or fight it
   H.yaw = Math.atan2(t.x - H.x, t.z - H.z);
   if (t.def) { if (canAct()) startAttack(); }
   else if (GO.act !== false && canAct()) interact(t);
 }
-function goTo(x, z, thing, act) {
+function goTo(x, z, thing, act, keep) {
+  if (!keep) { GO.queue.length = 0; GO.fight = null; }
   GO.thing = thing || null; GO.act = act; GO.stuck = 0;
   if (thing && dist2(H.x, H.z, thing.x, thing.z) < reachOf(thing) * reachOf(thing)) { GO.way.length = 0; GO.thing = null; arrive(thing); return; }
   const way = ROUTE.find(walkable, H.x, H.z, x, z); GO.way.length = 0; for (const p of way) GO.way.push(p);
-  if (!thing) G.rings.push({ x, z, r: 0.25, grow: 2.5, life: 0.35, col: GREEN });
+  if (!thing && !keep) G.rings.push({ x, z, r: 0.25, grow: 2.5, life: 0.35, col: GREEN });
 }
 function pointedAt(cx, cy) {                          // what's under the pointer: {thing} or {x, z} on the ground, or null
   const r = $("view").getBoundingClientRect(), sx = cx - r.left, sy = cy - r.top, w = r.width, h = r.height;
@@ -3296,19 +3321,22 @@ function onPoint(b, cx, cy, e) {
   const p = pointedAt(cx, cy); if (!p) return;
   if (b === 2) {                                      // the right button: what can be done here
     const items = [], t = p.thing;
-    if (t && t.def) items.push({ name: "Attack " + t.def.name, act: () => goTo(t.x, t.z, t, true) });
-    else if (t) items.push({ name: nodeLabel(t).toLowerCase(), act: () => goTo(t.x, t.z, t, true) });
-    items.push({ name: "Walk here", act: () => goTo(p.x, p.z, null, false) });
+    if (t && t.def) items.push({ name: "Attack " + t.def.name, act: () => order({ x: t.x, z: t.z, thing: t, act: true, say: "attack " + t.def.name }) });
+    else if (t) items.push({ name: nodeLabel(t).toLowerCase(), act: () => order({ x: t.x, z: t.z, thing: t, act: true, say: nodeLabel(t).toLowerCase() }) });
+    items.push({ name: "Walk here", act: () => order({ x: p.x, z: p.z, thing: null, act: false, say: "walk" }) });
+    if (!t) items.push({ name: "Fight your way here", act: () => order({ x: p.x, z: p.z, fight: true, say: "fight the way" }) });
+    if (!t && busy()) items.push({ name: "Walk here after", act: () => order({ x: p.x, z: p.z, thing: null, act: false, say: "walk" }, true) });
     if (t && !t.def) items.push({ name: "Look", act: () => toast(t.label || nodeLabel(t), BONE) });
     items.push({ name: "Cancel", act: null });
     if (!POP) POP = new L3.Popup($("view"));
     POP.show(cx, cy, items, t ? thingName(t) : null); return;
   }
   if (b !== 0) return;
-  if (style === "hybrid" && !p.thing && !touch) {               // keys move you; a click swings toward the pointer
+  if (style === "hybrid" && !p.thing && !touch && !(e && (e.shiftKey || e.altKey || e.ctrlKey))) {               // keys move you; a click swings toward the pointer
     H.yaw = Math.atan2(p.x - H.x, p.z - H.z); if (canAct()) startAttack(); return;
   }
-  if (p.thing) goTo(p.thing.x, p.thing.z, p.thing, true); else goTo(p.x, p.z, null, false);
+  const after = !!(e && e.shiftKey), fight = !!(e && (e.altKey || e.ctrlKey)) && !p.thing, t = p.thing;
+  order(fight ? { x: p.x, z: p.z, fight: true, say: "fight the way" } : t ? { x: t.x, z: t.z, thing: t, act: true, say: t.def ? "attack " + t.def.name : nodeLabel(t).toLowerCase() } : { x: p.x, z: p.z, thing: null, act: false, say: "walk" }, after);
 }
 const pointOk = () => state === "play" && !menu.at && !pendingWorld && !E.demo && !AI.on && !!H && !(POP && POP.open);
 // what the mouse rests on: its name by the pointer, the pointer a hand (point and click, and both)
@@ -3322,7 +3350,7 @@ function hoverAt(cx, cy) {
   TIP.textContent = t.def ? "Attack " + t.def.name : nodeLabel(t).toLowerCase(); TIP.hidden = false; placeTip(cx, cy);
 }
 function placeTip(cx, cy) { const r = $("view").getBoundingClientRect(); TIP.style.left = (cx - r.left + 16) + "px"; TIP.style.top = (cy - r.top + 18) + "px"; }
-const pointer = new L3.Pointer({ on: onPoint, ok: pointOk, touch: true, hover: (x, y) => hoverAt(x, y) });
+const pointer = new L3.Pointer({ on: onPoint, ok: pointOk, touch: true, hover: (x, y) => hoverAt(x, y), again: 250 });   // (again: a foe walking under a still pointer)
 
 // ---------------------------------------------------------------- the controller and the keys
 const KEYS = { ArrowUp: "aU", ArrowDown: "aD", ArrowLeft: "aL", ArrowRight: "aR", w: "up", s: "down", a: "left", d: "right", W: "up", S: "down", A: "left", D: "right",
