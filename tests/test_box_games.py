@@ -2245,7 +2245,8 @@ out.cut = R.CUT;""")
                      "if (it.kn) for (const g of it.kn) if (g >= 0)",                      # (a piece without knots: as it was)
                      "Math.random() < WR.gemChance(lv(\"mine\"), tier)",               # (its own dice: the play's chances don't move)
                      "keepGems(it); D.bag.splice(i, 1);", "D.coin += v.coin; keepGems(it); }",   # (salvage gives the gems back)
-                     "Tie a thread-knot into ", "Cut three ", "Set a "):
+                     "Tie a thread-knot into ", "Cut three ", "Set a ",
+                     'c.ok || !(o.pay.coin >= 1e9) ? c.text : ""'):                       # (a row that can't be paid says what's missing)
             self.assertIn(part, page)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")

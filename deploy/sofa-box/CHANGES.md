@@ -31,6 +31,8 @@ round them. Nothing more is drawn, on any rung.
   the anvil, for Smithing. Found pieces come with thread-knots (more on rarer ones; none on rings and charms), the
   Loom ties more, and the anvil sets a gem in an empty knot. Salvaging a piece gives its gems back. Old saves carry
   on as they were.
+- **A choice that can't be made yet says why**: at the anvil, the furnace or a kinstone, a row you can't afford now
+  names the level or the bars it wants, where before it showed nothing.
 
 **For those who make games**: Low3D's `L.facet` paints each face its own tone (baked, no cost a frame), and
 `g3.light({wrap})` gives what moves the same soft wrap as the baked world. `Pointer` makes a touch held still the right
