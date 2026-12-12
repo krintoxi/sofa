@@ -17,7 +17,7 @@ import subprocess
 import threading
 import time
 
-from . import config, machine, media, store
+from . import config, loops, machine, media, store
 
 CACHE = os.path.join(config.DATA_DIR, "cache", "previews")
 VERSION = "v3"                                # v2: made with x264; v3: with sound
@@ -246,4 +246,4 @@ def status(library):
 
 
 def start(library):
-    threading.Thread(target=_loop, args=(library,), daemon=True, name="previews").start()
+    loops.start("previews", _loop, library)

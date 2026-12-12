@@ -18,7 +18,7 @@ import uuid
 import zlib
 from urllib.parse import quote
 
-from . import config, live
+from . import config, live, loops
 from .library import LIBRARY
 
 SSDP_ADDR, SSDP_PORT = "239.255.255.250", 1900
@@ -379,21 +379,25 @@ def _local_ip_for(peer):
 
 _sock = [None]           # the socket the searches come in on, once it's listening
 _joined = set()          # the home network addresses it listens for searches on
+_join_lock = threading.Lock()
 
 
 def _join(sock):
     """Listen for searches on every home network this computer is on now. Asked when Sofa starts and every minute
     after, so a computer that moves from its cable to Wi-Fi (another address), or starts before its network is up,
     still hears them. Sofa used to ask only when it started."""
-    now = set(lan_addresses())
-    _joined.intersection_update(now)                 # (an address that went away is asked for again when it's back)
-    for ip in sorted(now - _joined):
-        try:
-            sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton(SSDP_ADDR) + socket.inet_aton(ip))
-        except OSError as exc:
-            if exc.errno != errno.EADDRINUSE:        # (EADDRINUSE: listening on that network already)
-                continue                             # not ready yet: asked again in a minute
-        _joined.add(ip)
+    with _join_lock:
+        if _sock[0] is not None and sock is not _sock[0]:
+            return                                   # (a socket the listener has since replaced)
+        now = set(lan_addresses())
+        _joined.intersection_update(now)             # (an address that went away is asked for again when it's back)
+        for ip in sorted(now - _joined):
+            try:
+                sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton(SSDP_ADDR) + socket.inet_aton(ip))
+            except OSError as exc:
+                if exc.errno != errno.EADDRINUSE:    # (EADDRINUSE: listening on that network already)
+                    continue                         # not ready yet: asked again in a minute
+            _joined.add(ip)
 
 
 def _listener():
@@ -402,8 +406,15 @@ def _listener():
     if hasattr(socket, "SO_REUSEPORT"):
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
     sock.bind(("", SSDP_PORT))
+    with _join_lock:         # started again after an error (sofa/loops.py): the new socket joins every network afresh
+        old, _sock[0] = _sock[0], sock
+        _joined.clear()
+    if old is not None:
+        try:
+            old.close()
+        except OSError:
+            pass
     _join(sock)
-    _sock[0] = sock
     while True:
         try:
             data, peer = sock.recvfrom(4096)
@@ -482,5 +493,5 @@ def start():
     if _running:
         return
     _running = True
-    threading.Thread(target=_listener, daemon=True, name="ssdp-listen").start()
-    threading.Thread(target=_announcer, daemon=True, name="ssdp-announce").start()
+    loops.start("ssdp-listen", _listener)
+    loops.start("ssdp-announce", _announcer)

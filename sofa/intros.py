@@ -25,7 +25,7 @@ import threading
 import time
 from array import array
 
-from . import config, machine, media, store
+from . import config, loops, machine, media, store
 
 INTRO_WINDOW = 600          # seconds at the start of an episode to look in
 CREDITS_WINDOW = 300        # seconds at the end
@@ -315,4 +315,4 @@ def poke():
 
 
 def start(library):
-    threading.Thread(target=_loop, args=(library,), daemon=True, name="intros").start()
+    loops.start("intros", _loop, library)

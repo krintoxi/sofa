@@ -6,12 +6,11 @@ address every 10 minutes (only that, and only while it isn't set to work offline
 """
 import json
 import socket
-import threading
 import time
 import urllib.parse
 import urllib.request
 
-from . import config, net, store
+from . import config, loops, net, store
 
 _last = {"at": None, "ok": None, "message": None}
 
@@ -105,4 +104,4 @@ def _loop():
 
 
 def start():
-    threading.Thread(target=_loop, daemon=True, name="duckdns").start()
+    loops.start("duckdns", _loop)

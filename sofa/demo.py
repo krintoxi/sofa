@@ -22,7 +22,7 @@ import threading
 import time
 import urllib.parse
 
-from . import config, rights, store
+from . import config, loops, rights, store
 
 LIMITS = {
     # kind: (how many, in how many seconds), per visitor address
@@ -270,4 +270,4 @@ def start():
         return
     print("The public demo is on: everyone is a visitor, the demo's settings are locked, and it resets at %s."
           % config.get("demo_reset"), flush=True)
-    threading.Thread(target=_nightly, daemon=True, name="demo-reset").start()
+    loops.start("demo-reset", _nightly)

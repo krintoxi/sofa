@@ -35,7 +35,7 @@ import sys
 import threading
 import time
 
-from . import config, machine, media, places, store
+from . import config, loops, machine, media, places, store
 
 DIR = os.path.join(config.DATA_DIR, "ahead")
 NEXT = 2                          # episodes queued after the one that needed converting
@@ -523,4 +523,4 @@ def start(library):
     _table()
     store.ex("UPDATE ahead SET state = 'queued' WHERE state = 'working'")   # (Sofa stopped while one was being made)
     atexit.register(_stop_at_exit)
-    threading.Thread(target=_loop, args=(library,), daemon=True, name="ahead").start()
+    loops.start("ahead", _loop, library)

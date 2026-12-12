@@ -23,7 +23,7 @@ import threading
 import time
 import urllib.request
 
-from . import config, fileops, media, naming, net, store
+from . import config, fileops, loops, media, naming, net, store
 
 STAGING = os.path.join(config.DATA_DIR, "cache", "downloads")
 OWN_BIN = os.path.join(config.DATA_DIR, "bin")
@@ -556,4 +556,4 @@ def _loop():
 
 
 def start():
-    threading.Thread(target=_loop, daemon=True, name="downloads").start()
+    loops.start("downloads", _loop)

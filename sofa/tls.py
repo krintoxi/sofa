@@ -19,7 +19,7 @@ import ssl
 import threading
 import time
 
-from . import acme, config, ddns, rsakey, store, x509
+from . import acme, config, ddns, loops, rsakey, store, x509
 
 DIR = os.path.join(config.DATA_DIR, "tls")
 CERT, KEY, ACCOUNT = os.path.join(DIR, "cert.pem"), os.path.join(DIR, "key.pem"), os.path.join(DIR, "account.json")
@@ -237,5 +237,5 @@ def _renew_loop():
 
 
 def start():
-    threading.Thread(target=_serve, daemon=True, name="https").start()
-    threading.Thread(target=_renew_loop, daemon=True, name="https-renew").start()
+    loops.start("https", _serve)
+    loops.start("https-renew", _renew_loop)

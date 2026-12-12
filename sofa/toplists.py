@@ -26,7 +26,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import config, net, store
+from . import config, loops, net, store
 
 PER_LIST = 25
 FRESH = 30 * 60                   # a list is asked for again after this long
@@ -315,4 +315,4 @@ def _loop():
 
 
 def start():
-    threading.Thread(target=_loop, daemon=True, name="adult-top-removals").start()
+    loops.start("adult-top-removals", _loop)

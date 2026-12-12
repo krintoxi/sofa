@@ -40,7 +40,7 @@ import subprocess
 import threading
 import time
 
-from . import config, fileops, guide, naming, store, tuners
+from . import config, fileops, guide, loops, naming, store, tuners
 
 TICK = 15
 EXPAND_EVERY = 600
@@ -757,4 +757,4 @@ def take_over():
 
 def start():
     take_over()
-    threading.Thread(target=_loop, daemon=True, name="dvr").start()
+    loops.start("dvr", _loop)

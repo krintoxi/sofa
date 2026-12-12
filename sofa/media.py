@@ -22,7 +22,7 @@ import subprocess
 import threading
 import time
 
-from . import config, languages, store
+from . import config, languages, loops, store
 
 PROBE_VERSION = 4          # bump when probe() starts recording something new; older cache rows are re-read
 PROBE_DETAIL = 2           # what a reading holds beyond that (frame rate, HDR, bit rates, sound layout: sofa/details.py
@@ -1124,7 +1124,7 @@ def _hls_reaper():
 def start():
     """Server-only background work (not for one-off commands)."""
     shutil.rmtree(hls_dir(), ignore_errors=True)
-    threading.Thread(target=_hls_reaper, daemon=True, name="hls-reaper").start()
+    loops.start("hls-reaper", _hls_reaper)
 
 
 # ---------------------------------------------------------------- subtitles
