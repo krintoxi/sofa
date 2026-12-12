@@ -239,6 +239,20 @@ PHONE = """(() => {
 })()"""
 
 
+def phone_library():
+    """Films and a show with genres (more than a phone's row holds) and two audio languages, named in the files."""
+    for name, genres, lang in (("Phone Row Film (2002)", ("Drama", "Comedy"), "Spanish"), ("Pocket Film (2004)", ("Drama", "Mystery"), "English"),
+                               ("Far Row Film (2006)", ("Western", "Science Fiction", "Documentary", "War"), "English")):
+        folder = os.path.join(LIBRARY, "Movies", name)
+        video(os.path.join(folder, "%s [%s].mp4" % (name, lang)))
+        with open(os.path.join(folder, "movie.nfo"), "w") as f:
+            f.write("<movie>%s</movie>" % "".join("<genre>%s</genre>" % g for g in genres))
+    video(os.path.join(LIBRARY, "Shows", "Phone Row Show", "Season 1", "Phone Row Show - S01E01.mp4"))
+    with open(os.path.join(LIBRARY, "Shows", "Phone Row Show", "tvshow.nfo"), "w") as f:
+        f.write("<tvshow><genre>Drama</genre><genre>Comedy</genre></tvshow>")
+    LIB.scan("tests")
+
+
 class MoviesAndShowsOnAPhone(InABrowser):
     """On a phone, Movies and Shows put a row each for the sort, Surprise me and the box, what you've watched and the
     audio under the genres, and words on two lines in them: at 375 x 667 the first poster started 525 px down, and on a
@@ -248,15 +262,7 @@ class MoviesAndShowsOnAPhone(InABrowser):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        for name, genres, lang in (("Phone Row Film (2002)", ("Drama", "Comedy"), "Spanish"), ("Pocket Film (2004)", ("Drama", "Mystery"), "English")):
-            folder = os.path.join(LIBRARY, "Movies", name)
-            video(os.path.join(folder, "%s [%s].mp4" % (name, lang)))
-            with open(os.path.join(folder, "movie.nfo"), "w") as f:
-                f.write("<movie>%s</movie>" % "".join("<genre>%s</genre>" % g for g in genres))
-        video(os.path.join(LIBRARY, "Shows", "Phone Row Show", "Season 1", "Phone Row Show - S01E01.mp4"))
-        with open(os.path.join(LIBRARY, "Shows", "Phone Row Show", "tvshow.nfo"), "w") as f:
-            f.write("<tvshow><genre>Drama</genre><genre>Comedy</genre></tvshow>")
-        LIB.scan("tests")
+        phone_library()
 
     def at(self, where, width, lang="en", height=667):
         self.open(where, who="layout-viewer", lang=lang, width=width)
@@ -302,7 +308,20 @@ class MoviesAndShowsOnAPhone(InABrowser):
                 m = self.click("[data-clear-filters]")
                 self.assertEqual(m["badge"], "")
                 self.assertIsNotNone(m["poster"])
+                self.click("[data-tools]")
                 self.click(sort.replace("year", "name").replace("added", "name"))
+
+    def test_the_chosen_genre_is_in_sight_in_its_row(self):
+        self.at("#/movies", 320)
+        last = self.page.value("[...document.querySelectorAll('.genre-chips .chip')].pop().getAttribute('href')")
+        self.page.value("location.hash = %s; 1" % json.dumps(last))
+        self.until("document.querySelector('.genre-chips [aria-current=\"true\"]').getAttribute('href') === %s" % json.dumps(last))
+        time.sleep(0.3)
+        row = self.page.value("""(() => { const row = document.querySelector('.genre-chips'), on = row.querySelector('[aria-current="true"]');
+          const r = row.getBoundingClientRect(), c = on.getBoundingClientRect();
+          return { more: row.scrollWidth > row.clientWidth + 20, inside: c.left >= r.left - 0.5 && c.right <= r.right + 0.5 }; })()""")
+        self.assertTrue(row["more"])                                   # (a row longer than the phone: it was off the edge)
+        self.assertTrue(row["inside"])
 
     def test_a_bigger_screen_is_as_it_was(self):
         for width in (761, 1280):
@@ -316,6 +335,23 @@ class MoviesAndShowsOnAPhone(InABrowser):
         self.until("document.documentElement.classList.contains('tv') && !!document.querySelector('#view .grid > *')")
         m = self.page.value(PHONE)
         self.assertEqual((m["tools"], m["headSort"], m["seen"]), (False, True, True))
+
+
+
+class ASofaBoxIsAsItWas(InABrowser):
+    """A Sofa Box keeps Movies' sort and filters as they were, whatever its screen's width (the phone rules skip it)."""
+    STUB = "window.SofaBox = {};"
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        phone_library()
+
+    def test_at_a_phones_width(self):
+        self.open("#/movies", who="layout-viewer", width=700)
+        self.until("document.documentElement.classList.contains('box') && !!document.querySelector('#view .grid > *') && !!document.querySelector('.filter-tools')")
+        m = self.page.value(PHONE)
+        self.assertEqual((m["tools"], m["headSort"], m["seen"], m["surpriseWords"]), (False, True, True, True))
 
 
 if __name__ == "__main__":
