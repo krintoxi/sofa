@@ -140,6 +140,12 @@ pixels before frames too, in small steps (its picture needn't go into the screen
 drawn by the processor"). A Pi 3 starts on rung 4 (240×135 at 60) and is held to rung 6 at most (320×180). A game
 reads `E.rung` (`h`, `far`, `fps`, `look`, `mirror`, `detail`, `wakes`) and decides what each one means for it.
 
+**Presets for a graphics screen.** `PRESETS` (`low` 4, `medium` 6, `high` 7, `ultra` 8) names a 3D rung for each word
+a player knows. Give one as the picture choice (`renderer(…, "medium")`, as `light` or `rich` are given) and the game
+starts on that rung, in WebGL, and no higher; the governor can still step down from it on a box that can't keep it.
+Next to it a game offers its own switches, each costing nothing when off: how far the player sees, grass, shadows,
+the colour grade, wind (WYRD's Graphics screen).
+
 **Even frames.** A frame that stays on the screen the same time as the last looks smooth; one that stays one refresh
 and then two looks worse than a steady 30. So the governor draws a rung's frames the same number of the screen's
 refreshes apart, every one: the fewest refreshes that cover the rung's interval less a little slack (4 ms, or 45% of
@@ -381,6 +387,10 @@ shimmer); `air({top, horizon, fog, hill, hills, near, far})`; `draw(camera…)`;
   where `shade` says it reaches: shadows; the sky's share from `sky`: darker at the foot of things). What's built
   with `mesh.glow = 127` (or alpha 254) is its own light and stays. `mesh.s[0…2]` then `mesh.v(r, g, b, a, e)`
   writes a vertex without garbage, for meshes built again every frame.
+- A painted look, still at no cost a frame: `L.wrap` (0 to 1) lets the light reach round a shape's dark side, soft as
+  a brush rather than a hard terminator; `L.mottle` (0 to 0.3) gives each spot its own small shift in brightness and
+  hue, fixed by where it is, so a wall or a field looks laid on by hand; `L.warmth` (0 to 1) leans that shift warm
+  in the light and cool in the shade. All three at 0 is the light as it always was, byte for byte.
 - `Mesh.join(list)` merges meshes; each vertex is 20 bytes. `mesh.turn(yaw, pitch, roll, pivot…)` turns all
   that's built about a point. Build a body's parts separately, turn them, and join them: legs that walk, a body
   that leans, falls or lies down.
@@ -663,6 +673,23 @@ first).
   None of this draws: the renderers get the same camera fields as before.
   `begin(E, cam, near, far, rect)` draws a frame from a camera in whichever renderer the box has. Two players:
   a camera each and a rect each (the screen's top half and bottom half), and the game draws its world twice.
+
+**Pointing.** For a game played with a mouse as well as a controller (click to walk, click to act, a menu on the
+right button). Nothing here draws or needs WebGL: it works the same in 2D through the game's own `project`.
+- `Pointer({on(button, x, y), ok(), slop, hold, el})` tells a click from a drag (a drag turns the camera, so it isn't
+  a click: more than `slop`, 6 px) and from a press held too long (`hold`, 450 ms); `button` 0 is the left, 2 the
+  right. It keeps the browser's own menu off the canvas and leaves touch to pad.js. `ok()` says when clicks count
+  (not behind a menu).
+- `Pick.ground(project, ground, x, y, w, h, x0, z0, out, far)` finds the spot on the ground under a point of the
+  picture, from the game's own `project(x, y, z, w, h, out)` and `ground(x, z)`: a few steps of Newton's method from
+  where the player stands, so hills and the camera's tilt need nothing of their own. `Pick.thing(project, list, x,
+  y, w, h, {near, tall, base, ok})` finds the thing nearest the point, each judged by its foot and its height on the
+  screen.
+- `Route({cell, reach}).find(walk(x, z), x0, z0, x1, z1)` is a way round what's in the way: A* on a grid of `cell`
+  metres, no further than `reach` from the start, corners never cut, then straightened where the way is clear. Its
+  arrays are kept between calls, so a click makes no garbage.
+- `Popup(parent, className)`: `show(x, y, items, title)`, a small menu of `{name, act}` at a point, kept inside the
+  screen; `close()`, `open`. A press anywhere else, or Escape, closes it.
 
 **Drawn by the processor.**
 - `Palette(ramps, glowRamps)` has `cmap` (32 light levels × 256), `maps(fog, haze)` for darkness or a coloured

@@ -1004,6 +1004,77 @@ console.log(JSON.stringify(out));
         self.assertEqual(out["stepped"], 50.12)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_playing_by_pointing(self):
+        """Low3D's parts for a game played with a mouse: Pick.ground finds the spot under a point of the picture on flat
+        ground and on a hill, and none past the horizon; Pick.thing the nearest thing drawn there; Route a way round a
+        wall that never cuts its corner, straight where nothing's in the way, none when the goal is shut in; Pointer a
+        click from a drag and from a press held; PRESETS a rung for each word; and Mesh.light's painted look: nothing
+        changed when it's off, the dark side reached round with wrap, mottle the same at the same place."""
+        script = """
+const noop = () => {};
+globalThis.window = globalThis; globalThis.addEventListener = noop; globalThis.location = { hash: "" };
+globalThis.document = { hidden: false, createElement: () => ({ getContext: () => null }) };
+globalThis.screen = { width: 1920, height: 1080 }; globalThis.innerWidth = 960; globalThis.innerHeight = 540;
+let clock = 0; globalThis.performance = { now: () => clock };
+eval(require("fs").readFileSync(process.argv[1], "utf8"));
+const L = window.Low3D, out = {}, r = v => Math.round(v * 10) / 10 + 0;
+// an eye at (0, 10, 12) looking down toward -z, 45 degrees: a pinhole of 480 px focal length on a 960 x 540 picture
+const ey = 10, ez = 12, cs = Math.SQRT1_2;
+const project = (x, y, z, w, h, o) => { const dy = y - ey, dz = z - ez, f = -dy * cs - dz * cs, up = dy * cs - dz * cs;
+  if (f < 0.1) return null; o[0] = w / 2 + x / f * 480; o[1] = h / 2 - up / f * 480; return o; };
+const flat = () => 0, hill = (x, z) => Math.max(0, 2.5 - 0.4 * Math.hypot(x, z + 2));
+const P = new Float64Array(3), at = (g, x, z) => { project(x, g(x, z), z, 960, 540, P); return [P[0], P[1]]; };
+let s = at(flat, 3, -4); out.flat = L.Pick.ground(project, flat, s[0], s[1], 960, 540, 0, 0, [0, 0]).map(r);
+s = at(hill, 0.5, -2); out.hill = L.Pick.ground(project, hill, s[0], s[1], 960, 540, 0, 4, [0, 0]).map(r);
+out.sky = L.Pick.ground(project, flat, 480, -400, 960, 540, 0, 0, [0, 0]);
+const things = [{ x: -4, y: 0, z: -3, n: "well" }, { x: 4, y: 0, z: -3, n: "tree" }, { x: 0, y: 0, z: -20, n: "far" }];
+s = at(flat, 4, -3); out.thing = (L.Pick.thing(project, things, s[0], s[1] - 20, 960, 540) || {}).n;
+out.none = L.Pick.thing(project, things, 20, 20, 960, 540);
+out.skip = (L.Pick.thing(project, things, s[0], s[1], 960, 540, { ok: t => t.n !== "tree" }) || {}).n || null;
+// a wall along x = 0 from z = -5 to z = 5
+const walk = (x, z) => !(Math.abs(x) < 0.6 && z > -5 && z < 5), route = new L.Route({ cell: 0.5, reach: 20 });
+const way = route.find(walk, -3, 0, 3, 0); out.wayEnd = way[way.length - 1]; out.wayAround = way.every(p => walk(p[0], p[1])) && way.some(p => Math.abs(p[1]) >= 5);
+let ok = true, ax = -3, az = 0; for (const p of way) { if (!route.clear(walk, ax, az, p[0], p[1])) ok = false; ax = p[0]; az = p[1]; } out.wayClear = ok;
+out.straight = route.find(() => true, 0, 0, 6, 3);
+const box = (x, z) => !(Math.abs(x - 6) <= 1.2 && Math.abs(z) <= 1.2 && !(Math.abs(x - 6) < 0.3 && Math.abs(z) < 0.3));
+out.shut = route.find(box, 0, 0, 6, 0).length > 0 ? "near" : "none";
+const near = route.find(box, 0, 0, 6, 0), last = near[near.length - 1]; out.shutNear = box(last[0], last[1]) && Math.hypot(last[0] - 6, last[1]) < 2;
+// Pointer
+const hs = {}, el = { addEventListener: (k, f) => { hs[k] = f; } }, got = []; let menu = false;
+new L.Pointer({ el, on: (b, x, y) => got.push([b, x, y]), ok: () => !menu });
+const ev = (k, o) => { const e = Object.assign({ pointerType: "mouse", button: 0, clientX: 0, clientY: 0, prevented: false, preventDefault() { this.prevented = true; } }, o); hs[k](e); return e; };
+ev("pointerdown", { clientX: 100, clientY: 100 }); clock += 100; ev("pointerup", { clientX: 103, clientY: 101 });
+ev("pointerdown", { clientX: 100, clientY: 100 }); clock += 100; ev("pointerup", { clientX: 140, clientY: 100 });
+ev("pointerdown", { button: 2, clientX: 50, clientY: 60 }); clock += 100; ev("pointerup", { button: 2, clientX: 50, clientY: 60 });
+ev("pointerdown", { clientX: 10, clientY: 10 }); clock += 900; ev("pointerup", { clientX: 10, clientY: 10 });
+ev("pointerdown", { pointerType: "touch", clientX: 10, clientY: 10 }); ev("pointerup", { pointerType: "touch", clientX: 10, clientY: 10 });
+menu = true; ev("pointerdown", { clientX: 10, clientY: 10 }); ev("pointerup", { clientX: 10, clientY: 10 }); out.menuKept = ev("contextmenu", {}).prevented;
+menu = false; out.gameKept = ev("contextmenu", {}).prevented; out.clicks = got;
+out.presets = L.PRESETS;
+// the painted light
+const lit = Lx => { const m = new L.Mesh(64); m.box(0, 0, 0, 2, 2, 2, 0x808080); m.light(Object.assign({ sun: [0.3, 1, 0.4], sunCol: 0xffe0c0, amb: 0x6070a0, ground: 0x403020 }, Lx)); return Array.from(m.u8.slice(0, m.n * 20)); };
+const plain = lit({}), off = lit({ wrap: 0, mottle: 0, warmth: 0 }), wrapped = lit({ wrap: 0.5 }), mot = lit({ mottle: 0.2, warmth: 0.7 }), mot2 = lit({ mottle: 0.2, warmth: 0.7 });
+out.offSame = plain.every((v, i) => v === off[i]);
+let darker = 0, lighter = 0; for (let i = 0; i < plain.length; i += 20) { if (wrapped[i + 16] > plain[i + 16]) lighter++; if (wrapped[i + 16] < plain[i + 16]) darker++; }
+out.wrap = [lighter > 0, darker];
+out.mottle = [mot.some((v, i) => v !== plain[i]), mot.every((v, i) => v === mot2[i])];
+console.log(JSON.stringify(out));
+"""
+        r = subprocess.run(["node", "-e", script, os.path.join(self.GAMES, "low3d.js")], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout)
+        self.assertEqual(out["flat"], [3, -4]); self.assertEqual(out["hill"], [0.5, -2])        # (within half a pixel)
+        self.assertIsNone(out["sky"])
+        self.assertEqual(out["thing"], "tree"); self.assertIsNone(out["none"]); self.assertIsNone(out["skip"])
+        self.assertEqual(out["wayEnd"], [3, 0]); self.assertTrue(out["wayAround"]); self.assertTrue(out["wayClear"])
+        self.assertEqual(out["straight"], [[6, 3]])                                    # (nothing in the way: one step)
+        self.assertEqual(out["shut"], "near"); self.assertTrue(out["shutNear"])        # (shut in: as near as can be stood)
+        self.assertEqual(out["clicks"], [[0, 103, 101], [2, 50, 60]])                  # (the drag, the long press, touch and the menu's: none)
+        self.assertFalse(out["menuKept"]); self.assertTrue(out["gameKept"])
+        self.assertEqual(out["presets"], {"low": 4, "medium": 6, "high": 7, "ultra": 8})
+        self.assertTrue(out["offSame"]); self.assertEqual(out["wrap"], [True, 0]); self.assertEqual(out["mottle"], [True, True])
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_a_body_moved_between_poses(self):
         """Rig.bind builds a body once and its Skin moves it: posed, it stands where a body built in that pose stands,
         part by part (what's held and what's built with no joint too); Rig.mix finds the pose between two and keeps
@@ -2426,11 +2497,27 @@ out.plain = /still: \(\) => mk\(STILL_VS, STILL_FS, ""\)/.test(src);
         with open(os.path.join(BOX, "games", "wyrd", "index.html"), encoding="utf-8") as f:
             page = f.read()
         for part in ("L3.Kit.house(m, glowM,", "function castShadows(w, d, base, c)", "L3.Kit.cast(base, P, dx, dz, w.on,", "w.on = (x, z) => land.on(x, z)",
-                     "function pave(w, c, base, gc)", 'put("woodpile"', "w.cast = [", "g3.wind(t, rich() && w.over ?", "g3.grade(w.over ? AIRNOW.grade : GRADE.under)", "function patches(w, c, base, gc)", "function lava(w, c, glow)", "function yard(w, d)",
+                     "function pave(w, c, base, gc)", 'put("woodpile"', "w.cast = [", "g3.wind(t, rich() && w.over && save.opts.wind ?", "g3.grade(w.over ? AIRNOW.grade : GRADE.under)", "function patches(w, c, base, gc)", "function lava(w, c, glow)", "function yard(w, d)",
                      "d.land ? LANDS[d.land].house : HOUSES[v]", "movers(g3, t, true, CAST); g3.shadowsDone();", "g3.shadows(null)", "const LANDS = [",
                      'd.deco.push({ kind: "grass"', "sm[1] + p * 3.4"):
             self.assertIn(part, page)
         self.assertNotIn("w.h, col", page)                                 # (what's laid goes on the ground as drawn, not the smooth one)
+
+    def test_wyrd_is_played_three_ways_and_set_up_on_its_own_screen(self):
+        """WYRD's page: a Graphics screen of its own (a preset, then each switch), Controls with the three ways to play
+        (pointing, a controller or keys, the two together) and the engine's pointing parts doing the work; an old save's
+        Look carries over; the game's name is said in one place."""
+        with open(os.path.join(BOX, "games", "wyrd", "index.html"), encoding="utf-8") as f:
+            page = f.read()
+        for part in ('{ k: "play", name: "Controls", vals: ["auto", "click", "direct", "hybrid"]', 'vals: ["auto", "low", "medium", "high", "ultra", "flat"]',
+                     "const GFX_OPTS = [", 'data-do="graphics"', '<div id="graphics" class="screen', "graphics: { options: GFX_OPTS,", "new L3.Route(",
+                     "new L3.Pointer({ on: onPoint", "new L3.Popup(", "L3.Pick.ground(", "L3.Pick.thing(", "save.opts.picture = ({ light: \"low\", rich: \"high\" })[save.opts.picture] || save.opts.picture",
+                     'const NAME = "WYRD"', "document.title = NAME", "const stLight = st =>", "wrap: PAINT.wrap, mottle: PAINT.mottle, warmth: PAINT.warmth"):
+            self.assertIn(part, page)
+        fresh = re.search(r"function freshSave\(\) \{ return (.*?)\n", page).group(1)
+        for opt in ('play: "auto"', "sight: 1", "grass: 2", "shade: 1", "grade: 1", "wind: 1"):
+            self.assertIn(opt, fresh)
+        self.assertEqual(page.count("light: sun"), 0)                      # (every light in the world through stLight: one look)
 
 
 class TheStreets(unittest.TestCase):

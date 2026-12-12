@@ -1227,6 +1227,10 @@ function bake(mesh, o) {
 }
 
 // ---------------------------------------------------------------- the quality rungs, and keeping the frame rate steady
+// A game's graphics presets (picture() → "low" | "medium" | "high" | "ultra"): the rung each holds, on the 3D ladder's
+// eight (the 2D ladder's and a game's own are scaled to theirs). "auto" (the box finds its own) is the default;
+// "light" and "rich" are the older pair, kept for saves that hold them.
+const PRESETS = { low: 4, medium: 6, high: 7, ultra: 8 };
 // gl: h the height drawn (the width follows the screen; shown a whole number of times as big, crisp), far the draw
 // distance, fps what to hold, look (0 light: a Pi 3's; 1 full: a Pi 4's and up), mirror (0 none, 1 the near world and
 // what moves, 2 the sky too: what shows in the water), detail (more small things, nearer than far), wakes, and the
@@ -1476,15 +1480,26 @@ Mesh.prototype.light = function (L, o) {
   o = o || {};
   const f = this.f, i8 = this.i8, u8 = this.u8, sun = L.sun, sl = Math.hypot(sun[0], sun[1], sun[2]) || 1, sx = sun[0] / sl, sy = sun[1] / sl, sz = sun[2] / sl;
   const sc = hexRGB(L.sunCol), am = hexRGB(L.amb), gr = hexRGB(L.ground);
+  // A painted look, all of it worked out here as the mesh is lit (no new draw, no new shader, the same on every rung):
+  // wrap (0..1) lets the sun reach round a shape, so its shade is soft rather than cut; mottle (0..0.3) varies each
+  // corner's light a little by where it is, like brushwork, and the same place always the same (corners that meet
+  // match, so a surface goes smoothly light to dark); warmth (0..1) leans that variation from cool (bluer) to warm.
+  const wr = L.wrap || 0, mo = L.mottle || 0, wm = L.warmth || 0;
   for (let i = this.lit || 0; i < this.n; i++) {
     const q = i * 20;
     if (u8[q + 19] === 254) { i8[q + 15] = 127; u8[q + 19] = 255; continue; }
     if (i8[q + 15] > 0) continue;
     const nx = i8[q + 12] / 127, ny = i8[q + 13] / 127, nz = i8[q + 14] / 127, x = f[i * 5], y = f[i * 5 + 1], z = f[i * 5 + 2];
-    let d = nx * sx + ny * sy + nz * sz; if (d < 0) d = 0;
+    let d = nx * sx + ny * sy + nz * sz; if (wr) d = (d + wr) / (1 + wr); if (d < 0) d = 0;
     if (d > 0 && o.shade) d *= o.shade(x + nx * 0.6, y + ny * 0.6 + 0.2, z + nz * 0.6);
     const k = 0.5 + 0.5 * ny, a = o.sky ? o.sky(x, y, z, ny) : 1;
-    const r = u8[q + 16] * (((gr[0] + (am[0] - gr[0]) * k) * a + sc[0] * d) / 255), g = u8[q + 17] * (((gr[1] + (am[1] - gr[1]) * k) * a + sc[1] * d) / 255), b = u8[q + 18] * (((gr[2] + (am[2] - gr[2]) * k) * a + sc[2] * d) / 255);
+    let r = u8[q + 16] * (((gr[0] + (am[0] - gr[0]) * k) * a + sc[0] * d) / 255), g = u8[q + 17] * (((gr[1] + (am[1] - gr[1]) * k) * a + sc[1] * d) / 255), b = u8[q + 18] * (((gr[2] + (am[2] - gr[2]) * k) * a + sc[2] * d) / 255);
+    if (mo) {
+      let h = Math.imul(Math.round(x * 1.7) | 0, 73856093) ^ Math.imul(Math.round(y * 1.7) | 0, 19349663) ^ Math.imul(Math.round(z * 1.7) | 0, 83492791);
+      h = Math.imul(h ^ (h >>> 13), 1274126177); const v = ((h >>> 8) & 255) / 127.5 - 1, t = ((h >>> 16) & 255) / 255;   // (-1..1 how light, 0..1 which way its hue leans)
+      const lk = 1 + v * mo, hk = (t - 0.5 + (wm - 0.5) * 0.6) * mo * 0.6;
+      r *= lk * (1 + hk); g *= lk; b *= lk * (1 - hk);
+    }
     u8[q + 16] = r > 255 ? 255 : r; u8[q + 17] = g > 255 ? 255 : g; u8[q + 18] = b > 255 ? 255 : b;
   }
   this.lit = this.n;                                 // (what's built after this is lit by the next call)
@@ -3216,6 +3231,149 @@ Follow.prototype = {
     return this;
   }
 };
+// ---------------------------------------------------------------- playing by pointing: what's under the pointer, a way there
+// For a game played with a mouse (click to walk, click to act, a menu on the right button), the same in GL and in 2D:
+// Pick works from the game's own project(x, y, z, w, h, out) (a world point on the picture), so it needs nothing of the
+// camera or the renderer. Pick.ground finds the ground under a point of the picture by Newton's method on the picture's x
+// and y (five or six steps; a step is two projections and the ground's height); Pick.thing finds which of a list of
+// things the point is on. Nothing is made as they run but what they return in out.
+const PICKP = new Float64Array(3), PICKQ = new Float64Array(3);
+const Pick = {
+  // ground(x, z) → its height there; sx sy on a picture w × h; x0 z0 where to start (the player). out [x, z], or null
+  // when the point is past the horizon or further than far (60 m) from x0 z0.
+  ground(project, ground, sx, sy, w, h, x0, z0, out, far) {
+    const F = far || 60, P = PICKP, Q = PICKQ; let x = x0, z = z0;
+    for (let k = 0; k < 14; k++) {
+      if (!project(x, ground(x, z), z, w, h, P)) return null;
+      const ex = sx - P[0], ey = sy - P[1];
+      if (ex * ex + ey * ey < 0.25) break;
+      const e = 0.05 + Math.min(1, Math.abs(x - x0) + Math.abs(z - z0)) * 0.05;
+      if (!project(x + e, ground(x + e, z), z, w, h, Q)) return null;
+      const a = (Q[0] - P[0]) / e, c = (Q[1] - P[1]) / e;
+      if (!project(x, ground(x, z + e), z + e, w, h, Q)) return null;
+      const b = (Q[0] - P[0]) / e, d = (Q[1] - P[1]) / e, det = a * d - b * c;
+      if (Math.abs(det) < 1e-9) return null;
+      let dx = (d * ex - b * ey) / det, dz = (a * ey - c * ex) / det; const l = Math.sqrt(dx * dx + dz * dz);
+      if (l > 12) { dx *= 12 / l; dz *= 12 / l; }        // (no leap past a hill: a step at a time)
+      x += dx; z += dz;
+      if (Math.abs(x - x0) > F || Math.abs(z - z0) > F) return null;
+    }
+    out[0] = x; out[1] = z; return out;
+  },
+  // which of list (each {x, y?, z}; tall(t): its height, 1.6 when left out; base(t): where it stands, t.y when left out) the point sx sy is on: the one whose middle
+  // is nearest, within its own drawn height or at least near pixels (28) of it; ok(t) to skip some. null: none.
+  thing(project, list, sx, sy, w, h, o) {
+    o = o || {}; const near = o.near || 28, P = PICKP, Q = PICKQ; let best = null, bk = 1;
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i]; if (o.ok && !o.ok(t)) continue;
+      const tall = o.tall ? o.tall(t) : 1.6, y = o.base ? o.base(t) : t.y || 0;
+      if (!project(t.x, y + tall * 0.5, t.z, w, h, P) || !project(t.x, y + tall, t.z, w, h, Q)) continue;
+      const r = Math.max(near, Math.abs(Q[1] - P[1]) * 1.15), dx = sx - P[0], dy = sy - P[1], k = Math.sqrt(dx * dx + dy * dy) / r;
+      if (k < bk) { bk = k; best = t; }
+    }
+    return best;
+  }
+};
+// A way over open ground from one point to another round what's in the way: walk(x, z) says whether a point can be
+// stood on. A grid of cell metres (0.5) within reach metres (40) of the start, searched nearest-first toward the goal
+// (A*: steps across and corner to corner), then pulled straight: only the corners a straight line can't cut are kept.
+// Returns [[x, z], …] ending at the goal (or as near it as can be stood), [] when there's no way. Its arrays are made
+// once and kept; the way returned is new (a click's worth, never a frame's).
+function Route(o) {
+  o = o || {}; this.cell = o.cell || 0.5; this.reach = o.reach || 40;
+  this.n = Math.ceil(this.reach * 2 / this.cell) + 1; const N = this.n * this.n;
+  this.g = new Float32Array(N); this.from = new Int32Array(N); this.seen = new Uint32Array(N); this.shut = new Uint32Array(N); this.mark = 0;
+  this.heap = new Int32Array(N); this.hf = new Float32Array(N);
+}
+Route.prototype = {
+  find(walk, x0, z0, x1, z1) {
+    const c = this.cell, n = this.n, R = this.reach, ox = x0 - R, oz = z0 - R, g = this.g, from = this.from, seen = this.seen, shut = this.shut, heap = this.heap, hf = this.hf;
+    const mark = ++this.mark, at = (i, j) => j * n + i;
+    let gi = Math.round((x1 - ox) / c), gj = Math.round((z1 - oz) / c);
+    gi = U.clamp(gi, 0, n - 1); gj = U.clamp(gj, 0, n - 1);
+    const si = Math.round((x0 - ox) / c), sj = Math.round((z0 - oz) / c), s = at(si, sj), goal = at(gi, gj);
+    const est = (i, j) => { const dx = Math.abs(i - gi), dz = Math.abs(j - gj); return (dx + dz + (1.4142 - 2) * Math.min(dx, dz)) * c; };
+    let hn = 0;
+    const push = (k, f) => { let i = hn++; while (i > 0) { const p = (i - 1) >> 1; if (hf[p] <= f) break; heap[i] = heap[p]; hf[i] = hf[p]; i = p; } heap[i] = k; hf[i] = f; };
+    const pop = () => { const top = heap[0], k = heap[--hn], f = hf[hn]; let i = 0; for (;;) { let m = i * 2 + 1; if (m >= hn) break; if (m + 1 < hn && hf[m + 1] < hf[m]) m++; if (hf[m] >= f) break; heap[i] = heap[m]; hf[i] = hf[m]; i = m; } heap[i] = k; hf[i] = f; return top; };
+    seen[s] = mark; g[s] = 0; from[s] = -1; push(s, est(si, sj));
+    let best = s, bestH = est(si, sj), steps = 0;
+    while (hn && steps++ < 30000) {
+      const k = pop(); if (shut[k] === mark) continue; shut[k] = mark;
+      const i = k % n, j = (k / n) | 0, h = est(i, j);
+      if (h < bestH) { bestH = h; best = k; }
+      if (k === goal) break;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue; const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
+        const m = at(ni, nj); if (shut[m] === mark) continue;
+        const wx = ox + ni * c, wz = oz + nj * c;
+        if (!walk(wx, wz)) { shut[m] = mark; continue; }
+        if (di && dj && (!walk(ox + (i + di) * c, oz + j * c) || !walk(ox + i * c, oz + (j + dj) * c))) continue;   // (no corner cut past a wall)
+        const ng = g[k] + (di && dj ? 1.4142 : 1) * c;
+        if (seen[m] === mark && ng >= g[m]) continue;
+        seen[m] = mark; g[m] = ng; from[m] = k; push(m, ng + est(ni, nj));
+      }
+    }
+    const end = shut[goal] === mark ? goal : best, cells = [];
+    for (let k = end; k >= 0; k = from[k]) cells.push(k);
+    cells.reverse();
+    if (cells.length < 2 && end === s) return [];
+    const way = [], pt = k => [ox + (k % n) * c, oz + ((k / n) | 0) * c];
+    let ax = x0, az = z0;
+    for (let q = 1; q < cells.length; q++) {          // (pulled straight: a corner is kept only where the line from the last kept one can't reach the next cell)
+      const nx = pt(cells[q]);
+      if (q + 1 < cells.length) { const nn = pt(cells[q + 1]); if (this.clear(walk, ax, az, nn[0], nn[1])) continue; }
+      way.push(nx); ax = nx[0]; az = nx[1];
+    }
+    if (end === goal && way.length) way[way.length - 1] = [x1, z1];
+    return way;
+  },
+  clear(walk, ax, az, bx, bz) {                       // (can a straight walk from a to b be made? looked at every half cell)
+    const dx = bx - ax, dz = bz - az, l = Math.sqrt(dx * dx + dz * dz), k = Math.ceil(l / (this.cell * 0.5));
+    for (let i = 1; i <= k; i++) if (!walk(ax + dx * i / k, az + dz * i / k)) return false;
+    return true;
+  }
+};
+// A click told from a drag, for a game that plays by pointing: on(button, x, y, e) when a button goes down and comes up
+// within slop pixels (6) of where it went down and within hold ms (450); button 0 the left, 2 the right. A drag is the
+// camera's (Follow.mouse) and is left alone. ok() says when (not in a menu). The right button's own menu is kept off.
+// Touch is left to the game's drawn controls (pad.js).
+function Pointer(o) {
+  this.on = o.on; this.ok = o.ok || null; this.slop = o.slop || 6; this.hold = o.hold || 450; this.x = 0; this.y = 0; this.t = 0; this.b = -1;
+  const el = o.el || window;
+  el.addEventListener("pointerdown", e => { if (e.pointerType === "touch" || (this.ok && !this.ok())) { this.b = -1; return; } this.b = e.button; this.x = e.clientX; this.y = e.clientY; this.t = performance.now(); });
+  el.addEventListener("pointerup", e => {
+    if (e.pointerType === "touch" || e.button !== this.b) return; const b = this.b; this.b = -1;
+    if (this.ok && !this.ok()) return;
+    if (Math.abs(e.clientX - this.x) > this.slop || Math.abs(e.clientY - this.y) > this.slop || performance.now() - this.t > this.hold) return;
+    this.on(b, e.clientX, e.clientY, e);
+  });
+  el.addEventListener("contextmenu", e => { if (!this.ok || this.ok()) e.preventDefault(); });
+}
+// A small menu at the pointer (the right button's): items [{name, act}], shown over the picture at x y (the page's
+// pixels) in the parent element, its look the game's own (className, "pop" by default). Picks by click; Escape, a click
+// elsewhere or close() shuts it. One for a game, kept: show() fills it anew.
+function Popup(parent, className) {
+  this.el = document.createElement("div"); this.el.className = className || "pop"; this.el.hidden = true; this.items = [];
+  this.el.addEventListener("pointerup", e => { const d = e.target.closest("[data-i]"); if (!d) return; e.stopPropagation(); const it = this.items[+d.dataset.i]; this.close(); if (it && it.act) it.act(); });
+  this.el.addEventListener("pointerdown", e => e.stopPropagation());
+  this.el.addEventListener("contextmenu", e => e.preventDefault());
+  addEventListener("pointerdown", e => { if (!this.el.hidden && !this.el.contains(e.target)) this.close(); }, true);
+  addEventListener("keydown", e => { if (e.key === "Escape" && !this.el.hidden) { this.close(); e.stopPropagation(); } }, true);
+  parent.appendChild(this.el);
+}
+Popup.prototype = {
+  get open() { return !this.el.hidden; },
+  show(x, y, items, title) {
+    this.items = items; const r = this.el.parentNode.getBoundingClientRect();
+    this.el.innerHTML = (title ? '<div class="pt">' + U.esc(title) + "</div>" : "") + items.map((it, i) => '<div class="pi" data-i="' + i + '">' + U.esc(it.name) + "</div>").join("");
+    this.el.hidden = false;
+    const w = this.el.offsetWidth, h = this.el.offsetHeight;
+    this.el.style.left = U.clamp(x - r.left - w / 2, 4, r.width - w - 4) + "px"; this.el.style.top = U.clamp(y - r.top + 6, 4, r.height - h - 4) + "px";
+    return this;
+  },
+  close() { this.el.hidden = true; this.items = []; }
+};
 // draw a frame of either renderer from a camera (GL: begin() with the same view the 2D one gets)
 function viewOf(cam) {
   const dx = cam.tx - cam.x, dz = cam.tz - cam.z, hd = Math.sqrt(dx * dx + dz * dz) || 1;
@@ -3647,7 +3805,7 @@ function game(o) {
     if (E.broken) return "flat";
     if (E.force) return E.force;
     if (p === "flat") return "flat";
-    if (p === "light" || p === "rich") return E.probe.webgl1 && !E.probe.software ? "gl" : E.plan.mode;
+    if (p === "light" || p === "rich" || PRESETS[p]) return E.probe.webgl1 && !E.probe.software ? "gl" : E.plan.mode;
     return E.plan.mode;
   };
   E.renderer = (first) => {                          // the renderer, the rung to start on and the governor
@@ -3677,6 +3835,7 @@ function game(o) {
     } else {
       if (p === "light") { start = Math.min(start, E.mode === "ray" ? 2 : 1); top = Math.min(top, E.mode === "ray" ? 4 : 2); }
       if (p === "rich") { start = Math.max(start, E.mode === "ray" ? 6 : 4); top = base.length - 1; }
+      if (PRESETS[p]) { start = top = Math.round(PRESETS[p] / 8 * (base.length - 1)); }   // (a preset: held there; the governor still steps down if a frame runs late)
       if (lad.forty != null) { if (start >= lad.forty) start++; if (top >= lad.forty) top++; }
       // (where this game's governor settled on this box: a rung kept on another ladder, an older version's or another
       // screen's, is not this one's)
@@ -5189,8 +5348,8 @@ Car.prototype = {
   }
 };
 
-window.Low3D = { probe, family, NAMES, bench, plan, rows, line, LADDER, Governor, GL, Mesh, Flat, bake, M4, px, hexRGB, Rig, Skin,
+window.Low3D = { probe, family, NAMES, bench, plan, rows, line, LADDER, Governor, PRESETS, GL, Mesh, Flat, bake, M4, px, hexRGB, Rig, Skin,
   Roads, Car,
-  U, Kit, Path, Chunks, Land, Trail, Particles, camera, chase, orbit, Follow, viewOf, begin, Input, Menu, Synth, game,
+  U, Kit, Path, Pick, Route, Pointer, Popup, Chunks, Land, Trail, Particles, camera, chase, orbit, Follow, viewOf, begin, Input, Menu, Synth, game,
   Palette, Tex, RayMap, Ray, Marks, Screen, planRay, heldRay, helpersFor, wholeSteps, ladderSig, fortyOn, withForty, UI, Letters, GLYPHS, SPECIAL, wholeSize, Confetti, Banners, Emblem, Stream, Slots, touchPaint, tiltOption, version: 5 };
 })();

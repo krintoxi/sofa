@@ -13,7 +13,9 @@
                        GPU would. --sets: the game's sets of places (hearthrim, regions: all when left out); --places:
                        place ids from tools/look-places.json, within those.
    --try label=js      a setting to picture beside the others: each --try is a column of its own for every root and
-                       rung (WYRD's camera at two heights, say: --try high="WY.cam(0)" --try low="WY.cam(1)").
+                       rung (WYRD's camera at two heights, say: --try high="WY.cam(0)" --try low="WY.cam(1)"). A try
+                       that starts with # is added to the page's address instead (--try summer="#art=summer&cam=1"),
+                       for a setting the game reads as it starts.
    --size WxH          the page's size, and --scale its pixels to a point (960x540 at 2: the box's screen, 1920 × 1080
                        with pages at twice, so the game's lettering is the size it is there). --run "js": run after
                        each place is reached (to try a setting on every picture). --stats "js": what to say under each
@@ -134,7 +136,8 @@ async function picture(chrome, origin, root, place, rung, gpu, clipSecs, tryJs, 
   const c = await openTab(chrome.port, W, H, SCALE);
   try {
     await c.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
-    const hash = [SPEC.hash, gpu !== "off" ? "gl" : "", rung != null && gpu !== "off" ? "rung=" + rung : ""].filter(Boolean).join("&");
+    const tryHash = tryJs && tryJs.startsWith("#") ? tryJs.slice(1) : ""; if (tryHash) tryJs = "";   // (a try that's an address option: the page is opened with it)
+    const hash = [SPEC.hash, gpu !== "off" ? "gl" : "", rung != null && gpu !== "off" ? "rung=" + rung : "", tryHash].filter(Boolean).join("&");
     await c.send("Page.navigate", { url: `${origin}/games/${GAME}/index.html?look=${++pageNo}#${hash}` });
     await waitFor(c, SPEC.ready, 60000, "the game to be ready").catch(e => { throw new Error(e.message + (c.errors.length ? " (the page said: " + c.errors[0] + ")" : "")); });
     await sleep(500);

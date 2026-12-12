@@ -68,6 +68,11 @@
   #create { align-items: flex-start; padding-left: calc(var(--u) * 9); }
   #create .menu { min-width: calc(var(--u) * 72); }
   #create .tag { text-align: left; max-width: calc(var(--u) * 72); }
+  /* the right button's menu, at the pointer (Low3D Popup) */
+  .pop { position: absolute; z-index: 5; min-width: calc(var(--u) * 30); background: rgba(11, 13, 16, .94); border: calc(var(--u) * .3) solid rgba(239, 230, 210, .3); font-size: calc(var(--u) * 2.2); text-transform: uppercase; letter-spacing: .04em; }
+  .pop .pt { padding: calc(var(--u) * .5) calc(var(--u) * 1.4); color: var(--green); border-bottom: calc(var(--u) * .2) solid rgba(239, 230, 210, .2); }
+  .pop .pi { padding: calc(var(--u) * .6) calc(var(--u) * 1.4); cursor: pointer; }
+  .pop .pi:hover { background: var(--green); color: var(--ink); }
   #loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 3); background: #0b0d10; text-transform: uppercase; letter-spacing: .1em; }
   #loading.see { background: none; }
   #loading .bar { width: calc(var(--u) * 50); height: calc(var(--u) * 1.2); background: rgba(239, 230, 210, .15); overflow: hidden; }
@@ -96,6 +101,7 @@
   <div id="skills" class="screen solid hidden"><h2>Skills</h2>
     <div class="menu" id="skilllist"></div><div class="about" id="skillabout"></div><p class="hint" id="skillsHint"></p></div>
   <div id="options" class="screen solid hidden"><h2>Options</h2><div class="menu" id="optlist"></div><p class="hint" id="optionsHint"></p></div>
+  <div id="graphics" class="screen solid hidden"><h2>Graphics</h2><div class="menu" id="gfxlist"></div><p class="tag plain" id="gfxNow"></p><p class="hint" id="graphicsHint"></p></div>
   <div id="box" class="screen solid hidden"><h2>This box</h2><table class="box" id="boxtable"></table>
     <div class="row-buttons"><div class="item" data-do="retest">Test again</div><div class="item" data-do="check">Games check</div><div class="item" data-do="back">Back</div></div><p class="hint" id="boxHint"></p></div>
   <div id="pause" class="screen hidden"><h2>Paused</h2><div class="menu" id="pausemenu"></div><p class="hint" id="pauseHint"></p></div>
@@ -311,8 +317,13 @@ if (typeof module !== "undefined" && module.exports) module.exports = R; else ro
 const L3 = window.Low3D, U = L3.U, M4 = L3.M4, TAU = U.TAU, clamp = U.clamp, lerp = U.lerp, wrap = U.wrap;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };   // (0 below a, 1 past b, eased between)
 const $ = id => document.getElementById(id), hex = U.hex, mix = U.mix, esc = U.esc;
-const INK = 0x0b0d10, BONE = 0xefe6d2, GREEN = 0x39ff88, PINK = 0xff2e88, RED = 0xff4a5a, BLUE = 0x5ab8ff, VIOLET = 0xb06cff, COIN = 0xf2d27a;
+const INK = 0x0b0d10, BONE = 0xefe6d2, RED = 0xff4a5a, BLUE = 0x5ab8ff, VIOLET = 0xb06cff, COIN = 0xf2d27a;
 const PI = Math.PI;
+// The game's shown name, in one place (the title, the logo, the demo line, the credits). Its folder, its address, its
+// saves and window.WY keep "wyrd" whatever it's called, so old saves and links keep working.
+const NAME = "WYRD";
+document.title = NAME; for (const el of document.querySelectorAll("h1.logo")) el.textContent = NAME;
+let GREEN = 0x39ff88, PINK = 0xff2e88;              // (the HUD's two colours: an art direction may give its own)
 
 // ---------------------------------------------------------------- numbers that repeat (no garbage: one each, reused)
 function rng(seed) { let a = seed | 0; return function () { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -322,9 +333,10 @@ const dist2 = (ax, az, bx, bz) => (ax - bx) * (ax - bx) + (az - bz) * (az - bz);
 
 // ---------------------------------------------------------------- what's kept on the box: three delvers and the options
 const SAVE = "wyrd";
-function freshSave() { return { v: 1, slots: [null, null, null], last: -1, opts: { picture: "auto", music: 6, sound: 8, numbers: 1, pixels: 1, aim: 1, glow: 1, cam: 0, view: "action" } }; }
+function freshSave() { return { v: 1, slots: [null, null, null], last: -1, opts: { picture: "auto", music: 6, sound: 8, numbers: 1, pixels: 1, aim: 1, glow: 1, cam: 0, view: "action", play: "auto", sight: 1, grass: 2, shade: 1, grade: 1, wind: 1 } }; }
 let save = freshSave();
 try { const j = JSON.parse(localStorage.getItem(SAVE) || "null"); if (j && j.v === 1) save = Object.assign(freshSave(), j, { opts: Object.assign(freshSave().opts, j.opts || {}) }); } catch (e) { /* a fresh start */ }
+save.opts.picture = ({ light: "low", rich: "high" })[save.opts.picture] || save.opts.picture;   // (the older pair, before the presets)
 function store() { if (E.demo) return; try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch (e) { /* full or blocked: play goes on */ } }
 let D = null, slotNo = -1;                           // the delver playing, and which of the three
 
@@ -1222,7 +1234,7 @@ function openChunk(c) {
     d.deco.push({ kind, x, z, s: sz, seed }); }
   // and on the fuller look the ground is grass, each region's own colour and as much of it as the region has: clumps of
   // it, as many as the rung can carry (it moves with the wind). Not on the paving, the pools, rock, or anything standing
-  if (rich()) for (let k = 0, n = E.rung.h >= 1080 ? 240 : E.rung.h >= 720 ? 130 : 50; k < n; k++) {
+  if (rich()) for (let k = 0, n = Math.round((E.rung.h >= 1080 ? 240 : E.rung.h >= 720 ? 130 : 50) * GRASSK[save.opts.grass]); k < n; k++) {
     const x = c.x0 + r() * OW.chunk, z = c.z0 + r() * OW.chunk, sz = 0.75 + r() * 0.7, seed = (r() * 1e6) | 0, reg = wild ? w.region(x, z) : 0;
     if (!w.inside(x, z, 1) || x * x + (z - 4) * (z - 4) < 170 || wild && (r() > LANDS[reg].grass || REGIONS[reg].pool && w.h(x, z) < -0.16 || !flat(x, z)) || !w.blocks.free(x, z, 0.2)) continue;
     d.deco.push({ kind: "grass", x, z, s: sz, seed }); }
@@ -1534,6 +1546,7 @@ function moveInput() {
     if (input.held("left") || (ar && input.key("aL"))) mx = -1; else if (input.held("right") || (ar && input.key("aR"))) mx = 1;
     if (input.held("up") || (ar && input.key("aU"))) mz = -1; else if (input.held("down") || (ar && input.key("aD"))) mz = 1;
     if (CAM.turn && E.mode === "gl") { CAM.move(mx, mz, WAY); mx = WAY[0]; mz = WAY[1]; }   // (up: away from the eye, however it's turned)
+    if (mx || mz) GO.way.length = 0, GO.thing = null; else if (GO.way.length || GO.thing) { const g = goStep(); mx = g[0]; mz = g[1]; }
   }
   const l = Math.sqrt(mx * mx + mz * mz); if (l > 1) { mx /= l; mz /= l; }
   MV[0] = l < 0.18 ? 0 : mx; MV[1] = l < 0.18 ? 0 : mz;
@@ -2262,6 +2275,58 @@ function airAt(w, x, z) {
   A.fog = (Math.round(r / n) << 16) | (Math.round(g / n) << 8) | Math.round(b / n); A.far = far / n; A.grade.colour = col / n;
   return true;
 }
+// The art directions on trial (#art=summer, #art=ember, #art=grim; none: the look as it was). Each is the same world
+// lit and coloured another way: the sun and the sky, the ground and leaves of every region, each region's air, how the
+// picture is graded, and how the light is painted on as each chunk is built (Mesh.light's wrap, mottle and warmth).
+// Nothing in a frame costs more, on any rung; only the colours change.
+const SKY = { top: 0x14122e, mid: 0x4a2f6a, horizon: 0xff7a7a, haze: 0xffa98c, seed: 9,
+  sun: { el: 0.12, size: 0.2, col: 0xfff0c8, low: 0xff6a7a, glow: 0xff7a5a, halo: 1.0, bars: 0xc0507a }, clouds: { n: 22, col: 0x3a2a5a, lit: 0xff9ab0, hi: 0.5, len: 0.7 }, stars: 80,
+  ridges: [{ h: 0.06, col: 0x4a3a5a, seed: 4 }, { h: 0.04, col: 0x2e2440, seed: 8 }] };
+const PAINT = { wrap: 0, mottle: 0, warmth: 0 }, RIFT = { stone: [0x23262e, 0x1a1c22, 0x14161c], line: 0xff2e88 };
+const ARTS = {
+  // the boldest: high summer, hand-painted. A strong warm sun, a blue sky in the shade, the land green and gold, soft
+  // shading that reaches round each shape, and brushwork in the light
+  summer: { light: { sun: [-0.5, 0.8, 0.45], sunCol: 0xffe2b0, amb: 0x86a4d8, low: 0x5a4632, fog: 0xa6c6e2 }, paint: { wrap: 0.45, mottle: 0.16, warmth: 0.7 },
+    sky: { top: 0x2f6cc0, mid: 0x6ea8e4, horizon: 0xcfe6f6, haze: 0xf4ead2, sun: { el: 0.62, size: 0.16, col: 0xfffbe8, low: 0xffe6a8, glow: 0xfff0c4, halo: 0.6, bars: 0xf0f0f0 },
+      clouds: { n: 16, col: 0xe4ecf6, lit: 0xffffff, hi: 0.55, len: 0.8 }, stars: 0, ridges: [{ h: 0.06, col: 0x7a9cc4, seed: 4 }, { h: 0.04, col: 0x5f86b0, seed: 8 }] },
+    ground: [[0x557a3c, 0x628844, 0x70964e], [0x3c6234, 0x486e3a, 0x547a42], [0x4a6a58, 0x587864, 0x66866e], [0x8c7e62, 0x9a8c6e, 0xa89a7a], [0x5e3e30, 0x6c4836, 0x7a523c], [0x5e5478, 0x6c6286, 0x7a7094]],
+    wall: [[0x8a7c6a, 0x9c8c76, 0xae9e84], [0x7a6a54, 0x8c7a60, 0x9e8a6c], [0x5e7270, 0x6e8280, 0x7e9290], [0x8e8a90, 0xa09ca2, 0xb2aeb4], [0x5a3c32, 0x6a463a, 0x7c5244], [0x5c5470, 0x6c6480, 0x7c7490]],
+    grass: [[0x6a9a48, 0x78a852, 0x86b45c, 0x5e8e42], [0x3e7a3c, 0x4a8644, 0x366e38, 0x56904a], [0x648a64, 0x5a7c6a, 0x729868, 0x507460], [0xac9c68, 0xbaaa76, 0x9c8e5c, 0xc2b282], [0x7c6050, 0x6e5448, 0x8a6c5a, 0x624a40], [0x8a78b0, 0x7c6aa2, 0x9886be, 0x725e96]],
+    leaves: [0x3a743c, 0x9cb048, 0x528a3a, 0x6c4a7c, 0x7094ac, 0xe88ccc],
+    air: { fog: 0xa6c6e2, mix: 0.25, far: 1.25, colour: 1.0, warm: [1.06, 1.01, 0.92], cool: [0.92, 0.98, 1.08] }, grade: { gain: 1.04, curve: 0.3, edge: 0.32 },
+    hud: { accent: 0xf4e6c2, second: 0xd8562e }, rift: { stone: [0x8a8478, 0x7a7468, 0x6a6458], line: 0x7ad8ff } },
+  // a storybook at evening: the sun low and orange, lavender shade, peach haze, everything soft
+  ember: { light: { sun: [-0.72, 0.42, 0.56], sunCol: 0xffae6a, amb: 0x8c7cba, low: 0x5c3c3c, fog: 0xe0a88a }, paint: { wrap: 0.7, mottle: 0.11, warmth: 0.9 },
+    sky: { top: 0x3c4c96, mid: 0xb688b2, horizon: 0xffc48c, haze: 0xffd6a6, sun: { el: 0.14, size: 0.24, col: 0xfff2d0, low: 0xff9a5a, glow: 0xffa868, halo: 1.1, bars: 0xff8a7a },
+      clouds: { n: 20, col: 0x8a6a9a, lit: 0xffb8a0, hi: 0.5, len: 0.8 }, stars: 10, ridges: [{ h: 0.06, col: 0x8a6a8e, seed: 4 }, { h: 0.04, col: 0x6a5078, seed: 8 }] },
+    ground: [[0x6a8a3c, 0x7a9a46, 0x8aa850], [0x4a7036, 0x56803c, 0x648e44], [0x56765c, 0x648468, 0x729274], [0xa48a66, 0xb49a72, 0xc4aa80], [0x704434, 0x804e38, 0x90583e], [0x74608c, 0x846e9c, 0x947eac]],
+    wall: [[0x8c766a, 0x9e8676, 0xb09684], [0x7a6450, 0x8c745c, 0x9e8468], [0x66706c, 0x76807c, 0x86908c], [0x968a88, 0xa89a98, 0xbaaaa8], [0x5c3c34, 0x6c483e, 0x7e5446], [0x665a76, 0x766a86, 0x867a96]],
+    leaves: [0x4a7a3a, 0xc8b84a, 0x6a9a3a, 0x8a4a7a, 0x8aa0b4, 0xff9ad0],
+    air: { fog: 0xe0a88a, mix: 0.3, far: 1.05, colour: 1.08, warm: [1.1, 1.0, 0.88], cool: [0.94, 0.92, 1.08] }, grade: { gain: 1.06, curve: 0.26, edge: 0.45 },
+    hud: { accent: 0xffd8b0, second: 0xd85a6a }, rift: { stone: [0x7a6a70, 0x6a5a62, 0x5a4c54], line: 0xffb070 } },
+  // grim and cold, for a dungeon-crawler's dread: moonlight, the colour drained, the lamps the only warmth
+  grim: { light: { sun: [0.3, 0.72, -0.5], sunCol: 0xa4b6d8, amb: 0x3c4664, low: 0x0e0c12, fog: 0x10131c }, paint: { wrap: 0.1, mottle: 0.2, warmth: 0.2 },
+    sky: { top: 0x04050a, mid: 0x111828, horizon: 0x283246, haze: 0x384256, sun: { el: 0.42, size: 0.12, col: 0xe2eaff, low: 0xb0c0e0, glow: 0x8a9cc0, halo: 0.8, bars: 0x3a4a6a },
+      clouds: { n: 14, col: 0x1a2030, lit: 0x5a6a8a, hi: 0.5, len: 0.9 }, stars: 220, ridges: [{ h: 0.06, col: 0x1a2030, seed: 4 }, { h: 0.04, col: 0x10141e, seed: 8 }] },
+    ground: [[0x2e3628, 0x363e2e, 0x404834], [0x263224, 0x2e3a2a, 0x364230], [0x283632, 0x30403a, 0x384a42], [0x3e3c36, 0x48463e, 0x524e46], [0x2e2220, 0x382826, 0x42302c], [0x302c38, 0x3a3644, 0x444050]],
+    leaves: [0x24402c, 0x5a6a3a, 0x30502e, 0x3a2440, 0x4a5a66, 0xa05a90],
+    air: { fog: 0x10131c, mix: 0.4, far: 0.85, colour: 0.82, warm: [1.08, 1.0, 0.9], cool: [0.86, 0.94, 1.12] }, grade: { gain: 1.0, curve: 0.55, edge: 0.75 },
+    hud: { accent: 0xe0d6c4, second: 0xc0282e }, rift: { stone: [0x2c2a2e, 0x242226, 0x1c1a1e], line: 0xff3a2a } }
+};
+const ARTHASH = /[#&]art=(\w+)/.exec(location.hash), ART = ARTHASH && ARTS[ARTHASH[1]] || null;
+if (ART) {
+  const a = ART, L = a.light; Object.assign(TOWN, { sun: L.sun, sunCol: L.sunCol, amb: L.amb, low: L.low, fog: L.fog }); Object.assign(PAINT, a.paint); Object.assign(SKY, a.sky);
+  REGIONS.forEach((R_, i) => { if (a.ground) R_.ground = a.ground[i]; if (a.wall) R_.wall = a.wall[i]; });
+  TOWN.ground = REGIONS[0].ground; TOWN.wall = REGIONS[0].wall;
+  LANDS.forEach((Ld, i) => { if (a.grass) Ld.grassCol = a.grass[i];
+    const ai = a.air, f = Ld.air; f.fog = mix(ai.fog, f.fog, ai.mix); f.far *= ai.far; f.colour = ai.colour; for (let k = 0; k < 3; k++) { f.warm[k] = ai.warm[k]; f.cool[k] = ai.cool[k]; } });
+  if (a.leaves) for (let i = 0; i < TREECOL.length; i++) TREECOL[i] = a.leaves[i];
+  Object.assign(AIRNOW.grade, a.grade); AIRNOW.fog = L.fog;
+  if (a.rift) Object.assign(RIFT, a.rift);
+  if (a.hud) { GREEN = a.hud.accent; PINK = a.hud.second; const v = $("view").style; v.setProperty("--green", hex(GREEN)); v.setProperty("--pink", hex(PINK)); }
+}
+// the light a still mesh is lit by as it's built: a place's sun, sky and ground, and how it's painted on
+const stLight = st => ({ sun: st.sun, sunCol: st.sunCol, amb: st.amb, ground: st.low, wrap: PAINT.wrap, mottle: PAINT.mottle, warmth: PAINT.warmth });
 const BLOOM = { hold: 0.9, from: 0.9, to: 0.985, pure: [0.3, 0.56], power: 0.85, size: 0.25, wide: 0.55 };   // (only what's a light of its own: a lamp, a lit line. What's lit is held under `hold`, so skin and leaves in the sun never glow)
 const TPL = new Map(), NOGPU = { upload: () => null, free() {} };
 const GIVES = { tuft: 0.45, bloom: 0.34, grass: 0.6, fern: 0.75, reeds: 1.7, bramble: 0.8 };   // what gives way to the wind, and the height at which it gives most (Mesh.sway)
@@ -2288,8 +2353,8 @@ function featureMesh(w, nd, m, g) {
     g.at(x, y, z, nd.id, 1); g.disc(0.9, 8, 0.32, 0x1e6a8a); g.box(1.05, 2.0, 0.16, 0.2, 0.26, 0.2, 0x6ae8ff);
   } else if (nd.kind === "portal") {                  // two leaning stones of ink with lines of light up them, a ring of small stones
     m.seed = 11 + nd.id;
-    for (const sd of [-1, 1]) { m.at(x + sd * 1.25, y, z, 0, 1, 1, 1, 0, sd * 0.16); m.stack([[0.42, -0.4], [0.36, 1.6], [0.26, 3.2], [0.1, 4.0]], 4, [0x23262e, 0x1a1c22, 0x14161c], 0x14161c, 0.05, PI / 4);
-      g.at(x + sd * 1.25, y, z, 0, 1, 1, 1, 0, sd * 0.16); g.box(-sd * 0.25, 0.4, 0.3, 0.06, 2.9, 0.04, PINK); g.box(-sd * 0.25, 0.4, -0.3, 0.06, 2.9, 0.04, PINK); }
+    for (const sd of [-1, 1]) { m.at(x + sd * 1.25, y, z, 0, 1, 1, 1, 0, sd * 0.16); m.stack([[0.42, -0.4], [0.36, 1.6], [0.26, 3.2], [0.1, 4.0]], 4, RIFT.stone, RIFT.stone[2], 0.05, PI / 4);
+      g.at(x + sd * 1.25, y, z, 0, 1, 1, 1, 0, sd * 0.16); g.box(-sd * 0.25, 0.4, 0.3, 0.06, 2.9, 0.04, RIFT.line); g.box(-sd * 0.25, 0.4, -0.3, 0.06, 2.9, 0.04, RIFT.line); }
     for (let k = 0; k < 8; k++) { const a = k / 8 * TAU + 0.4; m.at(x + Math.cos(a) * 2.3, y, z + Math.sin(a) * 2.3, a, 1); m.stack([[0.24, -0.2], [0.2, 0.25], [0, 0.4]], 5, 0x4a4a52, null, 0.25); }
   } else if (nd.kind === "hollow") {                  // a barrow: a mound of dark stone, a black door in it between two tusks, thorns over it
     m.seed = 97; L3.Kit.rock(m, x, z - 2.6, 5.2, 4.4, [0x2a2630, 0x383440, 0x2e3a2c], 0x38462f, 0.2);
@@ -2425,7 +2490,7 @@ function prepareOver(g3) {
   const w = W, st = w.st, gl = E.mode === "gl";
   if (!STREAM) STREAM = new L3.Stream({ cell: OW.chunk, near: OW.near, open: openChunk, close: closeChunk, build: buildChunk, verts: 900,
     has: (ix, iz) => ix >= -13 && ix <= 12 && iz >= -13 && iz <= 12 });
-  const o = STREAM.o; o.light = gl ? { sun: st.sun, sunCol: st.sunCol, amb: st.amb, ground: st.low } : null; o.shade = w.shade; o.sky = w.sky;
+  const o = STREAM.o; o.light = gl ? stLight(st) : null; o.shade = w.shade; o.sky = w.sky;
   STREAM.unload(); STREAM.fill(gl ? g3 : NOGPU, H.x, H.z);
 }
 function prepareGL() {
@@ -2434,7 +2499,7 @@ function prepareGL() {
     w.land.mesh(chunks, landColour(w), -1000, "base", { under: 2000 });
     for (const d of w.deco) decoMesh(w, d, chunks.mesh(d.x, d.z, d.kind === "crag" || d.kind === "house" || d.kind === "tree" ? "base" : "detail"), chunks.mesh(d.x, d.z, "glow"));
     for (const p of w.props) { const glow = p.name === "crystal"; putModel(chunks.mesh(p.x, p.z, glow ? "glow" : "base"), p.name, p.x, p.y, p.z, p.yaw, p.s, p.tint ? tintTo(p.tint, glow ? 0.75 : 0.5) : null); }
-    chunks.upload(g3, { light: { sun: st.sun, sunCol: st.sunCol, amb: st.amb, ground: st.low }, shade: w.shade, sky: w.sky });
+    chunks.upload(g3, { light: stLight(st), shade: w.shade, sky: w.sky });
   } else prepareOver(g3);
   GPU = { g3, chunks, nodeCells: [], fxM: new L3.Mesh(12000), dotM: new L3.Mesh(PN + MN + 64), sky: null };
   GPU.fx = g3.upload(GPU.fxM, true); GPU.dot = g3.upload(GPU.dotM, true);
@@ -2444,9 +2509,7 @@ function prepareGL() {
   GPU.cellOf = nd => clamp(Math.floor((nd.z + w.size / 2) / cell), 0, nc - 1) * nc + clamp(Math.floor((nd.x + w.size / 2) / cell), 0, nc - 1);
   if (chunks) for (const nd of w.nodes) nd.cell = GPU.cellOf(nd);
   buildNodeCells();
-  if (w.kind === "town") GPU.sky = g3.picture(L3.Kit.sky({ w: Math.min(E.probe.maxTex || 2048, 2048), h: 256, top: 0x14122e, mid: 0x4a2f6a, horizon: 0xff7a7a, haze: 0xffa98c, seed: 9,
-    sun: { az: Math.atan2(st.sun[0], st.sun[2]), el: 0.12, size: 0.2, col: 0xfff0c8, low: 0xff6a7a, glow: 0xff7a5a, halo: 1.0, bars: 0xc0507a }, clouds: { n: 22, col: 0x3a2a5a, lit: 0xff9ab0, hi: 0.5, len: 0.7 }, stars: 80,
-    ridges: [{ h: 0.06, col: 0x4a3a5a, seed: 4 }, { h: 0.04, col: 0x2e2440, seed: 8 }] }), { round: true });
+  if (w.kind === "town") GPU.sky = g3.picture(L3.Kit.sky(Object.assign({}, SKY, { w: Math.min(E.probe.maxTex || 2048, 2048), h: 256, sun: Object.assign({ az: Math.atan2(st.sun[0], st.sun[2]) }, SKY.sun) })), { round: true });
   g3.light(lightOf(w)); AIRNOW.at[0] = 1e9;
   g3.warm(["still", "move", "fx", "fxDots", "ui", "dome"]);
   if (rich()) g3.warm(["bright", "blur", "glowAdd"]);
@@ -2470,7 +2533,7 @@ function buildNodeCells() {
       else if (w.kind !== "town" || nd.kind === "tree" || nd.kind === "ore") nodeMesh(w, nd, m, gm);
     }
     if (!m.n && !gm.n) continue;
-    m.light({ sun: st.sun, sunCol: st.sunCol, amb: st.amb, ground: st.low }, { shade: w.shade, sky: w.sky });
+    m.light(stLight(st), { shade: w.shade, sky: w.sky });
     for (let k = 0; k < gm.n; k++) gm.i8[k * 20 + 15] = 127;
     const all = L3.Mesh.join([m, gm]); c.h = g3.upload(all);
   }
@@ -2685,13 +2748,13 @@ function hiddenFrom(ex, ey, ez, near) {
 }
 function matOf(M, x, y, z, yaw, s, sy) { M4.model(M, x, y, z, yaw, 0, 0, s); if (sy && sy !== 1) { M[4] *= sy; M[5] *= sy; M[6] *= sy; } return M; }
 function drawGL(now) {
-  const g3 = E.g3, w = W, R_ = E.rung, far = w.kind === "town" ? (rich() ? 86 : 60) : 52, t = G.t, glowOn = save.opts.glow && R_.look === 1 && R_.h >= 720;
-  g3.hold(glowOn ? BLOOM.hold : 0); g3.wind(t, rich() && w.over ? 0.09 : 0);
-  if (w.over && airAt(w, cam.tx, cam.tz)) g3.light({ fog: AIRNOW.fog, fogSun: AIRNOW.fog, near: (rich() ? 38 : 28) * AIRNOW.far, far: (rich() ? 86 : 60) * AIRNOW.far });
+  const g3 = E.g3, w = W, R_ = E.rung, sk = SIGHTK[save.opts.sight], far = (w.kind === "town" ? (rich() ? 86 : 60) : 52) * sk, t = G.t, glowOn = save.opts.glow && R_.look === 1 && R_.h >= 720;
+  g3.hold(glowOn ? BLOOM.hold : 0); g3.wind(t, rich() && w.over && save.opts.wind ? 0.09 : 0);
+  if (w.over && airAt(w, cam.tx, cam.tz)) g3.light({ fog: AIRNOW.fog, fogSun: AIRNOW.fog, near: (rich() ? 38 : 28) * AIRNOW.far * sk, far: (rich() ? 86 : 60) * AIRNOW.far * sk });
   caveAir(g3);
   L3.begin(E, cam, SHOW && !SHOW.game ? 0.5 : cam.near || 0.5, far + 30);
   // the shadows of what moves, on the fuller look in the open country: the sun's picture of them first (the still world's own are laid on the ground)
-  if (rich() && w.over && g3.shadows({ sun: w.st.sun, x: cam.tx, y: w.h(cam.tx, cam.tz), z: cam.tz, reach: 22, size: R_.h >= 1080 ? 1024 : 512 })) { movers(g3, t, true, CAST); g3.shadowsDone(); }
+  if (rich() && w.over && save.opts.shade && g3.shadows({ sun: w.st.sun, x: cam.tx, y: w.h(cam.tx, cam.tz), z: cam.tz, reach: 22, size: R_.h >= 1080 ? 1024 : 512 })) { movers(g3, t, true, CAST); g3.shadowsDone(); }
   else g3.shadows(null);
   if (GPU.sky) g3.dome(GPU.sky, t * 0.0004);
   if (GPU.chunks) { if (SEE < far) GPU.chunks.draw(g3, cam.x, cam.z, SEE, R_.detail == null ? 1 : Math.max(0.55, R_.detail)); else GPU.chunks.draw(g3, cam.tx, cam.tz, far, R_.detail == null ? 1 : Math.max(0.55, R_.detail)); }
@@ -2705,7 +2768,7 @@ function drawGL(now) {
   const d = GPU.dotM; d.n = 0; dotsWorld(d, t);
   if (d.n) g3.fx(GPU.dot, d, 0.11);
   if (glowOn) g3.bloom(BLOOM);
-  if (rich() && save.opts.glow) g3.grade(w.over ? AIRNOW.grade : GRADE.under);
+  if (rich() && save.opts.glow && save.opts.grade) g3.grade(w.over ? AIRNOW.grade : GRADE.under);
 }
 // Everything that moves, each as a mesh and its place, to fn(h, M, r, g, b, glow, rim, through): the townsfolk, the foes,
 // what you ride, your pet, fires, the delver. cast: for the sun's picture of them (GL.shadows): every one near the eye,
@@ -2977,7 +3040,8 @@ function applyRung() {
   if (!W || !E.rung) return;
   // (the air thickens with distance from the eye, which stands 17 m off: a cave's dark is how soon past the delver it closes in)
   const see = W.dark ? ((WR.fireCan(lv("fire"), "Torch") ? 0.5 : 0) + (petHelp("light") ? 0.5 : 0)) : 1;
-  if (E.mode === "gl" && E.g3) E.g3.light({ near: W.kind === "town" ? (rich() ? 38 : 28) : 15.5 + 1.5 * see, far: W.kind === "town" ? (rich() ? 86 : 60) : 27 + 9 * see });
+  const sk = W.kind === "town" ? SIGHTK[save.opts.sight] : 1; AIRNOW.at[0] = 1e9;
+  if (E.mode === "gl" && E.g3) E.g3.light({ near: W.kind === "town" ? (rich() ? 38 : 28) * sk : 15.5 + 1.5 * see, far: W.kind === "town" ? (rich() ? 86 : 60) * sk : 27 + 9 * see });
   CAVEAIR[0] = 15.5 + 1.5 * see; CAVEAIR[1] = 27 + 9 * see; CAVEAIR[2] = 0;
   if (E.mode === "flat" && E.flat) E.flat.air({ near: 24, far: 60 });
   AIRNOW.at[0] = 1e9; hudKey = "";
@@ -3081,7 +3145,7 @@ function drawHUD(now) {
   // the buffs
   let bx = x0; const by = thumbs ? y0 + 24 * S1 : y0 - 20 * S1;
   for (const k in H.buff) if (H.buff[k] > 0) { const c = k === "cry" ? 0xffd28a : GREEN; ui.text((k === "cry" ? "WARCRY" : k.toUpperCase()) + " " + Math.ceil(H.buff[k]), bx, by, S1, c, 1, 0, INK); bx += ui.width(k.toUpperCase() + " 00 ", S1) + 4 * S1; }
-  if (E.demo) ui.text("WYRD \x18 PLAYING ITSELF", w / 2, M + 12 * S2, S1, GREEN, 0.8, 0.5, INK);
+  if (E.demo) ui.text(NAME + " \x18 PLAYING ITSELF", w / 2, M + 12 * S2, S1, GREEN, 0.8, 0.5, INK);
   if (G.fest && G.fest.t < 0.3) ui.rect(0, 0, w, h, G.fest.cols[0], (0.3 - G.fest.t) * 1.3);       // (the moment lands with a flash of the skill's colour)
   FEST.draw(ui); if (POPS.busy) POPS.draw(ui, w, h, S1, 0.09);
   ui.end();
@@ -3163,6 +3227,79 @@ function music(boss) {
 }
 function volumes() { synth.volume(save.opts.music / 10, save.opts.sound / 10); }
 
+// ---------------------------------------------------------------- playing by pointing (Options → Controls)
+// Point and click: a click on the ground walks there round what's in the way, a click on a thing walks up to it and
+// works it (or fights it); the right button opens a menu of what can be done there. Keys to move, click to act (the
+// hybrid): you walk by the keys or a stick, and a click works the thing under the pointer or swings that way. Keys or a
+// controller: the pointer only turns the camera. Auto: point and click where there's a mouse, keys on a box.
+const GO = { way: [], thing: null, act: false, stuck: 0, lx: 0, lz: 0, out: [0, 0] }, ROUTE = new L3.Route({ cell: 0.5, reach: 40 }), PICKG = [0, 0];
+let POP = null;
+function playStyle() {
+  const p = save.opts.play;
+  if (p !== "auto") return p;
+  if (E.demo || /^pi/.test((E.probe && E.probe.family) || "")) return "direct";
+  return matchMedia("(pointer: fine)").matches ? "click" : "direct";
+}
+const walkable = (x, z) => W.inside(x, z, 0.03) && W.blocks.free(x, z, 0.35);
+const thingBase = t => t.def ? W.h(t.x, t.z) + (t.fly || 0) : t.y || 0;
+const thingTall = t => t.def ? 1.4 * (t.size || 1) : t.kind === "tree" ? 3.6 : t.kind === "ore" ? 1.1 : 1.8;
+function reachOf(t) { return t.def ? (S.kind === "bow" || S.kind === "staff" ? 9 : 2.0 + t.r) : 2.3; }
+function goStep() {                                   // the way's next step, as a stick would give it (world x and z)
+  const o = GO.out; o[0] = o[1] = 0;
+  const t = GO.thing, alive = t && (t.def ? t.st !== "dead" : t.on && !t.hidden);
+  if (t && !alive) { GO.thing = null; GO.way.length = 0; return o; }
+  if (t && dist2(H.x, H.z, t.x, t.z) < reachOf(t) * reachOf(t)) { GO.way.length = 0; GO.thing = null; arrive(t); return o; }
+  let tx, tz;
+  if (GO.way.length) { tx = GO.way[0][0]; tz = GO.way[0][1]; if (dist2(H.x, H.z, tx, tz) < 0.35 * 0.35) { GO.way.shift(); if (!GO.way.length && !t) return o; if (GO.way.length) { tx = GO.way[0][0]; tz = GO.way[0][1]; } } }
+  if (!GO.way.length) { if (!t) return o; tx = t.x; tz = t.z; }
+  const dx = tx - H.x, dz = tz - H.z, l = Math.sqrt(dx * dx + dz * dz) || 1;
+  GO.stuck = Math.abs(H.x - GO.lx) + Math.abs(H.z - GO.lz) < 0.004 ? GO.stuck + 1 : 0; GO.lx = H.x; GO.lz = H.z;
+  if (GO.stuck > 90) { GO.way.length = 0; GO.thing = null; GO.stuck = 0; return o; }   // (a second and a half without getting anywhere)
+  o[0] = dx / l; o[1] = dz / l; return o;
+}
+function arrive(t) {                                  // at the thing pointed at: work it, or fight it
+  H.yaw = Math.atan2(t.x - H.x, t.z - H.z);
+  if (t.def) { if (canAct()) startAttack(); }
+  else if (GO.act !== false && canAct()) interact(t);
+}
+function goTo(x, z, thing, act) {
+  GO.thing = thing || null; GO.act = act; GO.stuck = 0;
+  if (thing && dist2(H.x, H.z, thing.x, thing.z) < reachOf(thing) * reachOf(thing)) { GO.way.length = 0; GO.thing = null; arrive(thing); return; }
+  const way = ROUTE.find(walkable, H.x, H.z, x, z); GO.way.length = 0; for (const p of way) GO.way.push(p);
+  if (!thing) G.rings.push({ x, z, r: 0.25, grow: 2.5, life: 0.35, col: GREEN });
+}
+function pointedAt(cx, cy) {                          // what's under the pointer: {thing} or {x, z} on the ground, or null
+  const r = $("view").getBoundingClientRect(), sx = cx - r.left, sy = cy - r.top, w = r.width, h = r.height;
+  const list = []; for (const f of G.foes) if (f.st !== "dead" && f.st !== "sleep") list.push(f);
+  for (const nd of W.nodes) if (nd.on && !nd.hidden && nd.kind !== "urn") list.push(nd);
+  const thing = L3.Pick.thing(project, list, sx, sy, w, h, { tall: thingTall, base: thingBase });
+  if (thing) return { thing, x: thing.x, z: thing.z };
+  const g = L3.Pick.ground(project, W.h, sx, sy, w, h, H.x, H.z, PICKG, 45);
+  return g ? { thing: null, x: g[0], z: g[1] } : null;
+}
+function thingName(t) { return t.def ? t.def.name + (t.elite ? " (elite)" : "") : t.kind === "tree" ? WR.TREES[t.tree] : t.kind === "ore" ? ORES[t.ore] + " rock" : t.label || t.kind; }
+function onPoint(b, cx, cy) {
+  const style = playStyle(); if (style === "direct" || !H || H.dead) return;
+  synth.start(); volumes();
+  const p = pointedAt(cx, cy); if (!p) return;
+  if (b === 2) {                                      // the right button: what can be done here
+    const items = [], t = p.thing;
+    if (t && t.def) items.push({ name: "Attack " + t.def.name, act: () => goTo(t.x, t.z, t, true) });
+    else if (t) items.push({ name: nodeLabel(t).toLowerCase(), act: () => goTo(t.x, t.z, t, true) });
+    items.push({ name: "Walk here", act: () => goTo(p.x, p.z, null, false) });
+    if (t && !t.def) items.push({ name: "Look", act: () => toast(t.label || nodeLabel(t), BONE) });
+    items.push({ name: "Cancel", act: null });
+    if (!POP) POP = new L3.Popup($("view"));
+    POP.show(cx, cy, items, t ? thingName(t) : null); return;
+  }
+  if (b !== 0) return;
+  if (style === "hybrid" && !p.thing) {               // keys move you; a click swings toward the pointer
+    H.yaw = Math.atan2(p.x - H.x, p.z - H.z); if (canAct()) startAttack(); return;
+  }
+  if (p.thing) goTo(p.thing.x, p.thing.z, p.thing, true); else goTo(p.x, p.z, null, false);
+}
+const pointer = new L3.Pointer({ on: onPoint, ok: () => state === "play" && !menu.at && !pendingWorld && !E.demo && !AI.on && !!H && !(POP && POP.open) });
+
 // ---------------------------------------------------------------- the controller and the keys
 const KEYS = { ArrowUp: "aU", ArrowDown: "aD", ArrowLeft: "aL", ArrowRight: "aR", w: "up", s: "down", a: "left", d: "right", W: "up", S: "down", A: "left", D: "right",
   Enter: "a", j: "a", J: "a", e: "a", E: "a", " ": "b", k: "x", K: "x", l: "y", L: "y", q: "rb", Q: "rb", f: "lb", F: "lb", r: "lt", R: "lt", i: "select", I: "select", Tab: "select",
@@ -3201,7 +3338,7 @@ function hints() {
     for (const id of ["titleHint", "shopHint", "wayHint", "boxHint", "pauseHint", "endHint", "fallenHint"]) $(id).textContent = "tap to choose";
     $("slotsHint").textContent = "tap a delver to play, or Let go of one"; $("createHint").textContent = "tap the left or right of a choice to change it, then Begin";
     $("bagHint").textContent = "tap a thing to wear it, or Salvage the one chosen"; $("skillsHint").textContent = "tap a skill to read it";
-    $("optionsHint").textContent = "tap the left or right of a choice to change it";
+    $("optionsHint").textContent = $("graphicsHint").textContent = "tap the left or right of a choice to change it";
     return;
   }
   $("titleHint").innerHTML = kb("a") + " choose &nbsp; " + (input.pad() ? kb("b") + " back to the box" : "↑ ↓ move");
@@ -3210,22 +3347,34 @@ function hints() {
   $("bagHint").innerHTML = kb("a") + " wear it &nbsp; " + kb("x") + " salvage &nbsp; " + kb("b") + " back";
   $("shopHint").innerHTML = $("wayHint").innerHTML = kb("a") + " choose &nbsp; " + kb("b") + " back";
   $("skillsHint").innerHTML = "↑ ↓ look &nbsp; " + kb("b") + " back";
-  $("optionsHint").innerHTML = "◀ ▶ change &nbsp; " + kb("b") + " back"; $("boxHint").innerHTML = kb("a") + " choose &nbsp; " + kb("b") + " back";
+  $("optionsHint").innerHTML = $("graphicsHint").innerHTML = "◀ ▶ change &nbsp; " + kb("b") + " back"; $("boxHint").innerHTML = kb("a") + " choose &nbsp; " + kb("b") + " back";
   $("pauseHint").innerHTML = kb("a") + " choose &nbsp; " + kb("start") + " carry on &nbsp; " + (input.pad() ? "right stick: the camera" + (CAM.mode === "action" ? ", " + kb("rt") + " held: look freely" : "") : (CAM.mode === "orbit" ? "arrows or a mouse drag" : "<kbd>Z</kbd> <kbd>C</kbd> or a mouse drag") + ": the camera, <kbd>V</kbd> its height");
   $("fallenHint").innerHTML = $("endHint").innerHTML = kb("a") + " go on";
 }
 
 // ---------------------------------------------------------------- the menus
 const OPTS = [
-  { k: "picture", name: "Picture", vals: ["auto", "light", "rich", "flat"], names: { auto: "Tuned to this box", light: "Lighter (smoother)", rich: "Richer (sharper)", flat: "2D" } },
+  { k: "play", name: "Controls", vals: ["auto", "click", "direct", "hybrid"], names: { auto: "Suited to this screen", click: "Point and click", direct: "Keys or a controller", hybrid: "Keys to move, click to act" } },
   { k: "music", name: "Music", vals: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
   { k: "sound", name: "Sounds", vals: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
   { k: "numbers", name: "Damage numbers", vals: [1, 0], names: { 1: "Shown", 0: "Hidden" } },
-  { k: "pixels", name: "Pixels", vals: [1, 0], names: { 1: "Crisp", 0: "Smoothed" } },
-  { k: "glow", name: "Glow", vals: [1, 0], names: { 1: "Where the box has room", 0: "Off" } },
   { k: "cam", name: "Camera height", vals: [0, 1, 2], names: { 0: "High, looking down", 1: "Middle", 2: "Low, the sky ahead" } },
   { k: "view", name: "Camera turns", vals: ["action", "orbit"], names: { action: "Behind you as you walk", orbit: "Only when you turn it" } }
 ];
+// Graphics: a preset (the engine holds that rung: Low3D PRESETS; Auto lets the box find its own, as before) and, under
+// it, each part on its own. Every part's first value is as before; the parts only take away from what a rung draws, so
+// a Pi keeps its frame rate whatever is chosen here.
+const GFX_OPTS = [
+  { k: "picture", name: "Preset", vals: ["auto", "low", "medium", "high", "ultra", "flat"], names: { auto: "Auto: tuned to this box", low: "Low", medium: "Medium", high: "High", ultra: "Ultra", flat: "2D" } },
+  { k: "sight", name: "How far you see", vals: [1, 0, 2], names: { 0: "Near", 1: "Normal", 2: "Far" } },
+  { k: "grass", name: "Grass", vals: [2, 1, 0], names: { 0: "None", 1: "Some", 2: "Full" } },
+  { k: "shade", name: "Shadows of what moves", vals: [1, 0], names: { 1: "On", 0: "Off" } },
+  { k: "glow", name: "Glow", vals: [1, 0], names: { 1: "On", 0: "Off" } },
+  { k: "grade", name: "Colour grade", vals: [1, 0], names: { 1: "On", 0: "Off" } },
+  { k: "wind", name: "Wind", vals: [1, 0], names: { 1: "On", 0: "Off" } },
+  { k: "pixels", name: "Pixels", vals: [1, 0], names: { 1: "Crisp", 0: "Smoothed" } }
+];
+const SIGHTK = [0.75, 1, 1.3], GRASSK = [0, 0.5, 1];
 const CREATE = { name: NAMES[0], build: 1, skin: 0, hair: 1, cloth: 0, kind: "blade" };
 const CREATE_OPTS = [
   { k: "name", name: "Name", vals: NAMES }, { k: "kind", name: "Weapon", vals: KIND_LIST, names: { blade: "Blade", axe: "Axe", bow: "Bow", staff: "Staff" } },
@@ -3245,7 +3394,8 @@ const menu = new L3.Menu({
     shop: { back: () => closeMenu(), enter: renderShop },
     way: { back: () => closeMenu(), enter: renderWay },
     skills: { back: () => menu.show("pause"), enter: renderSkills },
-    options: { options: OPTS, values: save.opts, back: () => menu.show(pausedFrom ? "pause" : "title"), changed: optionChanged, tilt: "Tilt to move" },
+    options: { options: OPTS, values: save.opts, back: () => menu.show(pausedFrom ? "pause" : "title"), changed: optionChanged, tilt: "Tilt to move", extra: '<div class="item" data-do="graphics">Graphics</div>' },
+    graphics: { options: GFX_OPTS, values: save.opts, back: () => menu.show("options"), changed: optionChanged, enter: () => { gfxNow(); return 0; } },
     box: { row: true, back: "title", enter: renderBox },
     pause: { back: () => closeMenu(), enter: renderPause },
     fallen: { row: true, back: () => {} },
@@ -3255,6 +3405,7 @@ const menu = new L3.Menu({
     if (act === "continue") { if (save.slots[save.last]) play(save.last); }
     else if (act === "delvers") menu.show("slots");
     else if (act === "options") { pausedFrom = menu.at === "pause"; menu.show("options"); }
+    else if (act === "graphics") menu.show("graphics");
     else if (act === "box") menu.show("box");
     else if (act === "back") menu.back();
     else if (act === "retest") E.retest(() => renderBox());
@@ -3277,7 +3428,17 @@ const menu = new L3.Menu({
   }
 });
 function closeMenu() { menu.hide(); state = D && D !== GHOST ? "play" : state; pausedFrom = null; hudKey = ""; }
-function optionChanged(k) { store(); if (k === "music" || k === "sound") volumes(); if (k === "picture") E.setPicture(); if (k === "pixels") E.resize(); if (k === "cam") CAM.to(save.opts.cam / 2); if (k === "view") hints(); }
+function optionChanged(k) {
+  store(); if (k === "music" || k === "sound") volumes(); if (k === "picture") E.setPicture(); if (k === "pixels") E.resize(); if (k === "cam") CAM.to(save.opts.cam / 2); if (k === "view" || k === "play") hints();
+  if (k === "grass" && rich()) prepare();                // (the grass is grown as the ground is built)
+  if (k === "sight") applyRung();
+  if (menu.at === "graphics") gfxNow();
+}
+function gfxNow() {                                   // what the box holds now, under the Graphics screen
+  const el = $("gfxNow"); if (!el || !E.rung) return;
+  const lad = E.ladder(), r = E.gov ? E.gov.rung : 0;
+  el.textContent = (E.mode === "gl" ? "3D" : "2D") + ", rung " + r + " of " + (lad.length - 1) + ", " + E.rung.fps + " frames a second, " + E.rung.h + " lines" + (save.opts.picture === "auto" ? ": chosen by this box" : "") + ". Grass, shadows, wind, glow and the grade show from Medium up.";
+}
 function renderTitle() {
   const s = save.slots[save.last], items = [];
   if (s) items.push(`<div class="item" data-do="continue">Continue: ${esc(s.name)} · level ${s.level} · ${esc(floorName(s.floor))}</div>`);
@@ -3542,7 +3703,7 @@ const ENDING = [
   ["The thread holds", "The Sovereign of Ash kneels, and the fire in the crown goes out. For the first time in an age the Maw is quiet: no wind up the stair, no light down it."],
   ["Hearthrim", "Up above, the lamps of Hearthrim burn the same as ever. The smith is at her anvil. Nobody there knows yet what was done below, only that the ground has stopped trembling."],
   ["The Endless Descent", "But the stair goes on, under the throne, down past anything on the old maps. The waystone knows the way now. Go as deep as the thread will let you."],
-  ["WYRD", "Made by EdgeVenture, a small studio, for Sofa Box. Everything in it is the game's own: the floors, the people, the creatures, the music. Thank you for playing."]
+  [NAME, "Made by EdgeVenture, a small studio, for Sofa Box. Everything in it is the game's own: the floors, the people, the creatures, the music. Thank you for playing."]
 ];
 let endPage = 0;
 function startEnding() { D.ended = true; store(); endPage = 0; state = "menu"; showEndPage(); menu.show("ending"); sfx("legend"); }
@@ -3657,6 +3818,8 @@ if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() 
   begin: () => { slotNo = 0; begin(); return D.name; }, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
   gainSkill, lightFire, toggleRide, bind, kinOf, lv, WR, EMBLEMS, packCount, packMax, openShop, shopDo: i => shopDo({ dataset: { i } }), SHOP: () => SHOP, master,
   moves: on => { MOVE.off = !on; return !MOVE.off; },
+  point: (b, x, y) => onPoint(b, x, y), pointAt: (b, x, y, z) => { const r = $("view").getBoundingClientRect(), o = [0, 0, 0]; if (!project(x, y, z, r.width, r.height, o)) return false; onPoint(b, o[0] + r.left, o[1] + r.top); return true; },
+  GO, playStyle, pointedAt, pop: () => POP, ROUTE, walkable,
   view: m => { if (m) { save.opts.view = m; CAM.set(m); } return CAM.mode; },
   cam: (h, turn) => { CAM.h = h == null ? CAM.h : h; CAM.turn = turn == null ? CAM.turn : turn; CAM.goal = null; return { h: CAM.h, turn: CAM.turn }; }, CAM,
   show: o => { SHOW = o; heroStale = true; H.inv = 0; if (o && o.yaw != null) H.yaw = o.yaw; if (o && o.walk) H.act = "walk"; heroBody(false); return heroKey.length; } };

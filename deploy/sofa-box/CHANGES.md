@@ -9,6 +9,35 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.112
+
+**WYRD: three ways to play, and a Graphics screen.**
+
+- **Point and click.** Click the ground and your delver walks there, round walls and houses, never through
+  them. Click a tree, a rock or a foe to walk up to it and start working or fighting. The right
+  button gives a small menu for what's there: the action, Walk here, Look and Cancel. Dragging still turns the camera.
+- **Three ways to play**, in Options → Controls:
+  - Point and click.
+  - Keys or a controller, as before.
+  - Both: move with the keys or the stick and click to act.
+
+  "Suited to this screen" picks pointing on a computer with a mouse and a controller on the box. Taps on a phone
+  work as they did.
+- **Graphics**, a screen of its own under Options:
+  - a preset: Auto (tuned to this box, as before), Low, Medium, High, Ultra or Flat;
+  - then each part on its own: how far you see, grass, shadows of what moves, glow, the colour grade, wind in the
+    trees, and pixels.
+
+  A preset holds the game at that rung, and the box still steps down from it if frames run late. Each switch only
+  takes away from what a rung draws, so a Pi keeps its frame rate whatever is chosen. The line under the list says
+  what's being drawn now. A save's old Look (rich or light) becomes High or Low.
+
+**For those who make games**: Low3D has parts for a game played by pointing. `Pointer` tells a click from a drag,
+`Pick.ground` and `Pick.thing` find what's under a point of the picture, `Route` finds a way round what's in the
+way, and `Popup` is a small menu at the pointer. `PRESETS` gives a rung for each word a graphics screen uses.
+`Mesh.light` can give a painted look at no cost a frame: light that wraps round a shape, and a brushwork mottle that
+leans warm or cool. With these off, the light is exactly as before. All of it is in `ENGINE.md`.
+
 ## 1.1.111
 
 **Sofa Shield: a list we may carry, sites let through, and off stays off.**
