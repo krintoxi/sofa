@@ -34,6 +34,7 @@ sub init()
     m.pairView = m.top.findNode("pairView")
     m.pairCode = m.top.findNode("pairCode")
     m.pairHint = m.top.findNode("pairHint")
+    m.pairQr = m.top.findNode("pairQr")
     m.homeView = m.top.findNode("homeView")
     m.rows = m.top.findNode("rows")
     m.showView = m.top.findNode("showView")
@@ -310,6 +311,9 @@ sub showPair()
     busy(false)
     m.pairCode.text = "……"
     m.pairHint.text = "Getting a code from Sofa…"
+    m.pairHint.width = 1500
+    m.pairQr.visible = false
+    m.pairQr.uri = ""
     m.top.setFocus(true)
     model = CreateObject("roDeviceInfo").GetModelDisplayName()
     if Left(model, 4) <> "Roku" then model = "Roku " + model
@@ -331,7 +335,15 @@ sub onPairStart(r as object)
     code = r.json.code
     m.pairCode.text = code.Left(3) + " " + code.Mid(3)
     print "[sofa] pairing code "; code
-    m.pairHint.text = "On your phone, open Sofa, press your picture at the top, then Pair a TV, and type this code. Or open " + strOf(r.json.url) + " on your phone. Press * to use a different Sofa."
+    qr = pairQrUrl(m.base, r.json.qr)
+    if qr <> "" then
+        m.pairQr.uri = qr
+        m.pairQr.visible = true
+        m.pairHint.width = 1180
+        m.pairHint.text = "Point your phone's camera at the square, or open Sofa on your phone, press your picture at the top, then Pair a TV, and type this code. Press * to use a different Sofa."
+    else
+        m.pairHint.text = "On your phone, open Sofa, press your picture at the top, then Pair a TV, and type this code. Or open " + strOf(r.json.url) + " on your phone. Press * to use a different Sofa."
+    end if
     m.poll = r.json.poll
     m.pollTimer.control = "start"
 end sub

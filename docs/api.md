@@ -28,8 +28,10 @@ over Tailscale.
 
 Nobody should type a password with a remote. An app shows a code; someone approves it on a phone.
 
-1. `POST /api/pair/start` with `{"name": "Living room"}` → `{"code": "482917", "poll": "<secret>", "expires": 600, "url": "http://…/#/pair/482917"}`.
-   Show the code (as `482 917`) and a QR code of `url`.
+1. `POST /api/pair/start` with `{"name": "Living room"}` → `{"code": "482917", "poll": "<secret>", "expires": 600, "url": "http://…/#/pair/482917", "qr": "/api/pair/qr.png?code=482917"}`.
+   Show the code (as `482 917`) and a QR code of `url`. A device that can't draw one (Roku) shows the picture at
+   `qr` (Sofa 1.5.55): a black-on-white PNG of `url`, about 300 pixels square, with its light border. It needs no
+   sign-in, works at home and over Tailscale only (403 elsewhere), and only while the code is waiting (404 after).
 2. Every 2 seconds: `GET /api/pair/poll?poll=<secret>` → `{"state": "waiting"}`, then
    `{"state": "approved", "token": "<token>", "user": {…}}` once someone approved it (Sofa on a
    phone: **Pair a TV**, or scan the QR), or `{"state": "expired"}` (start again).
@@ -61,7 +63,9 @@ A `401` means the token was signed out: pair again.
   "picture" | "file", "format", "forced", "sdh"}], "languages", "original", "file": {"size", "ext", "duration",
   "bit_rate", "chapters", "added", "modified"}, "play": {"mode", "why"}, "has": {"intro", "scrub"}}`. Unlike
   `/api/play` it starts nothing (no Skip Intro search, no scrubbing pictures).
-- `GET /api/library` → `{"generated", "shows": [...], "movies": [...], "likes": [...], "adult": {...} (only for adult profiles)}`.
+- `GET /api/library` → `{"generated", "reading", "shows": [...], "movies": [...], "likes": [...], "adult": {...} (only for adult profiles)}`.
+  `reading` is true just after Sofa starts, before its first read of the folders is done: the lists may be empty
+  then, so say so and ask again in a few seconds rather than show an empty library.
 - The Adult section's top lists (only for a profile with Adult on; 404 for anyone else and on a public Sofa):
   `GET /api/adult/top` → `{"sites": [{"id", "name", "on", "home", "terms"}], "periods"}`;
   `GET /api/adult/top/<site>?cat=<slug>&period=week|month|all|rated` → `{"state": "ready"|"reading"|"down", "items", "cats"}`
@@ -81,6 +85,9 @@ A `401` means the token was signed out: pair again.
   `certificate`, `collection`, `added`, `duration`, `height`.
 - An episode: `id`, `s`, `e` (`e2` for double episodes), `title`, `summary`, `aired`, `thumb`,
   `runtime`, `duration`, `height`, `subs`.
+- The list doesn't say what kind of file each movie and episode is (it was left out to keep the list small;
+  only an admin's list carries `file`). An app that picks its player by the container, MP4 or MKV, asks
+  `GET /api/details/<item id>` first and reads `file.ext`.
 - Empty fields are left out. Pictures (`poster`, `thumb`, …) are paths like `/art/shows/…?v=…`:
   add `&w=480` for a picture that wide. Pictures load without signing in at home (TV picture
   loaders can't send headers).
@@ -98,6 +105,9 @@ A `401` means the token was signed out: pair again.
    the tallest picture it plays smoothly, and taller videos are converted down to it) →
    `{"mode": "direct" | "remux" | "transcode", "url", "duration", "audio": [...], "subtitles": [{"label", "lang", "url"}], "markers": [{"kind": "intro" | "credits" | "recap", "start", "end"}], "max_height"}`
    (`max_height`: `maxh` when the video is converted because of it; pass it on as `h` below).
+   `"ahead": true` (Sofa 1.5.47) means Sofa made an MP4 copy of this video ahead of time for devices like this one:
+   `url` is then `/media/<id>/ahead`, always MP4, and `mode` is how that copy plays (usually `direct`). Play it as
+   MP4 whatever the original was.
    Each of `audio` is `{"index", "label", "lang", "default", "code", "by", "codec", "layout"}` and each of
    `subtitles` also has `"code"`, `"forced"` and `"sdh"` (Sofa 1.5.23): `lang` is the file's own tag (`"spa"`,
    `"und"`), `code` is Sofa's reading of it (`"es"`, `"es-419"`, or `null`: not labelled) and `by` how it knows
@@ -105,10 +115,17 @@ A `401` means the token was signed out: pair again.
    your own from `code` to name languages in the device's language. Pass `audio=<index>` to `/api/hls` or the
    stream for another sound track.
 2. `direct`: play `url` (`/media/<id>/file`, supports `Range`). Otherwise ask for HLS:
-   `GET /api/hls/<id>?mode=<mode>&t=<start seconds>&h=720` → `{"url": "/media/hls/…/index.m3u8"}`
+   `GET /api/hls/<id>?mode=<mode>&t=<start seconds>&h=720` → `{"url": "/media/hls/…/index.m3u8", "session": "<id>", "start": 1234.5}`
    (or play `/media/<id>/stream?mode=<mode>&t=<start>` as one MP4 stream).
-   - The stream starts at `t`: position 0 in it is `t` seconds into the video. Subtitles for it:
-     add `?offset=<t>` to their `url`. `duration` from step 1 is the whole video's.
+   - Position 0 in the stream is `start` seconds into the video. That's `t`, or a little before it: a copied
+     (`remux`) stream begins on the keyframe before `t`. Use `start`, not `t`, for subtitles (add `?offset=<start>`
+     to their `url`) and for the place you save. `duration` from step 1 is the whole video's.
+   - `audio=<index>` picks another sound track, `burn=<stream index>` draws a picture subtitle track onto the video.
+     Changing either (or the place) while a stream plays: ask again with `replace=<session>`, and the old one stops
+     first, so it doesn't hold a place another TV could use.
+   - `POST /api/hls/stop` `{}` stops every stream converting for you (your token): send it when the person leaves
+     the player. Sofa stops a stream nobody has asked for in 90 seconds anyway, but until then it counts against
+     the few Sofa converts at once ("The server is busy converting", a 503).
    - The playlist grows while Sofa converts (an HLS "EVENT" playlist): start at its beginning, and
      don't speed up or jump to catch a "live" edge. When the player runs out, wait for ~10 seconds
      of video before going on, rather than stopping every few seconds.
@@ -119,6 +136,22 @@ A `401` means the token was signed out: pair again.
 
 Media addresses take the same `Authorization` header (ExoPlayer: `DefaultHttpDataSource` request
 properties; Roku: `HttpHeaders` on the content node).
+
+## Live TV
+
+- `GET /api/live` → `{"channels": [...], "cats", "playlists", "eras", "away", "rev"}` (`cats`: the groups in order). Each channel: `id`, `name`,
+  `group`, `fav`, and when known `logo` (a full address or a path on Sofa; may be an SVG or a `data:` address, which a
+  TV may not draw), `number`, `about`, `color` (`#rrggbb`), `alt` (the same channel from other lists, to try when it
+  doesn't play), `down` (it didn't play when Sofa last looked: only admins see these), `src` (see `away`), and
+  `"archive": true` for Sofa's own channels of films from the Internet Archive.
+- Playing a channel:
+  - `archive`: `GET /api/live/archive/<id>/now` → `{"film": {"url", "title", "length", …}, "offset", "left", "next"}`.
+    Play `film.url` (an MP4 on archive.org, no `Authorization` header) from `offset` seconds; when it ends, ask again.
+  - otherwise at home: `/live/<id>/index.m3u8` with the `Authorization` header (Sofa relays the channel).
+  - `"away": true` (away from home, or the public library): Sofa doesn't relay. A channel with `src` plays straight
+    from `src`; one without can't be played from there.
+- `GET /api/live?rev=1` → `{"rev"}`: when it's the `rev` you have, the list hasn't changed.
+- A Kids profile gets 403 from every `/api/live` call: leave Live TV out for it.
 
 ## Sofa's apps
 

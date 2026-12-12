@@ -30,6 +30,7 @@
         <Font role="font" uri="font:BoldSystemFontFile" size="160" />
       </Label>
       <Label id="pairHint" translation="[96,520]" width="1500" wrap="true" font="font:MediumSystemFont" color="0xF5F1E8FF" />
+      <Poster id="pairQr" translation="[1404,200]" width="420" height="420" loadDisplayMode="scaleToFit" visible="false" />
     </Group>
 
     <Group id="homeView" visible="false">

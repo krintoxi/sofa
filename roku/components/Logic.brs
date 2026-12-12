@@ -217,6 +217,13 @@ function liveSource(base as string, c as object) as object
 end function
 
 ' A channel logo a Roku can draw: a PNG or JPEG address (not an SVG, not one made in place), or "".
+' The pairing screen's QR code: Sofa draws it (/api/pair/qr.png, Sofa 1.5.55 and newer). An older Sofa sends none.
+function pairQrUrl(base as string, qr as dynamic) as string
+    s = strOf(qr)
+    if Left(s, 17) <> "/api/pair/qr.png?" then return ""
+    return base + s
+end function
+
 function logoUrl(base as string, logo as dynamic) as string
     s = strOf(logo)
     if s = "" or LCase(Left(s, 5)) = "data:" then return ""

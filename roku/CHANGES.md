@@ -4,6 +4,11 @@ The channel's version is in `manifest` (major, minor, build). Sofa serves the ch
 `/roku.zip`, so a Sofa that has updated hands out the newest one; a Roku gets it when it's installed again
 (roku/README.md, steps 2 and 3).
 
+## 1.2.1 (2026-12-12)
+
+- **The pairing screen has a QR code.** Point a phone's camera at it to approve the Roku, instead of finding Pair a
+  TV or typing an address. Sofa draws it (Sofa 1.5.55 and newer); with an older Sofa the screen is as it was.
+
 ## 1.2.0 (2026-12-11)
 
 - **MKV files play as they are again.** Sofa's library stopped saying what kind of file each video is (it was
