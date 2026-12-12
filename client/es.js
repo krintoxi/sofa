@@ -70,8 +70,8 @@
     "Filter shows": "Filtrar series", "Filter movies": "Filtrar películas", "What you've watched": "Lo que has visto",
     "Not started": "Sin empezar", "Watching": "Viendo", "Watched": "Visto", "Sort shows": "Ordenar series",
     "Sort movies": "Ordenar películas", "Name": "Nombre", "Recently added": "Agregado hace poco", "Year": "Año",
-    "No shows match.": "Ninguna serie coincide.", "No shows match. Try clearing the filter.": "Ninguna serie coincide. Prueba a quitar el filtro.",
-    "No movies match. Try clearing the filter.": "Ninguna película coincide. Prueba a quitar el filtro.",
+    "No shows match.": "Ninguna serie coincide.", "No movies match.": "Ninguna película coincide.", "Clear the filter": "Quitar el filtro",
+    "Sort and filter": "Ordenar y filtrar",
     "No movies yet. Drop one in the Inbox, named like \"Title (1999)\".": "Aún no hay películas. Deja una en la carpeta Inbox, con un nombre como «Título (1999)».",
     "Collections": "Colecciones", "All movies": "Todas las películas",
 
