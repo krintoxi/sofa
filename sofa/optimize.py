@@ -33,7 +33,7 @@ import threading
 import time
 
 from . import __version__ as VERSION
-from . import ahead, config, encoders, fileops, machine, media, naming, places, store
+from . import ahead, config, encoders, fileops, loops, machine, media, naming, places, store
 
 VIDEO_KINDS = ("episode", "movie", "extra", "musicvideo")
 COPY_AUDIO = ("aac", "mp3", "ac3", "eac3")
@@ -526,4 +526,4 @@ def _loop():
 
 
 def start():
-    threading.Thread(target=_loop, daemon=True, name="converter").start()
+    loops.start("converter", _loop)

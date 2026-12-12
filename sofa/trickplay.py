@@ -18,7 +18,7 @@ import subprocess
 import threading
 import time
 
-from . import config, machine, media, store
+from . import config, loops, machine, media, store
 
 CACHE = os.path.join(config.DATA_DIR, "cache", "trickplay")
 INTERVAL, COLS, ROWS, WIDTH = 10, 8, 8, 320
@@ -158,4 +158,4 @@ def start(library):
         shutil.rmtree(CACHE, ignore_errors=True)
         os.makedirs(CACHE, exist_ok=True)
         open(stamp, "w").close()
-    threading.Thread(target=_loop, args=(library,), daemon=True, name="trickplay").start()
+    loops.start("trickplay", _loop, library)

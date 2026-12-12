@@ -14,10 +14,9 @@ import shutil
 import sqlite3
 import tarfile
 import tempfile
-import threading
 import time
 
-from . import __version__, config, fileops, store
+from . import __version__, config, fileops, loops, store
 
 FILES = ("config.json", "live.key")          # small files copied as they are
 
@@ -190,4 +189,4 @@ def _loop():
 
 
 def start():
-    threading.Thread(target=_loop, daemon=True, name="backup").start()
+    loops.start("backup", _loop)

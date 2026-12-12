@@ -10,10 +10,9 @@ import atexit
 import os
 import shutil
 import subprocess
-import threading
 import time
 
-from . import __version__, config, windows
+from . import __version__, config, loops, windows
 
 SERVICE = "_sofa._tcp"
 API_VERSION = 1
@@ -118,7 +117,7 @@ def _loop():
 
 def start():
     atexit.register(stop)
-    threading.Thread(target=_loop, daemon=True, name="bonjour").start()
+    loops.start("bonjour", _loop)
 
 
 def info():

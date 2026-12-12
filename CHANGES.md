@@ -8,6 +8,20 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
 
 
+## 1.5.55 (2026-12-12)
+
+- **Sofa's background work starts again by itself when an error stops it.** Sofa does its steady work in loops that
+  run as long as it does: answering TVs and boxes that search the network, converting, copies made ahead, Live TV,
+  recordings, backups, the HTTPS listener and 19 more. A loop that met an error it didn't catch used to end there,
+  quietly, until Sofa was restarted. On a household's iMac the one that answers searches ended twice in November, the
+  second time for four days. Now each one starts again: after a minute, then two, four and so on up to an hour while
+  it keeps failing (a minute again once it has run ten minutes), so one that fails every time never keeps the computer
+  busy. The error goes on the activity list once, and again only when it changes; the server's log has the details
+  each time.
+- **When the SSDP listener starts again, it listens on a new socket and joins every home network again.** The old
+  socket is closed, and the once-a-minute check leaves a replaced socket alone.
+- `/healthz`, signed in, counts how often each loop came back since Sofa started (`came_back`), without the errors.
+
 ## 1.5.54 (2026-12-11)
 
 Sofa for Windows, after a round of installing it on Windows 11 the way a person does (in a virtual machine, the x64

@@ -81,6 +81,8 @@ def only_in_dlna(make):
 class Searches(unittest.TestCase):
     def setUp(self):
         dlna._joined.clear()
+        dlna._sock[0] = None
+        self.addCleanup(dlna._sock.__setitem__, 0, None)
         Asking.unreachable = {"10.0.0.66"}
 
     def listen(self, sock, addresses=("10.0.0.24",)):

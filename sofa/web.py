@@ -24,7 +24,7 @@ from . import (archive, __version__, acme, apps, artwork, auth, awake, backup, c
                outside,
                kids, machine, net, optimize, organizer, places, previews, report, screens, store, tls, trickplay, updater, upnp,
                discovery, pairing, sharing, slow, together, travel, tuners, uploads)
-from . import ahead, details, disc, freeadult, freefilms, history, toplists
+from . import ahead, details, disc, freeadult, freefilms, history, loops, toplists
 from .library import LIBRARY
 
 CLIENT_DIR = os.path.join(config.APP_DIR, "client")
@@ -412,7 +412,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.visitor_only or (self.user() or {}).get("visitor"):
                 return self.json({"ok": True, "name": config.get("name"), "version": __version__})
             return self.json({"ok": True, "name": config.get("name"), "version": __version__,
-                              "uptime": int(time.time() - STARTED), "library": LIBRARY.counts()})
+                              "uptime": int(time.time() - STARTED), "library": LIBRARY.counts(),
+                              **({"came_back": back} if (back := loops.times()) else {})})   # loops that ended with an error
         m = re.match(r"^/s/([\w-]{6,64})/?$", path)
         if m:
             return self.visitor_entry(m.group(1))

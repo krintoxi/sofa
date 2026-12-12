@@ -12,7 +12,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
-from . import config, store
+from . import config, loops, store
 
 DEVICES = ("urn:schemas-upnp-org:device:InternetGatewayDevice:2", "urn:schemas-upnp-org:device:InternetGatewayDevice:1")
 SERVICES = ("urn:schemas-upnp-org:service:WANIPConnection:2", "urn:schemas-upnp-org:service:WANIPConnection:1",
@@ -136,5 +136,4 @@ def refresh_loop():
 
 
 def start():
-    import threading
-    threading.Thread(target=refresh_loop, daemon=True, name="upnp").start()
+    loops.start("upnp", refresh_loop)
