@@ -382,7 +382,14 @@ shimmer); `air({top, horizon, fog, hill, hills, near, far})`; `draw(camera…)`;
 **Building things.**
 - `Mesh`: `at(x, y, z, yaw, sx, sy, sz, pitch, roll)` sets where the next part goes.
 - Parts: `tri`, `quad`, `both` (seen from both sides), `box`, `stack` (rings up an axis: cylinders, cones, rocks,
-  hulls), `ico` and `disc`. A face is lit flat and faces away from the "outside" point you give.
+  hulls), `ico`, `disc` and `ball`. A face is lit flat and faces away from the "outside" point you give.
+- `ball(x, y, z, rx, ry, rz, col, n, smooth)`: a low ellipsoid, its middle and its half-sizes in the part's own space,
+  n sides round (6 if not given) and n/2 bands pole to pole (3 at the least): 2n(bands - 1) triangles, so n 5: 20,
+  6: 24, 7: 28, 8: 48 (n 6 to 8 for a head, 5 or 6 for a hand). With `smooth` each corner faces the way the ellipsoid's
+  own surface does there, carried exactly through the frame's turn and uneven size (the frame's inverse-transpose, a
+  mirrored frame too), so a head shades round under `g3.light({wrap})`; without, each face is lit flat as `tri` lights
+  it. It builds through the frame as it stands and never moves it (safe inside `rig.bind`), and takes `jit`, `glow` and
+  `alpha` as `tri` does. Smooth facings are only vertex data: no new GL call, uniform or vertex meaning.
 - `mesh.light(L, {shade(x, y, z), sky(x, y, z, ny)})` works its light out now and keeps it in its colours (the sun
   where `shade` says it reaches: shadows; the sky's share from `sky`: darker at the foot of things). What's built
   with `mesh.glow = 127` (or alpha 254) is its own light and stays. `mesh.s[0…2]` then `mesh.v(r, g, b, a, e)`
@@ -570,6 +577,39 @@ function build(m, look, pose) {           // one pose's body into m, standing on
   joint's place (for a hit, a spark from a hand, the maker's marker).
 - `mirror(P)` is the same pose the other way round (WYRD's `walk2` is `walk0` mirrored), and `Rig.clips(poses)` groups
   poses by name: `walk0` … `walk3` is the clip `walk`.
+- Hands and faces (`Kit.hand`, `Kit.face`) build where the frame already stands (after `rig.at` or `rig.attach`) and
+  never call `m.at()`, so a body with them binds and bakes alike. **`Kit.hand(m, s, col, o)`**: a mitten and a thumb,
+  shaded round, hanging down -y from the wrist at 0 0 0, about 0.13 long at size `s` 1. `o.side`: 1 the right hand
+  (its palm toward +x, the body's middle, the thumb at the front), -1 the left; `o.grip`: the fingers curled round a
+  haft along z through 0 -0.09 0, where a thing held is attached (`rig.attach(m, "handR", 0, -0.09, …)`); `o.cuff`: a
+  gauntlet's cuff over the wrist in that colour; `o.wide`: broader across; `o.flat`: lit flat. 36 triangles (the
+  mitten 20, the thumb 16), 46 with a cuff, open or gripping alike, so every pose of a look builds the same count.
+  **`Kit.face(m, o)`**: eyes (a white and a dark pupil), brows and a nose, and if asked a mouth, a moustache and a
+  beard, laid on a round head of radius `o.r` (0.15) whose middle is at 0 `o.y` `o.z` (0 0), facing +z; `o.d` how far
+  forward the face stands (of r: 1). Colours: `o.eyes` (the pupils), `o.white`, `o.skin` (the nose, shaded), `o.brow`
+  (null: none), `o.mouth`, `o.beard` (a beard, and a moustache of the same unless `o.tache` says otherwise; `o.tache:
+  false` none), and `o.glow`: eyes that are their own light (`m.glow` 127 while they're built, as it was after), for
+  foes, a slanted slit with no white, and no brows unless `o.brow` is given. Triangles: eyes 8 (glowing 4), brows 8,
+  nose 3, so 19 for a plain face; a mouth 2, a moustache 4, a beard 4; 29 at the most, 7 for a foe's glowing eyes and
+  nose.
+
+```js
+rig.at(m, "head"); m.ball(0, 0.13, 0, 0.12, 0.14, 0.12, look.skin, 7, true);      // the skull, round: 28 triangles
+rig.attach(m, "head", 0, 0.13, 0); L3.Kit.face(m, { r: 0.12, skin: look.skin, beard: look.beard });
+rig.at(m, "handR"); L3.Kit.hand(m, 1, look.gloves, { grip: !!look.weapon, cuff: look.cuff });
+rig.at(m, "handL"); L3.Kit.hand(m, 1, look.gloves, { side: -1 });
+```
+
+**People (WYRD's, as a measure).** A person is about 1.9 tall: hips at 0.95, the head's joint at 1.57 and the skull's
+middle 0.15 over it, 0.34 across and 0.33 high, so the head is near a sixth of the height (a real one is nearer an
+eighth): large enough that a face reads from the play camera. The face is laid a little proud of the skull (`o.r` 1.2
+times the skull's) and its eyes have no whites. What a body costs, in triangles: the delver with nothing worn 475 at
+the most (a head 130 to 155 of it, the hair 35 to 84), in the heaviest gear (any tiers or none, a charm, the
+300-triangle blade in hand) 835, with a mastery mantle and weapon 888; a townsperson 324 to 714. Armour replaces what it covers rather than
+wrapping it (a closed helm needs no skull, face or hair; a cloak or a mantle hangs where the pack was), and a box a
+joint or the body hides is built without those faces. The plain delver in GL is one body moved on the processor each
+frame (`bind`, below), so every one of its triangles is three vertices sent each frame; the budget is
+`test_wyrds_people_keep_to_their_triangles` (650 bare, 840 geared, 900 with mastery gear, 750 a townsperson).
 
 **Moving between poses (`bind`, `Rig.mix`, `Skin`).** A body that moves through its poses instead of jumping from one
 to the next is built once, not a mesh a pose: `rig.bind(m => build(m, look, "idle0"))` builds it as for a pose and
@@ -577,9 +617,10 @@ keeps each vertex with its joint and its place in that joint's frame (what's bui
 joint, stays where it was built). Each frame, `Rig.mix(A, B, t, out)` is the pose t of the way from A to B (out made
 once and used again), `rig.pose(P, size, bulk)` works the joints out, and `skin.pose()` moves the body there in place,
 for `update()` to send (upload `skin.mesh` with `upload(mesh, true)` once). Nothing is made a frame; what it costs is
-the body's vertices moved and sent each frame (WYRD's delver: about 1,900, some 38 KB). A part that hangs between two
+the body's vertices moved and sent each frame (WYRD's delver: about 1,400 with nothing worn, up to 2,500 in its heaviest gear, 28 to 50 KB). A part that hangs between two
 joints (WYRD's mantles) can't follow one joint, so such a body keeps a mesh a pose. `TheRig` checks that every look
-WYRD marks, built once and moved to each of its 26 poses, stands where its baked pose stands.
+WYRD marks, built once and moved to each of its 26 poses, stands where its baked pose stands, and that a body with
+`ball`, `Kit.hand` and `Kit.face` on its joints, asked for every way, does the same in poses turned hard.
 
 ```js
 const skin = rig.bind(m => build(m, look, "idle0")), h = gl.upload(skin.mesh, true), P = {};
@@ -763,6 +804,11 @@ call for what's written on it, and a frame of either makes no garbage.
   `Menu` screen: a grid of slots (each an `.item`, so the arrows, A and B, a remote's keys and a tap all work it as they
   work any menu), and the places a thing is worn beside it. The game says what a slot shows (`show(item)` → title, kind,
   colour, a mark) and its menu's `choose()` what choosing one does; `render()` after anything changes. WYRD's bag.
+  `show()` may also give `pips`: small dots in the slot's lower left corner (the gems set in a thing), each a colour
+  (0xrrggbb, or a CSS word or #hex; anything else is the slot's own colour) or `{col, hollow}` (hollow: a ring, an
+  empty setting). They're `<span class="pips">` with their place and size in their own style, in em so they go with
+  the slot's lettering, and the slot is `position: relative` for them: a page needs no CSS. A slot without pips is
+  the markup it always was, byte for byte.
 - `Synth`: `play(name)` plays effects, `play(name, pan, gain)` from a place (left -1 to right 1, and how loud), and
   `define(name, fn)` adds your own. `song({seed, root, tempo, calm})`
   writes a tune from a seed and plays it. `drone("saw" | "noise")` is a sound that goes on (an engine, the wind),

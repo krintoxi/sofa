@@ -248,7 +248,7 @@
      /* maker: camera * /   const CAMERA = {…};   /* maker: end * /     (the way the camera works)
      /* maker: models * /  … const MODELS = {…}; …  /* maker: end * /     (models packed by tools/low3d-models.py)
      /* maker: poses * /   … const POSES = {…}; …   /* maker: end * /     (poses as numbers: joint: [swing, roll, turn])
-     /* maker: bodies rig=RIG build=buildBody looks=FOLK,STYLES * / … /* maker: end * /
+     /* maker: bodies rig=RIG build=buildBody looks=FOLK,STYLES,DRESS * / … /* maker: end * /
 
    A block is found where it is and put back exactly there; everything else in the page stays as it was, byte for byte.
    A block the page doesn't have yet goes at the top of the game's own script (after "use strict"). */
@@ -782,7 +782,7 @@ window.MakerKit = [
     make: (L3, m) => { L3.Kit.car(m, { len: 4.35, wide: 1.82, high: 1.26, wing: 0.14, body: 0x39ff88 }); }, code: () => "L3.Kit.car(m, { len: 4.35, wide: 1.82, high: 1.26, wing: 0.14, body: 0x39ff88 });" }
 ];
 // what the list leaves out on purpose: the Kit's parts that aren't things to stand in a scene
-window.MakerKit.others = ["shadow", "lay", "cast", "strip", "hills", "skyline", "dome", "skyV", "sky", "ripples", "blob", "TREES"];
+window.MakerKit.others = ["shadow", "lay", "cast", "strip", "hills", "skyline", "dome", "skyV", "sky", "ripples", "blob", "TREES", "hand", "face"];
 })();
 </script>
 <script>

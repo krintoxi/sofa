@@ -243,6 +243,13 @@ Mesh.prototype = {
     for (const f of F) this.tri(P[f[0]][0], P[f[0]][1], P[f[0]][2], P[f[1]][0], P[f[1]][1], P[f[1]][2], P[f[2]][0], P[f[2]][1], P[f[2]][2], col, 0, 0, 0);
     return this;
   },
+  // A low ball (an ellipsoid): its middle x y z and its half-sizes rx ry rz in the part's own space, built through
+  // this.t as tri() builds (it never moves the frame: a body bound with Rig.bind keeps it on its joint). n sides round
+  // and n/2 bands from pole to pole, rounded down and 3 at the least: 2n(bands - 1) triangles (n 4: 16, 5: 20, 6: 24,
+  // 7: 28, 8: 48). smooth: each corner faces out from the middle as the ball's own surface does there (the ellipsoid's
+  // normal carried exactly through the part's turn and size, uneven sizes too), so a head or a hand shades round under
+  // a soft light; flat otherwise, each face as tri() lights it. jit, glow and alpha as tri() takes them.
+  ball(x, y, z, rx, ry, rz, col, n, smooth) { return ballOn(this, x, y, z, rx, 0, 0, 0, ry, 0, 0, 0, rz, col, n, smooth); },
   disc(r, n, y, col) {                               // flat, facing up
     for (let i = 0; i < n; i++) {
       const a = i / n * TAU, b = (i + 1) / n * TAU;
@@ -275,6 +282,58 @@ Mesh.prototype = {
     return [cx, cy, cz, Math.sqrt(r)];
   }
 };
+// A ball on three half-axes (a b c, any three that aren't flat: a ball turned or leaning in the part's own space, as a
+// thumb or a curled finger is), its middle at x y z; b runs pole to pole. Mesh.ball is this with the axes square to
+// the part's. Built through m.t alone. Its corners: the unit ball's (s), carried by K (the axes through m.t, as
+// columns); their facing: K's cofactors times s (the inverse-transpose, but for its length), turned round when K
+// mirrors, then made unit length. Each face is wound to face out from the middle, as tri() winds it.
+const BALL = { p: new Float64Array(64 * 6) };
+function ballOn(m, x, y, z, ax, ay, az, bx, by, bz, cx, cy, cz, col, n, smooth) {
+  n = Math.max(3, n | 0 || 6);
+  const bands = Math.max(3, n >> 1), nv = 2 + n * (bands - 1), t = m.t;
+  if (BALL.p.length < nv * 6) BALL.p = new Float64Array(nv * 6);
+  const P = BALL.p;
+  // K: the three axes through the part's turn and size, then the middle
+  const k0 = t[0] * ax + t[3] * ay + t[6] * az, k1 = t[1] * ax + t[4] * ay + t[7] * az, k2 = t[2] * ax + t[5] * ay + t[8] * az;
+  const k3 = t[0] * bx + t[3] * by + t[6] * bz, k4 = t[1] * bx + t[4] * by + t[7] * bz, k5 = t[2] * bx + t[5] * by + t[8] * bz;
+  const k6 = t[0] * cx + t[3] * cy + t[6] * cz, k7 = t[1] * cx + t[4] * cy + t[7] * cz, k8 = t[2] * cx + t[5] * cy + t[8] * cz;
+  const ox = t[0] * x + t[3] * y + t[6] * z + t[9], oy = t[1] * x + t[4] * y + t[7] * z + t[10], oz = t[2] * x + t[5] * y + t[8] * z + t[11];
+  // the cofactors (b × c, c × a, a × b), each a column; turned round if K mirrors
+  let n0 = k4 * k8 - k5 * k7, n1 = k5 * k6 - k3 * k8, n2 = k3 * k7 - k4 * k6;
+  let n3 = k7 * k2 - k8 * k1, n4 = k8 * k0 - k6 * k2, n5 = k6 * k1 - k7 * k0;
+  let n6 = k1 * k5 - k2 * k4, n7 = k2 * k3 - k0 * k5, n8 = k0 * k4 - k1 * k3;
+  if (k0 * n0 + k1 * n1 + k2 * n2 < 0) { n0 = -n0; n1 = -n1; n2 = -n2; n3 = -n3; n4 = -n4; n5 = -n5; n6 = -n6; n7 = -n7; n8 = -n8; }
+  const corner = (i, su, sv, sw) => {
+    const q = i * 6; P[q] = ox + k0 * su + k3 * sv + k6 * sw; P[q + 1] = oy + k1 * su + k4 * sv + k7 * sw; P[q + 2] = oz + k2 * su + k5 * sv + k8 * sw;
+    const a = n0 * su + n3 * sv + n6 * sw, b = n1 * su + n4 * sv + n7 * sw, c = n2 * su + n5 * sv + n8 * sw, l = Math.sqrt(a * a + b * b + c * c) || 1;
+    P[q + 3] = a / l; P[q + 4] = b / l; P[q + 5] = c / l;
+  };
+  corner(0, 0, 1, 0); corner(nv - 1, 0, -1, 0);
+  for (let k = 1; k < bands; k++) {
+    const th = k / bands * Math.PI, st = Math.sin(th), ct = Math.cos(th);
+    for (let i = 0; i < n; i++) { const ph = i / n * TAU; corner(1 + (k - 1) * n + i, st * Math.cos(ph), ct, st * Math.sin(ph)); }
+  }
+  const R = (col >> 16) & 255, G = (col >> 8) & 255, Bc = col & 255, e = m.glow || 0;
+  const face = (i0, i1, i2) => {
+    let A = i0 * 6, B = i1 * 6, C = i2 * 6;
+    const ux = P[B] - P[A], uy = P[B + 1] - P[A + 1], uz = P[B + 2] - P[A + 2], vx = P[C] - P[A], vy = P[C + 1] - P[A + 1], vz = P[C + 2] - P[A + 2];
+    let fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
+    if (fx * (P[A] + P[B] + P[C] - 3 * ox) + fy * (P[A + 1] + P[B + 1] + P[C + 1] - 3 * oy) + fz * (P[A + 2] + P[B + 2] + P[C + 2] - 3 * oz) < 0) { const q = B; B = C; C = q; fx = -fx; fy = -fy; fz = -fz; }
+    const l = Math.sqrt(fx * fx + fy * fy + fz * fz) || 1; fx /= l; fy /= l; fz /= l;
+    let r = R, g = G, b = Bc;
+    if (m.jit) { const j = 1 + (m.rnd() * 2 - 1) * m.jit; r = Math.min(255, r * j) | 0; g = Math.min(255, g * j) | 0; b = Math.min(255, b * j) | 0; }
+    m.room(3);
+    const put = q => m.put(P[q], P[q + 1], P[q + 2], smooth ? P[q + 3] : fx, smooth ? P[q + 4] : fy, smooth ? P[q + 5] : fz, r, g, b, m.alpha, e);
+    put(A); put(B); put(C);
+  };
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    face(0, 1 + i, 1 + j);
+    for (let k = 1; k + 1 < bands; k++) { const a = 1 + (k - 1) * n, c = a + n; face(a + i, a + j, c + j); face(a + i, c + j, c + i); }
+    face(nv - 1, 1 + (bands - 2) * n + j, 1 + (bands - 2) * n + i);
+  }
+  return m;
+}
 
 // ---------------------------------------------------------------- the WebGL 1 renderer
 const LIT_VS = `
@@ -2200,6 +2259,77 @@ const Kit = {
 };
 function shadeK(c, k) { return U.shade(c, k); }
 
+// ---------------------------------------------------------------- a body's hands and face. Both build where the frame
+// already stands (rig.at(m, joint), or rig.attach) and never call m.at(), so a body bound with Rig.bind keeps every
+// vertex on its joint and moves as the body baked in that pose stands.
+// A hand: a mitten and a thumb, hanging down -y from the wrist at 0 0 0, about 0.13 long at s 1, shaded round.
+// col: the hand's (or the glove's); o: { side: 1 the right hand (its palm toward +x, the body's middle; the thumb at the
+// front), -1 the left; grip: the fingers curled round a haft along z through 0 -0.09 0 (where a thing held is put:
+// rig.attach(m, hand, 0, -0.09, …)); cuff: a gauntlet's cuff over the wrist in that colour; wide: broader across (a
+// heavy body's bulk); flat: lit flat, not round }. 36 triangles (the mitten 20, the thumb 16), 46 with a cuff, open
+// or gripping: so a body's poses all build the same count.
+Kit.hand = function (m, s, col, o) {
+  o = o || {}; s = s == null ? 1 : s;
+  const sd = o.side === -1 ? -1 : 1, w = (o.wide || 1) * s, sm = !o.flat;
+  if (o.grip) {                                       // a fist round the haft, the knuckles out; the thumb over the haft's front
+    ballOn(m, -0.004 * sd * w, -0.082 * s, 0, 0.04 * w, 0, 0, 0, 0.058 * s, 0, 0, 0, 0.05 * w, col, 5, sm);
+    ballOn(m, 0.012 * sd * w, -0.096 * s, 0.04 * w, 0, 0.014 * s, 0, -0.03 * sd * w, -0.006 * s, 0, 0, 0, 0.015 * w, col, 4, sm);
+  } else {                                            // open: the palm toward the middle, the thumb down the front edge
+    ballOn(m, 0, -0.066 * s, 0, 0.027 * w, 0, 0, 0, 0.066 * s, 0, 0, 0, 0.046 * w, col, 5, sm);
+    ballOn(m, 0.013 * sd * w, -0.052 * s, 0.036 * w, 0.015 * w, 0, 0, 0.003 * sd * w, -0.029 * s, 0.017 * w, 0, 0.007 * s, 0.012 * w, col, 4, sm);
+  }
+  if (o.cuff != null) m.stack([[0.056 * w, -0.03 * s], [0.07 * w, 0.06 * s]], 5, o.cuff, null);
+  return m;
+};
+// A face on a head: eyes (a white and a dark pupil), brows, a nose, and if asked a mouth, a moustache and a beard, laid
+// on a round head of radius r whose middle is at 0 y z, facing +z (rig.attach(m, "head", 0, h, 0) first, h where the
+// skull's middle stands over the neck; or o.y). Each piece stands a little proud of the skull, the pupils proud of the
+// whites. o: { r (0.15), y, z (where the middle is: 0), d (how far forward the face stands, of r: 1), skin (the nose's,
+// shaded), eyes (the pupils' colour), white, glow (a colour: eyes that are their own light, for foes: no whites, and no
+// brows unless brow is given), white (false: no whites, a dark rounded eye with a glint, o.glint its colour), brow
+// (null: none), nk (the nose's size: 1), mouth, tache (a moustache: its colour, or false for none with a beard), beard
+// (its colour: a beard, with a moustache of the same unless tache says) }. Triangles: eyes 8 (glowing 4, with no whites
+// 10), brows 8, nose 3: 19; a mouth 2, a moustache 4, a beard 4; 29 at the most (31 with no whites).
+Kit.face = function (m, o) {
+  o = o || {};
+  const r = o.r || 0.15, y0 = o.y || 0, z0 = o.z || 0, d = o.d || 1, glow = o.glow != null;
+  const at = (u, v, lift) => [u * r, y0 + v * r, z0 + (Math.sqrt(Math.max(0, 1 - u * u - v * v)) * d + lift) * r];
+  const tri = (a, b, c, col, out) => m.tri(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], col, 0, out == null ? y0 : out, z0);
+  const quad = (a, b, c, e, col, out) => { tri(a, b, c, col, out); tri(a, c, e, col, out); };
+  for (const sd of [-1, 1]) {
+    const u = 0.36 * sd, v = 0.1;
+    if (glow) {                                       // a slanted slit, its own light: lower at the inner corner
+      const g0 = m.glow; m.glow = 127;
+      quad(at(u - 0.16 * sd, v - 0.02, 0.06), at(u, v - 0.07, 0.06), at(u + 0.15 * sd, v + 0.05, 0.06), at(u, v + 0.05, 0.06), o.glow);
+      m.glow = g0;
+    } else if (o.white === false) {                  // no whites: a dark eye a little taller than wide, rounded, with a glint
+      const e = o.eyes == null ? 0x1a1414 : o.eyes, P = [at(u, v + 0.11, 0.06), at(u + 0.075, v + 0.05, 0.06), at(u + 0.075, v - 0.05, 0.06), at(u, v - 0.1, 0.06), at(u - 0.075, v - 0.05, 0.06), at(u - 0.075, v + 0.05, 0.06)];
+      for (let i = 1; i < 5; i++) tri(P[0], P[i], P[i + 1], e);
+      tri(at(u + 0.012, v + 0.075, 0.09), at(u + 0.05, v + 0.035, 0.09), at(u + 0.012, v + 0.02, 0.09), o.glint == null ? 0xf4efe6 : o.glint);
+    } else {
+      quad(at(u - 0.17, v, 0.05), at(u, v - 0.08, 0.05), at(u + 0.17, v, 0.05), at(u, v + 0.1, 0.05), o.white == null ? 0xeee6da : o.white);
+      quad(at(u - 0.065, v, 0.1), at(u, v - 0.07, 0.1), at(u + 0.065, v, 0.1), at(u, v + 0.075, 0.1), o.eyes == null ? 0x1a1414 : o.eyes);
+    }
+    const brow = o.brow === undefined ? (glow ? null : 0x3a2a20) : o.brow;
+    if (brow != null) {                               // a ridge: its face and its top (a scowl when the eyes glow)
+      const vi = glow ? 0.2 : 0.27, vo = glow ? 0.33 : 0.3, ui = 0.12 * sd, uo = 0.58 * sd, below = y0 + 0.05 * r;
+      const a = at(ui, vi, 0.09), b = at(uo, vo, 0.06), c = at(uo, vo + 0.07, 0.06), e = at(ui, vi + 0.07, 0.09);
+      quad(a, b, c, e, brow, below); quad(e, c, at(uo, vo + 0.17, 0), at(ui, vi + 0.17, 0), U.shade(brow, 1.2), below);
+    }
+  }
+  const nose = o.nose != null ? o.nose : U.shade(o.skin == null ? 0xd8a888 : o.skin, 0.9);
+  const nk = o.nk || 1, top = at(0, 0.14 - 0.08 * (1 - nk), 0), tip = at(0, -0.12 * nk, 0.26 * nk), nl = at(-0.13 * nk, -0.2 * nk, 0.02), nr = at(0.13 * nk, -0.2 * nk, 0.02);
+  tri(top, nl, tip, nose); tri(top, tip, nr, nose); tri(nl, nr, tip, U.shade(nose, 0.8));
+  if (o.mouth != null) quad(at(-0.17, -0.43, 0.03), at(0.17, -0.43, 0.03), at(0.15, -0.48, 0.03), at(-0.15, -0.48, 0.03), o.mouth);
+  const tache = o.tache === false ? null : o.tache != null ? o.tache : o.beard;
+  if (tache != null) for (const sd of [-1, 1]) quad(at(0.02 * sd, -0.25, 0.12), at(0.3 * sd, -0.33, 0.06), at(0.34 * sd, -0.52, 0.05), at(0.04 * sd, -0.37, 0.1), tache);
+  if (o.beard != null) {                              // from the jaw to a point under the chin
+    const J = [at(-0.78, -0.05, 0.03), at(-0.5, -0.42, 0.04), at(0, -0.56, 0.05), at(0.5, -0.42, 0.04), at(0.78, -0.05, 0.03)], T = [0, y0 - 1.15 * r, z0 + 0.6 * r * d];
+    for (let i = 0; i < 4; i++) tri(J[i], J[i + 1], T, i & 1 ? o.beard : U.shade(o.beard, 0.9));
+  }
+  return m;
+};
+
 // ---------------------------------------------------------------- a path: a closed (or open) smooth line through points,
 // sampled every step; where things race, patrol, ride or fly along
 function Path(pts, o) {
@@ -3583,15 +3713,19 @@ Menu.prototype = {
 // and its Menu's choose() what choosing one does.
 // o: { grid, worn: the two elements; size: slots in the grid; act: a slot's data-do ("slot"); items(): what's carried, in
 //   order; places: [[key, label], …] and wearing(key): what's worn there; show(item, worn) → { title, kind, col, mark,
-//   emblem: an Emblem drawn in the slot, in col } }
-// A slot is <div class="slot item" data-do data-i>, an empty one also "empty"; what's worn is "slot worn-<key>".
+//   emblem: an Emblem drawn in the slot, in col; pips: small dots in the slot's lower left corner, each a colour or
+//   { col, hollow } (hollow: a ring, as an empty setting) } }
+// A slot is <div class="slot item" data-do data-i>, an empty one also "empty"; what's worn is "slot worn-<key>". Pips
+// are <span class="pips"> with their place and size in their own style (em: they go with the slot's lettering), so a
+// page needs no CSS for them; a slot with pips is also position: relative, for their corner. No pips: as it always was.
 function Slots(o) { this.o = o; }
 Slots.prototype = {
   cell(it, i, place) {
     const o = this.o, tag = place == null ? ` item" data-do="${o.act || "slot"}" data-i="${i}` : ` worn-${U.esc(place[0])}`;
     if (!it) return `<div class="slot empty${tag}"><span class="k">${place ? U.esc(place[1]) : ""}</span></div>`;
-    const s = o.show(it, !!place);
-    return `<div class="slot${tag}"${s.col != null ? ` style="color:${U.hex(s.col)}"` : ""}><span class="k">${U.esc(s.kind || "")}</span>${U.esc(s.title)}${s.mark ? `<span class="up">${U.esc(s.mark)}</span>` : ""}${s.emblem ? s.emblem.svg(s.col == null ? 0xefe6d2 : s.col) : ""}</div>`;
+    const s = o.show(it, !!place), pips = s.pips && s.pips.length ? Slots.pips(s.pips) : "";
+    const style = s.col != null ? ` style="color:${U.hex(s.col)}${pips ? ";position:relative" : ""}"` : pips ? ` style="position:relative"` : "";
+    return `<div class="slot${tag}"${style}><span class="k">${U.esc(s.kind || "")}</span>${U.esc(s.title)}${s.mark ? `<span class="up">${U.esc(s.mark)}</span>` : ""}${s.emblem ? s.emblem.svg(s.col == null ? 0xefe6d2 : s.col) : ""}${pips}</div>`;
   },
   render() {
     const o = this.o, items = o.items(), cells = [];
@@ -3600,6 +3734,14 @@ Slots.prototype = {
     if (o.worn) o.worn.innerHTML = o.places.map(p => this.cell(o.wearing(p[0]), -1, p)).join("");
     return this;
   }
+};
+// the pips' markup: a colour is a number (0xrrggbb), or a word or #hex as CSS has them; anything else is the slot's own
+Slots.pips = function (list) {
+  const css = c => typeof c === "number" ? U.hex(c) : typeof c === "string" && /^(#[0-9a-fA-F]{3,8}|[a-zA-Z]+)$/.test(c) ? c : "currentColor";
+  return `<span class="pips" style="position:absolute;left:.45em;bottom:.4em;display:flex;gap:.25em;pointer-events:none">` + list.map(p => {
+    const c = U.esc(css(p != null && typeof p === "object" ? p.col : p)), hollow = p != null && typeof p === "object" && p.hollow;
+    return `<i style="width:.6em;height:.6em;border-radius:50%;box-sizing:border-box;${hollow ? "border:.14em solid " + c : "background:" + c}"></i>`;
+  }).join("") + `</span>`;
 };
 
 // ---------------------------------------------------------------- sound, made as it plays (WebAudio): notes and noise,

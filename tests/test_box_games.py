@@ -2258,6 +2258,51 @@ out.cut = R.CUT;""")
             self.assertIn(part, page)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_sets_of_three_salvage_and_the_drop_light(self):
+        """Five sets of three: each piece in a slot of its own, every slot has a set, the powers and bonuses are the
+        page's own, names don't repeat and a set's colour isn't a rarity's. A set piece is chosen on dice of its own after
+        the piece is made, so the seeded game rolls as it did. Salvage gives thread from a Rare up and teaches Smithing at
+        the anvil; the Loom won't reweave a set piece. A drop's column of light, a gem out of the rock and the slot's pips
+        are wired."""
+        out, page = self.rules(r"""
+out.sets = R.SETS.map(s => ({ id: s.id, name: s.name, col: s.col, slots: s.pieces.map(p => p.k), names: s.pieces.map(p => typeof p.n === "string" ? [p.n] : Object.values(p.n)).flat(),
+  powers: s.pieces.map(p => p.a.map(x => x[0])).flat().concat(s.two.map(x => x[0]), s.three.map(x => x[0])), two: s.two.length, three: s.three.length }));
+out.powers = R.POWERS; out.drop = R.SET_DROP;
+out.cover = ["weapon", "helm", "chest", "gloves", "boots", "ring", "charm"].map(k => R.setsFor(k).length);
+out.weapon = ["blade", "axe", "bow", "staff", "x"].map(k => R.pieceName(R.SETS.find(s => s.id === "ember"), "weapon", k));
+out.thread = [R.salvageThread(0, false, 0), R.salvageThread(1, false, 2), R.salvageThread(2, false, 0), R.salvageThread(3, false, 0), R.salvageThread(4, false, 0), R.salvageThread(3, true, 2)];
+out.xp = [R.salvageXp(0, 0), R.salvageXp(5, 3)];""")
+        affix = re.search(r"const AFFIX = \{(.*?)\n\};", page, re.S).group(1)
+        self.assertEqual(out["powers"], re.findall(r"^  (\w+): \{", affix, re.M), "the rules' powers are the page's AFFIX")
+        slots = {"weapon", "helm", "chest", "gloves", "boots", "ring", "charm"}
+        self.assertEqual(len(out["sets"]), 5)
+        names = [s["name"] for s in out["sets"]] + [n for s in out["sets"] for n in s["names"]]
+        self.assertEqual(len(names), len(set(names)), "no name twice")
+        rarity = {0xb8b0a0, 0x39ff88, 0x5ab8ff, 0xb06cff, 0xff2e88}
+        for s in out["sets"]:
+            self.assertEqual(len(s["slots"]), 3); self.assertEqual(len(set(s["slots"])), 3, s["id"]); self.assertTrue(set(s["slots"]) <= slots, s["id"])
+            self.assertTrue(set(s["powers"]) <= set(out["powers"]), s["id"]); self.assertTrue(s["two"] and s["three"], s["id"])
+            self.assertNotIn(s["col"], rarity, s["id"] + ": a colour of its own")
+        self.assertTrue(all(out["cover"]), "every slot has a set")
+        self.assertEqual(out["weapon"], ["Emberwright's Brand", "Emberwright's Splitter", "Emberwright's Flarebow", "Emberwright's Stoker", "Emberwright's Brand"])
+        self.assertEqual(out["drop"], {"lvl": 10, "foe": 0.07, "elite": 0.15, "power": 0.25, "chest": 0.04})
+        self.assertEqual(out["thread"], [0, 0, 1, 2, 3, 5]); self.assertEqual(out["xp"], [3, 32])
+        # the set piece's own dice, and no dice of the play's in making it
+        make = re.search(r"function makeSetPiece\(it\) \{.*?\n\}", page, re.S).group(0)
+        self.assertNotRegex(make, r"\bR\(\)|\bri\(|\brr\(|\bpick\(")
+        for part in ("if (setP && lvl >= WR.SET_DROP.lvl && (r === 2 || r === 3) && Math.random() < setP) makeSetPiece(it);",
+                     "dropLoot(nd.x, nd.z, L + 1, k === 0 ? 1 : 0, true, WR.SET_DROP.chest)", "dropLoot(f.x, f.z, W.lvl + 2, k === 0 ? 2 : 1, true, WR.SET_DROP.power)",
+                     "f.elite ? WR.SET_DROP.elite : WR.SET_DROP.foe",
+                     "if (it.a.length && it.r < 4 && !it.set) SHOP.push({ label: \"Reweave \"",          # (a set piece keeps its powers)
+                     "thread: it.forged ? 0 : WR.salvageThread(it.r, !!it.set, it.tied | 0)", "it.tied = (it.tied | 0) + 1", "it.forged = 1", "D.thread += v.thread; keepGems(it); D.bag.splice(i, 1);",
+                     "xp += WR.salvageXp(it.tier, it.r);", 'gainSkill("smith", xp, H.x, H.y + 2.4, H.z)',     # (the anvil teaches; the bag's own salvage doesn't)
+                     "const COLUMN_H = [1.2, 1.6, 4, 6, 9];", "fxColumn(m, d.x, g0, d.z, hh,", "flat.sprite(shaftOf(col)", "flat.sprite(blobOf(col)",
+                     "G.gemFx.push(", "gemFx: []", "GEM_EM", "pips: it.kn && it.kn.length ?", "itemLines(it, true)"):
+            self.assertIn(part, page)
+        bag = re.search(r"function salvageFocused\(\) \{.*?\n\}", page, re.S).group(0)
+        self.assertNotIn("gainSkill", bag)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_five_skills_to_75_in_hours(self):
         """The curve: 75 is the top, each level costs more than the last, the six kinds of ore and tree open on the way,
         and a skill takes hours at a steady pace, not days: the gathering ones about three, the ones that use up what
@@ -2964,7 +3009,7 @@ out.clips = L3.Rig.clips({ a10: {}, a2: {}, a0: {}, roar: {}, b1: {} });
         its mirror, every look bakes every pose, and the rig is Low3D's."""
         b = self.blocks("wyrd")
         self.assertEqual(sorted(b), ["bodies", "models", "poses"])
-        self.assertEqual(b["bodies"]["attrs"], {"rig": "RIG", "build": "buildBody", "looks": "FOLK,STYLES"})
+        self.assertEqual(b["bodies"]["attrs"], {"rig": "RIG", "build": "buildBody", "looks": "FOLK,STYLES,DRESS"})
         out = self.node(r"""
 const a = B.bodies.attrs, f = new Function("L3", B.models.text + B.poses.text + B.bodies.text +
   "\nreturn { POSES, build: " + a.build + ", rig: " + a.rig + ", looks: [" + a.looks + "] };"), G = f(L3), P = G.POSES, rig = G.rig;
@@ -2983,25 +3028,29 @@ out.looks = looks; out.built = built; out.empty = empty; out.poses = Object.keys
         self.assertEqual(out["twice"], [])                                     # mirrored twice: the pose it was
         self.assertEqual(out["clips"]["walk"], ["walk0", "walk1", "walk2", "walk3"])
         self.assertEqual(out["clips"]["swing"], ["swing0", "swing1", "swing2"])
-        self.assertEqual(out["poses"], 26)
-        self.assertEqual(out["looks"], 17)                                     # six of Hearthrim's folk, ten of the deep's, the Thorn King
-        self.assertEqual(out["built"], 17 * 26)
+        self.assertEqual(out["poses"], 35)                                    # (26, and nine of work: hew, smith, kneel, reach, bind)
+        self.assertEqual(out["looks"], 23)                                     # six of Hearthrim's folk, ten of the deep's, the Thorn King, six delvers
+        self.assertEqual(out["built"], 23 * 35)
         self.assertEqual(out["empty"], [])
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_wyrds_bodies_built_once_move_to_every_pose(self):
         """Every look WYRD marks, built once (Rig.bind) and moved to each pose, stands where the body baked for that
-        pose stands: the moves between poses start from the same bodies."""
+        pose stands: the moves between poses start from the same bodies. So does each with every tool in hand (the
+        weapon slung): what's held is the look's, never the pose's."""
         b = self.blocks("wyrd")
         out = self.node(r"""
 const a = B.bodies.attrs, f = new Function("L3", B.models.text + B.poses.text + B.bodies.text +
-  "\nreturn { POSES, build: " + a.build + ", rig: " + a.rig + ", looks: [" + a.looks + "] };"), G = f(L3), P = G.POSES, rig = G.rig;
+  "\nreturn { POSES, TOOLS, build: " + a.build + ", rig: " + a.rig + ", looks: [" + a.looks + "] };"), G = f(L3), P = G.POSES, rig = G.rig;
 let far = 0, turned = 0, checked = 0, counts = []; const bow = { foreL: [1.35, 0, 0], armL: [0.2, 0.1, 0] };
-for (const group of G.looks) for (const k of Object.keys(group)) { const look = group[k]; if (look.mantle || look.relic) continue;
+const all = []; for (const group of G.looks) for (const k of Object.keys(group)) { const look = group[k]; if (look.mantle || look.relic) continue;
+  all.push([k, look]); for (const tool of G.TOOLS) all.push([k + "+" + tool, Object.assign({}, look, { tool, toolCol: 0xd08a50 })]); }
+out.tools = G.TOOLS;
+for (const [k, look] of all) {
   const skin = rig.bind(m => G.build(m, look, "idle0", 1), 2048);
   for (const p of Object.keys(P)) {
     const baked = new L3.Mesh(2048); G.build(baked, look, p, 1);
-    const pose = look.weapon === "bow" && /^(idle|walk)/.test(p) ? Object.assign({}, P[p], bow) : P[p];
+    const pose = look.weapon === "bow" && !look.tool && /^(idle|walk)/.test(p) ? Object.assign({}, P[p], bow) : P[p];
     rig.pose(pose, 1, look.bulk || 1); skin.pose(); checked++;
     if (baked.n !== skin.n) { counts.push(k + "/" + p); continue; }
     for (let v = 0; v < baked.n; v++) { for (let i = 0; i < 3; i++) far = Math.max(far, Math.abs(baked.f[v * 5 + i] - skin.mesh.f[v * 5 + i]));
@@ -3009,9 +3058,204 @@ for (const group of G.looks) for (const k of Object.keys(group)) { const look = 
 out.far = far; out.turned = turned; out.checked = checked; out.counts = counts;
 """, b)
         self.assertEqual(out["counts"], [])                                    # (the same parts in every pose)
-        self.assertGreater(out["checked"], 300)
+        self.assertEqual(out["tools"], ["pick", "hatchet", "hammer", "flint", "sickle", "hands"])
+        self.assertGreater(out["checked"], 300 * 7)
         self.assertLess(out["far"], 1e-3)
         self.assertLessEqual(out["turned"], 2)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_wyrds_people_keep_to_their_triangles(self):
+        """A Pi 3 moves the plain delver's every vertex each frame, so people keep to a budget: a delver with nothing worn
+        at most 650 triangles whatever its hair; in any gear (each piece any tier, or none, a charm or none) with the
+        heaviest blade, a bow or a staff at most 840; the same at work, the heaviest tool in hand and the weapon slung
+        on the back, at most 900; with a mastery mantle and weapon (every kind, the heaviest armour) at most 900, and as
+        much with a tool in hand and the mastery weapon slung; each of Hearthrim's folk at most 750. The block's own
+        delvers (DRESS) keep to the same. (The delver's style is made outside the marked blocks, so one like it is made
+        here: a broad build, a pack, each piece's tier and trim.) Built once and moved, as the delver is drawn, each of
+        those looks stands where it stands baked, at work too."""
+        b = self.blocks("wyrd")
+        out = self.node(r"""
+const a = B.bodies.attrs, f = new Function("L3", B.models.text + B.poses.text + B.bodies.text +
+  "\nreturn { POSES, TOOLS, build: " + a.build + ", rig: " + a.rig + ", folk: FOLK, dress: DRESS, models: MODELS };"), G = f(L3), rig = G.rig, poses = Object.keys(G.POSES);
+const count = (st, p, fl) => { const m = new L3.Mesh(2048); G.build(m, st, p, 1, fl); return m.n / 3; };
+const tris = (st, fl) => Math.max(...poses.map(p => count(st, p, fl)));
+const IRON = [0x8a6a4a, 0x8a9098, 0xd0d8e0, 0x3a62d8, 0x7ad8e8, 0x3a2a2e];
+// a delver: its hair, each piece's tier (null: none), what's held, a charm or none, and mastery gear
+const delver = (cut, T, weapon, charm, more) => { const on = s => T[s] != null, worn = s => on(s) ? { tier: T[s], trim: 0x4a8aff, glow: T[s] === 5 } : null;
+  return Object.assign({ skin: 0xe8b896, hair: 0x6a3a1c, cut, cloth: 0x4a5a8a, legs: 0x3a3430, boots: on("boots") ? IRON[T.boots] : 0x4a3426, gloves: on("gloves") ? IRON[T.gloves] : 0xe8b896,
+    head: on("helm") ? "helmet" : "hair", helmCol: on("helm") ? IRON[T.helm] : null, bulk: 1.12, pads: on("chest") && T.chest >= 2 ? IRON[T.chest] : null, kit: "pack", weapon: weapon || null,
+    dress: { helm: worn("helm"), chest: worn("chest"), gloves: worn("gloves"), boots: worn("boots"), charm: charm ? { tier: 3, trim: 0xb06cff } : null } }, more || {}); };
+const all = t => ({ helm: t, chest: t, gloves: t, boots: t });
+const cuts = [0, 1, 2, 3], models = ["sword", "edge", "vanguard", "valor", "mourning", "greatsword", "axe", "cleaver", "mace", "cleft", "halberd", "bow", "staff", "wand"];
+out.models = models.filter(w => !G.models[w]);
+const heaviest = models.reduce((x, w) => count(delver(1, {}, w), "idle0") > count(delver(1, {}, x), "idle0") ? w : x);
+out.bare = Math.max(...cuts.map(c => tris(delver(c, {}))));
+// every pose of a look builds the same count (checked below, built once and moved), so the grid is weighed in one
+let geared = 0; const T = [null, 0, 1, 2, 3, 4, 5];
+for (const c of cuts) for (const h of T) for (const ch of T) for (const gl of T) for (const bo of T) for (const w of [heaviest, "bow", "staff"]) for (const charm of [false, true])
+  geared = Math.max(geared, count(delver(c, { helm: h, chest: ch, gloves: gl, boots: bo }, w, charm), "idle0"));
+out.geared = geared; out.heaviest = heaviest;
+// at work: the heaviest tool in hand (what's held weighs the same over any armour), the weapon slung
+const tool = G.TOOLS.reduce((x, t) => count(delver(1, {}, null, false, { tool: t })) > count(delver(1, {}, null, false, { tool: x })) ? t : x);
+let working = 0;
+for (const c of cuts) for (const h of T) for (const ch of T) for (const gl of T) for (const bo of T) for (const w of [heaviest, "bow", "staff"])
+  working = Math.max(working, count(delver(c, { helm: h, chest: ch, gloves: gl, boots: bo }, w, true, { tool }), "idle0"));
+out.working = working; out.tool = tool;
+// mastery: a mantle and a mastery weapon of each kind, over any armour (one pose for the grid; every pose and both
+// moments of the mantle's sway for the heaviest)
+const master = (c, A, kind, tool) => delver(c, A, null, true, { tool: tool || null, mantle: { look: "signal", col: 0xff8a2a, mark: "mine" }, relic: { look: "signal", kind, col: 0xff8a2a, size: 1, fang: kind === "blade" } });
+out.mastery = []; for (const t of [null, tool]) { let most = [0];
+  for (const c of cuts) for (const h of T) for (const ch of T) for (const gl of T) for (const bo of T) for (const kind of ["blade", "axe", "bow", "staff"]) {
+    const A = { helm: h, chest: ch, gloves: gl, boots: bo }, n = count(master(c, A, kind, t), "idle0", 0); if (n > most[0]) most = [n, c, A, kind]; }
+  out.mastery.push(Math.max(tris(master(most[1], most[2], most[3], t), 0), tris(master(most[1], most[2], most[3], t), 1))); }
+out.folk = {}; for (const k of Object.keys(G.folk)) out.folk[k] = tris(G.folk[k]);
+out.dress = {}; for (const k of Object.keys(G.dress)) out.dress[k] = [tris(G.dress[k]), Object.values(G.dress[k].dress || {}).some(Boolean), !!G.dress[k].tool];
+// the delver is drawn built once and moved (Rig.bind): each of its looks stands where the same look baked stands
+let far = 0, counts = [];
+const looks = Object.values(G.dress);
+for (const c of cuts) for (const t of [null, 0, 1, 2, 3, 4, 5]) for (const w of [null, "sword", "bow", "staff"]) looks.push(delver(c, t == null ? {} : all(t), w, t != null && t > 1));
+for (const tl of G.TOOLS) for (const t of [null, 2, 5]) for (const w of [null, "sword", "bow", "halberd"]) looks.push(delver(1, t == null ? {} : all(t), w, true, { tool: tl, toolCol: 0xa8b0bc }));
+for (const look of looks) { const skin = rig.bind(m => G.build(m, look, "idle0", 1), 2048);
+  for (const p of ["idle0", "walk1", "swing1", "draw1", "roll", "fall1", "cheer", "mine1", "hew0", "smith1", "kneel1", "reach", "bind0"]) {
+    const baked = new L3.Mesh(2048); G.build(baked, look, p, 1);
+    const pose = look.weapon === "bow" && !look.tool && /^(idle|walk)/.test(p) ? Object.assign({}, G.POSES[p], { foreL: [1.35, 0, 0], armL: [0.2, 0.1, 0] }) : G.POSES[p];
+    rig.pose(pose, 1, look.bulk); skin.pose();
+    if (baked.n !== skin.n) { counts.push([look.cut, JSON.stringify(look.dress), look.weapon, p].join("/")); continue; }
+    for (let v = 0; v < baked.n * 5; v += 5) for (let i = 0; i < 3; i++) far = Math.max(far, Math.abs(baked.f[v + i] - skin.mesh.f[v + i])); } }
+out.far = far; out.counts = counts; out.checked = looks.length;
+""", b)
+        self.assertEqual(out["counts"], [])
+        self.assertLess(out["far"], 1e-3)
+        self.assertGreater(out["checked"], 100)
+        self.assertEqual(out["models"], [])                                    # (every weapon here is one of WYRD's models)
+        self.assertLessEqual(out["bare"], 650)
+        self.assertLessEqual(out["geared"], 840, out["heaviest"])
+        self.assertLessEqual(out["working"], 900, out["tool"])
+        self.assertLessEqual(out["mastery"][0], 900)
+        self.assertLessEqual(out["mastery"][1], 900)                         # (at work: the slung staff without its four small lights)
+        self.assertEqual(sorted(out["folk"]), ["folk1", "folk2", "folk3", "herbalist", "smith", "weaver"])
+        for who, n in out["folk"].items():
+            self.assertLessEqual(n, 750, who)
+        self.assertEqual(sorted(out["dress"]), ["bare", "kilnwarden", "miner", "tier1", "tier3", "tier5"])
+        for who, (n, worn, at_work) in out["dress"].items():
+            self.assertLessEqual(n, 900 if at_work else 840 if worn else 650, who)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_wyrds_poses_baked_as_they_are_shown(self):
+        """A body keeps its look and bakes a pose the first time it's shown. The plain delver in GL is one moved body and
+        bakes no pose at all; with a mantle a pose and its flutter are baked as they're first shown; its last four looks
+        are kept (going back to one binds nothing: a tool taken up and put down again binds once) and a fifth gives back
+        the oldest when the next frame begins, never in the frame that drew it. A foe met in the open bakes one a frame and queues the rest once. In 2D every pose
+        shown gets its own pictures (a roll, a hit, a cheer: not the idle one)."""
+        b = self.blocks("wyrd")
+        with open(os.path.join(BOX, "games", "wyrd", "index.html"), encoding="utf-8") as f:
+            page = f.read()
+        i, j = page.index("// a body: its poses baked"), page.index("// which pose a body shows now")
+        b["bake"] = {"text": page[i:j], "attrs": {}}
+        b["flat"] = {"text": re.search(r"\nfunction flatPose\(p\) \{.*\n", page).group(0), "attrs": {}}
+        out = self.node(r"""
+const g3 = { made: 0, live: 0, upload() { this.made++; this.live++; return { live: true }; }, free(h) { if (!h.live) throw new Error("freed twice"); h.live = false; this.live--; }, update() {} };
+const E = { mode: "gl", g3 }, D = { style: null }, G = { t: 1 };
+const W = new Function("L3", "E", "D", "G", "const PI = Math.PI, clamp = (v, a, b) => v < a ? a : v > b ? b : v, delverStyle = (d, tool) => Object.assign({}, d.style, { tool: tool || null }), workTool = () => D.tool || null, BODIES = new Map(), H = { walkT: 0.3 }, WALK = ['walk0', 'walk1', 'walk2', 'walk3'];\n" +
+  B.models.text + B.poses.text + B.bodies.text + B.bake.text + B.flat.text + "\nfunction bake8(m) { return [m.n]; }\n" +
+  "return { FOLK, BODIES, BAKES, MOVE, heroBody, heroMoves, bodyOf, poseOf, bakeStep, bodiesFrame, FOE_POSES, POSES, stale: () => { heroStale = true; } };")(L3, E, D, G);
+const base = W.FOLK[Object.keys(W.FOLK)[0]], look = i => Object.assign({}, base, { bulk: 1 + i / 100 });
+const wear = st => { D.style = st; W.stale(); return W.heroBody(false); }, frame = () => { G.t += 1 / 60; W.bodiesFrame(); };
+// the plain delver in GL: nothing baked, one moved body
+let hb = wear(look(0)); out.plain = [g3.made, Object.keys(hb.h).length];
+W.heroMoves(hb, "walk1"); out.moved = [g3.made, !!hb.mh, W.MOVE.b === hb];
+// four looks kept; a fifth and a sixth give back the oldest, but only when the next frame begins
+for (let i = 1; i < 6; i++) { frame(); hb = wear(look(i)); W.heroMoves(hb, "idle0"); }
+const heroes = () => [...W.BODIES.keys()].filter(k => k.startsWith("hero:")).length;
+out.kept = [heroes(), g3.live]; frame(); out.after = g3.live;
+// back to a look still kept: nothing bound again
+const made = g3.made; frame(); hb = wear(look(3)); W.heroMoves(hb, "walk0"); out.back = g3.made - made;
+// a mantle: a pose and its flutter baked as each is first shown, and only those
+frame(); const m0 = g3.made; hb = wear(Object.assign({}, look(0), { mantle: { look: "signal", col: 0x39ff88, mark: null } }));
+out.mantle = [W.heroMoves(hb, "idle0"), g3.made - m0];
+const a = W.poseOf(hb, "swing1", false, true), s1 = W.poseOf(hb, "swing1", true, true); out.mantle.push(g3.made - m0, a !== s1, !!hb.an.swing1);
+// a foe met in the open: its first pose now, the rest a pose a step; a pose it shows early is baked first, queued once
+frame(); const f0 = g3.made, fb = W.bodyOf("rig:test", base, W.FOE_POSES, true); out.foe = [g3.made - f0, W.BAKES.length];
+frame(); W.poseOf(fb, "hit"); W.poseOf(fb, "roar"); W.poseOf(fb, "spin"); out.foe.push(g3.made - f0);   // (one a frame)
+const q = W.BAKES.length; W.poseOf(fb, "fall1"); W.poseOf(fb, "fall1"); out.foe.push(W.BAKES.length - q, W.BAKES.length && W.BAKES[W.BAKES.length - 1].p);
+// the next frame, as the engine runs it: its steps first (one queued pose baked, no more), then the drawing, which bakes
+// none past that one (what it lacks waits in the queue), then the steps of the frame after
+W.bakeStep(); const q2 = W.BAKES.length; W.bakeStep(); out.foe.push(!!fb.h.fall1, q2 - W.BAKES.length);
+const m2 = g3.made; frame(); W.poseOf(fb, "swing1"); out.foe.push(g3.made - m2, !!fb.h.swing1);
+W.bakeStep(); out.foe.push(!!fb.h.swing1);
+// at work: a tool taken up is a look of its own, bound the first time; put down and taken up again, nothing more
+frame(); const w0 = g3.made; hb = wear(look(30)); W.heroMoves(hb, "idle0");
+D.tool = "pick"; frame(); hb = W.heroBody(false); W.heroMoves(hb, "mine0"); out.work = [g3.made - w0, hb.style.tool];
+const w1 = g3.made; for (let i = 0; i < 3; i++) { D.tool = null; frame(); W.heroMoves(W.heroBody(false), "walk1"); D.tool = "pick"; frame(); W.heroMoves(W.heroBody(false), "mine1"); }
+out.work.push(g3.made - w1, W.heroBody(false).style.tool); D.tool = null; out.work.push(W.heroBody(false).style.tool || null);
+// 2D: the delver's pictures a pose a step, and any pose shown gets its own at once
+E.mode = "flat"; frame(); hb = wear(look(7)); out.flat = [Object.keys(hb.spr)];
+for (const p of ["roll", "hit", "cheer", "roar", "ride", "spin"]) W.poseOf(hb, p, false, true);
+out.flat.push(["roll", "hit", "cheer", "roar", "ride", "spin"].every(p => hb.spr[p]));
+""", b)
+        self.assertEqual(out["plain"], [0, 0])                                 # nothing baked ahead
+        self.assertEqual(out["moved"], [1, True, True])                        # one moved body, bound once
+        self.assertEqual(out["kept"], [4, 5])                                  # four looks; the fifth's put by till the next frame
+        self.assertEqual(out["after"], 4)
+        self.assertEqual(out["back"], 0)                                       # going back binds nothing
+        self.assertEqual(out["mantle"], [None, 0, 2, True, True])              # a pose and its flutter, as it's shown
+        self.assertEqual(out["foe"], [1, 16, 2, 1, "fall1", True, 0, 0, False, True])
+        self.assertEqual(out["work"], [2, "pick", 0, "pick", None])           # the work look bound once; to and fro binds nothing
+        self.assertEqual(out["flat"], [[], True])                              # (2D too: nothing ahead, each pose as it's shown)
+        self.assertNotIn("/0$|1$/.test(p) && FLATPOSE.has(p)", page)          # (2D once kept only a few poses' pictures)
+        self.assertNotIn("bodyOf(key, st, HERO_POSES)", page)
+        self.assertIn("bodies: () =>", page)                                   # #test: what's baked, for the bench
+        for reader in ("b.h[pose]", "b.h[pose] || b.h.idle0", "hb.h[hp + sway]", "b.spr[pose] || b.spr.idle0"):
+            self.assertNotIn(reader, page, reader)                             # every pose is read through poseOf
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_wyrds_work_shows_with_a_tool_in_hand(self):
+        """Each job the delver works at (WORK, read from the page) has two poses and a tool: every pose one of POSES, with
+        a mantle's sway and a 2D picture of its own, and every tool one buildTool makes. Every way into work (each job
+        H.gather is given, each deed) is a job WORK knows, so what's in hand follows from what's being done: the pose
+        and the tool both come from it, a deed (a creature bound, the anvil's hammer) before the work it interrupts,
+        nothing in hand once fallen; a close look at a work pose (#test) shows its tool."""
+        b = self.blocks("wyrd")
+        with open(os.path.join(BOX, "games", "wyrd", "index.html"), encoding="utf-8") as f:
+            page = f.read()
+        i, j = page.index("// which pose a body shows now"), page.index("function heroPose() {")
+        b["work"] = {"text": page[i:j], "attrs": {}}
+        b["flat"] = {"text": re.search(r"\nconst FLATPOSE = .*\n", page).group(0) + re.search(r"\nfunction flatPose\(p\) \{.*\n", page).group(0), "attrs": {}}
+        out = self.node(r"""
+const G = new Function("L3", "let H = {}, SHOW = null;\n" + B.models.text + B.poses.text + B.bodies.text + B.work.text + B.flat.text +
+  "\nreturn { POSES, TOOLS, MSTREAM, FLATPOSE, DRESS, WORK, workTool, workPose, flatPose, build: buildBody, set: (h, s) => { H = h; SHOW = s; } };")(L3);
+const jobs = Object.keys(G.WORK), bad = [];
+for (const job of jobs) { const [p0, p1, tool] = G.WORK[job];
+  for (const p of [p0, p1]) { if (!G.POSES[p]) bad.push(job + ": no pose " + p); if (G.MSTREAM[p] == null) bad.push(job + ": no sway for " + p);
+    const fp = G.flatPose(p); if (!G.FLATPOSE.has(fp) || fp.replace(/\d$/, "") !== p.replace(/\d$/, "")) bad.push(job + ": 2D shows " + fp + " for " + p); }
+  if (G.TOOLS.indexOf(tool) < 0) bad.push(job + ": no tool " + tool);
+  G.set({ gather: { job, t: 0, dur: 1 } }, null); if (G.workTool() !== tool || G.workPose({ job, t: 0, dur: 1 }) !== p0 || G.workPose({ job, t: 0.9, dur: 1 }) !== p1) bad.push(job + ": not " + [p0, p1, tool]);
+  const count = st => { const m = new L3.Mesh(2048); G.build(m, st, p0, 1); return m.n; };
+  if (tool !== "hands" && !(count(Object.assign({}, G.DRESS.bare, { tool })) > count(Object.assign({}, G.DRESS.bare, { tool: "hands" })))) bad.push(job + ": " + tool + " not built"); }
+G.set({ gather: { job: "ore", t: 0, dur: 1 }, deed: { job: "bind", t: 0, dur: 1 } }, null); out.deed = [G.workTool()];
+G.set({ dead: true, gather: { job: "ore", t: 0, dur: 1 } }, null); out.deed.push(G.workTool());
+G.set({}, null); out.deed.push(G.workTool());
+out.show = [{ pose: "hew0" }, { pose: "smith1" }, { pose: "hew0", tool: null }, { pose: "idle0" }].map(o => { G.set({}, o); return G.workTool(); });
+out.jobs = jobs; out.bad = bad;
+""", b)
+        self.assertEqual(out["bad"], [])
+        self.assertEqual(sorted(out["jobs"]), ["bind", "feed", "forge", "herb", "light", "ore", "smelt", "tree"])
+        self.assertEqual(out["deed"], ["hands", None, None])                   # a deed before the work; nothing in a fallen hand
+        self.assertEqual(out["show"], ["hatchet", "hammer", None, None])
+        # every way into work names a job WORK knows: the rock and the tree, a herb, a fire lit or fed, the furnace; a
+        # creature bound or taking to you, the anvil's work
+        gathers = set(re.findall(r'H\.gather = \{ job: (?:ore \? "ore" : "tree"|"(\w+)")', page))
+        self.assertEqual(sorted(g for g in gathers if g), ["feed", "herb", "light", "smelt"])
+        self.assertIn('H.gather = { job: ore ? "ore" : "tree"', page)
+        deeds = re.findall(r'\bdeed\("(\w+)"', page)
+        self.assertEqual(sorted(set(deeds)), ["bind", "forge"])
+        self.assertEqual(len(deeds), 3)                                        # bound at a kinstone, taken to you, at the anvil
+        for job in list(gathers) + deeds:
+            self.assertIn(job or "ore", out["jobs"])
+        self.assertIn("const g = workOf(); if (g) return workPose(g);", page)   # heroPose: the job's pose
+        self.assertIn("const tool = workTool();", page)                       # heroBody: the job's tool, a look of its own
+        self.assertIn("delverStyle(D, tool)", page)
+        self.assertIn("tool: tool || null", page)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_every_skill_has_an_emblem_of_its_own_on_its_mantle(self):
@@ -3061,6 +3305,137 @@ out.slot = slot.includes('<svg class="emblem"') && slot.includes("#b06cff");
         self.assertIn("mark: g.mantle.m", page)                               # the mantle worn is built with its skill's emblem
         self.assertIn("emblem: EMBLEMS[k]", page)                             # …and the level-75 banner shows it
         self.assertIn("${EMBLEMS[k].svg(sk.col)}<b>", page)                   # …and each line of the Skills screen
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_ball_is_round_and_faces_out(self):
+        """Mesh.ball: so many triangles as the guide says for n sides, built through the part's frame as it stands (turned,
+        leaning, sized unevenly, even mirrored): each corner's facing is the ellipsoid's own there, unit length and out
+        from the middle, each face wound to face out; flat, each face as tri() lights it; jit, glow and alpha as tri()."""
+        out = self.node(r"""
+const count = n => { const m = new L3.Mesh(64); m.ball(0, 0, 0, 1, 1, 1, 0xffffff, n, true); return m.n / 3; };
+out.counts = [4, 5, 6, 7, 8].map(count); out.plain = count();
+const inv = K => { const [a, b, c, d, e, f, g, h, i] = K, A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, det = a * A + b * B + c * C;
+  return [A / det, (c * h - b * i) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, (c * d - a * f) / det, C / det, (b * g - a * h) / det, (a * e - b * d) / det]; };
+const mv = (M, x, y, z) => [M[0] * x + M[1] * y + M[2] * z, M[3] * x + M[4] * y + M[5] * z, M[6] * x + M[7] * y + M[8] * z];
+out.frames = [];
+for (const [sx, smooth] of [[0.8, true], [-0.8, true], [0.8, false], [-0.8, false]]) {
+  const m = new L3.Mesh(64); m.at(0.3, 1.1, -0.4, 0.7, sx, 1.3, 0.6, 0.4, -0.25);
+  const c = [0.05, -0.1, 0.2], r = [0.12, 0.2, 0.09]; m.ball(c[0], c[1], c[2], r[0], r[1], r[2], 0x808080, 7, smooth);
+  const t = m.t, o = [t[0] * c[0] + t[3] * c[1] + t[6] * c[2] + t[9], t[1] * c[0] + t[4] * c[1] + t[7] * c[2] + t[10], t[2] * c[0] + t[5] * c[1] + t[8] * c[2] + t[11]];
+  // K: the unit ball to the world (rows), Ki its inverse; a corner's s = Ki (p - o), its facing Ki^T s
+  const K = [t[0] * r[0], t[3] * r[1], t[6] * r[2], t[1] * r[0], t[4] * r[1], t[7] * r[2], t[2] * r[0], t[5] * r[1], t[8] * r[2]], Ki = inv(K), KiT = [Ki[0], Ki[3], Ki[6], Ki[1], Ki[4], Ki[7], Ki[2], Ki[5], Ki[8]];
+  let unit = 0, off = 0, inward = 0, wound = 0, onBall = 0;
+  for (let v = 0; v < m.n; v++) {
+    const p = [m.f[v * 5] - o[0], m.f[v * 5 + 1] - o[1], m.f[v * 5 + 2] - o[2]], q = [m.i8[v * 20 + 12] / 127, m.i8[v * 20 + 13] / 127, m.i8[v * 20 + 14] / 127];
+    const s = mv(Ki, p[0], p[1], p[2]); onBall = Math.max(onBall, Math.abs(Math.hypot(s[0], s[1], s[2]) - 1));
+    unit = Math.max(unit, Math.abs(Math.hypot(q[0], q[1], q[2]) - 1));
+    if (q[0] * p[0] + q[1] * p[1] + q[2] * p[2] <= 0) inward++;
+    if (smooth) { const e = mv(KiT, s[0], s[1], s[2]), l = Math.hypot(e[0], e[1], e[2]); off = Math.max(off, Math.hypot(q[0] - e[0] / l, q[1] - e[1] / l, q[2] - e[2] / l)); }
+  }
+  for (let v = 0; v < m.n; v += 3) {
+    const P = k => [m.f[(v + k) * 5], m.f[(v + k) * 5 + 1], m.f[(v + k) * 5 + 2]], A = P(0), B = P(1), C = P(2);
+    const u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], w = [C[0] - A[0], C[1] - A[1], C[2] - A[2]], n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    if (n[0] * (A[0] + B[0] + C[0] - 3 * o[0]) + n[1] * (A[1] + B[1] + C[1] - 3 * o[1]) + n[2] * (A[2] + B[2] + C[2] - 3 * o[2]) <= 0) wound++;
+    if (!smooth) { const l = Math.hypot(n[0], n[1], n[2]); for (let k = 0; k < 3; k++) off = Math.max(off, Math.hypot(m.i8[(v + k) * 20 + 12] / 127 - n[0] / l, m.i8[(v + k) * 20 + 13] / 127 - n[1] / l, m.i8[(v + k) * 20 + 14] / 127 - n[2] / l)); }
+  }
+  out.frames.push({ tris: m.n / 3, unit, off, inward, wound, onBall });
+}
+const g = new L3.Mesh(64); g.glow = 90; g.alpha = 200; g.ball(0, 0, 0, 1, 1, 1, 0x806040, 6, true);
+const bytes = []; for (let v = 0; v < g.n; v++) bytes.push(g.u8[v * 20 + 15] + "/" + g.u8[v * 20 + 19] + "/" + g.u8[v * 20 + 16]);
+out.glow = Array.from(new Set(bytes));
+const j = new L3.Mesh(64); j.jit = 0.2; j.ball(0, 0, 0, 1, 1, 1, 0x806040, 6, false);
+const reds = new Set(); for (let v = 0; v < j.n; v += 3) { reds.add(j.u8[v * 20 + 16]); if (j.u8[v * 20 + 16] !== j.u8[(v + 2) * 20 + 16]) reds.add(-1); }
+out.jit = [reds.size > 4, !reds.has(-1)];
+""")
+        self.assertEqual(out["counts"], [16, 20, 24, 28, 48])                # 2n(bands - 1), bands n/2 and 3 at the least
+        self.assertEqual(out["plain"], 24)                                    # no n: 6
+        for f in out["frames"]:
+            self.assertEqual(f["tris"], 28)
+            self.assertLess(f["onBall"], 1e-4)                                # every corner on the ball as the frame has it
+            self.assertLess(f["unit"], 0.02)                                  # unit length (to a byte)
+            self.assertLess(f["off"], 0.03)                                   # the ellipsoid's own facing (flat: the face's)
+            self.assertEqual(f["inward"], 0)
+            self.assertEqual(f["wound"], 0)                                   # mirrored too: no face turned in
+        self.assertEqual(out["glow"], ["90/200/128"])
+        self.assertEqual(out["jit"], [True, True])                            # each face its own shade, one shade a face
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_hands_and_faces_on_a_body_built_once(self):
+        """Kit.hand and Kit.face build where the rig's frame stands and never move it: a body with them, built once
+        (Rig.bind) and moved to a pose, stands where the body baked in that pose stands, for every way they're asked
+        for, turned hard and at another size and bulk. Their triangles are as the guide gives them."""
+        out = self.node(r"""
+const K = L3.Kit, tris = f => { const m = new L3.Mesh(64); f(m); return m.n / 3; };
+out.hand = [{}, { grip: 1 }, { cuff: 0x555555 }, { grip: 1, cuff: 0x555555, side: -1 }, { wide: 1.4, flat: 1 }].map(o => tris(m => K.hand(m, 1, 0xc08868, o)));
+out.face = [{}, { glow: 0xff3a3a }, { glow: 0xff3a3a, brow: 0x222222 }, { beard: 0x5a3a22 }, { beard: 0x5a3a22, tache: false }, { tache: 0x5a3a22 },
+  { mouth: 0x802a2a }, { beard: 0x5a3a22, mouth: 0x802a2a }].map(o => tris(m => K.face(m, o)));
+const g = new L3.Mesh(64); g.glow = 30; K.face(g, { glow: 0xff3a3a }); out.glowKept = g.glow;
+const hands = [{}, { grip: 1 }, { cuff: 0x4a4a52 }, { grip: 1, cuff: 0x4a4a52, side: -1, wide: 1.3 }, { flat: 1 }];
+const faces = [{}, { glow: 0xff6a3a }, { glow: 0xff6a3a, brow: 0x2a2020 }, { beard: 0x6a4a2a, mouth: 0x7a2a2a }, { beard: 0x6a4a2a, tache: false, eyes: 0x2a4a8a }, { tache: 0x3a2a20, skin: 0xb07850, r: 0.11, d: 1.1 }];
+const rig = new L3.Rig(), size = 1.3, bulk = 1.4;
+const POSES = [{}, { head: [0.5, 0.3, 0.8], chest: [0.3, 0.2, -0.4], lean: 0.3, y: -0.1 },
+  { armR: [1.4, 0.5, -0.6], foreR: [1.2, 0, 0.4], handR: [0.4, 0.6, 1], armL: [-0.8, 0.3, 0.5], foreL: [0.9, 0.2, 0], handL: [1, -0.5, 0.3] },
+  { head: [-0.4, -0.5, -1.1], armR: [-1, -0.4, 1.2], handR: [-0.9, 0.3, -0.7], armL: [2.4, -0.2, 0], handL: [-0.3, 1.1, -0.6] }];
+let far = 0, turned = 0, checked = 0, counts = [], reach = 0;
+for (let k = 0; k < Math.max(hands.length, faces.length); k++) {
+  const h = hands[k % hands.length], fo = faces[k % faces.length];
+  const build = m => {
+    rig.at(m, "head"); m.ball(0, 0.13, 0, 0.12, 0.14, 0.12, 0xc89a78, 7, true);
+    const f0 = m.n; rig.attach(m, "head", 0, 0.13, 0.01, 0.15, -0.1, 0.05, 1.05); K.face(m, Object.assign({ r: 0.12 }, fo)); m.parts = [[f0, m.n, "head", 0.4]];
+    const n0 = m.n; rig.at(m, "handR"); K.hand(m, 1, 0xc89a78, h); m.parts.push([n0, m.n, "handR", 0.2]);
+    rig.attach(m, "handL", 0.01, 0.02, 0, 0.3, -0.2, 0.1, 0.9); K.hand(m, 0.9, 0x8a6a4a, Object.assign({}, h, { side: -(h.side || 1) })); m.parts.push([m.parts[1][1], m.n, "handL", 0.2]);
+    m.at(0, 0, 0);
+  };
+  const skin = rig.bind(m => { rig.pose(POSES[1], size, bulk); build(m); });
+  for (let p = 0; p < POSES.length; p++) {
+    rig.pose(POSES[p], size, bulk); const baked = new L3.Mesh(256); build(baked); skin.pose(); checked++;
+    for (const [a, b, j, most] of baked.parts) { const w = rig.where(j, [0, 0, 0]); for (let v = a; v < b; v++) reach = Math.max(reach, Math.hypot(baked.f[v * 5] - w[0], baked.f[v * 5 + 1] - w[1], baked.f[v * 5 + 2] - w[2]) / size / most); }
+    if (baked.n !== skin.n) { counts.push(k + "/" + p + ": " + baked.n + " " + skin.n); continue; }
+    for (let v = 0; v < baked.n; v++) { for (let i = 0; i < 3; i++) far = Math.max(far, Math.abs(baked.f[v * 5 + i] - skin.mesh.f[v * 5 + i]));
+      for (let i = 12; i < 15; i++) turned = Math.max(turned, Math.abs(baked.i8[v * 20 + i] - skin.mesh.i8[v * 20 + i])); }
+  }
+}
+out.far = far; out.turned = turned; out.checked = checked; out.counts = counts; out.reach = reach;
+""")
+        self.assertEqual(out["hand"], [36, 36, 46, 46, 36])                  # a mitten 20 and a thumb 16, a cuff 10: open or gripping alike
+        self.assertEqual(out["face"], [19, 7, 15, 27, 23, 23, 21, 29])       # eyes 8 (glowing 4), brows 8, nose 3; mouth 2, moustache 4, beard 4
+        self.assertEqual(out["glowKept"], 30)                                 # the mesh's glow as it was after glowing eyes
+        self.assertEqual(out["counts"], [])
+        self.assertEqual(out["checked"], 24)
+        self.assertLess(out["reach"], 1)                                      # each hand by its wrist and the face on its head, in every pose
+        self.assertLess(out["far"], 1e-3)
+        self.assertLessEqual(out["turned"], 2)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_slots_with_pips_and_without(self):
+        """A slot of Slots with no pips is the markup it always was, byte for byte; with pips, small dots in its corner,
+        placed and sized in their own style (no page CSS needed), a ring for a hollow one, and nothing from the data but
+        a colour gets into the style."""
+        out = self.node(r"""
+const S = show => new L3.Slots({ show, act: "bag" });
+out.plain = [S(() => ({ title: "Ash <blade>", kind: "sword", col: 0xb06cff, mark: "+2" })).cell({}, 3, null),
+  S(() => ({ title: "A ring" })).cell({}, 0, ["ring", "Ring"]), S(() => ({ title: "x", pips: [] })).cell({}, 0, null),
+  S(() => ({ title: "Ash" })).cell(null, 1, ["helm", "Helm"])];
+out.pips = S(() => ({ title: "Ash", col: 0x4ae8ff, pips: [0xff2e88, { col: 0x39ff88, hollow: true }, "red", "red;background:url(x)", { col: '"><script>' }, null] })).cell({}, 1, null);
+out.bare = S(() => ({ title: "Ash", pips: [0xff2e88] })).cell({}, 1, null);
+""")
+        self.assertEqual(out["plain"], [
+            '<div class="slot item" data-do="bag" data-i="3" style="color:#b06cff"><span class="k">sword</span>Ash &lt;blade&gt;<span class="up">+2</span></div>',
+            '<div class="slot worn-ring"><span class="k"></span>A ring</div>',
+            '<div class="slot item" data-do="bag" data-i="0"><span class="k"></span>x</div>',
+            '<div class="slot empty worn-helm"><span class="k">Helm</span></div>'])
+        p = out["pips"]
+        self.assertTrue(p.startswith('<div class="slot item" data-do="bag" data-i="1" style="color:#4ae8ff;position:relative"><span class="k"></span>Ash<span class="pips" style="position:absolute;'))
+        dots = re.findall(r'<i style="([^"]*)"></i>', p)
+        self.assertEqual(len(dots), 6)
+        self.assertTrue(dots[0].endswith("background:#ff2e88"))
+        self.assertTrue(dots[1].endswith("border:.14em solid #39ff88"))       # hollow: a ring, as an empty setting
+        self.assertTrue(dots[2].endswith("background:red"))
+        self.assertEqual([d.split(";")[-1] for d in dots[3:]], ["background:currentColor"] * 3)   # anything else: the slot's own
+        for bad in ("url(", "script", "&quot;"):
+            self.assertNotIn(bad, p)
+        self.assertIn('style="position:relative"', out["bare"])
+        self.assertTrue(p.endswith("</span></div>"))
 
     def test_only_lights_glow(self):
         """Where a game asks for a glow round its lights (GL.bloom), what's merely lit is held under where the glow

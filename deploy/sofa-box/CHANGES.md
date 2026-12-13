@@ -9,6 +9,45 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.117
+
+**WYRD's people, with faces, hands and the work in them; and sets of three.** The delver and the bare-headed folk
+of Hearthrim have round heads a little larger than before, with eyes, brows, a nose and a mouth, ears, and hands
+with a thumb that close round what they hold. What's worn shows on the body by its shape, not only its colour, and
+every job has its own tool and its own swing.
+
+- **Four hair cuts:** cropped, tied back, a braid and shaggy. A new delver chooses one ("Cut", beside the hair's
+  colour); one made before gets a cut from their name and keeps it.
+- **Armour you can tell apart from across the square.** A helm goes from a leather cap to an iron cap with a nose
+  guard, a half-helm, a crested one, one with swept fins, and a closed helm with a plume. A chest piece goes from a
+  quilted jerkin to mail, shoulder caps, a breastplate with pauldrons, plates over the hips and a short cloak. Gloves
+  gain cuffs and knuckle plates, and boots become greaves with knee guards. From Rare up each piece has a trim in its
+  rarity's colour (on a Legendary, most of it faintly alight), and a charm hangs at the chest.
+- **A tool for every job.** A pick for the rock, a hatchet for trees (a woodcutter's side swing), a hammer and tongs
+  at the furnace and the anvil, a flint struck kneeling to light a fire, and a sickle for herbs. The weapon is slung
+  across the back while the work goes on. Binding a creature is done with both hands raised to the kinstone, and
+  forging or tempering at the anvil is followed by two blows of the hammer. The town's smith hammers at his anvil,
+  and the herbalist kneels now and then to cut.
+- **Sets of three.** Five sets, each three pieces with a colour of their own: the Kilnwarden's, the Thornwalker's,
+  the Seamfinder's, the Threadseer's and the Emberwright's. Two worn give one power, all three give two more. From
+  level 10 up, set pieces come from elites (about 1 elite in 12), the powers of the lairs, chests, and now and then
+  any foe. The card names the set, its pieces (those worn ticked) and what each bonus gives.
+- **A column of light over what drops,** in the find's colour and taller the rarer it is: a Rare stands about 4 m
+  high, an Epic 6 and a Legendary or a set piece 9, so a good find is seen from across a clearing. In the 2D picture
+  every drop now has its colour too.
+- **Salvage gives back to the skills.** Breaking down a Rare or better gives wyrd thread (one more for each knot tied
+  in it at the Loom; nothing for what was forged at the anvil), and at the anvil it teaches Smithing as well.
+- **Gems you can see.** A gem found in the rock shows on its face, then flies to the delver. The item card marks
+  each gem set in a piece in its own colour, and the bag's squares show a dot for each knot, filled or empty.
+- **Lighter on the box.** A body is made pose by pose as it's first shown rather than all at once, and the delver's
+  plain look needs none of them: six changes of gear made 162 meshes before, and now about one each. In 2D, rolling,
+  being hit, cheering, roaring and riding each have their own picture at last.
+
+For makers: Low3D has a round `ball` with soft shading, a hand with a thumb (`Kit.hand`, open or gripping, with a
+gauntlet's cuff) and a face (`Kit.face`: eyes, brows, nose, mouth, beard), all safe on a rigged body; the bag's
+`Slots` can show coloured dots in a square. Sofa Maker's bodies screen shows the delver too: with nothing worn, in
+armour of tiers 1 to 5, and at work.
+
 ## 1.1.116
 
 **No "new user name?" questions at a card's first start.** Raspberry Pi OS has its own first-start questions (a
