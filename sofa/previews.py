@@ -227,7 +227,7 @@ def _loop(library):
         item = None
         try:
             if config.get("previews") and media.tool("ffmpeg") and library.generated \
-                    and not getattr(library, "from_saved", False):     # (read since starting)
+                    and getattr(library, "from_saved", False) is not True:     # (read since starting)
                 if time.time() - pruned > 86400 and not library.scanning:
                     _prune(library)
                     pruned = time.time()

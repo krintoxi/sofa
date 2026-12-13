@@ -374,7 +374,7 @@ def _read(library):
     """The library has been read since Sofa started (until then every episode looks gone: Sofa 1.5.47 dropped the
     whole queue on each start). The lists the last full read saved, shown until then, don't count: files may have come
     and gone since."""
-    return bool(getattr(library, "generated", 1)) and not getattr(library, "from_saved", False)
+    return bool(getattr(library, "generated", 1)) and getattr(library, "from_saved", False) is not True
 
 
 def _gone(row, item, now):

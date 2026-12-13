@@ -16,7 +16,7 @@ import unittest
 from unittest import mock
 
 import tests
-from sofa import ahead, children, config, disc, library, media, starting, store, uploads, watcher, web
+from sofa import ahead, children, config, disc, library, media, starting, store, uploads, watcher, web, windows
 
 APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -78,7 +78,8 @@ class ServeOrder(unittest.TestCase):
     def test_the_page_answers_before_the_parts_start(self):
         spec = importlib.util.spec_from_file_location("sofa_main_start_order", os.path.join(APP, "sofa.py"))
         main = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(main)
+        with mock.patch.object(windows, "retry_file_moves", lambda: False):   # (Windows: once, by the real start)
+            spec.loader.exec_module(main)
         order = []
         out, err, hook = sys.stdout, sys.stderr, threading.excepthook
         self.addCleanup(lambda: (setattr(sys, "stdout", out), setattr(sys, "stderr", err),
@@ -150,6 +151,7 @@ class SavedLists(unittest.TestCase):
         self.assertEqual((later.shows, later.movies, later.items, later.music, later.adult),
                          (first.shows, first.movies, first.items, first.music, first.adult))   # (JSON keeps them whole)
         self.assertFalse(ahead._read(later))          # copies made ahead wait for the folders to be read
+        self.assertTrue(ahead._read(mock.Mock(generated=1)))   # (a stand-in library without the flag: read)
         later.scan("server start", quick=True)
         self.assertFalse(later.from_saved)
         self.assertTrue(ahead._read(later))
