@@ -226,7 +226,8 @@ def _loop(library):
         loops.moving(within=300 + loops.WORK)
         item = None
         try:
-            if config.get("previews") and media.tool("ffmpeg") and library.generated:
+            if config.get("previews") and media.tool("ffmpeg") and library.generated \
+                    and not getattr(library, "from_saved", False):     # (read since starting)
                 if time.time() - pruned > 86400 and not library.scanning:
                     _prune(library)
                     pruned = time.time()

@@ -1009,10 +1009,15 @@ def _save_files(job, d, p, stage):
     os.rename(top, p["dest"])
 
 
-def clean():
-    """What a save that was cut short (the power, a crash) left behind: its hidden folders, a day old. And whatever a
-    disc being watched left when Sofa stopped."""
+def clean_plays():
+    """Whatever a disc being watched left when Sofa stopped (before the page answers: a disc watched right after
+    starting gets a clean folder)."""
     shutil.rmtree(PLAYS, ignore_errors=True)
+
+
+def clean():
+    """What a save that was cut short (the power, a crash) left behind: its hidden folders, a day old. (It reads the
+    library's folders: in the background, after the page answers.)"""
     gone = 0
     for key in ("movies", "shows", "music", "inbox"):
         for root, dirs, _ in os.walk(config.path(key)):

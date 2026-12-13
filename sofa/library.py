@@ -32,6 +32,8 @@ ART_DOWNLOADS_PER_SCAN = 250       # per scan; the watcher scans again until eve
 EPISODE_STILLS_PER_SCAN = 120      # episode pictures taken from the video: slower, so a separate allowance
 STILLS = os.path.join(config.DATA_DIR, "cache", "stills.json")   # adult pictures already taken from the middle
 FIRST_SEEN = os.path.join(config.DATA_DIR, "cache", "first-seen.json")   # item -> when Sofa first saw it
+SAVED = os.path.join(config.DATA_DIR, "cache", "library.json")   # the lists the last full read made (load_saved())
+SAVED_FORM = 1                      # (a saved file in another form is left alone)
 HOME_VIDEOS = "Home Videos"         # phone and camera videos (Movies/Home Videos/Video 2023-05-12 14.30/...)
 EXTRAS_DIRS = ("extras", "featurettes", "behind the scenes", "trailers", "bonus", "deleted scenes")
 SERIES_DIRS = ("shows", "series", "tv", "tv shows", "tv series")
@@ -93,7 +95,9 @@ class Library:
         self.art_waiting = False         # gentle mode: more pictures to take in the quiet hours
         self._art_failed = set()           # addresses and files that didn't work this session: don't retry every scan
         self.music = {"tracks": [], "albums": [], "artists": [], "videos": []}
-        self.generated = 0      # 0 until the first read after starting has finished
+        self.generated = 0      # 0 until the first read after starting has finished (or the saved lists are shown)
+        self.from_saved = False  # the lists are the ones the last full read saved; the folders haven't been read yet
+        self._saved_digest = None
         self.signature = None
         self.scanning = False
         self.quick = False
@@ -191,6 +195,68 @@ class Library:
                     for m in self.movies + self.adult["movies"] if not m.get("source")]
         return out
 
+    # ------------------------------------------------------------ the lists, saved for the next start
+
+    def _folders(self):
+        """Where the lists came from: the main folders and each connected drive's (a drive that isn't there yet at
+        a start means the saved lists aren't shown: its titles would be)."""
+        return self.roots()
+
+    def load_saved(self):
+        """Right after starting: the lists as the last full read left them, so TVs and browsers see the library at once.
+        Reading every folder again takes a couple of seconds on most computers, but after a reboot on a spinning disk
+        (with everything else starting too) it took 16 s to over a minute, and TVs showed an empty library meanwhile. The
+        folders are read straight after, as before, and their lists replace these. True when there were some."""
+        if self.generated:
+            return False
+        try:
+            with open(SAVED, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            return False
+        if not isinstance(data, dict) or not isinstance(data.get("lists"), dict) or data.get("form") != SAVED_FORM or data.get("folders") != self._folders():
+            return False             # another form, or the library's folders have moved since
+        try:
+            lists, generated = data["lists"], int(data["generated"])
+            shows, movies, items, tunes, adult = (lists[k] for k in ("shows", "movies", "items", "music", "adult"))
+            for item in items.values():
+                if isinstance(item.get("names"), list):
+                    item["names"] = tuple(item["names"])      # (as a read makes it)
+        except (KeyError, TypeError, AttributeError, ValueError):
+            return False                                       # (not whole)
+        with self.lock:
+            if self.generated:
+                return False
+            self.shows, self.movies, self.items, self.music, self.adult = shows, movies, items, tunes, adult
+            self.dirs = lists.get("dirs") or {}
+            self.generated, self.from_saved = generated, True
+        return True
+
+    def _save_lists(self, shows, movies, items, tunes, adult, dirs, generated):
+        """After a full read: its lists, for load_saved() at the next start (written only when they changed; readable by
+        Sofa alone, since they hold the Adult section's file names too)."""
+        try:
+            lists = json.dumps({"shows": shows, "movies": movies, "items": items, "music": tunes, "adult": adult,
+                                "dirs": dirs}, ensure_ascii=False, separators=(",", ":"))
+            folders = json.dumps(self._folders(), ensure_ascii=False)
+            digest = hashlib.sha1((folders + lists).encode("utf-8")).hexdigest()     # (when they were read aside)
+            if digest == self._saved_digest and os.path.exists(SAVED):
+                return False
+            text = '{"form":%d,"folders":%s,"generated":%d,"lists":%s}' % (SAVED_FORM, folders, generated, lists)
+            part = SAVED + ".part"
+            os.makedirs(os.path.dirname(SAVED), exist_ok=True)
+            fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(text)
+            os.replace(part, SAVED)
+        except Exception as exc:         # (never the read itself: the next start reads the folders, as before)
+            if self._saved_digest != "failed":
+                print("Saving the library's lists for the next start: %r" % (exc,), flush=True)
+            self._saved_digest = "failed"
+            return False
+        self._saved_digest = digest
+        return True
+
     # ------------------------------------------------------------ change detection
 
     @staticmethod
@@ -276,6 +342,7 @@ class Library:
                 self.dirs = self._dirs
                 self.known_performers = self._known
                 self.generated = int(time.time())
+                self.from_saved = False
                 self.signature = None if quick else signature     # a quick read is always followed by a full one
             from . import machine
             heavy = machine.heavy_ok()
@@ -284,6 +351,8 @@ class Library:
             self.art_waiting = not quick and not heavy and (self._stills_made > 15 or self._gentle_grabs > 25)
             self._save_stills()
             self._save_first_seen()
+            if not quick:
+                self._save_lists(shows, movies, items, tunes, adult, self._dirs, self.generated)
             self._migrate_ids()
             self.last_scan_seconds = round(time.time() - started, 1)
             if not quick:

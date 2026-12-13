@@ -8,6 +8,22 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
 
 
+## 1.5.59 (2026-12-13)
+
+- **After a reboot, the page no longer waits for the rest of Sofa, and the library is there straight away.** On a
+  household's iMac, whose library and Sofa sit on a spinning disk, every first start after a reboot read the library
+  for 16 s to over a minute (2 s at any other start), with TVs showing it empty meanwhile; once the page itself didn't
+  answer for three minutes, because every part of Sofa was started before it and one of them took that long (which one
+  wasn't logged). Now only what a visitor could trip over comes first: ending what the start before left running,
+  pieces of unfinished uploads and of a disc being watched, setting the old streams' folder aside (one rename; it's
+  deleted in the background) and the library's lists as the last full read left them, read from one file. Then the
+  page answers, and the rest of Sofa starts behind it. The folders are read straight after, as before, and their lists
+  replace the saved ones; copies made ahead and hover previews wait for that. The saved lists
+  (`data/cache/library.json`) are written after a full read that changed something, readable by Sofa alone, and not
+  used when the library's folders have moved or a drive that was there isn't yet.
+- Any start step that takes 5 s or more is named in the server's log with how long it took, so a slow start says
+  where its time went.
+
 ## 1.5.58 (2026-12-12)
 
 - **A background loop that stops moving without ending is noticed.** 1.5.57 starts a loop again when an error ends

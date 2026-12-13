@@ -1123,9 +1123,28 @@ def _hls_reaper():
 
 
 def start():
-    """Server-only background work (not for one-off commands)."""
-    shutil.rmtree(hls_dir(), ignore_errors=True)
+    """Server-only background work (not for one-off commands). What streams the start before left is moved aside at
+    once (one rename: a stream asked for right after starting gets a clean folder) and deleted in the background: Sofa
+    does this before its page answers, and deleting thousands of pieces on a slow disk after a reboot takes a while."""
+    folder = hls_dir()
+    try:
+        os.rename(folder, "%s.old-%d-%d" % (folder, os.getpid(), int(time.time() * 1000)))
+    except FileNotFoundError:
+        pass
+    except OSError:                                  # (can't be moved: deleted here, as before)
+        shutil.rmtree(folder, ignore_errors=True)
+    threading.Thread(target=_old_streams, daemon=True, name="old-streams").start()
     loops.start("hls-reaper", _hls_reaper)
+
+
+def _old_streams():
+    parent, name = os.path.split(hls_dir())
+    try:
+        old = [n for n in os.listdir(parent) if n.startswith(name + ".old-")]
+    except OSError:
+        return
+    for n in old:
+        shutil.rmtree(os.path.join(parent, n), ignore_errors=True)
 
 
 # ---------------------------------------------------------------- subtitles

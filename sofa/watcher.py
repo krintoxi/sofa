@@ -4,7 +4,7 @@ import os
 import threading
 import time
 
-from . import ahead, archive, artwork, backup, config, disc, dvr, fetch, fileops, freefilms, hardware, intros, live, loops, machine, media, optimize, organizer, places, previews, store, toplists, travel, trickplay, updater
+from . import ahead, archive, artwork, backup, config, disc, dvr, fetch, fileops, freefilms, hardware, intros, live, loops, machine, media, optimize, organizer, places, previews, starting, store, toplists, travel, trickplay, updater
 from .library import LIBRARY
 
 INTERVAL = 20
@@ -118,35 +118,35 @@ def _prober():
 
 
 def start():
-    from . import uploads
-    uploads.clean()                      # pieces of uploads cut off by a restart
-    disc.clean()                         # and of a disc that was being saved
+    """Started behind the page (sofa/starting.py): pieces of uploads, a disc being watched and old streams were cleared
+    before it answered."""
     disc.saved = lambda: LIBRARY.scan("a disc was saved")
     freefilms.saved = lambda: LIBRARY.scan("a free film was saved")
+    starting.took("clearing what a disc save cut short left", disc.clean)
     try:
         from . import config
-        store.scrub_private([config.path("adult"), os.path.join(config.path("inbox"), "XXX"),
-                             os.path.join(config.path("review"), "XXX")])
+        starting.took("tidying the activity log", store.scrub_private,
+                      [config.path("adult"), os.path.join(config.path("inbox"), "XXX"),
+                       os.path.join(config.path("review"), "XXX")])
     except Exception as exc:
         store.log("error", "Tidying the activity log: %s" % exc)
     try:
-        store.decode_saved_ids()
+        starting.took("fixing saved watch positions", store.decode_saved_ids)
     except Exception as exc:
         store.log("error", "Fixing saved watch positions: %s" % exc)
     hardware.start()
-    media.start()
     live.start()
-    dvr.start()
+    starting.took("recordings carrying on", dvr.start)
     backup.start()
     toplists.start()
     loops.start("watcher", _watch)
     loops.start("prober", _prober)
     optimize.start()
-    ahead.start(LIBRARY)
+    starting.took("copies made ahead", ahead.start, LIBRARY)
     updater.start()
     intros.start(LIBRARY)
     fetch.start()
-    trickplay.start(LIBRARY)
+    starting.took("pictures above the seek bar", trickplay.start, LIBRARY)
     previews.start(LIBRARY)
     travel.start()
     machine.start()

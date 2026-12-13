@@ -137,7 +137,7 @@ if __name__ == "__main__" and sys.argv[1:2] == ["serve"]:
     finish_swap()
     watch_update()
 
-from sofa import __version__, apps, auth, awake, ddns, demo, tls, upnp, backup, children, config, discovery, dlna, dvr, loops, organizer, store, updater, watcher, web, windows  # noqa: E402
+from sofa import __version__, apps, auth, awake, ddns, demo, tls, upnp, backup, children, config, disc, discovery, dlna, dvr, loops, media, organizer, starting, store, updater, uploads, watcher, web, windows  # noqa: E402
 from sofa.library import LIBRARY  # noqa: E402
 
 windows.retry_file_moves()          # (Windows only: see sofa/windows.py)
@@ -227,31 +227,36 @@ def main(argv):
         if windows.watch_stop_event(stop_cleanly):        # Windows: the Sofa app asks for a clean stop this way
             print("Run by the Sofa app in the notification area.", flush=True)
         print("Python %s at %s" % (sys.version.split()[0], sys.executable), flush=True)
-        # Answer straight away; the library is read in the background (a big one takes a while).
+        # Answer straight away: only what a visitor could trip over comes first; the rest of Sofa starts behind the
+        # page, and the library's folders are read in the background (sofa/starting.py).
         print("Sofa %s is starting." % __version__, flush=True)
-        try:            # started again in place (Restart, an update): what the start before left running is ended
-            left = children.end_leftovers(keep=dvr.kept_running())
-            if left:
-                print("Ended %d program%s the last start left running." % (left, "" if left == 1 else "s"), flush=True)
-        except Exception as exc:
-            print("Ending what the last start left running didn't work: %r" % (exc,), flush=True)
+        done = starting.first((
+            # started again in place (Restart, an update): what the start before left running is ended (before the
+            # page answers: a stream asked for now would be ended with them)
+            ("ending what the last start left running", lambda: children.end_leftovers(keep=dvr.kept_running())),
+            ("clearing pieces of unfinished uploads", uploads.clean),
+            ("clearing what a disc being watched left", disc.clean_plays),
+            ("setting old streams aside", media.start),
+            ("the library as the last full read left it", LIBRARY.load_saved)))
+        left = done.get("ending what the last start left running")
+        if left:
+            print("Ended %d program%s the last start left running." % (left, "" if left == 1 else "s"), flush=True)
+        if done.get("the library as the last full read left it"):
+            print("Library (as the last full read left it): %s" % json.dumps(LIBRARY.counts()), flush=True)
         parts = (dlna.start, discovery.start, watcher.start, apps.start, awake.start, tls.start, ddns.start, upnp.start)
         if config.demo_on():       # the public demo: nothing for a home network, nothing fetched for one (sofa/demo.py)
             parts = (watcher.start, demo.start)
         parts += (loops.watch,)    # each background loop still moving (sofa/loops.py)
-        for part in parts:
-            try:
-                part()
-            except Exception as exc:     # keep going: the Server page is how anyone finds out what's wrong
-                print("Starting %s failed: %r" % (part.__module__, exc), flush=True)
-                store.log("error", "Starting %s: %s" % (part.__module__, exc))
-        print("Open http://%s:%d on any device at home." % ((dlna.lan_addresses() or ["localhost"])[0], config.get("port")),
-              flush=True)
+
+        def where():
+            print("Open http://%s:%d on any device at home." % ((dlna.lan_addresses() or ["localhost"])[0], config.get("port")),
+                  flush=True)
+            if auth.user_count() == 0 and not config.demo_on():
+                print("No accounts yet: the first person to open that address creates the admin account.", flush=True)
+        starting.behind(parts, before=where)
         confirm = threading.Timer(90, updater.confirm_update)   # it ran for a minute and a half: the update is good
         confirm.daemon = True
         confirm.start()
-        if auth.user_count() == 0 and not config.demo_on():
-            print("No accounts yet: the first person to open that address creates the admin account.", flush=True)
         web.serve()
     elif cmd == "scan":
         LIBRARY.scan("command line")
