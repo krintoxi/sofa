@@ -270,8 +270,9 @@ SofaPad.touch.layout({ stick: "stick", buttons: [["a", "GO"]], pause: false, til
     if (!AC) {
       try { const A = window.AudioContext || window.webkitAudioContext; if (A) AC = new A(); } catch (e) {}
     }
-    if (AC && AC.state === "suspended") AC.resume().catch(() => {});
+    if (AC && AC.state !== "running" && !document.hidden) AC.resume().catch(() => {});
   }
+  document.addEventListener("visibilitychange", () => { if (!AC) return; const r = document.hidden ? AC.suspend() : AC.resume(); if (r && r.catch) r.catch(() => {}); });   // (a page nobody sees is quiet, and its sound costs nothing)
   function beep(f0, f1, dur, type, vol) {
     if (!AC || AC.state !== "running") return;
     try {

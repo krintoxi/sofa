@@ -9,6 +9,19 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.121
+
+**Games left on.** A game you leave without closing goes quiet: switch to another tab, or lock the phone, and its
+music and engine sounds stop with it, then come back when you do. They used to play on. All fifteen games do this.
+
+- **Gloamwell** also pauses when you look away, so you don't come back to a fight already going. (It saved then
+  already, and still does.)
+
+**For those who make games**: Low3D's `Synth` does this for you; a page with a sound context of its own needs one line
+(Neon Dodge's). The play check, `tools/games-play.mjs`, can leave a game running (`--mins 40 --as play,title,pause,hidden`)
+and says what grows: script memory, sound nodes, WebGL buffers and textures, what's kept on the box. It also takes the
+second controller away and checks that it comes back as the same player.
+
 ## 1.1.120
 
 **The mini player, over whatever is in front.** Music an app plays has carried on behind the browser, Sofa and the

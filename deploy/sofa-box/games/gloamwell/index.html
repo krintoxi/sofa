@@ -960,8 +960,9 @@ function wakeAudio() {
       }
     } catch (e) { AC = null; }
   }
-  if (AC && AC.state === "suspended") AC.resume().catch(() => {});
+  if (AC && AC.state !== "running" && !document.hidden) AC.resume().catch(() => {});
 }
+document.addEventListener("visibilitychange", () => { if (!AC) return; const r = document.hidden ? AC.suspend() : AC.resume(); if (r && r.catch) r.catch(() => {}); });   // (a page nobody sees is quiet, and its sound costs nothing)
 function applyVolumes() {
   if (!AC) return; const t = AC.currentTime;
   sfxBus.gain.cancelScheduledValues(t); sfxBus.gain.setValueAtTime(volCurve(OPT.sfx), t);
@@ -4511,7 +4512,11 @@ function loadOpts() {
 }
 function saveOpts() { if (!DEMO) saveOpts0(); }
 function saveOpts0() { lsSet(OPTS, JSON.stringify({ sfx: OPT.sfx, mus: OPT.mus, shake: OPT.shake, rumble: OPT.rumble, minimap: OPT.minimap, fx: OPT.fx, fxq: FXQ, last: lastSlot, migrated })); }
-document.addEventListener("visibilitychange", () => { if (document.hidden && P && mode !== M_TITLE && mode !== M_CLASS && mode !== M_SLOTS) saveAll(); });
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden || !P || mode === M_TITLE || mode === M_CLASS || mode === M_SLOTS) return;
+  saveAll();
+  if (mode === M_PLAY && !DEMO && !P.dead && !irisFn) { use(0); freeze(); pauseSel = 0; menuSeat = 0; mode = M_PAUSE; dirty = true; }   // (and paused: nobody comes back to a fight already going)
+});
 addEventListener("pagehide", () => { if (P && mode !== M_TITLE && mode !== M_CLASS && mode !== M_SLOTS) saveAll(); });
 
 // ---------------------------------------------------------------- drawing the world
