@@ -8,6 +8,21 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
 
 
+## 1.5.65 (2026-12-22)
+
+- **The web app is easier to read and to press.** Measured on the main pages, from a phone to a wide screen, from the
+  colours actually drawn:
+  - *Words.* White on Street's hot pink was 3.5:1, and "S1 E1" beside Play 2.5:1. Words on a button or a badge now sit
+    on a deeper pink (4.7:1), and in Cinema on a deeper red; the bright accent stays on the logo, lines, rings and
+    links. Small grey words (years, counts, "See all", a show's facts, the header's links) are a step lighter, and the
+    shade under the header and under a phone's banner reaches all the words, so they read over a pale picture. An
+    accent of your own gets dark or white words by which reads better (white on the lighter pinks and blues was 2.9:1).
+  - *Fingers.* On a phone or a touch tablet, buttons, genres, tabs, seasons, switches, Mark as watched, Download and the
+    player's bar take a touch 44 px high. A mouse's page, TV mode and a Sofa Box keep their sizes.
+  - *Typing.* The boxes to type in are 16 px on a phone, so an iPhone no longer zooms in and stays there.
+  - *Keyboard.* The first Tab offers "Skip the menu". The profile button shows the ring. Theme and "At the same time"
+    have names for a screen reader.
+
 ## 1.5.59 (2026-12-13)
 
 - **After a reboot, the page no longer waits for the rest of Sofa, and the library is there straight away.** On a
