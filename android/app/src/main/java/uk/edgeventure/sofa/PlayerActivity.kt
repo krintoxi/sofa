@@ -259,6 +259,8 @@ class PlayerActivity : Activity() {
         if (!dial.step(step)) return
         tuning++
         askedAt = SystemClock.elapsedRealtime()
+        firstPicture = 0
+        films = emptyList()
         showChannel()
         handler.removeCallbacks(tuneNow)
         handler.postDelayed(tuneNow, SETTLE)
