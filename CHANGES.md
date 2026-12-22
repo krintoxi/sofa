@@ -8,6 +8,23 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
 
 
+## 1.5.61 (2026-12-22)
+
+The web app, opened again and left open:
+
+- **A page that's opened again isn't sent the app again.** The browser asked for the app's files on every page load, so
+  an update shows at once, and was sent all of them, changed or not. Now Sofa says which it already has. With 3,000
+  videos, a reload takes 63 KB instead of 295, and on a browser slowed down six times the posters came in 0.28 s
+  instead of 0.47. An update still shows at once. The box's games off a box get the same.
+- **A channel left on doesn't fill the memory.** The player kept everything it had shown of Live TV until the browser
+  ran out of room for it. It keeps the last minute and a half now (← and J go back in it), half a minute on a TV,
+  where the remote doesn't go back in Live TV.
+- **Nothing is left behind by each video.** Every video opened left one listener on the player for as long as the
+  page was open; the same for each channel of old films.
+- **A page nobody sees rests.** In a tab at the back it no longer asks once a minute what's new; it looks as soon as
+  it's in front again. With nobody at the screen for ten minutes, the banner's titles still take turns, without clips
+  playing behind them.
+
 ## 1.5.60 (2026-12-22)
 
 - **Sofa's own files stop growing for ever.** Sofa runs for months, and what it made for a video (the pictures above

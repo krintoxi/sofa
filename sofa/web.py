@@ -1,6 +1,7 @@
 """HTTP: the web app, its JSON API, media streaming, artwork and DLNA."""
 import email.utils
 import gzip
+import hashlib
 import html
 import io
 import json
@@ -44,6 +45,31 @@ UNKNOWN_INTERNET = "0.0.0.0"      # someone on the internet whose address the pr
 GAMES_DIR = os.path.join(config.APP_DIR, "deploy", "sofa-box", "games")
 GAMES_ART = os.path.join(config.APP_DIR, "deploy", "sofa-box", "home", "art", "games")
 _proxy_noted = [0.0]
+
+
+# The web app's own files as they're sent: {path: (changed, size, tag, packed)}. The tag names what's in the file, so a
+# browser that has it is told so (304) instead of being sent it again; packed is the file gzipped, once. Only files
+# Sofa ships are ever in here, and no more than KEPT_FILES of them or KEPT_BYTES packed: past that, it starts again.
+KEPT_FILES, KEPT_BYTES = 400, 4 * 2**20
+_kept, _kept_lock = {}, threading.Lock()
+
+
+def own_file(full, pack=False):
+    """One of Sofa's own files: (what's in it, its tag, it gzipped or None)."""
+    changed = os.stat(full).st_mtime_ns
+    with open(full, "rb") as f:
+        data = f.read()
+    with _kept_lock:
+        had = _kept.get(full)
+    if had and had[:2] == (changed, len(data)):
+        return data, had[2], had[3]
+    tag = 'W/"%s"' % hashlib.sha256(data).hexdigest()[:24]      # (what's in it, not its date: an update can keep the date)
+    packed = gzip.compress(data, compresslevel=9) if pack and len(data) > 4096 else None
+    with _kept_lock:
+        if len(_kept) >= KEPT_FILES or sum(len(k[3] or b"") for k in _kept.values()) + len(packed or b"") > KEPT_BYTES:
+            _kept.clear()
+        _kept[full] = (changed, len(data), tag, packed)
+    return data, tag, packed
 
 
 def note_untrusted_proxy():
@@ -193,7 +219,7 @@ class Handler(BaseHTTPRequestHandler):
             # for the next request on it ("Unsupported method"); this connection ends with this answer
             self.close_connection = True
             headers["Connection"] = "close"
-        if len(data) > 4096 and ctype.split(";")[0] in ("application/json", "text/plain", "text/html", "text/css", "text/javascript") \
+        if "Content-Encoding" not in headers and len(data) > 4096 and ctype.split(";")[0] in ("application/json", "text/plain", "text/html", "text/css", "text/javascript") \
                 and "gzip" in (self.headers.get("Accept-Encoding") or "") and "Content-Disposition" not in headers:
             data = gzip.compress(data, compresslevel=5)      # the library is ~10x smaller: matters on TV sticks and Wi-Fi
             headers.update({"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
@@ -206,6 +232,21 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)
+
+    def send_own(self, full, cache, pack=False):
+        """One of Sofa's own files, or a 304 when the browser already has it as it is now. A page load asks for all of
+        them each time ("no-cache": an update shows at once), and used to be sent all of them each time too."""
+        data, tag, packed = own_file(full, pack)
+        headers = {"Cache-Control": cache, "ETag": tag, "Vary": "Accept-Encoding"}
+        if tag in [t.strip() for t in (self.headers.get("If-None-Match") or "").split(",")]:
+            self.send_response(304)
+            for k, v in headers.items():
+                self.send_header(k, v)
+            return self.end_headers()
+        if packed and "gzip" in (self.headers.get("Accept-Encoding") or ""):
+            data = packed
+            headers["Content-Encoding"] = "gzip"
+        self.send_body(data, MIME.get(os.path.splitext(full)[1].lower(), "application/octet-stream"), headers=headers)
 
     def json(self, obj, status=200, headers=None):
         h = {"Cache-Control": "no-store"}
@@ -549,10 +590,8 @@ class Handler(BaseHTTPRequestHandler):
         full = os.path.join(CLIENT_DIR, rel)
         if rel.startswith("..") or not os.path.isfile(full):
             return self.send_body("Not found", status=404)
-        with open(full, "rb") as f:
-            data = f.read()
-        self.send_body(data, MIME.get(os.path.splitext(full)[1].lower(), "application/octet-stream"),   # bundled fonts and libraries: kept a week
-                       headers={"Cache-Control": "private, max-age=604800" if rel.startswith(("vendor" + os.sep, "icons" + os.sep)) else "no-cache"})
+        self.send_own(full, "private, max-age=604800" if rel.startswith(("vendor" + os.sep, "icons" + os.sep)) else "no-cache",   # bundled fonts and libraries: kept a week
+                      pack=full.endswith((".html", ".js", ".css")))
 
     def demo_file(self, path):
         """The public demo's own files: channel logos, the terms and the privacy notice (demo.py)."""
@@ -587,9 +626,7 @@ class Handler(BaseHTTPRequestHandler):
         if rel.startswith((".", os.sep)) or ext not in ((".jpg",) if base is GAMES_ART else (".html", ".js", ".json", ".svg", ".png", ".webp", ".jpg")) \
                 or rel.split(os.sep)[0] == "probe" or not os.path.isfile(full):
             return self.send_body("Not found", status=404)
-        with open(full, "rb") as f:
-            data = f.read()
-        self.send_body(data, MIME.get(ext, "application/octet-stream"), headers={"Cache-Control": "no-cache"})
+        self.send_own(full, "no-cache")
 
     def art(self, rest, qs):
         if not self.user() and self.network() not in HOME_NETS:   # TVs fetch artwork without signing in

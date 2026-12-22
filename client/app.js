@@ -618,6 +618,11 @@ function showSlide(i) {
 /* The banner plays: after a moment, a few silent seconds of the featured title fade in behind it,
    then the next title comes on. */
 let clipTimer = 0;
+/* With nobody at the screen for ten minutes the titles still take turns, but no clips are played behind them: a page
+   left open on Home read and decoded one every few seconds, for as long as it was open. */
+let someoneAt = Date.now();
+["pointerdown", "pointermove", "keydown", "wheel", "touchstart"].forEach(ev => window.addEventListener(ev, () => { someoneAt = Date.now(); }, { capture: true, passive: true }));
+const nobodyHere = () => Date.now() - someoneAt > 10 * 60000;
 function heroClip(slide) {
   clearTimeout(clipTimer);
   document.querySelectorAll(".hero-clip").forEach(v => { if (!slide.contains(v)) dropClip(v); });
@@ -625,7 +630,7 @@ function heroClip(slide) {
   const ctl = h && $(".banner-ctl", h); if (ctl) ctl.hidden = true;
   if (motion() === "off" || !slide.dataset.clip || clipless(slide.dataset.clip) || prefs.get("bannerClips", true) === false) return;
   clipTimer = setTimeout(() => {
-    if (!document.contains(slide) || !slide.classList.contains("on") || Player.isOpen() || document.hidden || slide.querySelector(".hero-clip")) return;
+    if (!document.contains(slide) || !slide.classList.contains("on") || Player.isOpen() || document.hidden || nobodyHere() || slide.querySelector(".hero-clip")) return;
     const v = clipVideo(slide.dataset.clip, true);
     v.className = "hero-clip"; v.loop = false;
     v.addEventListener("playing", () => {
@@ -3052,7 +3057,7 @@ function startDialPeek(c) {
       if (!still()) return;
       if (!window.Hls.isSupported()) v.src = src;
       else {
-        h = new window.Hls({ liveDurationInfinity: true, maxBufferLength: 10, capLevelToPlayerSize: true });
+        h = new window.Hls({ liveDurationInfinity: true, maxBufferLength: 10, backBufferLength: 10, capLevelToPlayerSize: true });
         h.on(window.Hls.Events.ERROR, (_, d) => { if (d.fatal && dialPeek && dialPeek.v === v) stopDialPeek(); });
         h.loadSource(src); h.attachMedia(v);
       }
@@ -6071,7 +6076,9 @@ const Player = (function () {
       offset = 0;
       if (!video.getAttribute("src")) {
         video.src = plan.url;
-        await new Promise(r => { video.addEventListener("loadedmetadata", r, { once: true }); video.addEventListener("error", r, { once: true }); });
+        // (whichever comes, the other stops listening too: one was left on the player for every video opened)
+        await new Promise(r => { const ways = ["loadedmetadata", "error"], done = () => { ways.forEach(w => video.removeEventListener(w, done)); r(); };
+          ways.forEach(w => video.addEventListener(w, done)); });
       }
       if (at) video.currentTime = at;
     } else if (nativeHls || await hlsJsReady()) {
@@ -6801,7 +6808,10 @@ const Player = (function () {
     open: (it, at, rate) => open(it, null, { room: true, at, rate }),
     panel: () => roomBox, button: () => roomBtn
   };
-  let hls = null, liveList_ = null, liveIdx = 0, archiveTuned = 0, archiveNext = null, liveTuned = 0, liveFallback = null;
+  // What's been watched is kept this many seconds behind (← and J on a keyboard go back in it; a remote doesn't).
+  // hls.js keeps all of it unless it's told: a channel left on filled whatever memory the browser would give it.
+  const LIVE_BEHIND = TV ? 30 : 90;
+  let hls = null, liveList_ = null, liveIdx = 0, archiveTuned = 0, archiveNext = null, archiveEnded = null, liveTuned = 0, liveFallback = null;
   // REC: what's on the channel at home, from now to the end of its programme (an hour without a guide); again, it stops
   let liveCh = null, recArmed = 0;
   const recNow = () => liveCh && dvrData && dvrData.recordings.find(r => r.channel === liveCh.id && (r.state === "recording" ||
@@ -6914,7 +6924,9 @@ const Player = (function () {
       };
       video.src = onAir.film.url;
       video.addEventListener("loadedmetadata", () => { try { video.currentTime = onAir.offset; } catch (e) {} }, { once: true });
-      video.addEventListener("ended", () => { if (tuned === archiveTuned && el.classList.contains("is-live")) openLive(ch, liveList_); }, { once: true });
+      video.removeEventListener("ended", archiveEnded);     // (the last channel's, when it was left before its film ended)
+      archiveEnded = () => { if (tuned === archiveTuned && el.classList.contains("is-live")) openLive(ch, liveList_); };
+      video.addEventListener("ended", archiveEnded, { once: true });
       video.play().catch(() => {});
       wake(); toggleBtn.focus();
       return;
@@ -6942,7 +6954,7 @@ const Player = (function () {
       if (myTune !== liveTuned) return;                 // another channel was chosen meanwhile
       if (!window.Hls.isSupported()) { video.src = src; }
       else {
-        hls = new window.Hls({ liveDurationInfinity: true });
+        hls = new window.Hls({ liveDurationInfinity: true, backBufferLength: LIVE_BEHIND });
         hls.on(window.Hls.Events.ERROR, (_, data) => {
           if (!data.fatal) return;
           if (!ch.src) api("/api/live/failed/" + ch.id, {}).catch(() => {});      // (Sofa looks at it itself, next)
@@ -6985,7 +6997,7 @@ const Player = (function () {
       if (discOn !== p) return;
       if (!window.Hls.isSupported()) video.src = p.url;
       else {
-        hls = new window.Hls();
+        hls = new window.Hls({ backBufferLength: LIVE_BEHIND });
         hls.on(window.Hls.Events.ERROR, (_, data) => { if (data.fatal) failed(); });
         hls.loadSource(p.url); hls.attachMedia(video);
       }
@@ -7763,10 +7775,16 @@ async function boot() {
   waitForLibrary();
   if (!visitor) loadMusic().then(() => MusicPlayer.restore());
   // Pick up new episodes while the page stays open.
-  if (!refreshing) refreshing = setInterval(async () => {
-    if (Player.isOpen()) return;
-    try { const lib = await api("/api/library?since=" + LIB.generated); if (!lib.same && lib.generated !== LIB.generated) { indexLibrary(lib); rerender(); } } catch (e) {}
-  }, 60000);
+  if (!refreshing) {
+    let looked = Date.now();
+    const look = async () => {
+      if (Player.isOpen() || document.hidden || !session || !session.user) return;     // (a page nobody sees rests: it looks when it's back in front)
+      looked = Date.now();
+      try { const lib = await api("/api/library?since=" + LIB.generated); if (!lib.same && lib.generated !== LIB.generated) { indexLibrary(lib); rerender(); } } catch (e) {}
+    };
+    refreshing = setInterval(look, 60000);
+    document.addEventListener("visibilitychange", () => { if (Date.now() - looked > 60000) look(); });
+  }
 }
 /* ---------- game controllers (Xbox, PlayStation, 8BitDo…) ----------
    For the Sofa box (a Raspberry Pi on the TV) or any computer: the D-pad or left stick moves like a TV
