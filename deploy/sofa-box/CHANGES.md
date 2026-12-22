@@ -34,7 +34,8 @@ the phone page. What failed and had a plain fix is fixed here; nothing is restyl
   fields measured after, the smallest side 44.
 - **On a short phone the remote's last line is no longer under the tabs.** "TV stuck on one colour? Hold Home for 4
   seconds" ran under the tab bar by 28 px on a 375 by 667 phone, 35 px at 360 by 640 (all of it) and 13 px at 320 by
-  568. The pad gives up a little of its size on a phone 700 px tall or less, and everything fits at all three.
+  568, and at the first two the pad ran up over the top bar. The pad gives up some of its size on a phone 700 px
+  tall or less (307 to 240 px across at 375 by 667), and everything fits at all three with 6 px or more to spare.
 - **On the phone's controller, MOVE and LOOK can be read** (1.7:1 before, 4.7:1 now), the words under Back, Home and
   Menu are 12 px (10.5), the code field and the typing field have names for a screen reader, and "reduce motion"
   stills what is drawn after an element as well as before it.
@@ -59,7 +60,8 @@ the phone the five tab names and the controller's LS, RS, MOVE and LOOK are 11 p
 4.5:1 at their worst spot (the pad's hint 4.2, "Back" 3.7, RB 4.5). Not measured: the time from a press to the
 screen (a Mac is not a Pi), the Wi-Fi and Bluetooth lists with entries in them, the on-screen keyboard, the sheets
 (the phone's code, a question before something is removed), the disc and sleep screens, the setup's later steps,
-the phone page's Wi-Fi list with networks in it, and the page that looks for Sofa on the network.
+the phone page's Wi-Fi list with networks in it, the page that looks for Sofa on the network, and the short
+phones' fit with an Android phone's own font (measured with a Mac's).
 
 
 ## 1.1.117
