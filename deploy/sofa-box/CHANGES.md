@@ -9,6 +9,66 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.122
+
+**The box's screens, measured: a ring on the app you're on, nothing written too small for a TV, and phone buttons a
+thumb can hit.** One pass over Home, its Settings and the phone remote with a ruler instead of an eye: every run of
+text against the pixels behind it, every thing the remote can land on with and without the focus, every button on
+the phone page. What failed and had a plain fix is fixed here; nothing is restyled.
+
+- **The app the remote is on has a ring in the full look too.** On a Pi 4 or 5 and on a PC, Home's own apps (Sofa,
+  Live TV, Browser, App Store, Games, Files, Settings) showed the one in focus only by a small lift and a brighter
+  name: their icons are pictures with nothing behind them and take no ring. The ring now goes round the tile, where
+  the Pi 3's look already puts it. Measured as the pixels that change by 3:1 or more against a line two points thick
+  all round: 0.41 to 0.44 of that line before, 1.84 to 1.94 after, in all four themes.
+- **Nothing is written smaller than 23 px on a 1080p TV.** 212 of the 2,211 runs of text on the screens measured
+  were under it (the smallest 18 px): "On Home" and "DRM" in the Store, "3D" and "2D" on a game's picture, a game's
+  line under its name, a site's address, the clock's AM and PM, the "OK" beside a hint, the tags on the credits.
+  Eighteen sizes in Home's styles are now .72rem; none is under it.
+- **"On Home" in the Store can be read.** An app that is on Home already was dimmed as a whole, its label with it
+  (3.4:1 to 4.8:1 by theme). The label now stays at full strength: 7.1:1 or more in Terminal, Pirate and Sofa, and
+  5.2:1 in Street on its deeper pink (next).
+- **In Street, white words sit on a deeper pink.** White on Street's pink (#FF2E88) is 3.5:1, and words need 4.5:1:
+  the tab in focus, Start, "Easiest", a setup step's number, a game's first chip. What carries words is now #DE1A72,
+  the pink the web app uses under its white words, and each of those reads 4.7:1. The bright pink stays on the mark,
+  the rings, the lines, the bars and the glow. Terminal, Pirate and Sofa are as they were: their fill is their own
+  accent, and the Store in each is the same pixel for pixel.
+- **The phone remote: every button is 44 px or more each way.** Twelve were under: the power button (40), the Home
+  Screen tip's close (33 by 39), Hide beside a Wi-Fi's key (38 high), "Something wrong? Send a report" (18 high),
+  and on the controller the four small round buttons (42), LB and RB (40 high) and LS and RS (40). 41 buttons and
+  fields measured after, the smallest side 44.
+- **On a short phone the remote's last line is no longer under the tabs.** "TV stuck on one colour? Hold Home for 4
+  seconds" ran under the tab bar by 28 px on a 375 by 667 phone, 35 px at 360 by 640 (all of it) and 13 px at 320 by
+  568, and at the first two the pad ran up over the top bar. The pad gives up some of its size on a phone 700 px
+  tall or less (307 to 240 px across at 375 by 667), and everything fits at all three with 6 px or more to spare.
+- **On the phone's controller, MOVE and LOOK can be read** (1.7:1 before, 4.7:1 now), the words under Back, Home and
+  Menu are 12 px (10.5), the code field and the typing field have names for a screen reader, and "reduce motion"
+  stills what is drawn after an element as well as before it.
+
+**Measured on:** Chrome 159 on a Mac at 1920 by 1080 with the box's own fonts, the four themes, eighteen screens
+(Home, Store, Games, Files, Browser, Sofa, the setup's first step, credits, TV tracking and the nine Settings
+panes), the full look and the Pi 3's; the phone page at a true 375 by 812, and for sideways scroll at 320, 375 and
+768 (none), and for what fits at 375 by 667, 360 by 640 and 320 by 568, with the controller also at 667 by 375 and
+568 by 320. Games in its three looks, Classic Home and the top bar with music playing were pictured before and
+after at 1920 and at 1280 by 720: no label is cut off or runs outside its tile. Not on a TV across a room, and not
+on a Pi.
+
+**Checks:** `tests/test_box_ui_pass.py`, 15: eleven read the styles, four open Home and the phone page in a real
+browser. Thirteen fail on the version before this one.
+
+**Left as it is, with the numbers:** Over a bright part of a game's picture the clock's "PM" and one top tab drop
+to between 2.9:1 and 4.1:1 at their worst spot. In the Sofa theme a TV maker's second line is 3.9:1 while its tile is in focus. The tick on a
+setup step that is done is 3.9:1 in Pirate and 3.6:1 in Sofa (a tick, not a word; 9.3:1 in Street). An app with no
+icon of its own shows a white letter on a glossy tile: 4:1 to 5:1 over most of it, 1.4:1 where the gloss is. On
+the phone the five tab names and the controller's LS, RS, MOVE and LOOK are 11 px, and three grey labels are under
+4.5:1 at their worst spot (the pad's hint 4.2, "Back" 3.7, RB 4.5). Not measured: the time from a press to the
+screen (a Mac is not a Pi), the Wi-Fi and Bluetooth lists with entries in them, the on-screen keyboard, the sheets
+(the phone's code, a question before something is removed), the disc and sleep screens, the setup's later steps,
+the phone page's Wi-Fi list with networks in it, the page that looks for Sofa on the network, the short
+phones' fit with an Android phone's own font (measured with a Mac's), and the places that take Street's deeper
+pink by the same rule but were on no screen measured (the keyboard's Done key, the path in Files, a server's
+letter, the disc screen's buttons).
+
 ## 1.1.121
 
 **Games left on.** A game you leave without closing goes quiet: switch to another tab, or lock the phone, and its
