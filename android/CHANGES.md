@@ -29,8 +29,9 @@ Releases page as `firetv-<build>`. Sofa's own changes are in [../CHANGES.md](../
 - **OK on Skip Intro skips the intro.** It opened the player's controls instead, and the film played on.
 - **The highlight shows on every control.** Skip Intro is white with a pink line only when OK would press it, dark
   when not; the player's buttons and its time bar get a ring, white and pink, to be seen over any film; on the start page
-  a line goes all round what's picked, Connect too, whose highlight was its own colour. The controls and the times keep off the edge of the screen, and Skip Intro off
-  the time bar. The two skip buttons say 10 and 30 seconds, as the remote's keys do (they were 5 and 15).
+  a line goes all round what's picked, Connect too, whose highlight was its own colour. The controls and the times keep
+  off the edge of the screen, and Skip Intro off the time bar. The two skip buttons say 10 and 30 seconds, as the
+  remote's keys do (they were 5 and 15).
 - **The start page's small words can be read from the sofa:** the address of a Sofa it found, the example address and the
   lines round the fields were too dark (3.7, 3.8 and 1.5 to 1; now 6.5, 6.5 and 4.2). Its spinner stands still on a TV
   set to remove animations, and a TV that reads its screen out reads its problems and the channel's name.
