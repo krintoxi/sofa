@@ -215,6 +215,7 @@ def mpv_cache(memory=None):
 MAX_APP_TABS = int(os.environ.get("SOFA_BOX_MAX_TABS") or
                    (2 if memory_mb() <= 1100 else 3 if memory_mb() <= 2200 else 4 if memory_mb() <= 4500 else 6))
 KEEP_AWAKE = ("sofa",)                 # never frozen: Sofa listens for the phone's "Play on"
+MUSIC_KEPT = 600                       # seconds an app stays open after a press of the mini player's buttons (paused: Play finds it)
 # What a report keeps of the pages (Browser.notes): their errors, and what their video players say: which decoder
 # plays (the Pi's own, or the processor), and why one stopped.
 ROUTINE = re.compile(r'"event":\s*"k(Ended|Seek|Play|Pause|PipelineStateChange|BufferingStateChanged)"')
@@ -240,6 +241,9 @@ PLAYING_JS = ("(window.__sofaSound ? window.__sofaSound.playing() : false) || "
 HEARD_JS = "JSON.stringify({playing: !!(%s), sound: window.__sofaSound ? window.__sofaSound.stats() : null})" % PLAYING_JS
 NOW_JS = "JSON.stringify(window.__sofaSound && window.__sofaSound.now ? window.__sofaSound.now() : null)"
 ACT_JS = "!!(window.__sofaSound && window.__sofaSound.act && window.__sofaSound.act(%s))"
+OWN_JS = "!!(window.__sofaSound && window.__sofaSound.own && window.__sofaSound.own())"
+CARD_JS = "!!(window.__sofaBoxNow && window.__sofaBoxNow(%s, %s))"       # (in the box's own world of the page: home/inject.js)
+CARD_KEYS = ("name", "title", "artist", "playing", "can", "t", "d", "color")
 MUSIC_ACTS = ("play", "pause", "nexttrack", "previoustrack")
 # In every app's page, before its own scripts. A music app often plays through a player that is not on the page, or
 # through Web Audio (counted only on a page that says what it plays, so a game still sleeps behind Home): the box
@@ -300,13 +304,35 @@ SOUND_PROBE = r"""(function () {
     },
     stats: function () { return { waits: heard.waits, longest: heard.longest, stalls: heard.stalls, errors: heard.errors, started: heard.started }; },
     now: function () {
-      var ms = navigator.mediaSession, md = ms && ms.metadata, art = null;
-      try { if (md && md.artwork && md.artwork.length) art = md.artwork[md.artwork.length - 1].src; } catch (e) {}
+      var ms = navigator.mediaSession, md = ms && ms.metadata, art = null, small = null, least = 1e9;
+      try {
+        if (md && md.artwork && md.artwork.length) {
+          art = md.artwork[md.artwork.length - 1].src;
+          md.artwork.forEach(function (a) {              // (for the card over a page: the smallest that still fills it)
+            var w = parseInt(String(a.sizes || "").split(/[x ]/i)[0], 10);
+            if (w >= 96 && w < least) { least = w; small = a.src; }
+          });
+        }
+      } catch (e) {}
       var can = Object.keys(handlers).filter(function (k) { return handlers[k]; });
       return { started: heard.started, said: !!md, playing: this.playing(), title: (md && md.title) || "", artist: (md && md.artist) || "",
-               album: (md && md.album) || "", art: art, can: can,
+               album: (md && md.album) || "", art: art, art_small: small || art, can: can,
                t: last && isFinite(last.currentTime) ? Math.round(last.currentTime) : null,
                d: last && isFinite(last.duration) ? Math.round(last.duration) : null };
+    },
+    // A player of its own: a video, or a programme a minute long or more (or with no end: a live one), that this page
+    // has played, playing or paused. The remote's music keys are this page's then, not the music's behind it. A game's
+    // sounds are short, or made with Web Audio: not one.
+    own: function () {
+      var is = false, look = function (m) {
+        try {
+          if (m.muted || !(m.currentTime > 0 || !m.paused)) return;
+          if (m.tagName === "VIDEO" || !isFinite(m.duration) || m.duration >= 60) is = true;
+        } catch (e) {}
+      };
+      players.forEach(look);
+      try { [].forEach.call(document.querySelectorAll("video, audio"), look); } catch (e) {}   // (one that started by itself)
+      return is;
     },
     act: function (name) {
       var h = handlers[name];
@@ -1519,6 +1545,12 @@ class Browser:
             self._remember_gone(self.tabs.pop(p.get("targetId"), None) or {})
         elif m in NOTED:
             self._note(m, p, msg.get("sessionId"))
+        elif m == "Runtime.executionContextCreated":                 # the box's own world of a page (the mini player's card)
+            c = p.get("context") or {}
+            if c.get("name") == "sofabox":
+                for t, tab in list(self.tabs.items()):
+                    if tab.get("session") == msg.get("sessionId") and (c.get("auxData") or {}).get("frameId") == t:
+                        tab["world"] = c.get("id")
         elif m.startswith("Runtime.") and m != "Runtime.bindingCalled":
             return                                                   # console messages and the like: not ours
         elif m == "Target.attachedToTarget" and p["targetInfo"]["type"] == "page":
@@ -1605,6 +1637,7 @@ class Browser:
                 self.call("Page.enable", {}, session)
                 ctx = self.call("Page.createIsolatedWorld", {"frameId": target, "worldName": "sofabox"}, session)
                 self.call("Runtime.evaluate", {"expression": bar, "contextId": ctx["executionContextId"]}, session)
+                tab.setdefault("world", ctx["executionContextId"])
             self.call("Runtime.runIfWaitingForDebugger", {}, session)
         except OSError:
             pass
@@ -1681,8 +1714,9 @@ class Browser:
             try:
                 playing = self.heard(tab)
                 if not playing and getattr(self, "front", None) != t:
+                    kept = self._kept(tab)               # (paused music: the mini player keeps it while its app sleeps)
                     self.call("Page.setWebLifecycleState", {"state": "frozen"}, tab["session"], timeout=3)
-                    tab.update(frozen=True, frozen_at=time.time(), frozen_behind=self.tabs.get(front, {}).get("app"))
+                    tab.update(frozen=True, frozen_at=time.time(), frozen_behind=self.tabs.get(front, {}).get("app"), now=kept)
                     if getattr(self, "front", None) == t:        # (brought in front meanwhile: awake again at once)
                         self.call("Page.setWebLifecycleState", {"state": "active"}, tab["session"], timeout=3)
                         tab["frozen"] = False
@@ -1721,20 +1755,39 @@ class Browser:
                 h.get("errors", 0), h.get("at", "?")))
         return out
 
+    def _now_of(self, tab):
+        """What a page says it's playing, or None when it has played nothing (a muted preview that played and stopped
+        isn't music)."""
+        try:
+            got = json.loads(self.call("Runtime.evaluate", {"expression": NOW_JS, "returnByValue": True}, tab["session"],
+                                       timeout=2).get("result", {}).get("value") or "null")
+        except (OSError, ValueError, TypeError):
+            return None
+        if not isinstance(got, dict) or not got.get("started") or not (got.get("playing") or got.get("said")):
+            return None
+        return got
+
+    def _kept(self, tab):
+        """What the mini player keeps of an app as it's put to sleep: the music it has paused, when that was done with
+        the mini player's own buttons a moment ago (the card, the remote, Home, a phone, or a video starting). An
+        app paused in its own page and left behind is forgotten as before."""
+        if time.time() - (tab.get("pressed") or 0) >= MUSIC_KEPT:
+            return None
+        got = self._now_of(tab)
+        return dict(got, playing=False) if got else None
+
     def now_playing(self):
         """The box's mini player: the app that's playing something you can hear (or played something last and is
         paused), what it says it's playing, and the buttons it has. None when nothing has played."""
         best = None
         for t, tab in list(self.tabs.items()):
-            if tab.get("app") in ("home", None) or tab.get("frozen") or not tab.get("session") or tab.get("passing"):
+            if tab.get("app") in ("home", None) or not tab.get("session") or tab.get("passing"):
                 continue
-            try:
-                got = json.loads(self.call("Runtime.evaluate", {"expression": NOW_JS, "returnByValue": True}, tab["session"],
-                                           timeout=2).get("result", {}).get("value") or "null")
-            except (OSError, ValueError, TypeError):
+            # (asleep, an app can't answer: what it had paused when it went to sleep is kept, so Play still finds it)
+            got = tab.get("now") if tab.get("frozen") else self._now_of(tab)
+            if not got:
                 continue
-            if not isinstance(got, dict) or not got.get("started") or not (got.get("playing") or got.get("said")):
-                continue                                 # (a muted preview played and stopped: not music)
+            got = dict(got)
             got.update(target=t, app=tab.get("app"), front=t == getattr(self, "front", None),
                        title=str(got.get("title") or tab.get("title") or "")[:200], used=tab.get("used") or 0)
             rank = (bool(got.get("playing")), got["used"])
@@ -1742,9 +1795,55 @@ class Browser:
                 best = got
         if best:
             best.pop("used", None)
-            if best.get("art") and not str(best["art"]).startswith(("https://", "http://", "data:image/")):
-                best["art"] = None
+            for k in ("art", "art_small"):
+                if best.get(k) and not str(best[k]).startswith(("https://", "http://", "data:image/")):
+                    best[k] = None
         return best
+
+    def now_card(self, now, **how):
+        """The mini player over the page in front (a web page, Sofa, an app, a game in the browser): a card at the top
+        right with the cover, the track and its buttons, drawn by the box's own script in the page (home/inject.js),
+        gone after a moment. `how`: secs, keys (the card takes the remote: left, right, OK, Back), did (the button just
+        pressed), look, lite, quiet (only tell the page's Sofa bar whether something plays). Not on Home, which shows
+        its own. True when the page drew it (or, quiet, when something plays)."""
+        t = getattr(self, "front", None)
+        tab = self.tabs.get(t) or {}
+        if not tab.get("session") or tab.get("app") in ("home", None):
+            return False
+        card = None
+        if now:
+            card = {k: now.get(k) for k in CARD_KEYS}
+            card["art"] = now.get("art_small") or now.get("art")
+            if card["art"] and not str(card["art"]).startswith(("https://", "http://", "data:image/")):
+                card["art"] = None
+        expression = CARD_JS % (json.dumps(card), json.dumps(how))
+        for again in (False, True):
+            ctx = tab.get("world")
+            try:
+                if ctx is None:                           # (not heard of yet: the page's world by its name)
+                    ctx = self.call("Page.createIsolatedWorld", {"frameId": t, "worldName": "sofabox"}, tab["session"],
+                                    timeout=3)["executionContextId"]
+                    tab["world"] = ctx
+                got = self.call("Runtime.evaluate", {"expression": expression, "contextId": ctx, "returnByValue": True},
+                                tab["session"], timeout=3)
+                return bool(got.get("result", {}).get("value"))
+            except (OSError, KeyError):
+                tab.pop("world", None)                    # (the page went on to another: its new world is asked for once)
+                if again:
+                    return False
+        return False
+
+    def own_player(self, target=None):
+        """Is the page in front a player of its own (a video, a long programme it played)? The remote's music keys
+        are its own then, not the music's behind it."""
+        tab = self.tabs.get(target or getattr(self, "front", None)) or {}
+        if not tab.get("session"):
+            return False
+        try:
+            return bool(self.call("Runtime.evaluate", {"expression": OWN_JS, "returnByValue": True}, tab["session"],
+                                  timeout=2).get("result", {}).get("value"))
+        except OSError:
+            return False
 
     def quiet_music(self, but=None):
         """A video is starting: the music an app plays pauses, so the two don't play at once. Not in the page the video
@@ -1765,8 +1864,12 @@ class Browser:
         tab = self.tabs.get(target) or {}
         if not tab.get("session"):
             raise ValueError("That app isn't open any more.")
+        if tab.get("frozen"):                            # (paused and asleep behind the page in front: awake to play again)
+            self.call("Page.setWebLifecycleState", {"state": "active"}, tab["session"], timeout=3)
+            tab["frozen"] = False
         got = self.call("Runtime.evaluate", {"expression": ACT_JS % json.dumps(act), "returnByValue": True,
                                              "userGesture": True}, tab["session"], timeout=3)
+        tab["pressed"] = time.time()                     # (tidy leaves it open a while: paused, it's a press away)
         return bool(got.get("result", {}).get("value"))
 
     def tidy(self, grace, now=None, wait=2.0):
@@ -1774,7 +1877,8 @@ class Browser:
         and its share of the graphics chip: its process is still there. So an app that has been out of sight for
         `grace` seconds is closed, and its process ends. Never the page in front, Home or Sofa, and never one that's
         playing something you can hear (music carries on behind Home). Opened again within `grace`, it's as it was
-        left. What was closed: [{"app", "left" (seconds out of sight), "before", "after" (MB of memory free)}]."""
+        left. Music paused from the mini player stays MUSIC_KEPT seconds after the press, so Play finds it; with a
+        `grace` of 0 (memory is short) it goes like the rest. What was closed: [{"app", "left" (seconds out of sight), "before", "after" (MB of memory free)}]."""
         now = now or time.time()
         front = getattr(self, "front", None)
         closed = []
@@ -1786,6 +1890,8 @@ class Browser:
                 continue
             if now - tab["left"] < grace:
                 continue
+            if grace and now - (tab.get("pressed") or 0) < max(grace, MUSIC_KEPT):
+                continue                                 # (paused from the mini player a moment ago: still a press away)
             if not tab.get("frozen"):                    # awake behind the page in front: it was playing. Is it still?
                 try:
                     if self.heard(tab):
@@ -1838,8 +1944,9 @@ class Browser:
                 continue
             if not tab.get("frozen"):
                 try:
+                    kept = self._kept(tab)
                     self.call("Page.setWebLifecycleState", {"state": "frozen"}, tab["session"], timeout=3)
-                    tab.update(frozen=True, frozen_at=time.time(), frozen_behind="a game")
+                    tab.update(frozen=True, frozen_at=time.time(), frozen_behind="a game", now=kept)
                 except OSError:
                     pass
         home = self.tab_of("home")
@@ -2178,9 +2285,21 @@ class Browser:
                 if tab.get("app") not in ("home", None) and not tab.get("passing")]
 
     def _make_room(self):
+        """One app too many for a new one: the one used longest ago closes. Not the one that's playing something you can
+        hear while another can go instead (the music carries on behind the page that's opening)."""
         apps = sorted((tab["used"], t) for t, tab in self.tabs.items() if tab.get("app") not in ("home", None))
         while len(apps) >= MAX_APP_TABS:
-            _, t = apps.pop(0)
+            at = 0
+            for i, (_, t) in enumerate(apps):
+                tab = self.tabs.get(t) or {}
+                try:
+                    if tab.get("session") and not tab.get("frozen") and self.heard(tab, timeout=2):
+                        continue
+                except OSError:
+                    pass
+                at = i
+                break
+            _, t = apps.pop(at)
             try:
                 self.close(t)
             except OSError:

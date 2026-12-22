@@ -9,6 +9,49 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.120
+
+**The mini player, over whatever is in front.** Music an app plays has carried on behind the browser, Sofa and the
+games since 1.1.70, but its buttons were on Home and the phone only: over anything else a new track was a line of
+words, and Play/Pause on the remote did nothing for the music. The owner asked for a small player that stays with
+the music everywhere.
+
+- **A card for a new track,** at the top right over the page in front: the cover, the track and who it's by, and how
+  far in. Four seconds, then gone. It takes nothing from the remote or from the page under it.
+- **The remote's music keys reach the music.** Play/Pause, Next and Previous (Rewind and Fast Forward on a remote
+  without those, as a Fire TV's) go to the app playing behind the page, and the card shows what the press did. A page
+  that uses those keys itself keeps them: Sofa's own player, a site playing a video or a long programme, a game.
+  In the box's own games they are always the game's: a controller's X and bumpers arrive as those keys. On any
+  other page a controller's X pauses and plays the music, and its bumpers change the track.
+- **From the Sofa bar.** While something plays, the bar (Menu) has **What's playing** next to Home. OK opens the card
+  with the remote: left and right change the track, OK pauses or plays, up opens the app, Back closes. A new track
+  said meanwhile leaves the remote with the card, and an answer that lands after Back doesn't take it again.
+- **Paused music is still there.** An app paused from the card goes to sleep like any app behind the page in front.
+  The box keeps what it had paused, and Play wakes it. Before, a paused app asleep was gone from the mini player
+  (Home's and the phone's too) until it was opened again, and a small box closed it with the other apps left
+  behind after half a minute. Now it stays ten minutes after the last press of its buttons, unless memory runs
+  short or a game takes the box.
+- **The app that plays isn't the one closed to make room.** Opening one page more than the box holds closed the
+  oldest, even when that was the music. Now the oldest that isn't playing goes.
+- **Three looks, following Home's icons** (Settings → Home screen → Icons): Glossy and the apps' own, Sticker and
+  Drawn, Phosphor and Pixel each have theirs. On a small box (the light look) the card has no shadow and doesn't
+  slide.
+- **What it costs.** Nothing of it is in a page until there's music to say. The card is made at its first showing,
+  in the box's own corner of the page, closed to the site and with its own style sheet: a site's styles and content
+  policy don't reach it, and a site that refuses the cover gets a note in its place. One cover at a time, the small
+  one, let go when the card goes. No timers while it's away, and no look at the music beyond the one every five
+  seconds that 1.1.70 has.
+- **Measured** with the box's agent and Chrome on a Mac (an M4, not a Pi): 835 presses and track changes in 25
+  minutes (new tracks, the remote's keys, the bar's card). The page under the card ended with what it began with:
+  95 nodes at rest before and 94 after, 15 listeners both times. Its script memory went from 0.96 to 1.06 MB, the
+  stand-in page's own record of the keys it got among it. The agent's memory didn't rise. `SOFA_SOAK_MIN=25` with
+  `tests/test_box_now_card.py` runs it again.
+- **Not yet:** over a game that runs outside the browser the phone remote still has the buttons, and Play/Pause
+  with a music site itself in front is that site's to answer.
+- **Not on a Pi yet.** Tried with the box's agent and Chrome on a Mac (`tests/test_box_now_card.py`) against a
+  stand-in music app: not with Edge Music itself, a TV's own remote (CEC) or a Fire TV remote's keys.
+
+
 ## 1.1.117
 
 **WYRD's people, with faces, hands and the work in them; and sets of three.** The delver and the bare-headed folk
