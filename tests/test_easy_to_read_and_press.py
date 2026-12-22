@@ -86,10 +86,11 @@ class OnAPhone(InABrowser):
     def test_a_finger_has_44_px(self):
         """(42 or more counted from the middle, which leaves out the middle itself and an edge's fraction)"""
         p = self.open("#/movies", width=375)
-        self.until("!!document.querySelector('.chips .chip')")
+        self.until("!!document.querySelector('.chips .chip') && !(document.querySelector('#splash') || { getClientRects: () => [] }).getClientRects().length")
         self.assertEqual(self.small(".chips .chip, #pageFilter, #view .btn, #searchBtn, #whoBtn"), [])
-        show = p.value("fetch('/api/library').then(r => r.json()).then(l => l.shows.find(s => s.title === 'Phone Row Show').id)")
-        p.value("location.hash = '#/show/' + encodeURIComponent(%r); 1" % show)
+        p.value("location.hash = '#/shows'; 1")
+        self.until("!!document.querySelector('#view .grid a[href^=\"#/show/\"]')")
+        p.value("location.hash = document.querySelector('#view .grid a[href^=\"#/show/\"]').getAttribute('href'); 1")
         self.until("!!document.querySelector('.episode .tick')")
         self.assertEqual(self.small(".tick, .ep-dl, .seasons button, #view .btn"), [])
         p.value("location.hash = '#/server/settings'; 1")
