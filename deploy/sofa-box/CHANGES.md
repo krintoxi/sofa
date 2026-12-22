@@ -9,6 +9,21 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.119
+
+**Sofa Shield: off means off, and it stays tidy for years.**
+
+- **Switched off while its weekly update was fetching**, the update put it back on a moment later. Off now wins, and
+  takes effect straight away instead of waiting for a list on its way. A box this already happened to puts itself
+  right at its next weekly update.
+- Letting a site through no longer waits for a list on its way either.
+- **An old list is fetched again.** If the box was offline when the weekly update came, it waited another week. Now a
+  list more than eight days old is asked for every six hours until it comes.
+- **Switched off at the wall half way through an update**, the box has its old hosts file or its new one, never half. A full
+  card leaves the old one too.
+- An update that's cut short leaves nothing for long, one that fetches nothing writes nothing to the card, and a list
+  far too long (over 60,000 sites; it's about 19,000) is left alone, because every program on the box reads all of it.
+
 ## 1.1.117
 
 **WYRD's people, with faces, hands and the work in them; and sets of three.** The delver and the bare-headed folk
