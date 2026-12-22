@@ -430,6 +430,8 @@ def playback(page, phone):
     if not 69 <= after <= 80:
         shot("failed")
         raise SystemExit("OK on Skip Intro went from %d s to %d s, not to the intro's end (70 s)" % (before, after))
+    key("DPAD_DOWN", pause=1)
+    shot("9-controls")
     leave_player(page, "the film")
     page.wait(lambda: page.js("window.__done"), seconds=15, said="the page told the film ended")
     say("   OK on Skip Intro: from %d s to %d s." % (before, after))

@@ -163,9 +163,9 @@ class PlayerActivity : Activity() {
         }
         skip = Button(this).apply {
             text = "Skip Intro"
-            // Gold when OK would press it; dark with a light line when it wouldn't.
+            // White with a pink line when OK would press it, as in Sofa's own player; dark with a light line when it wouldn't.
             val on = intArrayOf(android.R.attr.state_focused)
-            setTextColor(ColorStateList(arrayOf(on, intArrayOf()), intArrayOf(Color.parseColor("#1A1405"), Color.parseColor("#F5F1E8"))))
+            setTextColor(ColorStateList(arrayOf(on, intArrayOf()), intArrayOf(Color.parseColor("#0D0D10"), Color.parseColor("#F6F6F8"))))
             textSize = 20f
             isAllCaps = false
             stateListAnimator = null
@@ -175,8 +175,8 @@ class PlayerActivity : Activity() {
                 cornerRadius = dp(20).toFloat()
             }
             background = StateListDrawable().apply {
-                addState(on, shape("#F4B740", "#FFFFFF"))
-                addState(intArrayOf(), shape("#D90A0E1A", "#A7A9B4"))
+                addState(on, shape("#FFFFFF", "#FF2E88"))
+                addState(intArrayOf(), shape("#D90D0D10", "#9C9CA8"))
             }
             setPadding(dp(24), dp(10), dp(24), dp(10))
             visibility = View.GONE
@@ -411,9 +411,14 @@ class PlayerActivity : Activity() {
 
     // ---- the line of words over the picture: the channel, or where a skip went ----
 
-    private val ring by lazy { GradientDrawable().apply { setColor(Color.TRANSPARENT); setStroke(dp(3), Color.parseColor("#F4B740")) } }
+    /** White outside and pink inside: Sofa's pink alone is too faint over a bright film (1.6 to 1; white is 5.7). */
+    private val rings by lazy {
+        listOf("#FFFFFF" to 2, "#FF2E88" to 3).map { (color, wide) ->
+            GradientDrawable().apply { setColor(Color.TRANSPARENT); setStroke(dp(wide), Color.parseColor(color)) }
+        }
+    }
 
-    /** The player's controls, seen from across a room: a gold ring round the one OK would press (Android's own is a thin
+    /** The player's controls, seen from across a room: a ring round the one OK would press (Android's own is a thin
      *  line), and nothing at the very edge, which some TVs cut off. */
     private fun controlsForTv() {
         fun plain(v: View) {
@@ -422,12 +427,15 @@ class PlayerActivity : Activity() {
         }
         plain(view)
         view.viewTreeObserver.addOnGlobalFocusChangeListener { from, to ->
-            from?.overlay?.remove(ring)
+            rings.forEach { from?.overlay?.remove(it) }
             if (to != null && to !== view && to !== skip) to.post {        // (after it has its size)
                 if (!to.isFocused) return@post
-                ring.setBounds(0, 0, to.width, to.height)
-                ring.cornerRadius = to.height / 2f
-                to.overlay.add(ring)
+                rings.forEachIndexed { i, ring ->
+                    val inside = dp(2) * i
+                    ring.setBounds(inside, inside, to.width - inside, to.height - inside)
+                    ring.cornerRadius = to.height / 2f - inside
+                    to.overlay.add(ring)
+                }
             }
         }
         view.findViewById<View>(androidx.media3.ui.R.id.exo_bottom_bar)?.setPadding(dp(32), 0, dp(32), 0)
@@ -440,11 +448,11 @@ class PlayerActivity : Activity() {
 
     private fun makeBanner(): LinearLayout {
         fun line(size: Float, color: String) = TextView(this).apply { textSize = size; setTextColor(Color.parseColor(color)); maxLines = 2 }
-        bannerTop = line(26f, "#F5F1E8")
-        bannerSub = line(17f, "#C9CBD6")
+        bannerTop = line(26f, "#F6F6F8")
+        bannerSub = line(17f, "#D5D5DC")
         banner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { setColor(Color.parseColor("#D90A0E1A")); cornerRadius = dp(14).toFloat() }
+            background = GradientDrawable().apply { setColor(Color.parseColor("#D90D0D10")); cornerRadius = dp(14).toFloat() }
             setPadding(dp(24), dp(14), dp(24), dp(14))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE    // (read out by a TV that reads its screen)
             visibility = View.GONE
