@@ -49,6 +49,7 @@ class LeftBehind(Folders):
         super().setUp()
         self.here, self.gone = tests.video(os.path.join(self.tmp, "v", "Here.mkv")), tests.video(os.path.join(self.tmp, "v", "Gone.mkv"))
         self.made = {}
+        store.ex("DELETE FROM probes")               # (the tests' own database: what other tests read is gone as well)
         for path in (self.here, self.gone):
             sheets = os.path.join(trickplay.CACHE, trickplay._key(path))
             write(os.path.join(sheets, "sheet000.jpg"), 1000)
