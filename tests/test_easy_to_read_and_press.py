@@ -86,14 +86,14 @@ class OnAPhone(InABrowser):
     def test_a_finger_has_44_px(self):
         """(42 or more counted from the middle, which leaves out the middle itself and an edge's fraction)"""
         p = self.open("#/movies", width=375)
-        self.until("document.querySelector('.chips .chip')")
+        self.until("!!document.querySelector('.chips .chip')")
         self.assertEqual(self.small(".chips .chip, #pageFilter, #view .btn, #searchBtn, #whoBtn"), [])
         show = p.value("fetch('/api/library').then(r => r.json()).then(l => l.shows.find(s => s.title === 'Phone Row Show').id)")
         p.value("location.hash = '#/show/' + encodeURIComponent(%r); 1" % show)
-        self.until("document.querySelector('.episode .tick')")
+        self.until("!!document.querySelector('.episode .tick')")
         self.assertEqual(self.small(".tick, .ep-dl, .seasons button, #view .btn"), [])
         p.value("location.hash = '#/server/settings'; 1")
-        self.until("document.querySelector('.srv-tabs button') && document.querySelector('.switch')")
+        self.until("!!document.querySelector('.srv-tabs button') && !!document.querySelector('.switch')")
         self.assertEqual(self.small(".srv-tabs button, .switch, .mini, .mini-select, .key-row input"), [])
         self.assertLessEqual(p.value("document.documentElement.scrollWidth - innerWidth"), 0)
 
@@ -104,7 +104,7 @@ class OnAPhone(InABrowser):
         self.assertEqual(p.value(small), [])
         for where in ("people", "settings"):
             p.value("location.hash = '#/server/%s'; 1" % where)
-            self.until("document.querySelector('#view input')")
+            self.until("!!document.querySelector('#view input')")
             self.assertEqual(p.value(small), [], where)
 
     def test_tv_mode_keeps_its_own_sizes(self):
@@ -118,7 +118,7 @@ class OnAPhone(InABrowser):
 
     def test_every_list_to_choose_from_has_a_name(self):
         p = self.open("#/server/settings")
-        self.until("document.querySelector('#view select')")
+        self.until("!!document.querySelector('#view select')")
         self.assertEqual(p.value("[...document.querySelectorAll('#view select')].filter(e => !e.getAttribute('aria-label') && !(e.labels && e.labels.length))"
                                  ".map(e => e.dataset.settingSelect || e.id)"), [])
 
