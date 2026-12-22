@@ -28,14 +28,15 @@
      demo     it plays itself (#demo; a key is pressed first, so there is sound)
      title    its title screen, left alone
      pause    in play, then Start, then left alone
-     hidden   in play, then another page in front of it: its loop stops, and its sound has to as well
+     hidden   in play, then another page in front of it: its loop stops, and its sound has to as well; then back to
+              it: both go on
    Some forty times a run the garbage is collected and what's left is read: script memory, page nodes, listeners, sound
    nodes, WebGL buffers and textures not given back and their bytes, bytes kept in localStorage, the memory of Chrome's page and
    GPU processes, and how much of a processor core the page used. The first fifth (two minutes at least, of a run of
    eight or more) is left out: a game is still being compiled and filling its pools. Something "grows" when its lowest
    reading in the last third is above its highest in the first third and the line through all of them adds more in an
-   hour than GROWS allows below (a process's memory only in a run of eight minutes or more: it settles slowly). It exits 1 when something grows, or a hidden page's sound runs on. A run says what
-   happened in its own minutes, not in weeks.
+   hour than GROWS allows below (a process's memory only in a run of eight minutes or more: it settles slowly). It exits 1 when something grows, a hidden page's sound runs on, or a page doesn't come
+   back. A run says what happened in its own minutes, not in weeks.
 
    Needs node and Chrome, as the benches do. */
 import http from "node:http";
@@ -250,11 +251,11 @@ async function longRun(game, as) {
   let cover = null;
   try {
     await c.send("Performance.enable"); await c.send("HeapProfiler.enable");
-    await P.go(as === "demo" ? "#demo" : "#test"); await key("Shift");       // (a key: the sound may start)
+    await P.go(as === "demo" ? "#demo" : "#test"); await key("ArrowLeft");   // (a key: the sound may start)
     if (as === "play" || as === "pause" || as === "hidden") await P.enter();
     if (as === "play") await ev("__vp.plug(0); __vp.plug(1)");
     if (as === "pause") { await ev("__vp.plug(0)"); await sleep(400); await P.btn(9); await sleep(800); }
-    if (as === "hidden") { await sleep(3000); cover = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })).json(); await sleep(1500); if (!(await ev("document.hidden"))) row.notes.push("driver: the page isn't hidden"); }
+    if (as === "hidden") { await key("ArrowLeft"); await sleep(3000); if (!(await ev("__acs.some(a => a.state === 'running')"))) row.notes.push("driver: no sound to go quiet"); cover = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })).json(); await sleep(1500); if (!(await ev("document.hidden"))) row.notes.push("driver: the page isn't hidden"); }
     const pid = await ev("0").then(async () => { const all = (await browser.send("SystemInfo.getProcessInfo")).processInfo; return { all: all.filter(q => q.type === "renderer").map(q => q.id), gpu: (all.find(q => /gpu/i.test(q.type)) || {}).id }; });
     const t0 = Date.now(), every = Math.max(4000, MINS * 60000 / 40), skip = MINS >= 8 ? Math.max(120000, MINS * 12000) : MINS * 12000;
     let next = t0, cpuAt = null;
@@ -279,7 +280,14 @@ async function longRun(game, as) {
         else { await ev(`__vp.axis(0, ${(Math.random() * 2 - 1).toFixed(2)}, ${n}); __vp.axis(1, ${(Math.random() * 2 - 1).toFixed(2)}, ${n})`); await sleep(100 + rnd(300)); }
       } else await sleep(500);
     }
-    if (as !== "hidden") { const s = await c.send("Page.captureScreenshot", { format: "jpeg", quality: 60 }); fs.writeFileSync(path.join(OUT, `${game}-long-${as}.jpg`), Buffer.from(s.data, "base64")); }
+    let back = null;
+    if (cover) {                                      // and back to it: it draws and sounds again
+      await fetch(`http://127.0.0.1:${port}/json/close/${cover.id}`); cover = null; await fetch(`http://127.0.0.1:${port}/json/activate/${P.tab.id}`); await sleep(1500);
+      const look = () => ev("JSON.stringify([__frames, __acs.map(a => a.currentTime)[0] || 0, __acs.length])").then(JSON.parse), a = await look(); await sleep(1500); const b = await look();
+      back = { frames: b[0] - a[0], sound: +(b[1] - a[1]).toFixed(1) };
+      if (back.frames < 5) row.notes.push("back in front, it doesn't draw"); if (b[2] && back.sound < 0.5) row.notes.push("back in front, its sound stays off");
+    }
+    { const s = await c.send("Page.captureScreenshot", { format: "jpeg", quality: 60 }); fs.writeFileSync(path.join(OUT, `${game}-long-${as}.jpg`), Buffer.from(s.data, "base64")); }
     // what grew: the line through the readings after the start, and the last third against the first
     const S = row.samples.filter(x => !x.warm), third = Math.max(1, Math.floor(S.length / 3)); row.grows = []; row.ends = {};
     for (const k in GROWS) {

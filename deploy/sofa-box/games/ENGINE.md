@@ -1174,11 +1174,14 @@ once outside the game, kept the boards that have a way to clear them, and the ga
   uses closures and small arrays; the frame's own drawing makes none): the next thing to bring down.
 - **`node tools/games-play.mjs`**, the play check, plays every game the ways a box's players do, looking for what
   breaks rather than timing it: at a TV's size the keys pressed at random, then the phone controllers of Box 1.1.108
-  (pads called "Sofa phone controller N"), one, then three more joining while one holds a button, and one taken away
-  mid-press and brought back; at a phone's size (`--sizes tv,phone,upright,tablet`) the game's own touch controls and
+  (pads called "Sofa phone controller N"), one, then three more joining while one holds a button, and the second taken away
+  mid-press and brought back, which has to be the same player again; at a phone's size (`--sizes tv,phone,upright,tablet`) the game's own touch controls and
   taps. Each game is brought into play first through its `#test` hooks, and what it kept is read the way the Games
   page reads it (`games/shelf.js`) before and after the page is opened afresh. A line a game and size, a picture at
   each step (`--out`), and it exits 1 when a game said an error. Its frames a second are this computer's.
+  `--mins 40 --as play,demo,title,pause,hidden` leaves a game running instead, each way for that long, and says what
+  grew: script memory after its garbage is collected, page nodes, listeners, sound nodes, WebGL buffers and textures
+  not given back, what's kept in localStorage, Chrome's own processes. Run it on a new game before it's called done.
 - **On a real box** the measure is the games check (below), and what a game says when it's left: both now go to the
   console as errors, which is what the box keeps of a page for "Send a report" (lines starting `Graphics check:`,
   `Games check:` and `<game> ran:`). So does a game's handler that fails inside `pad.js` (`pad.js: a game's handler
