@@ -112,12 +112,15 @@ function saveLook(key, value) {
 const ACCENTS = ["#F4B740", "#FF8A3D", "#E5484D", "#FF5CA8", "#C792FF", "#8B8CFF", "#4DA3FF", "#3CC8D8", "#2EC4A6", "#8BD46E", "#D7E35A", "#EDEFF6"];
 function applyAccent(hex) {
   const st = document.documentElement.style;
-  if (!/^#[0-9a-f]{6}$/i.test(hex || "")) { ["--amber", "--accent-rgb", "--amber-hi", "--amber-ink"].forEach(k => st.removeProperty(k)); return; }
+  if (!/^#[0-9a-f]{6}$/i.test(hex || "")) { ["--amber", "--accent-rgb", "--amber-hi", "--amber-ink", "--fill", "--fill-hi"].forEach(k => st.removeProperty(k)); return; }
   const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255];
   const hi = c.map(v => Math.min(255, Math.round(v + (255 - v) * 0.18)));
-  const light = (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) > 150;
+  // (words on it: whichever reads better, worked out as the eye sees it: white on the lighter pinks and blues was 2.9:1)
+  const lum = [0.2126, 0.7152, 0.0722].reduce((n, w, i) => { const v = c[i] / 255; return n + w * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); }, 0);
+  const light = lum > 0.193;
   st.setProperty("--amber", hex); st.setProperty("--accent-rgb", c.join(","));
   st.setProperty("--amber-hi", "rgb(" + hi.join(",") + ")"); st.setProperty("--amber-ink", light ? "#1A1300" : "#FFFFFF");
+  st.setProperty("--fill", hex); st.setProperty("--fill-hi", "rgb(" + hi.join(",") + ")");
 }
 // Animations: lively (everything), calm (no drifting, no rows sliding in), off.
 function applyMotion(m) {
@@ -857,6 +860,8 @@ document.addEventListener("click", e => {
     toast(yes ? `${name} can sign in now.` : `${name}'s request is turned down.`);
   });
 });
+// By keyboard, the menu's dozen links are one press to pass on every page.
+$("#skip").addEventListener("click", () => { $("#view").focus({ preventScroll: true }); $("#view").scrollIntoView(); });
 document.addEventListener("click", e => { if (e.target.closest("[data-home-edit]")) { if (document.querySelector(".dialog-scrim")) history.back(); setTimeout(homeDialog, 60); } });
 /* ---------- Sofa's Fire TV app ----------
    In Silk on a Fire TV: "Install the Sofa app". Sofa keeps the app on its computer and installs it on this
@@ -4253,7 +4258,7 @@ function srvConvert(d) {
     ${srvAhead(d.ahead)}
     <div class="panel"><h2>Live conversion</h2><p class="hint">For files that haven't been converted yet.</p>
       <div class="toggle"><div><b>At the same time</b><span>How many people can watch converted video at once. ${c.hardware ? "A graphics chip's encoder handles 3 or 4 easily." : "Each one uses a processor core."}</span></div>
-        <select class="mini-select" data-setting-select="max_transcodes">${[1, 2, 3, 4, 6].map(n => `<option value="${n}"${+d.settings.max_transcodes === n ? " selected" : ""}>${n}</option>`).join("")}</select></div></div>
+        <select class="mini-select" data-setting-select="max_transcodes" aria-label="At the same time">${[1, 2, 3, 4, 6].map(n => `<option value="${n}"${+d.settings.max_transcodes === n ? " selected" : ""}>${n}</option>`).join("")}</select></div></div>
     <div class="panel wide"><h2>Queue</h2><ul class="list">${rows || `<li class="empty-row">Nothing queued.</li>`}</ul></div>
   </div>`;
 }
@@ -4717,7 +4722,7 @@ function srvSettings(d) {
       <form class="key-form" data-name-form="1"><div><b>Name</b><span>What TVs and the browser tab call it.</span></div>
         <div class="key-row"><input name="v" value="${esc(s.name)}" maxlength="40" aria-label="Server name"><button class="mini" type="submit">Save</button></div></form>
       <div class="toggle"><div><b>Look</b><span>The theme every device starts with. Each person can still pick their own with the Theme button at the top.</span></div>
-        <select class="mini-select" data-setting-select="theme">${THEMES.map(t => `<option value="${t[0]}"${st.theme === t[0] ? " selected" : ""}>${t[1]}</option>`).join("")}</select></div>
+        <select class="mini-select" data-setting-select="theme" aria-label="Theme">${THEMES.map(t => `<option value="${t[0]}"${st.theme === t[0] ? " selected" : ""}>${t[1]}</option>`).join("")}</select></div>
       ${d.awake === "unavailable" ? "" : srvSwitch("keep_awake", d.awake === "on", "Keep this computer awake", "So Sofa is always there when the TV asks. The computer won't go to sleep by itself while Sofa runs; its screen still turns off. On a Mac, also switch on System Settings → Energy → Start up automatically after a power failure.")}
       ${srvSwitch("dlna", s.dlna, "Share with TVs", "Lets Roku, Fire TV (VLC) and smart TVs at home browse without signing in. The Adult section is never shared this way.")}
       <div class="toggle"><div><b>Remote access</b><span>${s.remote === "public" ? "Accepting internet connections, over HTTPS only." : "Home network and Tailscale only."}</span></div>
