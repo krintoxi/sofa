@@ -2,7 +2,8 @@
 
 On the TV: the app the remote is on has a ring in the full look too (the box's own icons take none, so their tile takes
 it), nothing is written smaller than 23 px on a 1080p TV (.72rem), and an app that is on Home already keeps its
-"On Home" label at full strength. On the phone: every button is 44 px or more each way, the two fields have names, the
+"On Home" label at full strength. Words in the ink sit on a fill that carries them at 4.5:1 or more: in Street a deeper
+pink than the accent, which stays on the mark, the rings and the lines. On the phone: every button is 44 px or more each way, the two fields have names, the
 controller's MOVE and LOOK can be read, and "reduce motion" stills what is drawn after an element as well."""
 import json
 import os
@@ -30,6 +31,25 @@ def rule(css, selector):
     if not m:
         raise AssertionError("no rule for " + selector)
     return m.group(1)
+
+
+def contrast(a, b):
+    """WCAG's contrast between two colours, each (r, g, b) in 0 to 255."""
+    def lum(c):
+        r, g, bl = ((v / 12.92) if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in (x / 255 for x in c))
+        return 0.2126 * r + 0.7152 * g + 0.0722 * bl
+    hi, lo = sorted((lum(a), lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def colour(text):
+    """#rgb, #rrggbb or rgb(r, g, b) as (r, g, b)."""
+    text = text.strip()
+    if text.startswith("#"):
+        h = text[1:]
+        h = "".join(c * 2 for c in h) if len(h) == 3 else h
+        return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+    return tuple(int(float(v)) for v in re.findall(r"[\d.]+", text)[:3])
 
 
 def px(body, prop):
@@ -67,6 +87,23 @@ class HomeStyles(unittest.TestCase):
     def test_reduce_motion_is_honoured(self):
         self.assertIn("@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }",
                       self.css)
+
+    def test_words_in_the_ink_sit_on_the_fill(self):
+        """White on Street's pink is 3.5:1, so what carries words is a deeper pink; the other themes' fill is their accent."""
+        street = rule(self.css, ":root")
+        ink, fill, accent = (colour(re.search(r"%s:\s*(#[0-9A-Fa-f]{3,6})" % name, street).group(1)) for name in ("--a-ink", "--fill", "--a"))
+        self.assertGreaterEqual(contrast(ink, fill), 4.5)
+        self.assertLess(contrast(ink, accent), 4.5)                           # (why there is a fill at all)
+        for theme in ("terminal", "pirate", "sofa"):
+            body = rule(self.css, '[data-theme="%s"]' % theme)
+            self.assertIn("--fill: var(--a);", body, theme)                   # (or Street's pink would carry over)
+            ink, accent = (colour(re.search(r"%s:\s*(#[0-9A-Fa-f]{3,6})" % name, body).group(1)) for name in ("--a-ink", "--a"))
+            self.assertGreaterEqual(contrast(ink, accent), 4.5, theme)
+        rules = [m.group(0) for m in re.finditer(r"[^{}]+\{[^{}]*color: var\(--a-ink\)[^{}]*\}", self.css)]
+        self.assertGreaterEqual(len(rules), 16)
+        for r in rules:
+            self.assertNotRegex(r, r"background: var\(--a\)|var\(--a\) \d+%", r.strip()[:60])
+            self.assertIn("var(--fill)", r, r.strip()[:60])
 
 
 class PhoneStyles(unittest.TestCase):
@@ -197,6 +234,22 @@ class OnTheScreen(unittest.TestCase):
             low, who, rem = json.loads(p.value(SMALLEST))
             self.assertEqual(rem, 32, hash_)
             self.assertGreaterEqual(low, 23, "%s: %s" % (hash_, who))
+
+    def test_4_words_on_the_fill_can_be_read_in_every_theme(self):
+        p = self.tv("#/welcome")
+        self.until("!!document.querySelector('#view .btn.primary')")
+        look = ("(e => { const c = getComputedStyle(e); return JSON.stringify([c.backgroundColor, c.color,"
+                " getComputedStyle(document.documentElement).getPropertyValue('--a').trim()]); })(document.querySelector('#view .btn.primary'))")
+        for theme in ("street", "terminal", "pirate", "sofa"):
+            p.value("document.documentElement.dataset.theme = %s; 0" % json.dumps(theme))
+            time.sleep(0.4)                                                   # (a colour eases over)
+            fill, ink, accent = json.loads(p.value(look))
+            self.assertGreaterEqual(contrast(colour(fill), colour(ink)), 4.5, "%s: %s on %s" % (theme, ink, fill))
+            if theme == "street":
+                self.assertEqual(colour(fill), (222, 26, 114))
+                self.assertEqual(colour(accent), (255, 46, 136))              # the accent itself is as it was
+            else:
+                self.assertEqual(colour(fill), colour(accent), theme)        # the other themes: just as before
 
     def test_3_the_phones_buttons(self):
         p = self.page

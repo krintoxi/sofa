@@ -26,8 +26,13 @@ the phone page. What failed and had a plain fix is fixed here; nothing is restyl
   line under its name, a site's address, the clock's AM and PM, the "OK" beside a hint, the tags on the credits.
   Eighteen sizes in Home's styles are now .72rem; none is under it.
 - **"On Home" in the Store can be read.** An app that is on Home already was dimmed as a whole, its label with it
-  (3.4:1 to 4.8:1 by theme). The label now stays at full strength: 7.1:1 or more in Terminal, Pirate and Sofa. In
-  Street it is larger but no stronger (4.0:1): that is its white on pink, below.
+  (3.4:1 to 4.8:1 by theme). The label now stays at full strength: 7.1:1 or more in Terminal, Pirate and Sofa, and
+  5.2:1 in Street on its deeper pink (next).
+- **In Street, white words sit on a deeper pink.** White on Street's pink (#FF2E88) is 3.5:1, and words need 4.5:1:
+  the tab in focus, Start, "Easiest", a setup step's number, a game's first chip. What carries words is now #DE1A72,
+  the pink the web app uses under its white words, and each of those reads 4.7:1. The bright pink stays on the mark,
+  the rings, the lines, the bars and the glow. Terminal, Pirate and Sofa are as they were: their fill is their own
+  accent, and the Store in each is the same pixel for pixel.
 - **The phone remote: every button is 44 px or more each way.** Twelve were under: the power button (40), the Home
   Screen tip's close (33 by 39), Hide beside a Wi-Fi's key (38 high), "Something wrong? Send a report" (18 high),
   and on the controller the four small round buttons (42), LB and RB (40 high) and LS and RS (40). 41 buttons and
@@ -48,20 +53,21 @@ panes), the full look and the Pi 3's; the phone page at a true 375 by 812, and f
 after at 1920 and at 1280 by 720: no label is cut off or runs outside its tile. Not on a TV across a room, and not
 on a Pi.
 
-**Checks:** `tests/test_box_ui_pass.py`, 13: ten read the styles, three open Home and the phone page in a real
-browser. Eleven fail on the version before this one.
+**Checks:** `tests/test_box_ui_pass.py`, 15: eleven read the styles, four open Home and the phone page in a real
+browser. Thirteen fail on the version before this one.
 
-**Left as it is, with the numbers:** Street's white on its pink is 3.5:1 (the tab in focus, Start, "Easiest", a
-game's first chip, "On Home"): dark ink on the same pink is 5.5:1, and that is the owner's choice of look, not a
-fix. Over a bright part of a game's picture the clock's "PM" and one top tab drop to between 2.9:1 and 4.1:1 at
-their worst spot. In the Sofa theme a TV maker's second line is 3.9:1 while its tile is in focus. An app with no
+**Left as it is, with the numbers:** Over a bright part of a game's picture the clock's "PM" and one top tab drop
+to between 2.9:1 and 4.1:1 at their worst spot. In the Sofa theme a TV maker's second line is 3.9:1 while its tile is in focus. The tick on a
+setup step that is done is 3.9:1 in Pirate and 3.6:1 in Sofa (a tick, not a word; 9.3:1 in Street). An app with no
 icon of its own shows a white letter on a glossy tile: 4:1 to 5:1 over most of it, 1.4:1 where the gloss is. On
 the phone the five tab names and the controller's LS, RS, MOVE and LOOK are 11 px, and three grey labels are under
 4.5:1 at their worst spot (the pad's hint 4.2, "Back" 3.7, RB 4.5). Not measured: the time from a press to the
 screen (a Mac is not a Pi), the Wi-Fi and Bluetooth lists with entries in them, the on-screen keyboard, the sheets
 (the phone's code, a question before something is removed), the disc and sleep screens, the setup's later steps,
-the phone page's Wi-Fi list with networks in it, the page that looks for Sofa on the network, and the short
-phones' fit with an Android phone's own font (measured with a Mac's).
+the phone page's Wi-Fi list with networks in it, the page that looks for Sofa on the network, the short
+phones' fit with an Android phone's own font (measured with a Mac's), and the places that take Street's deeper
+pink by the same rule but were on no screen measured (the keyboard's Done key, the path in Files, a server's
+letter, the disc screen's buttons).
 
 
 ## 1.1.117
