@@ -13,7 +13,7 @@ What it proves, on a real Android TV system (the emulator's), with a Sofa runnin
    chip's, so HEVC, VP9 and 2160 lines);
 8. a film (the workflow's own test card, with English subtitles beside it) plays in Android's player from its page's
    Play: it moves, it has the subtitles, Sofa keeps its place every 10 seconds, and Back ends it there;
-9. Resume starts it where it was;
+9. Resume starts it where it was; OK on Skip Intro goes to the intro's end;
    Three quick presses of Right skip ahead three times;
 10. a video Android's player can't open is handed back to the page (`failed`), which plays it itself;
 11. Live TV (android/tv_air.py is the station): a channel picked on the page plays in Android's player, the remote's
@@ -417,6 +417,22 @@ def playback(page, phone):
             break
     page.wait(lambda: page.js("window.__done"), seconds=15, said="the page told the film ended")
     say("9. %r started it again at %d s." % (label, first))
+
+    # Skip Intro: OK on it goes to the intro's end.
+    page.js("window.__done = null; SofaNative.play(JSON.stringify({item: '', url: %s, start: 0, offset: 0, duration: 120, "
+            "subtitles: [], markers: [{kind: 'intro', start: 4, end: 70}]}))" % json.dumps(plan["url"]))
+    page.wait(player_up, seconds=30, said="Android's player, for Skip Intro")
+    page.wait(lambda: status().get("t", 0) >= 6, seconds=30, said="the intro")
+    shot("9-skip-intro")
+    before = status().get("t", 0)
+    key("DPAD_CENTER", pause=2)
+    after = status().get("t", 0)
+    if not 69 <= after <= 80:
+        shot("failed")
+        raise SystemExit("OK on Skip Intro went from %d s to %d s, not to the intro's end (70 s)" % (before, after))
+    leave_player(page, "the film")
+    page.wait(lambda: page.js("window.__done"), seconds=15, said="the page told the film ended")
+    say("   OK on Skip Intro: from %d s to %d s." % (before, after))
 
     # 10. A video Android's player can't open: the page is told it failed, and why, and plays it itself.
     page.js("window.__done = null; SofaNative.play(JSON.stringify({item: 'check-nothing', url: location.origin + "

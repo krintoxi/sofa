@@ -8,19 +8,22 @@
   h1 b { color: #F4B740; }
   p { color: #A7A9B4; margin: 0 0 18px; }
   .list { display: grid; gap: 12px; margin: 22px 0 30px; }
-  button, input { font: inherit; border-radius: 14px; border: 2px solid #2A3042; background: #151A28; color: #F5F1E8; padding: 16px 22px; text-align: left; }
-  button:focus, input:focus { outline: none; border-color: #F4B740; box-shadow: 0 0 0 4px rgba(244,183,64,.25); }
+  button, input { font: inherit; border-radius: 14px; border: 2px solid #6F7385; background: #151A28; color: #F5F1E8; padding: 16px 22px; text-align: left; }
+  input::placeholder { color: #A7A9B4; opacity: 1; }
+  /* The highlight, as on Sofa's TV pages: a line all round, away from the control, so a gold button has it too. */
+  button:focus, input:focus { outline: none; box-shadow: 0 0 0 4px #0A0E1A, 0 0 0 8px #F4B740; }
   .row { display: flex; gap: 12px; }
   input { flex: 1; }
   .connect { background: #F4B740; color: #1A1405; border-color: #F4B740; font-weight: 700; }
   .problem { color: #FF8A8A; min-height: 1.4em; }
   .spin { display: inline-block; width: 16px; height: 16px; border: 3px solid #2A3042; border-top-color: #F4B740; border-radius: 50%; animation: s 1s linear infinite; vertical-align: -2px; margin-right: 8px; }
   @keyframes s { to { transform: rotate(360deg); } }
-  small { color: #6F7385; }
+  small { color: #A7A9B4; }
+  @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 </style></head>
 <body><main>
   <h1><b>Sofa</b> for <span id="device">TV</span></h1>
-  <p class="problem" id="problem"></p>
+  <p class="problem" id="problem" role="alert"></p>
   <p id="looking"><span class="spin"></span>Looking for Sofa on your network…</p>
   <div class="list" id="list"></div>
   <p>Or type the Sofa computer's address (the Server page shows it):</p>
