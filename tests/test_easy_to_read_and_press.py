@@ -50,6 +50,15 @@ class EveryTheme(unittest.TestCase):
                 for under in ("ink", "slate", "slate-2"):
                     self.assertGreaterEqual(contrast(c[words], c[under]), 4.5, "%s: --%s on --%s" % (name, words, under))
 
+    def test_words_on_a_button_or_a_badge(self):
+        """White on Street's hot pink was 3.5:1, and on Cinema's red 3.9:1."""
+        for name, c in themes().items():
+            for under in ("fill", "fill-hi"):
+                self.assertGreaterEqual(contrast(c["amber-ink"], c[under]), 4.5, "%s: words on --%s" % (name, under))
+        for rule in re.findall(r"\{[^{}]*\}", CSS):
+            if "color: var(--amber-ink" in rule:
+                self.assertNotIn("background: var(--amber)", rule)
+
 
 class OnAPhone(InABrowser):
     @classmethod

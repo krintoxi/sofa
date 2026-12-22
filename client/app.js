@@ -112,7 +112,7 @@ function saveLook(key, value) {
 const ACCENTS = ["#F4B740", "#FF8A3D", "#E5484D", "#FF5CA8", "#C792FF", "#8B8CFF", "#4DA3FF", "#3CC8D8", "#2EC4A6", "#8BD46E", "#D7E35A", "#EDEFF6"];
 function applyAccent(hex) {
   const st = document.documentElement.style;
-  if (!/^#[0-9a-f]{6}$/i.test(hex || "")) { ["--amber", "--accent-rgb", "--amber-hi", "--amber-ink"].forEach(k => st.removeProperty(k)); return; }
+  if (!/^#[0-9a-f]{6}$/i.test(hex || "")) { ["--amber", "--accent-rgb", "--amber-hi", "--amber-ink", "--fill", "--fill-hi"].forEach(k => st.removeProperty(k)); return; }
   const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255];
   const hi = c.map(v => Math.min(255, Math.round(v + (255 - v) * 0.18)));
   // (words on it: whichever reads better, worked out as the eye sees it: white on the lighter pinks and blues was 2.9:1)
@@ -120,6 +120,7 @@ function applyAccent(hex) {
   const light = lum > 0.193;
   st.setProperty("--amber", hex); st.setProperty("--accent-rgb", c.join(","));
   st.setProperty("--amber-hi", "rgb(" + hi.join(",") + ")"); st.setProperty("--amber-ink", light ? "#1A1300" : "#FFFFFF");
+  st.setProperty("--fill", hex); st.setProperty("--fill-hi", "rgb(" + hi.join(",") + ")");
 }
 // Animations: lively (everything), calm (no drifting, no rows sliding in), off.
 function applyMotion(m) {
