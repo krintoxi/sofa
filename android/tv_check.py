@@ -233,7 +233,7 @@ def steps(phone, me):
     adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LEANBACK_LAUNCHER", "-n", ACTIVITY)
     time.sleep(4)
     page = Page()
-    page.wait(lambda: "Sofa for Google TV" in page.text(), said="the start page")
+    page.wait(lambda: "sofa for google tv" in page.text().lower(), said="the start page")
     shot("1-start")
     say("2. It opens on its start page: %r, the highlight on %r." % (page.text().split("\n")[0], page.focused()))
 
