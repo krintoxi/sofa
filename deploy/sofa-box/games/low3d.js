@@ -3777,6 +3777,7 @@ Synth.prototype = {
     this.volume(this.vol.music, this.vol.sound);
     // a page nobody sees (another tab, a phone locked or put away) goes quiet: its loop has stopped, but a tune's timer
     // and an engine's drone would play on, and a sound context left running keeps a processor awake
+    // (held to by tools/games-play.mjs --mins 1 --as hidden)
     document.addEventListener("visibilitychange", () => { if (document.hidden) { if (ac.state === "running") ac.suspend().catch(() => {}); } else this.wake(); });
   },
   wake() { const r = this.ac.resume(); if (r && r.catch) r.catch(() => {}); },   // (refused until a press: start() asks again)
