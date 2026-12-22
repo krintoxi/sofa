@@ -1867,6 +1867,26 @@ def page_message(msg, target, tab):
             history.visit(msg.get("url"), msg.get("title"), msg.get("icon"))
     elif a == "video":                                     # a page started a video you can hear: the music pauses
         quiet_music(target)
+    elif a == "media":                                     # a music key the page left alone: for the music behind it
+        if target == getattr(browser, "front", None):
+            media_key(str(msg.get("k") or ""), target)
+    elif a == "music":                                     # a button of the card while it has the remote
+        if target == getattr(browser, "front", None):
+            act = str(msg.get("act") or "")
+            if act == "open":
+                try:
+                    music("open")
+                except (OSError, ValueError):
+                    now_card(None, keys=True)
+            else:
+                turn = msg.get("turn")
+                media_key(act, target, keys=True, turn=turn if isinstance(turn, int) else None)
+    elif a == "now":                                       # the page's Sofa bar opened (is something playing?), or its
+        if target == getattr(browser, "front", None):      # button was pressed (the card, with the remote)
+            v = now_playing(fresh=bool(msg.get("keys")))
+            if v and v.get("front"):
+                v = None                                   # (this page is the one playing: it has its own buttons)
+            now_card(v, **({"keys": True, "secs": 8} if msg.get("keys") else {"quiet": True}))
     elif a == "home":
         go_home()
     elif a == "close" and target:
@@ -2084,9 +2104,40 @@ def leave_after():
 _now = {"at": -1e9, "value": None, "said": None}
 
 
+NOW_LOOKS = {"sticker": "tape", "drawn": "tape", "phosphor": "signal", "pixel": "signal"}     # (Glossy, the apps' own: deck)
+
+
+def now_look():
+    """The mini player's card over a page, in the look of Home's icons (Settings → Home screen → Icons): Deck with
+    Glossy and the apps' own, Tape with Sticker and Drawn, Signal with Phosphor and Pixel. (SOFA_BOX_NOW_LOOK sets it.)"""
+    asked = os.environ.get("SOFA_BOX_NOW_LOOK")
+    if asked in ("deck", "tape", "signal"):
+        return asked
+    return NOW_LOOKS.get(settings().get("icon_style") or "glossy", "deck")
+
+
+def now_card(v, **how):
+    """The mini player's card over the page in front (boxos.Browser.now_card), in the box's look. Not over a video, and
+    not when the box rests. Where it can't be drawn (Home, which has its own in the top bar; a page the box's script
+    isn't in) the line of words there was before is said, unless the card was only asked about (quiet)."""
+    if not (browser and browser.connected()) or asleep["on"] or playing():
+        return False
+    try:
+        if browser.now_card(v, look=now_look(), lite=light(), **how):
+            return True
+    except Exception:                                       # (a page that went away while it was asked)
+        pass
+    if v and v.get("title") and not how.get("quiet"):
+        try:
+            browser.hud("\u266a " + v["title"] + (" \u00b7 " + v["artist"] if v.get("artist") else ""))
+        except OSError:
+            pass
+    return False
+
+
 def now_line():
-    """A new track in an app behind what's in front (a web page, Sofa, a game in the browser): a moment's word over
-    it, as a TV's own banner (the mini player's pop-up). Not over a video, and not when the box rests."""
+    """A new track in an app behind what's in front (a web page, Sofa, a game in the browser): the mini player's card
+    over it for a moment, as a TV's own banner. Not over a video, and not when the box rests."""
     if not (browser and browser.connected()) or asleep["on"] or playing():
         return
     v = now_playing()
@@ -2098,7 +2149,50 @@ def now_line():
         first = _now["said"] is None or _now["said"][0] != said[0]
         _now["said"] = said
         if not first or browser.front_app() != "home":     # (Home shows it itself)
-            browser.hud("\u266a " + title + (" \u00b7 " + v["artist"] if v.get("artist") else ""))
+            now_card(v, secs=4)
+
+
+MEDIA_KEYS = ("toggle", "play", "pause", "nexttrack", "previoustrack")
+_media = {"lock": threading.Lock()}
+
+
+def media_key(k, target=None, keys=False, turn=None):
+    """A music key on the remote (Play/Pause, Next, Previous; Rewind and Fast Forward on a remote without those) that
+    the page in front left alone, or a button of the card while it has the remote: it's for the music an app plays
+    behind that page. The app's own button is pressed and the card says what came of it. Never when the page in front
+    is the one playing, or is a player of its own (a video, a long programme: the key is that page's), or one of the
+    box's own games (the controller daemon sends a controller's X and bumpers as these keys, and in a game they're the
+    game's), and never over a video in the box's player (the key doesn't come here then). `turn`: the card's turn with the remote the press
+    was made in (the page counts them: an answer that comes after Back closed the card doesn't take the remote again).
+    What was done: None, or the button pressed."""
+    if k not in MEDIA_KEYS or not (browser and browser.connected()) or asleep["on"] or playing():
+        return None
+    if not keys and "/box/games/" in (browser.front_url() or ""):
+        return None                                         # (a controller's X and bumpers come as these keys: the game's)
+    how = {} if turn is None else {"turn": turn}
+    with _media["lock"]:                                    # (one press at a time: a second one sees what the first did)
+        v = now_playing(fresh=True)
+        if not v or v.get("front"):
+            return None
+        if not keys and browser.own_player(target):
+            return None
+        act = ("pause" if v.get("playing") else "play") if k == "toggle" else k
+        can = v.get("can") or []
+        if act in ("nexttrack", "previoustrack") and act not in can:
+            now_card(v, secs=4, keys=keys, **how)           # (an app with no such button: the card shows it has none)
+            return None
+        try:
+            done = browser.music(v["target"], act)
+        except (OSError, ValueError):
+            done = False
+        _now["at"] = -1e9
+        if done:
+            time.sleep(0.25)                                # (the app's own time to start, stop or change the track)
+        v = now_playing(fresh=True) or v
+        if v.get("title"):
+            _now["said"] = (v.get("app"), v.get("title"), v.get("artist"))    # (said here: not again by the watch)
+        now_card(v, secs=8 if keys else 4, keys=keys, did=act if done else None, **how)
+        return act if done else None
 _now_lock = threading.Lock()
 
 
