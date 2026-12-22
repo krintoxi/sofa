@@ -3,9 +3,12 @@ package uk.edgeventure.sofa
 import android.app.Activity
 import android.app.ActivityManager
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -13,6 +16,7 @@ import android.os.SystemClock
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -140,6 +144,9 @@ class PlayerActivity : Activity() {
         player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(signedIn))
             .setLoadControl(DefaultLoadControl.Builder().setTargetBufferBytes(Rules.bufferBytes(heap)).build())
+            // (what the controls' own two buttons do and say: the same as the remote's keys, seekBy below)
+            .setSeekBackIncrementMs(10_000)
+            .setSeekForwardIncrementMs(30_000)
             .build()
 
         view = PlayerView(this)
@@ -156,20 +163,32 @@ class PlayerActivity : Activity() {
         }
         skip = Button(this).apply {
             text = "Skip Intro"
-            setTextColor(Color.parseColor("#1A1405"))
+            // Gold when OK would press it; dark with a light line when it wouldn't.
+            val on = intArrayOf(android.R.attr.state_focused)
+            setTextColor(ColorStateList(arrayOf(on, intArrayOf()), intArrayOf(Color.parseColor("#1A1405"), Color.parseColor("#F5F1E8"))))
             textSize = 20f
             isAllCaps = false
-            background = GradientDrawable().apply { setColor(Color.parseColor("#F4B740")); cornerRadius = 40f }
-            setPadding(48, 20, 48, 20)
+            stateListAnimator = null
+            fun shape(fill: String, line: String) = GradientDrawable().apply {
+                setColor(Color.parseColor(fill))
+                setStroke(dp(3), Color.parseColor(line))
+                cornerRadius = dp(20).toFloat()
+            }
+            background = StateListDrawable().apply {
+                addState(on, shape("#F4B740", "#FFFFFF"))
+                addState(intArrayOf(), shape("#D90A0E1A", "#A7A9B4"))
+            }
+            setPadding(dp(24), dp(10), dp(24), dp(10))
             visibility = View.GONE
             setOnClickListener { skipPast() }
         }
         val root = FrameLayout(this)
         root.setBackgroundColor(Color.BLACK)
         root.addView(view, FrameLayout.LayoutParams(-1, -1))
-        root.addView(skip, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, 80, 160) })
-        root.addView(makeBanner(), FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(80, 0, 80, 160) })
+        root.addView(skip, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(40), dp(100)) })
+        root.addView(makeBanner(), FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(40), 0, dp(40), dp(100)) })
         setContentView(root)
+        controlsForTv()
 
         val subs = ArrayList<MediaItem.SubtitleConfiguration>()
         val list = payload.optJSONArray("subtitles") ?: JSONArray()
@@ -392,14 +411,42 @@ class PlayerActivity : Activity() {
 
     // ---- the line of words over the picture: the channel, or where a skip went ----
 
+    private val ring by lazy { GradientDrawable().apply { setColor(Color.TRANSPARENT); setStroke(dp(3), Color.parseColor("#F4B740")) } }
+
+    /** The player's controls, seen from across a room: a gold ring round the one OK would press (Android's own is a thin
+     *  line), and nothing at the very edge, which some TVs cut off. */
+    private fun controlsForTv() {
+        fun plain(v: View) {
+            if (Build.VERSION.SDK_INT >= 26) v.defaultFocusHighlightEnabled = false
+            if (v is ViewGroup) for (i in 0 until v.childCount) plain(v.getChildAt(i))
+        }
+        plain(view)
+        view.viewTreeObserver.addOnGlobalFocusChangeListener { from, to ->
+            from?.overlay?.remove(ring)
+            if (to != null && to !== view && to !== skip) to.post {        // (after it has its size)
+                if (!to.isFocused) return@post
+                ring.setBounds(0, 0, to.width, to.height)
+                ring.cornerRadius = to.height / 2f
+                to.overlay.add(ring)
+            }
+        }
+        view.findViewById<View>(androidx.media3.ui.R.id.exo_bottom_bar)?.setPadding(dp(32), 0, dp(32), 0)
+        (view.findViewById<View>(androidx.media3.ui.R.id.exo_progress)?.layoutParams as? ViewGroup.MarginLayoutParams)
+            ?.apply { leftMargin = dp(32); rightMargin = dp(32) }
+    }
+
+    /** Sizes in Android's own units, the same share of the screen on a TV of 720 lines and one of 2160. */
+    private fun dp(n: Int) = (n * resources.displayMetrics.density + 0.5f).toInt()
+
     private fun makeBanner(): LinearLayout {
         fun line(size: Float, color: String) = TextView(this).apply { textSize = size; setTextColor(Color.parseColor(color)); maxLines = 2 }
         bannerTop = line(26f, "#F5F1E8")
         bannerSub = line(17f, "#C9CBD6")
         banner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { setColor(Color.parseColor("#D90A0E1A")); cornerRadius = 28f }
-            setPadding(48, 28, 48, 28)
+            background = GradientDrawable().apply { setColor(Color.parseColor("#D90A0E1A")); cornerRadius = dp(14).toFloat() }
+            setPadding(dp(24), dp(14), dp(24), dp(14))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE    // (read out by a TV that reads its screen)
             visibility = View.GONE
             addView(bannerTop)
             addView(bannerSub)
@@ -561,8 +608,9 @@ class PlayerActivity : Activity() {
             }
             return false
         }
-        if (controls || skip.isFocused) return false
+        if (controls) return false
         when (key) {
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (skip.isFocused && skip.visibility == View.VISIBLE) { skipPast(); return true }
             KeyEvent.KEYCODE_DPAD_RIGHT -> { seekBy(30); return true }
             KeyEvent.KEYCODE_DPAD_LEFT -> { seekBy(-10); return true }
         }
