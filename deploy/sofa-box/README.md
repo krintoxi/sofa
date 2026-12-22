@@ -422,8 +422,9 @@ Home) and **Close**. Downloads go to **Files → Downloads**.
 <img src="../../docs/images/box-bar.jpg" alt="The Sofa bar over a page: Home, Back, Reload, the address, Add to Home, Close" width="70%">
 
 **Sofa Shield** (Settings) keeps known ad and tracker sites out of every app and site on the box: a list
-of them (StevenBlack's hosts list) that brings itself up to date every week. It goes by the sites' names,
-so ads that come from the same site as what you watch still show.
+of them (StevenBlack's hosts list) that brings itself up to date every week, or as soon as the box is online again
+if it missed one. It goes by the sites' names, so ads that come from the same site as what you watch still show.
+Switched off, it stays off until you switch it on.
 
 ### Files and games
 

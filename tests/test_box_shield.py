@@ -3,15 +3,19 @@
 Its list is StevenBlack's unified hosts list, kept to the sites that lists whose licences let a product carry them name
 too (the card carries the list); sites are let through from shield-allow.txt and from Settings; it stays off when
 switched off, through updates of the box; and Settings → Sofa Shield says how it is, from the hosts file itself."""
+import gc
+import http.server
 import importlib.util
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import threading
 import time
+import tracemalloc
 import unittest
 import urllib.error
 import urllib.request
@@ -188,6 +192,209 @@ class Helper(unittest.TestCase):
                     self.assertIn(boxos.shield_site(host), own, host)
 
 
+class Gate:
+    """The lists served over HTTP, held back until open(): what happens while a list is on its way, with no guessed waits."""
+
+    def __init__(self, folder):
+        self.asked, self.let = threading.Event(), threading.Event()
+        gate = self
+
+        class Handler(http.server.SimpleHTTPRequestHandler):
+            def __init__(self, *a, **k):
+                super().__init__(*a, directory=folder, **k)
+
+            def do_GET(self):
+                gate.asked.set()
+                gate.let.wait(60)
+                try:
+                    super().do_GET()
+                except OSError:                                                     # (the one asking has been stopped)
+                    pass
+
+            def log_message(self, *a):
+                pass
+
+        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.httpd.daemon_threads = True
+        self.url = "http://127.0.0.1:%d" % self.httpd.server_address[1]
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.let.set()
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+class LongRun(Helper):
+    """A box runs for years: the switch, the weekly update, an update of the box and a start can meet, a run can be cut
+    short, and nothing may pile up."""
+
+    def setUp(self):
+        super().setUp()
+        self.lib = os.path.dirname(self.kept)
+
+    def fetching(self, word):
+        """`sofa-box shield <word>` in the middle of its fetch: (the process, its gate)."""
+        gate = Gate(os.path.join(self.d, "from"))
+        self.addCleanup(gate.close)
+        p = subprocess.Popen(["sh", SOFA_BOX, "shield", word], env=dict(self.env, SOFA_BOX_SHIELD_FROM=gate.url, no_proxy="127.0.0.1"),
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+        self.addCleanup(lambda: (p.poll() is None and p.kill(), p.stdout.close(), p.wait()))
+        self.assertTrue(gate.asked.wait(50), "it never asked for the list")
+        return p, gate
+
+    def finish(self, p, gate):
+        gate.let.set()
+        out = p.communicate(timeout=50)[0]
+        self.assertEqual(p.returncode, 0, out)
+        return out
+
+    def files(self):
+        return sorted(f for f in os.listdir(self.lib) if f != "shield.lock")        # (the lock: an empty file, always one)
+
+    def test_switched_off_while_the_weekly_update_fetches(self):
+        self.shield("on")
+        p, gate = self.fetching("update")
+        self.shield("off")                                                          # (done while the list is still held back)
+        self.assertEqual(read(self.hosts), self.mine)
+        self.assertIsNone(p.poll())
+        self.assertIn("switched off meanwhile", self.finish(p, gate))
+        self.assertEqual(read(self.hosts), self.mine)
+        self.assertEqual(self.files(), ["shield.off"])
+        self.shield("update")                                                       # and next week's too
+        self.assertEqual(read(self.hosts), self.mine)
+
+    def test_switched_on_then_off_before_the_list_came(self):
+        p, gate = self.fetching("on")
+        self.shield("off")
+        self.finish(p, gate)
+        self.assertEqual(read(self.hosts), self.mine)
+        self.assertEqual(self.files(), ["shield.off"])
+
+    def test_a_site_let_through_while_the_list_is_on_its_way(self):
+        self.shield("on")
+        p, gate = self.fetching("update")
+        self.shield("allow", "ads3.example.com")
+        self.assertNotIn("ads3.example.com", self.block())
+        self.finish(p, gate)
+        self.assertNotIn("ads3.example.com", self.block())
+        self.assertEqual(len(self.block()), 1500)
+
+    def test_put_back_by_an_older_update_after_it_was_switched_off(self):
+        """How a box from before 1.1.119 can be: off, with the block there (its weekly update crossed the switch)."""
+        self.shield("on")
+        os.remove(os.path.join(self.lib, "shield.on"))
+        write(os.path.join(self.lib, "shield.off"), "")
+        self.shield("update")
+        self.assertEqual(read(self.hosts), self.mine)
+        self.assertEqual(self.files(), ["shield.off"])
+
+    def test_cut_short_leaves_nothing_for_long(self):
+        self.shield("on")
+        tidy = self.files()
+        p, gate = self.fetching("update")
+        os.killpg(p.pid, signal.SIGKILL)                                            # (no chance to clean up)
+        p.wait()
+        self.assertEqual(len([f for f in self.files() if ".work." in f]), 1)
+        self.assertEqual(len(self.block()), 1501)
+        self.shield("allow")
+        self.assertEqual([f for f in self.files() if f != "shield.allow"], tidy)
+
+    def test_a_list_far_too_long_is_left(self):
+        """Every program reads the whole hosts file to look a name up: a list gone wrong mustn't slow the box down."""
+        self.shield("on")
+        self.serve(["ads%d.example.com" % i for i in range(60001)])
+        self.assertIn("looks wrong", self.shield("update").stdout)
+        self.assertEqual(len(self.block()), 1501)
+
+    def test_a_full_card_leaves_the_hosts_file(self):
+        self.shield("on")
+        was = read(self.hosts)
+        for word in (["update"], ["allow", "ads1.example.com"]):                    # (no file over 19 KB, or 38: a shell's own unit)
+            subprocess.run(["sh", "-c", 'ulimit -f 38; exec sh "$0" shield "$@"', SOFA_BOX] + word, env=self.env, capture_output=True)
+            self.assertEqual(read(self.hosts), was)
+        self.shield("allow")
+        self.assertEqual(self.block(), [l.split()[1] for l in was.splitlines() if l.startswith("0.0.0.0 ")])
+
+    def test_no_list_writes_nothing(self):
+        self.shield("on")
+        was = os.stat(self.hosts)
+        self.shield("update", env=dict(self.env, SOFA_BOX_SHIELD_FROM="file://" + os.path.join(self.d, "nowhere")))
+        now = os.stat(self.hosts)
+        self.assertEqual((was.st_ino, was.st_mtime_ns), (now.st_ino, now.st_mtime_ns))
+
+    def test_the_hosts_file_is_never_half_written(self):
+        """Whoever reads it, or a box switched off at the wall, finds the old one or the new one."""
+        real = os.path.join(self.d, "etc-hosts")
+        os.rename(self.hosts, real)
+        os.symlink(real, self.hosts)
+        os.chmod(real, 0o644)
+        self.shield("on")
+        whole, stop = {read(self.hosts)}, threading.Event()
+        seen = set()
+
+        def look():
+            while not stop.is_set():
+                seen.add(read(self.hosts))
+        t = threading.Thread(target=look)
+        t.start()
+        try:
+            for i in range(4):
+                self.shield("allow", "ads%d.example.com" % i)
+                whole.add(read(self.hosts))
+        finally:
+            stop.set()
+            t.join()
+        self.assertEqual(seen - whole, set())
+        self.assertTrue(os.path.islink(self.hosts))
+        self.assertEqual(os.stat(real).st_mode & 0o777, 0o644)
+        self.assertEqual(sorted(f for f in os.listdir(self.d) if "sofa-new" in f), [])
+
+    @unittest.skipUnless(shutil.which("flock"), "needs flock (a box has it: util-linux)")
+    def test_several_at_once(self):
+        """Settings, the weekly update, a start and an update of the box, all together: one block, whole, and the box's own
+        lines, whoever came last."""
+        self.shield("on")
+        for last in ("on", "off"):
+            ps = [subprocess.Popen(["sh", SOFA_BOX, "shield"] + w, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                  for w in (["update"], ["allow", "ads1.example.com"], ["back"], ["update"], ["allow", "ads2.example.com"], ["on"])]
+            outs = [p.communicate(timeout=50)[0] for p in ps]
+            self.assertEqual([p.returncode for p in ps], [0] * len(ps), outs)
+            self.shield(last)
+            text = read(self.hosts)
+            self.assertTrue(text.startswith(self.mine))
+            self.assertEqual((text.count("# >>> Sofa Shield"), text.count("# <<< Sofa Shield")), (1, 1) if last == "on" else (0, 0))
+            self.assertEqual(len(self.block()), 1500 if last == "on" else 0)
+            self.assertEqual([f for f in self.files() if ".work." in f], [])
+
+    def test_nothing_piles_up(self):
+        """Weeks of updates, sites let through, off and on, and the hosts file written afresh by something else: the same
+        files, the same size, one block. (SHIELD_CYCLES=200 for a long one: docs/capabilities.md.)"""
+        cycles = int(os.environ.get("SHIELD_CYCLES", "3"))
+        self.shield("on")
+        self.shield("allow")
+
+        def sizes():
+            return dict({f: os.path.getsize(os.path.join(self.lib, f)) for f in self.files()}, hosts=os.path.getsize(self.hosts))
+        first = sizes()
+        for i in range(cycles):
+            self.shield("allow", "ads%d.example.com" % i, "another%d.example.org" % i)
+            write(self.hosts, self.mine)
+            self.shield("back")
+            self.shield("update")
+            self.shield("off")
+            self.shield("update")
+            self.shield("on")
+            self.shield("allow")
+        self.assertEqual(sizes(), first)
+        self.assertEqual(read(self.hosts).count("# >>> Sofa Shield"), 1)
+
+
+# (the same checks aren't run twice: LongRun only borrows Helper's box)
+for _name in [n for n in dir(Helper) if n.startswith("test_")]:
+    setattr(LongRun, _name, None)
+
+
 class Status(unittest.TestCase):
     def test_from_the_first_line_and_only_when_the_file_changes(self):
         d = tempfile.mkdtemp()
@@ -270,6 +477,7 @@ class Agent(unittest.TestCase):
                          SOFA_BOX_CAPTIVE_PORT="0", SOFA_BOX_UINPUT="0", SOFA_BOX_HOSTS=cls.hosts, SOFA_BOX_PORT=str(cls.port))
         cls.ran = []
         cls.agent.run = lambda cmd, timeout=20: (cls.ran.append(cmd[3:]), (0, ""))[1]
+        cls.agent.apps.listing = lambda: []                                         # (the real ones fetch their icons)
         cls.agent.ON_A_BOX = True                                                   # (as if installed: its helper stood in for)
         cls.httpd = cls.agent.Server(("127.0.0.1", cls.port), cls.agent.Handler)
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
@@ -280,6 +488,9 @@ class Agent(unittest.TestCase):
         cls.httpd.server_close()
         os.environ.pop("SOFA_BOX_HOSTS") if cls.was is None else os.environ.__setitem__("SOFA_BOX_HOSTS", cls.was)
         shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def setUp(self):
+        write(self.hosts, "127.0.0.1 localhost\n")
 
     @staticmethod
     def free_port():
@@ -328,6 +539,51 @@ class Agent(unittest.TestCase):
         got = self.ask({"unallow": "netflix.com"})
         self.assertEqual(got["allowed"], ["hulu.com"])
         self.assertEqual(self.ran[-1], ["shield", "allow", "hulu.com"])
+
+    def test_off_is_done_when_it_says_so_and_on_is_fetching(self):
+        self.assertTrue(self.ask({"on": True})["busy"])
+        self.ask({"on": False})
+        self.assertEqual(self.ran[-1], ["shield", "off"])
+        self.assertEqual(self.agent._shield["busy"], 0)
+        self.ask({"on": True})
+
+    def test_an_old_list_is_fetched_again(self):
+        a = self.agent
+        day = lambda n: time.strftime("%Y-%m-%d", time.gmtime(time.time() - n * 86400))
+        self.assertEqual([a.shield_old(d) for d in (day(0), day(7), day(10), None, "x")], [False, False, True, False, False])
+        a.save_settings(shield=True)
+        block = "127.0.0.1 localhost\n# >>> Sofa Shield (1501 sites, %s, 1 let through): x\n0.0.0.0 a.b\n# <<< Sofa Shield\n"
+        for hosts, on, does, again in ((block % day(1), True, None, 6 * 3600), (block % day(20), True, "update", 6 * 3600),
+                                       ("127.0.0.1 localhost\n", True, "on", 3600), (block % day(20), False, "off", 6 * 3600)):
+            write(self.hosts, hosts)
+            a.save_settings(shield=on)
+            del self.ran[:]
+            self.assertEqual(a.shield_look(), again)
+            self.assertEqual(self.ran, [["shield", does]] if does else [])
+        a.save_settings(shield=True)
+
+    def test_asked_for_days_it_keeps_nothing(self):
+        """Home and the Sofa bar ask how it is all day, and the hosts file changes every week."""
+        a = self.agent
+        block = "# >>> Sofa Shield (%d sites, 2026-12-11, 1 let through): x\n" + "0.0.0.0 a.b\n" * 2000 + "# <<< Sofa Shield\n"
+
+        def days(n):
+            for i in range(n):
+                write(self.hosts, block % (1000 + i % 1000))
+                for _ in range(10):
+                    a.shield_info()
+        days(20)
+        tracemalloc.start()
+        ours = [tracemalloc.Filter(True, os.path.join(BOX, "*"))]                   # (not what other tests' threads hold)
+        try:
+            gc.collect()
+            was = tracemalloc.take_snapshot().filter_traces(ours)
+            days(200)
+            gc.collect()
+            grew = tracemalloc.take_snapshot().filter_traces(ours).compare_to(was, "lineno")
+            self.assertLess(sum(g.size_diff for g in grew), 50000, "\n".join(map(str, grew[:5])))
+        finally:
+            tracemalloc.stop()
 
     def test_only_on_a_box(self):
         """Never run on a computer that runs the tests (GitHub's machines run sudo without asking)."""

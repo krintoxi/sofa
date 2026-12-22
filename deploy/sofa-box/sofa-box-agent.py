@@ -18,6 +18,7 @@ The box's browser (Chromium, full screen) opens http://127.0.0.1:8091/. This age
 Standard library only (Python 3.7+). Settings: ~/.config/sofa-box/settings.json.
 """
 import base64
+import calendar
 import collections
 import http.client
 import json
@@ -1797,20 +1798,25 @@ def browser_start():
 
 
 # ---------------------------------------------------------------- Sofa Shield (its list: boxos; the hosts file: sofa-box shield)
-_shield = {"lock": threading.Lock(), "busy": False}
+_shield = {"lock": threading.Lock(), "busy": 0}                    # (busy: how many are at it)
 ON_A_BOX = os.path.realpath(HERE) == "/usr/local/lib/sofa-box"     # (installed: never a test's computer's own hosts file)
 
 
 def shield_run(*args, timeout=300):
-    """`sofa-box shield ...` as root, one at a time."""
+    """`sofa-box shield ...` as root. The helper sees to it that one at a time changes the hosts file, and holds nothing
+    while it fetches: switching off, or letting a site through, never waits here for a list on its way."""
     if not ON_A_BOX:
         return 1, "not on a box"
-    _shield["busy"] = True
+    with _shield["lock"]:
+        _shield["busy"] += 1
     try:
-        with _shield["lock"]:
-            return run(["sudo", "-n", os.path.join(HERE, "sofa-box"), "shield"] + list(args), timeout)
+        code, out = run(["sudo", "-n", os.path.join(HERE, "sofa-box"), "shield"] + list(args), timeout)
     finally:
-        _shield["busy"] = _shield["lock"].locked()
+        with _shield["lock"]:
+            _shield["busy"] -= 1
+    if code:
+        print("Sofa Shield: %s" % out[-200:], file=sys.stderr, flush=True)
+    return code, out
 
 
 def shield_info():
@@ -1822,22 +1828,34 @@ def shield_info():
         site = boxos.shield_site(a.get("url")) if a.get("kind") == "web" else None
         if site and site not in allowed and site not in [o["site"] for o in offer]:
             offer.append({"site": site, "name": str(a.get("name") or site)[:40]})
-    return dict(boxos.shield_status(), wanted=bool(s.get("shield", True)), busy=_shield["busy"], allowed=allowed,
+    return dict(boxos.shield_status(), wanted=bool(s.get("shield", True)), busy=_shield["busy"] > 0, allowed=allowed,
                 apps=offer[:40], sources=[{"name": n, "licence": l} for _, n, l in boxos.SHIELD_SOURCES])
 
 
+def shield_old(day):
+    """A list more than eight days old: the weekly update came while the box was offline, and its next try is a week on."""
+    try:
+        return time.time() - calendar.timegm(time.strptime(day or "", "%Y-%m-%d")) > 8 * 86400
+    except ValueError:
+        return False
+
+
+def shield_look():
+    """Sofa Shield as Settings says; seconds until the next look. On when wanted: a list that couldn't be fetched (a
+    card made offline, a box started with no network) is tried again every hour until it comes, and an old one every six
+    hours. Off when not: a box updated from before the helper remembered the switch had it put back on by the update."""
+    wanted, now = bool(settings().get("shield", True)), boxos.shield_status()
+    if not _shield["busy"]:
+        do = ("on" if wanted else "off") if wanted != now["on"] else "update" if wanted and shield_old(now["day"]) else None
+        if do:
+            shield_run(do)
+    return 3600 if wanted and not boxos.shield_status()["on"] else 6 * 3600
+
+
 def shield_keep():
-    """Sofa Shield as Settings says. On when wanted: a list that couldn't be fetched (a card made offline, a box
-    started with no network) is tried again every hour until it comes. Off when not: a box updated from before the
-    helper remembered the switch had it put back on by the update."""
     time.sleep(90)
     while True:
-        wanted = bool(settings().get("shield", True))
-        if wanted != boxos.shield_status()["on"] and not _shield["busy"]:
-            code, out = shield_run("on" if wanted else "off")
-            if code:
-                print("Sofa Shield: %s" % out[-200:], file=sys.stderr, flush=True)
-        time.sleep(3600 if wanted and not boxos.shield_status()["on"] else 6 * 3600)
+        time.sleep(shield_look())
 boxos.store_icons.folder = os.path.join(CONF_DIR, "store-icons")
 
 
@@ -5780,8 +5798,11 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == "POST" and "on" in data:
                 on = bool(data.get("on"))
                 save_settings(shield=on)
-                _shield["busy"] = True
-                threading.Thread(target=lambda: shield_run("on" if on else "off"), daemon=True).start()
+                if on:                                       # (its list to fetch: Settings asks again until it's there)
+                    threading.Thread(target=shield_run, args=("on",), daemon=True).start()
+                    return self.send(json.dumps(dict(shield_info(), busy=True)))
+                else:
+                    shield_run("off", timeout=90)
             elif self.command == "POST" and ("allow" in data or "unallow" in data):   # a site let through, or kept out again
                 site = boxos.shield_site(data.get("allow") or data.get("unallow"))
                 if not site:
@@ -5789,9 +5810,7 @@ class Handler(BaseHTTPRequestHandler):
                 allowed = [x for x in settings().get("shield_allow") or [] if x != site]
                 allowed = ([site] + allowed)[:100] if data.get("allow") else allowed
                 save_settings(shield_allow=allowed)
-                code, out = shield_run("allow", *allowed, timeout=120)    # (a few seconds: the list is kept on the box)
-                if code:
-                    print("Sofa Shield: %s" % out[-200:], file=sys.stderr, flush=True)
+                shield_run("allow", *allowed, timeout=120)    # (a few seconds: the list is kept on the box)
             return self.send(json.dumps(shield_info()))
         return self.send('{"error":"not found"}', status=404)
 
