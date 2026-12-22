@@ -812,7 +812,9 @@ call for what's written on it, and a frame of either makes no garbage.
 - `Synth`: `play(name)` plays effects, `play(name, pan, gain)` from a place (left -1 to right 1, and how loud), and
   `define(name, fn)` adds your own. `song({seed, root, tempo, calm})`
   writes a tune from a seed and plays it. `drone("saw" | "noise")` is a sound that goes on (an engine, the wind),
-  changed with `set(pitch, brightness, volume)`.
+  changed with `set(pitch, brightness, volume)`. When the page is hidden (another tab, a phone locked) the sound
+  stops with the game's loop, and comes back with it: a game does nothing for that. A game with a sound context of its
+  own has to do the same (Neon Dodge's one line), or its music plays on in a pocket.
 - `U` has small tools: `clamp`, `lerp`, `wrap`, `rand(seed)`, colors (`hex`, `shade`, `mix`), `time` and `ord`.
 
 ## No garbage
