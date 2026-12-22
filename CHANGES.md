@@ -8,6 +8,26 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
 
 
+## 1.5.62 (2026-12-22)
+
+Sofa for Windows, left running for weeks:
+
+- **The app by the clock no longer starts a PowerShell every two minutes.** That was how it asked whether Windows has
+  the home network as Public (which keeps phones and TVs out): 720 times a day, for as long as Sofa ran. It asks
+  Windows' Network List Manager itself now, in a few milliseconds, and sooner: while phones are kept out it looks every
+  15 seconds, so choosing **Make this network Private** shows almost at once. A notification then gives the
+  address to open on phones and TVs.
+- **A Sofa that runs but stops answering is noticed.** The icon stayed in its colours and the menu went on saying
+  "Sofa is running". After two to three minutes without an answer the icon goes grey, the menu says **Sofa isn't
+  answering**, and one notification says so. It isn't ended by itself: a recording or a conversion in it may still be
+  going, so **Restart Sofa** is yours to choose.
+- **The icon's address follows the PC's.** When the router gave the PC another address, the icon's tip kept the old one
+  until Sofa was started again.
+- The app asks the server whether it answers every 15 seconds once it runs, not every two.
+- `tools/windows-long-run.py` measures all that over hours: memory, what's held open, processor time, files, and what's
+  left after Quit, beside another version on the same machine. GitHub runs it after a change to the app.
+- A new installer reaches the releases even when GitHub's storage for its own copies is full.
+
 ## 1.5.61 (2026-12-22)
 
 The web app, opened again and left open:

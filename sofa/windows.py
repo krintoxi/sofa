@@ -7,6 +7,7 @@ function here does nothing and answers None (or False), so the callers keep one 
     describe()          CPU, memory and AVX2 (sysctl, /proc/cpuinfo)
     load()              how busy the CPU is, as a load figure (os.getloadavg)
     ipv4s()             this computer's addresses (ifconfig, ip)
+    networks()          the networks it's on, and whether Windows has each as Public or Private
     drives()            the drive letters with a disk in them (/Volumes, /media)
     Announcer           Bonjour, by Windows' own DNS-SD service (dns-sd, avahi-publish); Windows 10 1809 or newer
     watch_stop_event()  the Sofa app in the notification area asks the server to stop cleanly (SIGTERM)
@@ -267,6 +268,138 @@ def ipv4s():
             seen.add(ip)
             ips.append(ip)
     return ips
+
+
+NETWORK_CATEGORIES = {0: "Public", 1: "Private", 2: "DomainAuthenticated"}      # NLM_NETWORK_CATEGORY
+
+if ON:
+    class _GUID(ctypes.Structure):
+        _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD), ("Data3", wintypes.WORD), ("Data4", ctypes.c_ubyte * 8)]
+
+        @classmethod
+        def of(cls, text):
+            import uuid
+            return cls.from_buffer_copy(uuid.UUID(text).bytes_le)
+
+        def __str__(self):
+            import uuid
+            return "{%s}" % str(uuid.UUID(bytes_le=bytes(self))).upper()
+
+    class _SOCKADDR_IN(ctypes.Structure):
+        _fields_ = [("family", ctypes.c_ushort), ("port", ctypes.c_ushort), ("address", ctypes.c_ubyte * 4)]
+
+    class _UNICAST_ADDRESS(ctypes.Structure):               # IP_ADAPTER_UNICAST_ADDRESS, as far as it's read
+        pass
+
+    _UNICAST_ADDRESS._fields_ = [("Length", wintypes.ULONG), ("Flags", wintypes.DWORD),
+                                 ("Next", ctypes.POINTER(_UNICAST_ADDRESS)),
+                                 ("lpSockaddr", ctypes.POINTER(_SOCKADDR_IN)), ("iSockaddrLength", ctypes.c_int)]
+
+    class _ADAPTER_ADDRESSES(ctypes.Structure):             # IP_ADAPTER_ADDRESSES, as far as it's read
+        pass
+
+    _ADAPTER_ADDRESSES._fields_ = [("Length", wintypes.ULONG), ("IfIndex", wintypes.DWORD),
+                                   ("Next", ctypes.POINTER(_ADAPTER_ADDRESSES)), ("AdapterName", ctypes.c_char_p),
+                                   ("FirstUnicastAddress", ctypes.POINTER(_UNICAST_ADDRESS))]
+
+    _GetAdaptersAddresses = ctypes.WinDLL("iphlpapi").GetAdaptersAddresses
+    _GetAdaptersAddresses.argtypes = [wintypes.ULONG, wintypes.ULONG, ctypes.c_void_p, ctypes.c_void_p,
+                                      ctypes.POINTER(wintypes.ULONG)]
+    _GetAdaptersAddresses.restype = wintypes.ULONG
+    _ole = ctypes.OleDLL("ole32")
+    _ole.CoInitializeEx.argtypes = [ctypes.c_void_p, wintypes.DWORD]
+    _ole.CoUninitialize.argtypes, _ole.CoUninitialize.restype = [], None
+    _ole.CoCreateInstance.argtypes = [ctypes.POINTER(_GUID), ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(_GUID),
+                                      ctypes.POINTER(ctypes.c_void_p)]
+    _SysFreeString = ctypes.WinDLL("oleaut32").SysFreeString
+    _SysFreeString.argtypes, _SysFreeString.restype = [ctypes.c_void_p], None
+    _NLM_CLASS = _GUID.of("DCB00C01-570F-4A9B-8D69-199FDBA5723B")           # NetworkListManager
+    _NLM_INTERFACE = _GUID.of("DCB00000-570F-4A9B-8D69-199FDBA5723B")       # INetworkListManager
+
+
+def _adapter_ipv4s():
+    """{"{ADAPTER-GUID}": ["192.168.1.20"]} from GetAdaptersAddresses."""
+    size = wintypes.ULONG(16 * 1024)
+    for _try in range(3):
+        buf = ctypes.create_string_buffer(size.value)
+        rc = _GetAdaptersAddresses(socket.AF_INET, 0x2 | 0x4 | 0x8, None, buf,        # (no anycast, multicast, DNS)
+                                   ctypes.byref(size))
+        if rc != 111:                                       # ERROR_BUFFER_OVERFLOW: size says how much it takes
+            break
+    if rc:
+        return {}
+    out, adapter = {}, ctypes.cast(buf, ctypes.POINTER(_ADAPTER_ADDRESSES))
+    while adapter:
+        a = adapter.contents
+        ips, unicast = out.setdefault(a.AdapterName.decode("ascii", "replace").upper(), []), a.FirstUnicastAddress
+        while unicast:
+            sock = unicast.contents.lpSockaddr
+            if sock and sock.contents.family == socket.AF_INET:
+                ips.append(".".join(str(n) for n in sock.contents.address))
+            unicast = unicast.contents.Next
+        adapter = a.Next
+    return out
+
+
+def networks():
+    """[{"name", "category": "Public" | "Private" | "DomainAuthenticated", "addresses"}]: every network this computer is
+    on, as Windows has it, or None (not Windows, or it doesn't say). Asked of Windows' Network List Manager in this
+    process (COM), a few milliseconds: Get-NetConnectionProfile says the same, and starts a PowerShell each time."""
+    if not ON:
+        return None
+    def call(obj, slot, *args):
+        """Method number `slot` of a COM object (netlistmgr.h's order); an OSError when it answers with an error."""
+        table = ctypes.cast(ctypes.cast(obj, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+        types = [ctypes.c_void_p] + [type(a) if isinstance(a, ctypes._SimpleCData) else ctypes.c_void_p for a in args]
+        return ctypes.WINFUNCTYPE(ctypes.HRESULT, *types)(table[slot])(obj, *args)
+
+    def release(obj):
+        if obj:
+            table = ctypes.cast(ctypes.cast(obj, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+            ctypes.WINFUNCTYPE(wintypes.ULONG, ctypes.c_void_p)(table[2])(obj)
+
+    began = False
+    manager, listed = ctypes.c_void_p(), ctypes.c_void_p()
+    try:
+        try:
+            _ole.CoInitializeEx(None, 0)                     # (multithreaded; every successful one is ended below)
+            began = True
+        except OSError as exc:
+            if (exc.winerror or 0) & 0xFFFFFFFF != 0x80010106:     # RPC_E_CHANGED_MODE: this thread has COM already
+                raise
+        _ole.CoCreateInstance(ctypes.byref(_NLM_CLASS), None, 0x17, ctypes.byref(_NLM_INTERFACE), ctypes.byref(manager))
+        call(manager, 9, ctypes.byref(listed))              # INetworkListManager.GetNetworkConnections
+        addresses, out = _adapter_ipv4s(), []
+        while listed and len(out) < 64:
+            link, network, got = ctypes.c_void_p(), ctypes.c_void_p(), wintypes.ULONG()
+            call(listed, 8, wintypes.ULONG(1), ctypes.byref(link), ctypes.byref(got))      # IEnumNetworkConnections.Next
+            if not got.value or not link:
+                break
+            try:
+                adapter, name, category = _GUID(), ctypes.c_void_p(), ctypes.c_int()
+                call(link, 12, ctypes.byref(adapter))       # INetworkConnection.GetAdapterId
+                call(link, 7, ctypes.byref(network))        # INetworkConnection.GetNetwork
+                call(network, 18, ctypes.byref(category))   # INetwork.GetCategory
+                call(network, 7, ctypes.byref(name))        # INetwork.GetName
+                try:
+                    words = ctypes.wstring_at(name) if name else ""
+                finally:
+                    _SysFreeString(name)
+                out.append({"name": words, "category": NETWORK_CATEGORIES.get(category.value, "Public"),
+                            "addresses": addresses.get(str(adapter), [])})
+            except OSError:
+                pass                                        # (a network that went away that moment)
+            finally:
+                release(network)
+                release(link)
+        return out
+    except OSError:
+        return None
+    finally:
+        release(listed)
+        release(manager)
+        if began:
+            _ole.CoUninitialize()
 
 
 # ---------------------------------------------------------------- drives

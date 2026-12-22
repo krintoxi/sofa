@@ -22,7 +22,9 @@ What it does, in place of what launchd does on a Mac and systemd on Linux:
   Task Manager's Startup apps can switch it off too, and the menu shows that);
 - the home network: when Windows has it as Public (what Windows 11 makes of a new network), Windows Firewall keeps
   phones and TVs out, so the menu, the icon's tip and one notification say so and open Windows' setting to make it
-  Private (home_network(), every two minutes);
+  Private, and another says when it is (home_network());
+- a server that runs but stops answering is said to (grey icon, menu, one notification), never ended: a conversion or
+  a recording may still be going (HUNG_AFTER);
 - Settings -> Apps shows the version that runs: after Server -> Updates the code is newer than the installer was
   (note_version()).
 
@@ -39,7 +41,7 @@ import urllib.request
 
 from . import __version__, windows
 
-APP =os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.environ.get("SOFA_DATA", os.path.join(APP, "data"))
 LOG = os.path.join(DATA, "sofa.log")
 LAUNCHER = os.path.join(APP, "deploy", "windows", "sofa-tray.pyw")
@@ -52,6 +54,8 @@ CERTS = os.path.join(APP, "vendor", "certs", "cacert.pem")      # tools/windows-
 APP_ID = "EdgeVenture.Sofa"                   # the Start menu shortcut's AppUserModelID too (deploy/windows/sofa.iss)
 THROTTLE = 15                 # seconds before starting a server that stopped by itself again
 GIVE_UP = (5, 120)            # this many stops within this many seconds: wait for the person instead
+ASK_EVERY = (2, 15)           # seconds between looks at whether the server answers: until it does, and once it has
+HUNG_AFTER = 8                # looks in a row without an answer (2 to 3 minutes) before the app says so
 
 
 def _instance_key():
@@ -98,9 +102,10 @@ def home_addresses():
 _direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))      # (never through a proxy Windows has set)
 
 
-def answering(timeout=2):
+def answering(timeout=2, on=None):
+    """Whether Sofa answers on its port (`on`: the one it was started with; settings may name the next one already)."""
     try:
-        with _direct.open("http://127.0.0.1:%d/healthz" % port(), timeout=timeout) as r:
+        with _direct.open("http://127.0.0.1:%d/healthz" % (on or port()), timeout=timeout) as r:
             return r.status == 200
     except Exception:
         return False
@@ -236,45 +241,24 @@ def note_version(version=__version__, key=UNINSTALL_KEY):
 
 # ---------------------------------------------------------------- the home network: Private or Public
 
-NETWORK_EVERY = 120            # seconds between looks (and a few after starting)
+NETWORK_EVERY = (15, 60)       # seconds between looks: while phones and TVs are kept out (or there's no network), and not
 NETWORK_SETTINGS = "ms-settings:network-status"          # Settings -> Network & internet: the network's Properties
-# Windows' own answer, in words that don't change with the PC's language: one line per network ("net|11|Public|Home")
-# and one per address ("ip|11|192.168.1.20").
-NETWORK_SCRIPT = ("$ErrorActionPreference = 'SilentlyContinue'; "
-                  "Get-NetConnectionProfile | ForEach-Object { 'net|{0}|{1}|{2}' -f $_.InterfaceIndex, $_.NetworkCategory, $_.Name }; "
-                  "Get-NetIPAddress -AddressFamily IPv4 | ForEach-Object { 'ip|{0}|{1}' -f $_.InterfaceIndex, $_.IPAddress }")
 
 
-def read_networks(text, address=None):
-    """{"category": "Public" | "Private" | "DomainAuthenticated", "name"} of the network `address` is on (the one
-    phones and TVs use: home_addresses()[0]), else of the first one Windows lists; None when it says nothing."""
-    nets, ips = {}, {}
-    order = []
-    for line in (text or "").splitlines():
-        parts = line.strip().split("|", 3)
-        if parts[0] == "net" and len(parts) >= 3:
-            nets.setdefault(parts[1], {"category": parts[2], "name": parts[3] if len(parts) > 3 else ""})
-            order.append(parts[1])
-        elif parts[0] == "ip" and len(parts) == 3:
-            ips[parts[2]] = parts[1]
-    if address and ips.get(address) in nets:
-        return nets[ips[address]]
-    return nets[order[0]] if order else None
+def pick_network(networks, address=None):
+    """The one of windows.networks() that `address` is on (the one phones and TVs use: home_addresses()[0]), else the
+    first Windows lists; None when there is none."""
+    for n in networks or []:
+        if address and address in n["addresses"]:
+            return n
+    return networks[0] if networks else None
 
 
-def home_network():
-    """The home network as Windows has it (read_networks()), or None (not Windows, or no answer in 30 seconds)."""
-    if not windows.ON:
-        return None
-    shell = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "WindowsPowerShell", "v1.0",
-                         "powershell.exe")
-    try:
-        out = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", NETWORK_SCRIPT], capture_output=True,
-                             text=True, timeout=30, stdin=subprocess.DEVNULL, creationflags=windows.CREATE_NO_WINDOW).stdout
-    except (OSError, subprocess.SubprocessError):
-        return None
-    addresses = home_addresses()
-    return read_networks(out, addresses[0] if addresses else None)
+def home_network(addresses=None):
+    """The home network as Windows has it ({"name", "category", "addresses"}), or None (not Windows, no network, or
+    Windows doesn't say)."""
+    addresses = home_addresses() if addresses is None else addresses
+    return pick_network(windows.networks(), addresses[0] if addresses else None)
 
 
 def kept_out(network):
@@ -424,7 +408,8 @@ class Keeper:
     def __init__(self, server_factory=Server, throttle=THROTTLE, give_up=GIVE_UP):
         self.factory, self.throttle, self.give_up = server_factory, throttle, give_up
         self.server, self.stops, self.next_start, self.wanted = None, [], None, False
-        self.state = "stopped"            # stopped, starting, running, waiting (to start again), failing
+        self.state = "stopped"            # stopped, starting, running, silent, waiting (to start again), failing
+        self.port = None                  # the port the server was started with
 
     def start(self):
         self.wanted, self.next_start, self.stops = True, None, []
@@ -433,7 +418,7 @@ class Keeper:
     def _launch(self):
         if self.server:
             self.server.close()
-        self.server = self.factory()
+        self.server, self.port = self.factory(), port()
         pid = self.server.start()
         self.state = "starting"
         log("started the server (process %s)" % pid)
@@ -449,15 +434,22 @@ class Keeper:
         self.stop()
         self.start()
 
-    def tick(self, now=None, answering=answering):
-        """Called every second or so; `answering` says whether the server answers (the app asks in the background,
-        so a busy server never holds up the icon). Returns the state."""
+    def tick(self, now=None, answering=answering, hung=lambda: False):
+        """Called every second or so; `answering` says whether the server answers, `hung` whether it hasn't for
+        minutes (the app asks in the background, so a busy server never holds up the icon). A server that runs and
+        doesn't answer is only said to be "silent": ending it would end a recording or a conversion that may still
+        be going, so that's the person's to choose. Returns the state."""
         now = now or time.time()
         if not self.wanted:
             return self.state
         if self.server and self.server.running():
-            if self.state == "starting" and answering():
+            if self.state in ("starting", "silent") and answering():
+                if self.state == "silent":
+                    log("the server answers again")
                 self.state = "running"
+            elif self.state == "running" and hung():
+                log("the server still runs but hasn't answered for minutes; Restart Sofa in the menu starts it afresh")
+                self.state = "silent"
             return self.state
         if self.next_start is not None:
             if now >= self.next_start:
@@ -579,6 +571,7 @@ if windows.ON:
     _s32.Shell_NotifyIconW.restype = wintypes.BOOL
 
 STATE_TEXT = {"starting": "Sofa is starting", "running": "Sofa is running", "stopped": "Sofa is stopped",
+              "silent": "Sofa isn't answering (Restart Sofa may help)",
               "waiting": "Sofa stopped; starting it again shortly", "failing": "Sofa keeps stopping (see the log)"}
 
 
@@ -606,8 +599,11 @@ def menu_lines(state, addresses, port_number, network=None):
 class TrayApp:
     def __init__(self, keeper, open_when_ready=False, welcome=False):
         self.keeper, self.open_when_ready, self.welcome = keeper, open_when_ready, welcome
-        self.hwnd, self.icon_added, self.shown_state, self.healthy = None, False, None, False
+        self.hwnd, self.icon_added, self.shown_state = None, False, None
+        self.answered, self.unanswered = None, 0               # the server that answered last; looks in a row without one
+        self.looked_after, self.look_now = None, threading.Event()       # a server just started is looked at straight away
         self.network, self.network_told = None, set()          # home_network(), and the networks already told about
+        self.addresses = home_addresses()                      # (looked at again with the network)
         self.started = time.time()
         self._proc = WNDPROC(self._wndproc)          # (kept: Windows calls it for as long as the window lives)
         small = (_u32.GetSystemMetrics(SM_CXSMICON) or 16, _u32.GetSystemMetrics(SM_CYSMICON) or 16)
@@ -651,12 +647,12 @@ class TrayApp:
     def update_icon(self, state):
         if not self.icon_added:
             self.add_icon()                                 # (Explorer wasn't there yet when the app started)
-        shown = (state, kept_out(self.network))
+        shown = (state, kept_out(self.network), self.addresses[:1])
         if not self.icon_added or shown == self.shown_state:
             return
         nid = self._nid(NIF_ICON | NIF_TIP | NIF_SHOWTIP)
         nid.hIcon = self.icons["sofa.ico" if state == "running" else "sofa-stopped.ico"]
-        nid.szTip = tip_text(state, home_addresses(), port(), self.network)[:127]
+        nid.szTip = tip_text(state, self.addresses, self.port(), self.network)[:127]
         _s32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(nid))
         self.shown_state = shown
 
@@ -675,31 +671,61 @@ class TrayApp:
 
     # -- what happens
 
+    def port(self):
+        return self.keeper.port or port()
+
     def open_sofa(self):
-        os.startfile(local_url())
+        os.startfile("http://localhost:%d/" % self.port())
+
+    def look_at_health(self):
+        """One look at whether the server answers; returns the seconds until the next. Looks are counted, not time: a
+        PC that slept for the night, or an update that restarted the server, isn't a server that hangs."""
+        server, state = self.keeper.server, self.keeper.state
+        if not self.keeper.wanted or server is None:
+            self.answered, self.unanswered = None, 0
+            return ASK_EVERY[0]
+        settled = state in ("running", "silent")
+        ok = answering(timeout=10 if settled else 2, on=self.keeper.port)
+        self.unanswered = 0 if ok or not settled else self.unanswered + 1
+        self.answered = server if ok else None                # (that server: not one started again since)
+        return ASK_EVERY[1] if settled else ASK_EVERY[0]
 
     def _health(self):
         while True:
-            self.healthy = bool(self.keeper.wanted) and answering()
-            time.sleep(2)
+            self.look_now.wait(self.look_at_health())
+            self.look_now.clear()
 
-    def _watch_network(self, first=5, every=NETWORK_EVERY):
-        """Whether Windows has the home network as Private or Public, looked at now and then (PowerShell takes a
-        moment, so never on the icon's own time)."""
-        time.sleep(first)
+    def look_at_network(self):
+        """One look at this PC's addresses and at whether Windows has the network as Private or Public; returns the
+        seconds until the next: soon while phones and TVs are kept out, so making it Private shows at once."""
+        self.addresses = home_addresses()
+        network = home_network(self.addresses)
+        if network is not None:
+            was = self.network or {}
+            if (network["category"], network["name"]) != (was.get("category"), was.get("name")):
+                log("Windows has %s as %s%s" % (network_words(network), network["category"],
+                    ": phones and TVs at home can't reach Sofa until it's Private" if kept_out(network) else ""))
+            self.network = network
+        return NETWORK_EVERY[0 if network is None or kept_out(network) else 1]
+
+    def _watch_network(self, first=5):
+        """(On a thread of its own: Windows may take a moment to say, and the icon never waits.)"""
+        wait = first
         while True:
-            network = home_network()
-            if network is not None:
-                if (network.get("category"), network.get("name")) != ((self.network or {}).get("category"),
-                                                                       (self.network or {}).get("name")):
-                    log("Windows has %s as %s%s" % (network_words(network), network.get("category"),
-                        ": phones and TVs at home can't reach Sofa until it's Private" if kept_out(network) else ""))
-                self.network = network
-            time.sleep(every)
+            time.sleep(wait)
+            try:
+                wait = self.look_at_network()
+            except Exception as exc:                          # (a thread that ended would leave the menu wrong for weeks)
+                log("couldn't look at the network: %r" % (exc,))
+                wait = 3600
 
     def tick(self):
         before = self.keeper.state
-        state = self.keeper.tick(answering=lambda: self.healthy)
+        state = self.keeper.tick(answering=lambda: self.answered is not None and self.answered is self.keeper.server,
+                                 hung=lambda: self.unanswered >= HUNG_AFTER)
+        if self.keeper.server is not self.looked_after:
+            self.looked_after = self.keeper.server
+            self.look_now.set()
         if state == "running" and before != "running":
             if self.open_when_ready:
                 self.open_when_ready = False
@@ -709,15 +735,24 @@ class TrayApp:
         if state == "running" and self.welcome and (self.network is not None or time.time() - self.started > 60):
             self.welcome = False
             if not kept_out(self.network):
-                addresses = home_addresses()
+                addresses = self.addresses
                 self.balloon("Sofa is running", "Click the Sofa icon to open it. Phones and TVs at home: %s" % (
-                    "http://%s:%d" % (addresses[0], port()) if addresses else "this computer's address, port %d" % port()))
+                    "http://%s:%d" % (addresses[0], self.port()) if addresses
+                    else "this computer's address, port %d" % self.port()))
         if state == "running" and not self.welcome and kept_out(self.network) \
                 and self.network.get("name") not in self.network_told:
             self.network_told.add(self.network.get("name"))
             self.balloon("Phones and TVs can't reach Sofa yet",
                          "Sofa runs on this PC, but Windows has %s as Public, so it keeps them out. Right-click the "
                          "Sofa icon: Make this network Private." % network_words(self.network), warning=True)
+        if state == "running" and self.network_told and self.addresses and self.network \
+                and not kept_out(self.network):                # it was Public and has been made Private: say it worked
+            self.network_told.clear()
+            self.balloon("Phones and TVs can reach Sofa now", "On this network, open http://%s:%d on them."
+                         % (self.addresses[0], self.port()))
+        if state == "silent" and before != "silent":
+            self.balloon("Sofa isn't answering", "It's still running, but hasn't answered for a few minutes. If it stays "
+                         "that way, right-click the Sofa icon: Restart Sofa.", warning=True)
         if state == "failing" and before != "failing":
             self.balloon("Sofa keeps stopping", "It stopped five times in two minutes, so it's left stopped. "
                          "Right-click the Sofa icon: Open the log, or Start Sofa.", warning=True)
@@ -728,7 +763,7 @@ class TrayApp:
         m = _u32.CreatePopupMenu()
         _u32.AppendMenuW(m, MF_STRING, ID_OPEN, "Open Sofa")
         _u32.SetMenuDefaultItem(m, ID_OPEN, False)
-        for item, label in menu_lines(state, home_addresses(), port(), self.network):
+        for item, label in menu_lines(state, self.addresses, self.port(), self.network):
             _u32.AppendMenuW(m, MF_STRING | (MF_GRAYED if item != ID_NETWORK else 0), item, label.replace("&", "&&"))
         _u32.AppendMenuW(m, MF_SEPARATOR, 0, None)
         if self.keeper.wanted:

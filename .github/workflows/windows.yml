@@ -140,6 +140,17 @@ jobs:
           if (-not $net) { throw "the app never said what the network is" }
           $net.Line
 
+          "-- made Private while Sofa runs: the app sees it by itself"
+          function LastWord { (Select-String -Path (Join-Path $app "data\sofa.log") -Pattern "Sofa app: Windows has" | Select-Object -Last 1).Line }
+          $was = Get-NetConnectionProfile | Select-Object -First 1
+          if ("$($was.NetworkCategory)" -eq "Public") {
+            Set-NetConnectionProfile -InterfaceIndex $was.InterfaceIndex -NetworkCategory Private
+            for ($i = 0; $i -lt 30 -and (LastWord) -notlike "*as Private*"; $i++) { Start-Sleep 2 }
+            LastWord
+            if ((LastWord) -notlike "*as Private*") { throw "the app didn't see the network made Private in a minute" }
+            Set-NetConnectionProfile -InterfaceIndex $was.InterfaceIndex -NetworkCategory Public
+          }
+
           "-- quit, as the menu's Quit does"
           & "$py\python.exe" "$tray" --quit
           if ($LASTEXITCODE -ne 0) { throw "--quit didn't finish" }
@@ -165,8 +176,11 @@ jobs:
           "Installed, ran, quit and uninstalled cleanly."
           exit 0
 
+      # (Never in the way of the release below: GitHub refuses this when the account's storage for artifacts is full,
+      # and the newest installer then didn't reach the releases, nor edgeventure.uk's Downloads, which link to them.)
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: sofa-${{ env.SOFA_VERSION }}-windows
           path: |

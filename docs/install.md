@@ -76,7 +76,7 @@ it (or, when it runs, opens it).
 **Phones and TVs can't find Sofa?** Windows 11 starts every new network as **Public**, and on a public network Windows
 Firewall keeps them out. Sofa's icon says so ("Windows has this network as Public") and its menu has **Make this
 network Private**, which opens Settings → Network & internet: choose your network's **Properties**, then **Private
-network**.
+network**. A few seconds later Sofa gives you the address to open on them.
 
 - **Updating:** Server → Updates → **Update now**, as on a Mac; Sofa starts again by itself, and Settings → Apps shows
   the new version. A newer installer can also be run over the old one: your accounts, settings and library stay. Only
@@ -249,5 +249,6 @@ updates and lookups use the internet.
 | A TV doesn't list Sofa | Server → Settings → "Share with TVs" must be on; the TV must be on the same Wi-Fi. |
 | Windows: phones and TVs can't reach Sofa, this PC can | Windows Firewall: Windows has the home network as **Public** (Settings → Network & internet → your network → Private), or the firewall rule wasn't allowed (run the installer again and allow it). |
 | Windows: "Sofa keeps stopping" | The menu's **Open the log**: usually another program on port 8090 (change `port` in `data\config.json`), or an antivirus holding Sofa's files. Then **Start Sofa**. |
+| Windows: "Sofa isn't answering" | Sofa runs but hasn't answered for a few minutes; it may be very busy. If it stays that way: the menu's **Restart Sofa** (that ends a recording or a conversion going on), and **Open the log** says what it was at. |
 | No artwork | Sofa needs internet for artwork. Then see Server → Library → Missing details. |
 | A video won't play | See [playback.md](playback.md). |
