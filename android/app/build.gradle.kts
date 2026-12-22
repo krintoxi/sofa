@@ -18,7 +18,7 @@ android {
         minSdk = 22                     // Fire OS 5 (2015 Fire TV sticks) and newer
         targetSdk = 34
         versionCode = build
-        versionName = "1.1.$build"     // 1.1: a video the device can't play goes to the page's player; Sofa found again
+        versionName = "1.2.$build"     // 1.2: Live TV in Android's player; nothing goes on behind the home screen
     }
     // The Fire TV app: one key for every build, so a new version installs over the old one. It's only for
     // installing your own copy (see android/README.md): anyone can sign with it, so only install Sofa from your

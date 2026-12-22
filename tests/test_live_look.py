@@ -525,6 +525,57 @@ class OnTheBox(InABrowser):
         self.assertIn("Corner", names)
 
 
+class InTheTVApp(InABrowser):
+    """In a browser, as the page inside the Fire TV and Android TV app: from 1.2 the app's own player takes channels."""
+    STUB = BOX.replace("window.SofaBox = {};", "").replace("play: s", "live: () => true, play: s")
+
+    def tune(self):
+        """The channel two lists carry (wire.xx): by its id, as another row is called Wire too."""
+        self.page.value("[...document.querySelectorAll('#dRows [data-live]')].find(b => %s.includes(b.dataset.live)).click()"
+                        % json.dumps([cid("a3"), cid("b3")]))
+        self.until("window.__played.length > 0")
+
+    def test_the_apps_player_gets_the_channel_the_list_and_the_other_lists_copies(self):
+        lists()
+        p = self.open("look-plain", "#/live")
+        self.tune()
+        sent = p.value("(() => { const x = window.__played[0], c = x.channels[x.at]; return [x.live, x.item, c.name, c.alt.length, x.url === c.url,"
+                       " c.url === location.origin + '/live/' + c.id + '/index.m3u8', x.channels.length > 2]; })()")
+        self.assertEqual(sent, [True, None, "Wire", 1, True, True, True])
+        self.assertTrue(p.value("document.querySelector('.p-error').hidden"))
+        self.assertFalse(p.value("window.SofaVideoOpen()"))                       # (the page's own player stays shut)
+
+    def test_the_channel_it_ended_on_is_the_one_last_watched(self):
+        lists()
+        p = self.open("look-plain", "#/live")
+        self.tune()
+        other = p.value("(() => { const x = window.__played[0]; return x.channels[(x.at + 1) % x.channels.length].id; })()")
+        p.value("window.sofaNativeDone({live: true, channel: %s, t: 0, d: 0, ended: false, done: false}); 1" % json.dumps(other))
+        self.assertIn(other, p.value("Object.entries(localStorage).filter(([k]) => /live/i.test(k)).map(([k, v]) => v).join(' ')"))
+
+    def test_a_channel_it_cant_play_goes_on_in_the_page_that_one_and_not_the_first(self):
+        lists()
+        p = self.open("look-plain", "#/live")
+        self.tune()
+        other = p.value("(() => { const x = window.__played[0], c = x.channels[(x.at + 1) % x.channels.length]; return [c.id, c.name]; })()")
+        p.value("window.sofaNativeDone({live: true, channel: %s, t: 0, d: 0, failed: true, error: \"this device can't decode it\"}); 1" % json.dumps(other[0]))
+        self.until("window.SofaVideoOpen()")
+        self.assertIn(other[1], p.value("document.querySelector('.p-show').textContent"))
+        self.assertEqual(p.value("window.__played.length"), 1)                    # (not handed straight back to the app)
+
+
+class InAnOlderTVApp(InABrowser):
+    """An app from before 1.2 has no player for channels: the page plays them, as it did."""
+    STUB = BOX.replace("window.SofaBox = {};", "")
+
+    def test_the_page_plays_the_channel(self):
+        lists()
+        p = self.open("look-plain", "#/live")
+        p.value("document.querySelector('#dRows [data-live]').click()")
+        self.until("window.SofaVideoOpen()")
+        self.assertEqual(p.value("window.__played.length"), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -6867,20 +6867,23 @@ const Player = (function () {
       try { onAir = await api("/api/live/archive/" + ch.id + "/now"); }
       catch (e) { toast(ch.name + " isn't available right now. " + e.message); return; }
     }
-    // on a Sofa box: its own player, on the Pi's video chip; up and down change the channel there. A tuner's channel goes
+    // on a Sofa box, and in the Fire TV and Android TV app from 1.2 (NATIVE.live): the device's own player, on its video
+    // chip; up and down change the channel there. A tuner's channel goes
     // by its own number (5.1), and a channel that may be recorded says so (`rec`: at home, and never a Visitor's, a Kids
     // profile's or a guest's): the box's player has REC for those, and its guide for a tuner's (Sofa Box OS 1.1.92)
-    if (NATIVE && window.SofaBox && !nativeFailed.has("live:" + ch.id)) {
+    if (NATIVE && (window.SofaBox || NATIVE.live) && !nativeFailed.has("live:" + ch.id)) {
       // An adult channel's name stays on the Adult page: the box's player, its phone remote and "what's playing" get
       // the number alone.
       const xxx = !!ch.adult, called = c => c.adult ? "Channel " + (c.number || "") : c.name;
-      BoxCard.show({ label: "LIVE TV", title: called(ch), sub: xxx ? "" : [ch.guide_number || ch.number, onAir ? filmName(onAir.film) : ch.about || ch.group || ""].filter(Boolean).join(" · ") });
+      MusicPlayer.pause();
+      if (window.SofaBox) BoxCard.show({ label: "LIVE TV", title: called(ch), sub: xxx ? "" : [ch.guide_number || ch.number, onAir ? filmName(onAir.film) : ch.about || ch.group || ""].filter(Boolean).join(" · ") });
       // Up and down on the box go through the channels sent with this one: 600 of them at most, the ones around it
       // (a longer list used to send this one alone, and up and down did nothing).
       const whole = list || [ch], at = Math.max(0, whole.indexOf(ch)), may = dvrMay();
       const all = whole.length <= 600 ? whole : Array.from({ length: 600 }, (_, k) => whole[(at - 300 + k + whole.length) % whole.length]);
       const to = c => ({ id: c.id, name: called(c), group: c.adult ? "" : c.group || "", archive: !!c.archive, number: c.guide_number || c.number || null,
                          tuner: !!c.tuner, rec: !!(may && c.recordable && !c.archive),
+                         alt: c.src ? [] : c.alt || [],     // (the same channel from other lists, for the app's player to try)
                          url: c.src || location.origin + (c.archive ? "/api/live/archive/" + c.id + "/now" : "/live/" + c.id + "/index.m3u8") });
       nativeItem = { id: "live:" + ch.id, live: true, channel: ch, list: whole }; nativeQueue = null;
       warmNear(ch, whole);
@@ -7057,6 +7060,7 @@ const Player = (function () {
       catch (e) { giveUp(e); return; }
       if (!BoxCard.still(shown)) return;
     }
+    MusicPlayer.pause();                 // (as the page's own player does: music went on under a film in the device's)
     nativeItem = it; nativeQueue = queue && queue.includes(it) ? queue : null; nativeHome = !!(how && how.home);
     // (the device's player starts at the stream's first picture, as before; `offset` is where that really is in the video)
     const shift = p.mode === "direct" ? 0 : from;
@@ -7073,8 +7077,9 @@ const Player = (function () {
     if (!it) return;                   // (not the one this page started: its card stays as it is)
     if (!(r && r.failed && window.SofaBox)) BoxCard.hide();
     const home = nativeHome; nativeHome = false;
-    if (r && r.failed && it.live) {    // a channel the box's player couldn't open: Sofa is told, and looks at it itself
-      const ch = (r.channel && (it.list || []).find(c => c.id === r.channel)) || it.channel;
+    // (the channel on when it stopped: the remote may have changed it in the device's player)
+    const ch = it.live ? (r && r.channel && (it.list || []).find(c => c.id === r.channel)) || it.channel : null;
+    if (r && r.failed && it.live) {    // a channel the device's player couldn't open: Sofa is told, and looks at it itself
       if (ch && !ch.archive && !ch.src) api("/api/live/failed/" + ch.id, {}).catch(() => {});
     }
     if (r && r.failed && window.SofaBox) {   // on a box: say so, on the card (the page's player would be the same file, slower)
@@ -7083,16 +7088,15 @@ const Player = (function () {
       return;
     }
     if (r && r.failed) {               // the device's own player couldn't start it: this page plays it instead
-      nativeFailed.add(it.id);
+      nativeFailed.add(it.live ? "live:" + ch.id : it.id);
       // (from where it got to: a video that stopped part way through goes on from there, not from where it began)
       if (!it.live && r.d > 0 && r.t > 30 && r.t < r.d - 30) progress[it.id] = { t: r.t, d: r.d, done: false, at: Date.now() };
       // (a Sofa Box said so on its card above: this is the Fire TV or Android TV app, a TV's own player)
       toast("This TV's player couldn't play" + (it.live ? " this channel" : " this") + (r.error ? " (" + r.error + ")" : "") + ", so it plays here instead.");
-      return it.live ? openLive(it.channel, it.list) : open(it, nativeQueue);
+      return it.live ? openLive(ch, it.list) : open(it, nativeQueue);
     }
     if (it.live) {                     // an archive channel's films ran out in the box's player: what's on next
-      // (the channel on when it stopped: the remote may have changed it in the box's player)
-      const ch = (r && r.channel && (it.list || []).find(c => c.id === r.channel)) || it.channel;
+      if (ch && !ch.archive) liveSeen(ch.id);          // (Last watched: the one watched last, not the one it opened on)
       if (r && r.ended && ch && ch.archive) return openLive(ch, it.list);
       rerender(); return;
     }

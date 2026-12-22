@@ -108,6 +108,56 @@ object Rules {
 
     private fun refused(code: Int) = code in 2003..2008
 
+    /** What Live TV does when a channel stops with an error. */
+    enum class Live {
+        /** The channel moved on past where the player was (paused, or a slow moment): go to where it is now. */
+        CATCH_UP,
+        /** Open the same channel again in a moment. */
+        RETRY,
+        /** The same channel from another of the household's lists. */
+        OTHER_LIST,
+        /** Give it to the page's own player: this device's player can't take the stream itself. */
+        FALL_BACK,
+        /** Say so on the screen; up and down still change the channel. */
+        SAY,
+    }
+
+    /**
+     * After a channel stops with `code`. `tries`: times it was opened again since it last played for a while;
+     * `played`: it showed a picture; `others`: how many of the other lists' copies of it are left. A channel that was
+     * playing is opened again twice (a hiccup at the station). One that never answered isn't: Sofa has already asked,
+     * so the next list's copy is tried straight away. A stream the player can't read or decode goes to the page's
+     * player when there's no other copy.
+     */
+    fun live(code: Int, tries: Int, played: Boolean, others: Int): Live = when {
+        code == BEHIND_LIVE_WINDOW && tries < TRIES -> Live.CATCH_UP
+        (played || network(code)) && tries < LIVE_TRIES && !unplayable(code) -> Live.RETRY
+        others > 0 -> Live.OTHER_LIST
+        unplayable(code) -> Live.FALL_BACK
+        else -> Live.SAY
+    }
+
+    const val LIVE_TRIES = 2
+
+    private fun unplayable(code: Int) = code in 3000..5999
+
+    /**
+     * The most video kept in memory ahead of the picture, in bytes, for an app whose memory Android limits to `heapMb`:
+     * a third of it, between 16 MB and the player's own 128 MB. Left alone the player keeps up to 50 seconds or 144 MB,
+     * whichever comes first: with a 4K film at 25 Mbit/s or more that's most of what a TV stick gives an app.
+     */
+    fun bufferBytes(heapMb: Int): Int = (heapMb / 3).coerceIn(16, 128) * 1024 * 1024
+
+    /** Whether to send Sofa the place again: when it moved since the last time (a paused video stays where it is). */
+    fun worthSaving(at: Double, saved: Double): Boolean = Math.abs(at - saved) >= 1.0
+
+    /** 75 -> "1:15", 3675 -> "1:01:15". */
+    fun clock(seconds: Double): String {
+        val s = seconds.toLong().coerceAtLeast(0)
+        val (h, m, r) = Triple(s / 3600, s / 60 % 60, s % 60)
+        return if (h > 0) "%d:%02d:%02d".format(java.util.Locale.ROOT, h, m, r) else "%d:%02d".format(java.util.Locale.ROOT, m, r)
+    }
+
     /** The error in a few words, for the page's message ("couldn't start (…), so it plays here instead"). */
     fun words(code: Int): String = when {
         network(code) -> "Sofa stopped answering"

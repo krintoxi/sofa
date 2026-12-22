@@ -14,14 +14,25 @@ What it proves, on a real Android TV system (the emulator's), with a Sofa runnin
 8. a film (the workflow's own test card, with English subtitles beside it) plays in Android's player from its page's
    Play: it moves, it has the subtitles, Sofa keeps its place every 10 seconds, and Back ends it there;
 9. Resume starts it where it was;
+   Three quick presses of Right skip ahead three times;
 10. a video Android's player can't open is handed back to the page (`failed`), which plays it itself;
+11. Live TV (android/tv_air.py is the station): a channel picked on the page plays in Android's player, the remote's
+   down and channel keys change it, one that only plays from the household's other list does so, and one that doesn't
+   answer says so on the screen and leaves the keys working;
+12. beside Android's settings (a panel) the channel goes on; behind another app the player asks the station for nothing,
+   and the channel is back when the app is;
+13. the process that draws the pages ended (as a TV short of memory does) while a film plays: the film goes on, and
+   the page is there again after it;
+14. many changes of channel, then: the app's memory, threads and open files, before and after;
 and Back from the start leaves the app.
 
 What it can't: a real TV, its remote, its speakers, a film on a real decoder (HEVC, Dolby sound). Screenshots of every step go to
 `shots/`. The keys are Android's own (`adb shell input keyevent`); what the pages show is read from the debug
 build's web view over DevTools, so a failed step says what was on the screen.
 
-    python3 android/tv_check.py <the debug APK>         (adb on PATH, an emulator running, Sofa on port 8090)
+    python3 android/tv_check.py <the debug APK>         (adb on PATH, an emulator running, Sofa on port 8090 and the
+                                                         station on 8799, as the workflow starts them)
+    TV_MINUTES=60 python3 android/tv_check.py <APK>     step 14 for that long, films and spells behind Home included
 """
 import json
 import os
@@ -39,8 +50,11 @@ from boxos import WebSocket  # noqa: E402
 
 PKG = "uk.edgeventure.sofa.tv"
 ACTIVITY = PKG + "/uk.edgeventure.sofa.MainActivity"
-SOFA = "http://127.0.0.1:8090"             # the Sofa beside the emulator, as this script reaches it
-FROM_THE_TV = "10.0.2.2:8090"              # and as the emulated TV does (the emulator's name for its host)
+SOFA_PORT = os.environ.get("TV_SOFA_PORT", "8090")
+SOFA = "http://127.0.0.1:" + SOFA_PORT     # the Sofa beside the emulator, as this script reaches it
+STATION = os.environ.get("TV_AIR", "http://127.0.0.1:8799")          # (tv_air.py)
+MINUTES = float(os.environ.get("TV_MINUTES") or 0)
+FROM_THE_TV = "10.0.2.2:" + SOFA_PORT      # and as the emulated TV does (the emulator's name for its host)
 SHOTS = os.environ.get("SHOTS", "shots")
 PORT = 9333
 
@@ -126,6 +140,11 @@ class Page:
             time.sleep(1)
             self.attach()                           # the page's process was replaced (or the app is gone: attach says so)
             return self.js(expression, again=False)
+
+    def crash(self):
+        """End the process that draws the page, as Android does when memory is short. Nothing answers."""
+        self.n += 1
+        self.ws.send(json.dumps({"id": self.n, "method": "Page.crash"}))
 
     def text(self):
         return self.js("document.body ? document.body.innerText : ''") or ""
@@ -296,7 +315,7 @@ def steps(phone, me):
     if len(set(seen)) < 2:
         raise SystemExit("the arrows didn't move the highlight on Home: %r" % seen)
     say("6. On Home the arrows move the highlight: %s." % " -> ".join(repr(s) for s in seen))
-    playback(page, phone)
+    page = playback(page, phone)
     for _ in range(6):
         key("BACK", pause=1)
         top = adb("shell", "dumpsys", "activity", "activities")
@@ -383,6 +402,15 @@ def playback(page, phone):
     if first < 25:
         raise SystemExit("%r started the film at %d s, not where it was (%d s)" % (label, first, done.get("t", 0)))
     shot("9-resumed")
+    # (one shell command, so the presses come as quickly as a person's)
+    before = status().get("t", 0)
+    adb("shell", "input keyevent KEYCODE_DPAD_RIGHT; input keyevent KEYCODE_DPAD_RIGHT")
+    time.sleep(2.5)
+    after = status().get("t", 0)
+    if not 55 <= after - before <= 75:
+        shot("failed")
+        raise SystemExit("two presses of Right went from %d s to %d s, not 60 s ahead" % (before, after))
+    say("   Right, twice: from %d s to %d s." % (before, after))
     for _ in range(3):
         key("BACK", pause=1.5)
         if not player_up():
@@ -399,6 +427,243 @@ def playback(page, phone):
     if player_up():
         raise SystemExit("Android's player stayed in front after failing")
     say("10. A video that can't play comes back to the page as failed (%r), for its own player." % done["error"])
+    live_tv(page, status)
+    page = short_of_memory(page, film, play)
+    long_run(page, film, play)
+    return page
+
+
+def top_app():
+    return "; ".join(l.strip() for l in adb("shell", "dumpsys", "activity", "activities", check=False).splitlines() if "ResumedActivity" in l)
+
+
+def station():
+    return json.loads(urllib.request.urlopen(STATION + "/seen", timeout=10).read())
+
+
+def leave_player(page, what):
+    for _ in range(3):
+        key("BACK", pause=1.5)
+        if not player_up():
+            return
+    shot("failed")
+    raise SystemExit("Back didn't leave %s: %s is in front" % (what, in_front()))
+
+
+def live_tv(page, status):
+    # 11. The channels, by name, from Sofa's own page.
+    page.js("window.__done = null; location.hash = '#/live'")
+    page.wait(lambda: page.js("document.querySelectorAll('#dRows [data-live]').length") >= 5, said="Live TV's channels")
+    names = page.js("Object.fromEntries([...document.querySelectorAll('#dRows .g-row')].map(r => [(r.querySelector('.d-name')||{}).textContent, "
+                    "(r.querySelector('[data-live]')||{dataset:{}}).dataset.live]))")
+    ids = {v: k for k, v in names.items()}
+    page.js("document.querySelector('#dRows [data-live=\"%s\"]').focus()" % names["One"])
+    time.sleep(1)
+    shot("11-live")
+    key("DPAD_CENTER", pause=1)
+    page.wait(player_up, seconds=30, said="Android's player with the channel")
+
+    def on(name, seconds=40):
+        page.wait(lambda: (lambda s: ids.get(s.get("channel")) == name and s.get("ms") and not s.get("paused"))(status()),
+                  seconds=seconds, said="the channel %s playing" % name)
+        return status()["ms"]
+    took = [on("One")]
+    time.sleep(3)
+    shot("11-one")
+    heard = station().get("spare2", 0)
+    key("DPAD_DOWN")
+    took.append(on("Spare"))                          # (the main list's copy answers 404: the second list's plays)
+    if station().get("spare2", 0) <= heard:
+        raise SystemExit("Spare plays, but not from the second list: %r" % station())
+    key("CHANNEL_DOWN")
+    took.append(on("Three"))
+    key("DPAD_DOWN")
+    took.append(on("Two"))
+    key("DPAD_DOWN")
+    page.wait(lambda: status().get("saying") and ids.get(status().get("channel")) == "Dead", seconds=30, said="that Dead isn't available")
+    shot("11-dead")
+    key("DPAD_UP")
+    took.append(on("Two"))
+    say("11. Live TV in Android's player: One, then down and the channel key through Spare (from the second list), Three, "
+        "Two; Dead says it isn't available, and up goes back to Two. First pictures after %s ms." % ", ".join(map(str, took)))
+
+    # 12. Android's settings are a panel beside the picture: the channel goes on. Another app over all of it: nobody's
+    # watching.
+    adb("shell", "am", "start", "-a", "android.settings.SETTINGS")
+    time.sleep(4)
+    beside = station()["all"]
+    time.sleep(6)
+    beside = station()["all"] - beside
+    if player_stopped():
+        beside = None                                 # (they fill the screen on this system)
+    elif not beside:
+        raise SystemExit("the channel stopped beside Android's settings, which leave it on the screen")
+    back_to_the_player()
+    on("Two")
+    more = None
+    for other in other_apps():
+        adb("shell", "am", "start", "-n", other, check=False)
+        time.sleep(5)
+        if not player_stopped():
+            back_to_the_player()
+            continue
+        first = station()["all"]
+        time.sleep(15)
+        more = station()["all"] - first
+        if more > 1:
+            raise SystemExit("behind %s the player still asked the station for %d things in 15 s" % (other, more))
+        back_to_the_player()
+        break
+    if more is None:
+        raise SystemExit("no app on this system covers the player: %s" % other_apps())
+    on("Two")
+    # Home, then the app's icon: the player closes, and the page knows the channel it was on.
+    page.js("window.__done = null")
+    key("HOME", pause=3)
+    adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LEANBACK_LAUNCHER", "-n", ACTIVITY)
+    done = page.wait(lambda: page.js("window.__done"), seconds=20, said="the page told what the player was on")
+    if player_up() or ids.get(done.get("channel")) != "Two":
+        raise SystemExit("back from Home: %s in front, and the page was told %r" % (in_front(), done))
+    say("12. Behind another app (%s) the player asked the station for %d things in 15 s, and the channel was back with the "
+        "app%s. From Home by the app's icon: Sofa's page, which knows the channel it was on."
+        % (other.split("/")[0], more, "" if beside is None else "; beside Android's settings it goes on"))
+
+
+def player_stopped():
+    """Whether Android has stopped the player: something else fills the screen."""
+    text = adb("shell", "dumpsys", "activity", "activities")
+    return bool(re.search(r"Hist\s+#\d+: ActivityRecord\{[^}]*PlayerActivity[^}]*\}(?:(?!Hist ).)*?state=(STOPPED|STOPPING)", text, re.S))
+
+
+def other_apps():
+    """The apps on the TV's launcher that aren't this one or Android's settings."""
+    text = adb("shell", "cmd", "package", "query-activities", "--brief", "-a", "android.intent.action.MAIN",
+               "-c", "android.intent.category.LEANBACK_LAUNCHER")
+    return [l.strip() for l in text.splitlines() if re.match(r"\s*[\w.]+/[\w.]+$", l) and PKG not in l and "settings" not in l]
+
+
+def back_to_the_player():
+    for _ in range(4):
+        key("BACK", pause=2)
+        if player_up():
+            return
+    raise SystemExit("Back from another app didn't return to the channel: %s" % top_app())
+
+
+def drawing():
+    """The processes that draw web pages on this TV."""
+    return {l.split()[1] for l in adb("shell", "ps", "-A").splitlines() if "webview" in l and "sandboxed_process" in l}
+
+
+def short_of_memory(page, film, play):
+    # 13. The pages' process ended under a film.
+    page.js("location.hash = '#/movie/' + encodeURIComponent(%s)" % json.dumps(film["id"]))
+    page.wait(lambda: page.js("!!" + play), said="the film's page")
+    page.js(play + ".focus()")
+    time.sleep(1)
+    key("DPAD_CENTER", pause=4)
+    if not player_up():
+        raise SystemExit("the film didn't start: %s is in front" % in_front())
+    app = adb("shell", "pidof", PKG, check=False).strip()
+    drew = drawing()
+    if not drew:
+        say("13. (The pages are drawn in the app's own process on this system: nothing to end.)")
+        leave_player(page, "the film")
+        return page
+    page.crash()
+    deadline = time.time() + 20
+    while drawing() & drew:
+        if time.time() > deadline:
+            raise SystemExit("the pages' process didn't end when told to: nothing was tried")
+        time.sleep(0.5)
+    time.sleep(4)
+    if adb("shell", "pidof", PKG, check=False).strip() != app or not player_up():
+        shot("failed")
+        raise SystemExit("the film ended with the pages' process.\n" + gone())
+    shot("13-goes-on")
+    leave_player(page, "the film")
+    time.sleep(3)
+    page = Page()
+    page.wait(lambda: re.search(r"Home|Movies|Shows", page.text()), said="Sofa's page after its process was ended")
+    shot("13-page-again")
+    say("13. The pages' process ended during a film: the film went on, and Sofa's page is there again after it.")
+    return page
+
+
+def weigh():
+    """The app's memory (Android's own count, in MB), its threads and its open files."""
+    text = adb("shell", "dumpsys", "meminfo", PKG)
+    pid = adb("shell", "pidof", PKG).split()[0]
+
+    def mb(pattern):
+        m = re.search(pattern, text)
+        return int(m.group(1)) // 1024 if m else 0
+    return {"all": mb(r"TOTAL PSS:\s+(\d+)"), "java": mb(r"Java Heap:\s+(\d+)"), "native": mb(r"Native Heap:\s+(\d+)"),
+            "graphics": mb(r"Graphics:\s+(\d+)"),
+            "threads": len(adb("shell", "run-as", PKG, "ls", "/proc/%s/task" % pid).split()),
+            "files": len(adb("shell", "run-as", PKG, "ls", "/proc/%s/fd" % pid).split()),
+            "disk": int(adb("shell", "run-as", PKG, "du", "-sk", ".").split()[0]) // 1024}
+
+
+def long_run(page, film, play):
+    # 14. Weeks in minutes: channels changed again and again; with TV_MINUTES, films and spells behind Home as well.
+    status = lambda: json.loads(page.js("SofaNative.status()") or "{}")
+
+    def channel():
+        page.js("location.hash = '#/live'")
+        page.wait(lambda: page.js("!!document.querySelector('#dRows [data-live]')"), said="Live TV's channels")
+        page.js("[...document.querySelectorAll('#dRows .g-row')].find(r => r.querySelector('.d-name').textContent === 'One')"
+                ".querySelector('[data-live]').focus()")
+        time.sleep(0.5)
+        key("DPAD_CENTER", pause=1)
+        page.wait(player_up, seconds=30, said="Android's player")
+
+    def changes(n):
+        for i in range(n):
+            key("DPAD_DOWN" if i % 5 else "DPAD_UP", pause=1.5)
+
+    def away(seconds):
+        key("HOME", pause=seconds)
+        adb("shell", "am", "start", "-n", ACTIVITY, check=False)
+        time.sleep(3)
+        if player_up():
+            leave_player(page, "the player")
+    began, total = time.time(), 0
+    channel()
+    changes(20)                                       # (what's made once is made by now: compared from here)
+    first = weigh()
+    if not (first["all"] and first["threads"] and first["files"]):
+        raise SystemExit("the app couldn't be weighed: %r" % first)
+    say("14. After 20 changes of channel: %s." % words(first))
+    rounds = 0
+    while True:
+        changes(40)
+        total += 40
+        rounds += 1
+        leave_player(page, "Live TV")
+        if MINUTES:
+            page.js("location.hash = '#/movie/' + encodeURIComponent(%s)" % json.dumps(film["id"]))
+            page.wait(lambda: page.js("!!" + play), said="the film's page")
+            page.js(play + ".focus()")
+            time.sleep(0.5)
+            key("DPAD_CENTER", pause=15)
+            away(10)
+        channel()
+        changes(4)
+        now = weigh()
+        if MINUTES:
+            say("    %3d min: %s." % ((time.time() - began) / 60, words(now)))
+        if time.time() - began > MINUTES * 60:
+            break
+    say("    After %d more, over %d min: %s." % (total, (time.time() - began) / 60, words(now)))
+    if now["threads"] > first["threads"] + 15 or now["files"] > first["files"] + 60 or now["java"] > first["java"] + 40 or \
+            now["all"] > first["all"] * 1.35 + 40:
+        raise SystemExit("the app grew: %r, then %r" % (first, now))
+    leave_player(page, "Live TV")
+
+
+def words(w):
+    return "%(all)d MB (Java %(java)d, native %(native)d, graphics %(graphics)d), %(threads)d threads, %(files)d open files, %(disk)d MB on disk" % w
 
 
 if __name__ == "__main__":

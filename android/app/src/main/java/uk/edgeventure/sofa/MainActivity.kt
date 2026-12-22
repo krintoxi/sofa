@@ -6,8 +6,10 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -33,6 +35,16 @@ class MainActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         discovery = Discovery(this)
+        // Codecs.caps lists the device's decoders once, here, rather than while the page waits for its answer
+        thread { Codecs.caps() }
+        SofaTv.onScreen = onScreen
+        build()
+        begin()
+    }
+
+    /** The web view: made as the app opens, and again if Android ended the one before (onRenderProcessGone). */
+    private fun build() {
+        gone = false
         web = WebView(this)
         setContentView(web)
         with(web.settings) {
@@ -76,12 +88,34 @@ class MainActivity : Activity() {
             override fun onReceivedError(view: WebView, errorCode: Int, description: String?, failingUrl: String?) {
                 if (Build.VERSION.SDK_INT < 23) unreachable(failingUrl ?: "")
             }
+
+            /**
+             * Android ended the process that draws the pages: a TV stick has 1 to 2 GB for everything, and a film in
+             * front of the page makes the page the first to go. Unanswered, Android ends the whole app with it, the
+             * film too. Answered: the film goes on, and the page is opened again when it's next on the screen.
+             */
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                if (view === web) {
+                    gone = true
+                    (view.parent as? ViewGroup)?.removeView(view)
+                    view.destroy()
+                    if (visible) { build(); begin() }
+                }
+                return true
+            }
         }
         web.addJavascriptInterface(Bridge(), "SofaNative")
         web.isFocusable = true
         web.isFocusableInTouchMode = true
-        // Codecs.caps lists the device's decoders once, here, rather than while the page waits for its answer
-        thread { Codecs.caps() }
+    }
+
+    private val onScreen: (Boolean) -> Unit = { if (it) back() else away() }
+
+    /** The web view's process has ended: there's no page until build() makes another. */
+    private var gone = false
+
+    /** The first page: Sofa's, or the app's own to find it. */
+    private fun begin() {
         val saved = server()
         if (saved != null) {
             open(saved)
@@ -157,6 +191,7 @@ class MainActivity : Activity() {
     private var opening = false
 
     private fun open(base: String) {
+        if (gone) return
         discovery.stop()
         waitingFor++
         fresh = true
@@ -203,6 +238,7 @@ class MainActivity : Activity() {
     }
 
     private fun showStart(problem: String?) {
+        if (gone) return
         web.loadUrl("file:///android_asset/start.html" + if (problem != null) "#" + Uri.encode(problem) else "")
         web.requestFocus()
         discovery.start()
@@ -220,6 +256,28 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         visible = true
+        if (gone) { build(); begin() }
+    }
+
+    /** The app left the screen (Home was pressed), its player too. The page's timers stop and so does the search for
+     *  Sofa: a TV app stays in memory for days. Music goes on playing, and needs the page's timers for what's next. */
+    private fun away() {
+        discovery.stop()
+        if (gone) return
+        web.evaluateJavascript("(() => { const a = document.getElementById('music'); return !!a && !a.paused; })()") { playing ->
+            if (!SofaTv.inFront && !gone && playing != "true") {
+                web.onPause()
+                web.pauseTimers()
+            }
+        }
+    }
+
+    /** Back on the screen. */
+    private fun back() {
+        if (gone) return
+        web.resumeTimers()
+        web.onResume()
+        if ((web.url ?: "").startsWith("file:")) discovery.start()      // (the start page looks for Sofa)
     }
 
     override fun onStop() {
@@ -230,13 +288,23 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         waitingFor++
         discovery.stop()
+        if (SofaTv.onScreen === onScreen) SofaTv.onScreen = null
+        if (!gone) {                    // (left alone, the page would live on in the app's process, still asking Sofa)
+            gone = true
+            web.resumeTimers()          // (they're the whole app's, not this page's)
+            (web.parent as? ViewGroup)?.removeView(web)
+            web.destroy()
+        }
         super.onDestroy()
     }
 
     @Deprecated("Activity results: the player says where it stopped")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        val result = data?.getStringExtra("result") ?: return
+        // (no answer: Sofa's icon was pressed on the TV's home screen with the player open, which closes the player)
+        val result = data?.getStringExtra("result") ?: PlayerActivity.last ?: return
+        PlayerActivity.last = null
+        if (gone) return
         web.evaluateJavascript("window.sofaNativeDone && window.sofaNativeDone($result)", null)
     }
 
@@ -260,15 +328,22 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun caps(): String = Codecs.caps().toString()
 
+        /** The app's player takes Live TV's channels ("live": true in what play() is given). Not there before 1.2, and
+         *  the page then plays them itself. */
+        @JavascriptInterface
+        fun live(): Boolean = true
+
         @JavascriptInterface
         fun play(json: String) {
             runOnUiThread {
                 val base = server() ?: return@runOnUiThread
+                if (gone) return@runOnUiThread
                 val page = web.url ?: ""
                 // only Sofa's own pages play (a link that led elsewhere in the app mustn't use its sign-in)
                 if (page != base.trimEnd('/') && !page.startsWith(base.trimEnd('/') + "/")) return@runOnUiThread
+                // (kept here, not in the Intent: Live TV's list of channels can be more than Android lets one carry)
+                PlayerActivity.payload = json
                 val intent = Intent(this@MainActivity, PlayerActivity::class.java)
-                    .putExtra("payload", json)
                     .putExtra("base", base)
                     .putExtra("cookie", CookieManager.getInstance().getCookie(base) ?: "")
                 @Suppress("DEPRECATION")

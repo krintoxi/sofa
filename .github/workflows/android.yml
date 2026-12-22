@@ -10,6 +10,10 @@ on:
   push:
     paths: ["android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
+    inputs:
+      minutes:
+        description: "How long the emulator changes channels and films, watching the app's memory (minutes; empty: a short round)"
+        required: false
 permissions:
   contents: read
 jobs:
@@ -86,11 +90,14 @@ jobs:
           else
             echo "The Google TV bundle is unsigned: no key in this repository's secrets. Google Play signs it, or the owner does."
           fi
+      # (the uploads may fail, on GitHub's storage quota say: the release and the emulator's check go on without them)
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: sofa-firetv
           path: sofa-firetv.apk
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: sofa-googletv
           path: |
@@ -112,8 +119,18 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           name: sofa-googletv
+      - name: The app built here, when GitHub couldn't keep the one from before
+        run: |
+          [ -f sofa-googletv-debug.apk ] && exit 0
+          cd android
+          curl -sSLo "$RUNNER_TEMP/gradle.zip" https://services.gradle.org/distributions/gradle-8.9-bin.zip
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          "$RUNNER_TEMP/gradle-8.9/bin/gradle" assembleGoogletvDebug --no-daemon -q
+          cp app/build/outputs/apk/googletv/debug/app-googletv-debug.apk ../sofa-googletv-debug.apk
       - name: The emulator may use this machine's own processor (KVM)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -131,12 +148,16 @@ jobs:
           printf '1\n00:00:00,000 --> 00:02:00,000\nThe test card\n' > "$film/Test Card (2024).en.srt"
           cat > "$RUNNER_TEMP/sofa/data/config.json" <<JSON
           {"offline": true, "dlna": false, "machine_test": false, "previews": false, "trickplay": false, "detect_intros": false,
-           "auto_convert": false, "archive_channels": false, "retro_eras": false, "live_check": false,
+           "auto_convert": false, "archive_channels": false, "retro_eras": false, "live_check": false, "free_channels": false,
+           "live_playlists": [{"name": "Check", "url": "http://127.0.0.1:8799/main.m3u"}, {"name": "Second", "url": "http://127.0.0.1:8799/second.m3u"}],
            "shows": "$RUNNER_TEMP/sofa/media/Shows", "movies": "$RUNNER_TEMP/sofa/media/Movies", "music": "$RUNNER_TEMP/sofa/media/Music",
            "musicvideos": "$RUNNER_TEMP/sofa/media/Music Videos", "inbox": "$RUNNER_TEMP/sofa/media/Inbox",
            "review": "$RUNNER_TEMP/sofa/media/Needs Review", "adult": "$RUNNER_TEMP/sofa/media/Adult",
            "originals": "$RUNNER_TEMP/sofa/media/Converted Originals"}
           JSON
+          nohup python3 android/tv_air.py "$RUNNER_TEMP/air" > "$RUNNER_TEMP/air.log" 2>&1 &        # (a TV station of our own)
+          for i in $(seq 1 60); do curl -sf -m 2 http://127.0.0.1:8799/seen > /dev/null && break; sleep 1; done
+          curl -sf -m 5 http://127.0.0.1:8799/seen
           SOFA_DATA="$RUNNER_TEMP/sofa/data" nohup python3 sofa.py serve > "$RUNNER_TEMP/sofa/server.log" 2>&1 &
           for i in $(seq 1 40); do curl -sf -m 2 http://127.0.0.1:8090/api/info > /dev/null && break; sleep 1; done
           curl -sf -m 5 http://127.0.0.1:8090/api/info
@@ -151,11 +172,14 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: python3 android/tv_check.py sofa-googletv-debug.apk
+        env:
+          TV_MINUTES: ${{ inputs.minutes }}
       - name: What Sofa said
         if: failure()
         run: tail -40 "$RUNNER_TEMP/sofa/server.log" || true
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: google-tv-screenshots
           path: shots/
