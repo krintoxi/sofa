@@ -214,17 +214,18 @@ const MODELS = {
 <script>
 /* WYRD's skilling rules, on their own: numbers and plain functions, no drawing and no page. The game below reads them,
    and the box's checks play them in node (tests/test_box_games.py), so what a level costs and what it opens is said in
-   one place. Five skills, each to 75: Mining and Woodcutting gather; Smithing and Firemaking use up what they gathered;
-   Summoning grows with the creatures bound to you. */
+   one place. Six skills, each to 75: Mining and Woodcutting gather; Smithing and Firemaking use up what they gathered;
+   Weaving does both, from the herbs' stalks and from what's found; Summoning grows with the creatures bound to you. */
 (function (root) {
 "use strict";
 const MAX = 75;
-const SKILLS = ["mine", "smith", "wood", "fire", "summon"];
+const SKILLS = ["mine", "smith", "wood", "fire", "weave", "summon"];
 const SKILL = {
   mine: { name: "Mining", col: 0x4ae8ff, about: "Ore from the rock. Better ore opens as you learn, and a better pick is quicker." },
   smith: { name: "Smithing", col: 0xff4a3a, about: "Ore into bars at a furnace, bars into gear, picks, hatchets and saddles at the anvil." },
   wood: { name: "Woodcutting", col: 0x39ff88, about: "Logs from the trees. Better wood opens as you learn, and a better hatchet is quicker." },
   fire: { name: "Firemaking", col: 0xff2e88, about: "Logs into fires. A fire mends you, leaves embers for the furnace, and does more as you learn." },
+  weave: { name: "Weaving", col: 0xe8dcc0, about: "Fibre from the stalks of herbs into cloth at the Loom: a bigger pack, linings for armour, and a surer hand with thread." },
   summon: { name: "Summoning", col: 0xb06cff, about: "Creatures bound to you at a kinstone: some carry, some gather, some you ride." }
 };
 // from level L to L + 1. The whole road to 75 is TOTAL[75], just under 300,000.
@@ -255,6 +256,25 @@ const FIRE = [
   { lvl: 60, name: "Long burning", about: "Your fires burn twice as long." }
 ];
 const fireCan = (level, name) => FIRE.some(f => f.name === name && level >= f.lvl);
+// Weaving: six cloths, one from each kind of herb. Picking a herb strips FIBRE stalks from it (once its cloth is within
+// your Weaving), two make a cloth at the Loom, and a find taken apart there gives cloth and teaches too. Cloth lines
+// what's worn (life, more for the better cloth) and sews the pack larger, a size at a time.
+const CLOTHS = ["mosswool", "kelplinen", "gravelace", "sporedown", "cinderfelt", "ashlace"];
+const FIBRE = 2, STRIP_XP = GATHER_XP.map(x => Math.round(x * 0.9)), WEAVE_XP = GATHER_XP.map(x => Math.round(x * 1.4));
+const LINING = [5, 9, 15, 22, 30, 40], LINE_CLOTH = 3;   // (life a lining gives, by its cloth; the cloths it takes)
+const PACK_SEWN = 6, sewCloth = size => 4 + size * 2;   // (what each size adds to the pack; the cloths the next one takes)
+const unpickXp = (tier, r, forged) => Math.round(GATHER_XP[tier] * (1 + r) * (forged ? 0.2 : 0.8));
+const unpickCloth = (r, forged) => forged ? 0 : 1 + (r >= 2 ? 1 : 0) + (r >= 4 ? 1 : 0);
+const LOOM = [
+  { lvl: 1, name: "Plain cloth", about: "Two stalks of fibre make a cloth. Cloth lines what you wear and sews your pack larger." },
+  { lvl: 15, name: "Held thread", about: "A piece can be rewoven round its best power, which stays as it is." },
+  { lvl: 30, name: "Light hand", about: "Reweaving and tying knots take one thread fewer." },
+  { lvl: 45, name: "Pattern", about: "A set piece can be woven into another piece of its set." },
+  { lvl: 60, name: "Double weave", about: "One cloth in four comes off the Loom as two." }
+];
+const loomCan = (level, name) => LOOM.some(f => f.name === name && level >= f.lvl);
+const PATTERN = { thread: 8, cloth: 4 }, HELD = { thread: 2, cloth: 1 };   // (what a piece of a set woven into another takes; what holding a power adds to a reweave)
+const loomThread = (n, level) => Math.max(1, n - (loomCan(level, "Light hand") ? 1 : 0));
 // what the anvil makes beyond gear: a pick and a hatchet of each metal (three bars and a log for the haft)
 const TOOL = { bars: 3, logs: 1 };
 // the creatures: pets are found while skilling (their trade says which skill finds them; "any": at a rock or a tree) once Summoning is high enough,
@@ -278,6 +298,7 @@ const MASTERY = {
   smith: { mantle: "Anvilborn Mantle", weapon: "Forgeheart", kind: "blade", perk: "One bar in six isn't used up at the anvil." },
   wood: { mantle: "Heartwood Mantle", weapon: "Thornsong", kind: "bow", perk: "One swing in six at a tree brings a second log." },
   fire: { mantle: "Emberwake Mantle", weapon: "Cindercrown", kind: "staff", perk: "Every log on a fire leaves two embers." },
+  weave: { mantle: "Weftkeeper's Mantle", weapon: "Loomstave", kind: "staff", perk: "One piece of work in four at the Loom takes no thread." },
   summon: { mantle: "Kinbinder's Mantle", weapon: "Wyrdfang", kind: "blade", perk: "Your pet's help counts half as much again." }
 };
 // the mastery weapon keeps two points of damage under the best weapon that has dropped for this delver, with three
@@ -295,7 +316,8 @@ function hours(skill, o) {
   o = o || {}; let t = 0;
   for (let L = 1; L < MAX; L++) {
     const tier = tierFor(L), tool = o.tool ? o.tool(L) : tier;
-    const per = skill === "mine" || skill === "wood" ? GATHER_XP[tier] * chance(L, tier) / swing(tool) : skill === "smith" ? (SMELT_XP[tier] + FORGE_XP[tier]) / 1.1 : BURN_XP[tier] / 0.7;
+    const per = skill === "mine" || skill === "wood" ? GATHER_XP[tier] * chance(L, tier) / swing(tool) : skill === "smith" ? (SMELT_XP[tier] + FORGE_XP[tier]) / 1.1
+      : skill === "weave" ? (2 * STRIP_XP[tier] + 2 * WEAVE_XP[tier]) / 2.5 : BURN_XP[tier] / 0.7;   // (a herb: two pickings at 0.7 s, its two cloths at 0.55)
     t += need(L) / (per * (o.more || 1)) * (1 + (o.walk == null ? 0.25 : o.walk));
   }
   return t;
@@ -348,7 +370,7 @@ const pieceName = (s, slot, kind) => { const p = s.pieces.find(q => q.k === slot
 // teaches Smithing
 const salvageThread = (r, set, knots) => r < 2 ? 0 : (set || r >= 4 ? 3 : r === 3 ? 2 : 1) + (knots || 0);
 const salvageXp = (tier, r) => 3 + tier * 4 + r * 3;
-const R = { MAX, SKILLS, SKILL, need, TOTAL, levelOf, into, TIER_LVL, GEMS, GRADES, GEM_POWER, gemChance, CUT, KNOTS, knotsFor, POWERS, SETS, SET_DROP, setsFor, pieceName, salvageThread, salvageXp, ORES, TREES, GATHER_XP, SMELT_XP, FORGE_XP, BURN_XP, tierFor, swing, chance, NODE, PACK, EMBER_BARS, HEAT_TIER,
+const R = { MAX, SKILLS, SKILL, need, TOTAL, levelOf, into, TIER_LVL, GEMS, GRADES, GEM_POWER, gemChance, CUT, KNOTS, knotsFor, POWERS, SETS, SET_DROP, setsFor, pieceName, salvageThread, salvageXp, ORES, TREES, CLOTHS, FIBRE, STRIP_XP, WEAVE_XP, LINING, LINE_CLOTH, PACK_SEWN, sewCloth, unpickXp, unpickCloth, LOOM, loomCan, PATTERN, HELD, loomThread, GATHER_XP, SMELT_XP, FORGE_XP, BURN_XP, tierFor, swing, chance, NODE, PACK, EMBER_BARS, HEAT_TIER,
   FIRE, fireCan, TOOL, KIN, KINSHIP, FIND, MASTERY, UNDER, MASTER_POWERS, masteryWeapon, betterDrop, hours };
 if (typeof module !== "undefined" && module.exports) module.exports = R; else root.WyrdRules = R;
 })(typeof window !== "undefined" ? window : globalThis);
@@ -431,6 +453,7 @@ const HOLLOW_ST = { id: "hollow", name: "The Thornhollow", floors: ["The Outer H
   props: ["stele", "urn", "statue", "obelisk"], deco: "bones" };
 const ORES = ["copper", "iron", "silver", "cobalt", "starsteel", "ashsteel"], ORECOL = [0xd08a50, 0xa8b0bc, 0xe0e8f0, 0x4a7aff, 0x8af0ff, 0xff5a4a];
 const HERBS = ["mosscap", "tidekelp", "bonelily", "sporebulb", "emberroot", "ashbloom"], HERBCOL = [0x7af07a, 0x4ad8c0, 0xf0ead8, 0xc07cff, 0xff8a3a, 0xff4a8a];
+const CLOTHCOL = [0x9ab86a, 0x6ac0b0, 0xe8e2d2, 0xb8a0d8, 0xd8784a, 0xb0a4ac];   // (the six cloths, each from its herb: see WyrdRules.CLOTHS)
 // the six trees: what their logs are called is the rules' (WyrdRules.TREES); here, their leaves, their trunks and how they grow
 const TREECOL = [0x2e5a3a, 0x8fae46, 0x4a8a3a, 0x4a2a5a, 0x6a8aa0, 0xff7ad8], TRUNKCOL = [0x4a3426, 0xe0dccc, 0x5a3a2a, 0x1e1620, 0x7a8088, 0xe8dcf0];
 const TOWN = { id: "town", name: "Hearthrim", ground: [0x3d5a34, 0x4a6a3a, 0x5c7c44], wall: [0x4a4a52, 0x5c5a62, 0x6e6a70], fog: 0x2a2440, sunCol: 0xffc296, amb: 0x60669a, low: 0x241c30, sun: [-0.6, 0.56, 0.7],
@@ -616,6 +639,7 @@ function itemLines(it, html) {
   for (const [a, v] of it.a) out.push(e(AFFIX[a].f(v)));
   if (it.kn) for (const g of it.kn) out.push(!html ? (g < 0 ? "an empty thread-knot" : gemLine(g))
     : g < 0 ? '<span class="gem">\u25c7</span>an empty thread-knot' : `<span class="gem" style="color:${hex(WR.GEMS[g / 3 | 0].col)}">\u25c6</span>${esc(gemLine(g))}`);
+  if (it.ln) out.push(e("lined with " + WR.CLOTHS[it.ln - 1] + ": +" + WR.LINING[it.ln - 1] + " life"));
   if (it.m) out.push(e(it.k === "weapon" ? "keeps two under your best find, and grows with it" : WR.MASTERY[it.m].perk));
   if (it.up) out.push(e("tempered +" + it.up));
   return out;
@@ -673,6 +697,10 @@ const POSES = {
   kneel1: { y: -0.47, chest: [0.42, 0, 0], head: [0.15, 0, 0], armR: [0.95, -0.42, 0.22], foreR: [0.02, 0, -0.45], handR: [-0.13, -0.02, 0], armL: [0.92, -0.18, -0.12], foreL: [0, 0, -0.19], handL: [0.24, 0.05, 0], legR: [-0.05, 0.05, 0], shinR: [-1.55, 0, 0], footR: [-0.5, 0, 0], legL: [1.45, 0.12, 0], shinL: [-1.45, 0, 0] },
   // kneeling, the right hand out low to cut a herb, the left on the knee
   reach: { y: -0.47, chest: [0.6, 0, 0.15], head: [0, 0, 0], armR: [1.18, 0.18, -0.07], foreR: [0.01, 0, -0.06], handR: [-0.18, -0.04, 0], armL: [0.2, -0.26, -0.12], foreL: [1.58, 0, -0.02], handL: [-0.48, -0.12, 0], legR: [-0.05, 0.05, 0], shinR: [-1.55, 0, 0], footR: [-0.5, 0, 0], legL: [1.45, 0.12, 0], shinL: [-1.45, 0, 0] },
+  // at the loom: the shuttle thrown across from the right hand toward the left, then caught and drawn back, the body
+  // swaying with it
+  weave0: { y: -0.02, chest: [0.18, 0, -0.28], head: [0.2, 0, 0.12], armR: [0.95, 0.55, 0], foreR: [0.75, 0, -0.1], handR: [-0.3, 0, 0], armL: [1.05, 0.12, 0], foreL: [0.95, 0, 0.1], legR: [-0.1, 0.05, 0], legL: [0.14, 0.05, 0] },
+  weave1: { y: -0.03, chest: [0.24, 0, 0.3], head: [0.22, 0, -0.14], armR: [1.08, 0.02, 0.1], foreR: [0.8, 0, 0.35], handR: [-0.3, 0, 0], armL: [0.9, 0.5, 0], foreL: [0.8, 0, -0.1], legR: [-0.1, 0.05, 0], legL: [0.14, 0.05, 0] },
   // binding a creature: both hands open and raised toward it, then drawn in to the chest
   bind0: { chest: [-0.1, 0, 0], head: [-0.2, 0, 0], armR: [1.9, 0.3, 0], foreR: [0.3, 0, 0], handR: [0.4, 0, 0], armL: [1.9, 0.3, 0], foreL: [0.3, 0, 0], handL: [0.4, 0, 0], legR: [-0.12, 0.08, 0], legL: [0.15, 0.08, 0] },
   bind1: { y: -0.03, chest: [0.15, 0, 0], head: [0.1, 0, 0], armR: [0.45, 0.5, 0], foreR: [2.0, 0, 0.5], handR: [0.2, 0, 0], armL: [0.45, 0.5, 0], foreL: [2.0, 0, 0.5], handL: [0.2, 0, 0], legR: [-0.12, 0.08, 0], legL: [0.15, 0.08, 0] }
@@ -699,10 +727,10 @@ const STYLES = {
   thornking: { skin: 0xc8c0a8, cloth: 0x2a3a2a, legs: 0xc8c0a8, boots: 0xb8b098, gloves: 0xc8c0a8, head: "skull", thin: 0.8, eyes: 0xff2e88, weapon: "halberd", crown: true, pads: 0x1e2a1e },
   sovereign: { skin: 0x2a2226, cloth: 0x4a1a22, legs: 0x2a2226, boots: 0x1a1416, gloves: 0x2a2226, head: "helm", bulk: 1.2, eyes: 0xff2e88, weapon: "mourning", crown: true, wings: true, pads: 0x3a2a2e }
 };
-const FOLK = {                                       // Hearthrim's: the smith (his hammer), the herbalist (her sickle), the weaver, three about the square
+const FOLK = {                                       // Hearthrim's: the smith (his hammer), the herbalist (her sickle), the weaver (her shuttle), three about the square
   smith: { skin: SKIN[1], hair: HAIR[0], cloth: 0x5a3a26, legs: 0x3a2a20, boots: 0x2a1c14, gloves: 0x3a2a20, head: "hair", cut: 0, beard: HAIR[0], bulk: 1.2, weapon: null, tool: "hammer", kit: "apron" },
   herbalist: { skin: SKIN[0], hair: HAIR[2], cloth: 0x2e6a4a, legs: 0x2a4a3a, boots: 0x3a2a20, gloves: SKIN[0], head: "hair", cut: 3, bulk: 0.95, weapon: null, tool: "sickle", kit: "satchel" },
-  weaver: { skin: SKIN[2], hair: HAIR[3], cloth: 0x4a3a6a, legs: 0x3a2e52, boots: 0x2a2030, gloves: SKIN[2], head: "hood", cut: 1, bulk: 0.95, weapon: "staff", kit: "shawl" },
+  weaver: { skin: SKIN[2], hair: HAIR[3], cloth: 0x4a3a6a, legs: 0x3a2e52, boots: 0x2a2030, gloves: SKIN[2], head: "hood", cut: 1, bulk: 0.95, weapon: null, tool: "shuttle", kit: "shawl" },
   folk1: { skin: SKIN[3], hair: HAIR[1], cloth: CLOTH[3], legs: 0x3a3028, boots: 0x2a2018, gloves: SKIN[3], head: "hair", cut: 2, beard: HAIR[1], bulk: 1.0, kit: "satchel" },
   folk2: { skin: SKIN[0], hair: HAIR[0], cloth: CLOTH[1], legs: 0x3a2a2a, boots: 0x2a1c1c, gloves: SKIN[0], head: "hair", cut: 1, bulk: 0.9, kit: "shawl" },
   folk3: { skin: SKIN[1], hair: HAIR[2], cloth: CLOTH[2], legs: 0x2a3a30, boots: 0x1e2a22, gloves: SKIN[1], head: "hood", cut: 0, bulk: 1.05, kit: "plain" }
@@ -744,7 +772,7 @@ function emitModel(m, name, tint) {
   }
   m.glow = g0;
 }
-// ---- the five skills' emblems, ours, drawn here as flat pieces (see Low3D's Emblem): one shape each for the mantle's
+// ---- the six skills' emblems, ours, drawn here as flat pieces (see Low3D's Emblem): one shape each for the mantle's
 // back, the HUD, the banners and the Skills screen. The second list is what's hot in it (a spark, a flame's heart).
 const emTurn = (parts, a, s, dx, dy) => parts.map(p => { const o = []; for (let i = 0; i < p.length; i += 2) o.push((p[i] * Math.cos(a) - p[i + 1] * Math.sin(a)) * s + dx, (p[i] * Math.sin(a) + p[i + 1] * Math.cos(a)) * s + dy); return o; });
 const EMBLEMS = {
@@ -760,6 +788,9 @@ const EMBLEMS = {
   // a flame of two tongues
   fire: new L3.Emblem([[-0.6, -0.3, 0.62, -0.3, 0.36, -0.9, -0.36, -0.9], [-0.6, -0.3, 0.26, -0.3, 0.12, 0.42, -0.14, 1], [0, -0.3, 0.62, -0.3, 0.58, 0.46], [-0.6, -0.3, -0.3, -0.3, -0.7, 0.14]],
     [[-0.2, -0.3, 0.24, -0.3, 0.02, -0.72], [-0.2, -0.3, 0.24, -0.3, -0.02, 0.3], [0.5, 0.98, 0.6, 0.82, 0.5, 0.66, 0.4, 0.82]]),
+  // a shuttle on the slant, its thread wound in it and trailing away over a crossing one
+  weave: new L3.Emblem(emTurn([[-1.12, 0, -0.5, 0.36, -0.5, -0.36], [1.12, 0, 0.5, 0.36, 0.5, -0.36], [-0.5, 0.36, 0.5, 0.36, 0.5, 0.2, -0.5, 0.2], [-0.5, -0.2, 0.5, -0.2, 0.5, -0.36, -0.5, -0.36]], 0.785, 0.88, 0, 0)
+    .concat([[-0.98, 0.62, -0.98, 0.42, -0.36, 0.86, -0.42, 0.98], [0.98, -0.62, 0.98, -0.42, 0.36, -0.86, 0.42, -0.98]]), emTurn([[-0.42, 0.12, 0.42, 0.12, 0.42, -0.12, -0.42, -0.12]], 0.785, 0.88, 0, 0)),
   // a clawed print, a kinstone in the heel of it
   summon: new L3.Emblem([[-0.5, -0.22, 0.5, -0.22, 0.3, -0.84, -0.3, -0.84], [-0.5, -0.22, 0.5, -0.22, 0, 0.1], [-0.95, -0.05, -0.62, 0.08, -0.84, 0.6], [-0.44, 0.3, -0.1, 0.3, -0.3, 1], [0.1, 0.3, 0.44, 0.3, 0.3, 1], [0.62, 0.08, 0.95, -0.05, 0.84, 0.6]],
     [[0, -0.2, 0.16, -0.45, 0, -0.7, -0.16, -0.45]])
@@ -768,7 +799,7 @@ const EMBLEMS = {
 // A mantle is built on the chest's joint, so it leans, rolls and falls with the body; how far it streams out behind
 // comes with the pose, and f (0 or 1) is one of two moments of its sway. What's lit is its own light (glow 127).
 const MSTREAM = { walk0: 0.6, walk1: 0.5, walk2: 0.6, walk3: 0.5, roll: 1, spin: 0.9, swing1: 0.5, swing2: 0.6, chop0: 0.2, chop1: 0.45, chop2: 0.4, cast1: 0.35, draw1: 0.2, hit: 0.3, fall0: 0.7, fall1: 0.05, roar: 0.3, cheer: 0.25,
-  ride: 0.4, mine0: 0.2, mine1: 0.4, hew0: 0.25, hew1: 0.45, smith0: 0.15, smith1: 0.3, kneel0: 0.05, kneel1: 0.1, reach: 0.15, bind0: 0.3, bind1: 0.2 };
+  ride: 0.4, mine0: 0.2, mine1: 0.4, hew0: 0.25, hew1: 0.45, smith0: 0.15, smith1: 0.3, kneel0: 0.05, kneel1: 0.1, reach: 0.15, weave0: 0.1, weave1: 0.15, bind0: 0.3, bind1: 0.2 };
 const MANCHOR = new Float32Array(18), MTMP = [0, 0, 0];   // (where the last one built ends: hem left, middle, right; its top; the weapon's grip and tip)
 function manchor(m, i, x, y, z) { const t = m.t; MANCHOR[i * 3] = t[0] * x + t[3] * y + t[6] * z + t[9]; MANCHOR[i * 3 + 1] = t[1] * x + t[4] * y + t[7] * z + t[10]; MANCHOR[i * 3 + 2] = t[2] * x + t[5] * y + t[8] * z + t[11]; }
 // a hanging cloth: (cols + 1) by (rows + 1) points from fn(u across, v down, out), its outside (towards -z) and its lining
@@ -934,7 +965,7 @@ function buildRelic(m, look, kind, c, f, fang, slung) {
 }
 // ---- work: a tool in the hand, built here (no model). Up +y from where the right hand holds it (0), its point or edge
 // toward +z, the way a swing goes; held at an angle to the forearm (TOOLTILT, as a haft is held), so a pose aims it with
-// the wrist. pick and hatchet: their heads in col (the metal they were made of); hammer: the smith's, with the tongs and
+// the wrist. shuttle: the weaver's, wound with thread of the cloth being made; pick and hatchet: their heads in col (the metal they were made of); hammer: the smith's, with the tongs and
 // a glowing bar in the left hand (toolLeft); flint: a striker, and the flint in the left hand; sickle: for herbs;
 // hands: nothing held (both hands open, as binding a creature wants). Triangles: pick 36, hatchet 30, hammer 20 (and the
 // tongs 24), flint 24 (and the stone 8), sickle 24.
@@ -963,6 +994,9 @@ function buildTool(m, kind, col) {
     const O = [], I = [], W = [0.034, 0.03, 0.022, 0.012, 0.004];
     for (let k = 0; k < 5; k++) { const a = Math.PI - k * 0.85, r = 0.14; O.push([0.13 + Math.cos(a) * r, 0.1 + Math.sin(a) * r]); I.push([0.13 + Math.cos(a) * (r - W[k]), 0.1 + Math.sin(a) * (r - W[k])]); }
     side(O, I, 0xb8bcc4, 0.008);
+  } else if (kind === "shuttle") {                    // (a weaver's: a boat of pale wood, pointed at both ends, wound with thread)
+    shard(m, 0, 0, -0.015, 0, 0, 1, 0.15, 0.03, 0.022, 0.05, 0xb08a5a, 0x8a6a42); shard(m, 0, 0, 0.015, 0, 0, -1, 0.15, 0.03, 0.022, 0.05, 0xb08a5a, 0x8a6a42);
+    m.box(0, -0.008, 0, 0.034, 0.03, 0.07, col == null ? 0xe8dcc0 : col);
   }
 }
 // what the left hand holds with a tool: the tongs and the bar on the anvil (with the hammer), the flint (with the
@@ -971,7 +1005,7 @@ function toolLeft(m, kind) {
   if (kind === "hammer") { for (const x of [-0.013, 0.013]) m.box(x, -0.05, 0, 0.011, 0.39, 0.011, 0x3a3c42); const g0 = m.glow; m.glow = 127; m.box(0, 0.33, 0.0, 0.13, 0.03, 0.035, 0xff8a3a); m.glow = g0; }
   else if (kind === "flint") m.ico(0.028, 0x3a3a42);
 }
-const TOOLS = ["pick", "hatchet", "hammer", "flint", "sickle", "hands"];
+const TOOLS = ["pick", "hatchet", "hammer", "flint", "sickle", "shuttle", "hands"];
 // A person's head, in the head's frame (after RIG.at(m, 2)): a round skull, a little large for the body so it reads
 // from afar, a face (Low3D's Kit.face) and small ears; then the delver's helm by its tier, or the hair, cut one of four
 // ways: 0 cropped close, 1 long and tied back, 2 a braid down the back, 3 shaggy. The longer hair is a second ball
@@ -985,10 +1019,24 @@ const TOOLS = ["pick", "hatchet", "hammer", "flint", "sickle", "hands"];
 // 85 to 138 under a helm.
 function personHead(m, st, shd, tier, trim, shine, box) {
   const C = 0.152, R = 0.17, Z = 0.008, skin = st.skin, hair = st.hair == null ? 0x3a2a20 : st.hair, cut = (st.cut | 0) & 3, ROT = -Math.PI / 2, TAU_ = Math.PI * 2;
-  const ht = st.head !== "helmet" ? -2 : tier("helm") < 0 ? 2 : tier("helm"), hc = st.helmCol == null ? 0x8a9098 : st.helmCol, rim = trim("helm") != null ? trim("helm") : shd(hc, 0.72);
+  const hood = st.head === "hood", ht = st.head !== "helmet" ? -2 : tier("helm") < 0 ? 2 : tier("helm"), hc = st.helmCol == null ? 0x8a9098 : st.helmCol, rim = trim("helm") != null ? trim("helm") : shd(hc, 0.72);
   if (ht < 5) {
-    m.ball(0, C, Z, R, 0.166, 0.158, skin, ht === -2 && cut === 0 ? 8 : 6, true);   // (its crown under long hair or a helm: rounded less)
+    m.ball(0, C, Z, R, 0.166, 0.158, skin, ht === -2 && cut === 0 && !hood ? 8 : 6, true);   // (its crown under long hair or a helm: rounded less)
     L3.Kit.face(m, { r: R * 1.2, y: C - 0.03, z: Z, d: 0.775, skin, white: false, nk: 0.62, mouth: st.beard ? null : shd(skin, 0.62), brow: shd(hair, 0.8), beard: st.beard });   // (a face a little larger than the skull, sunk onto it: eyes that read)
+  }
+  if (hood) {
+    // a hood, open at the face: a cowl over the crown, drawn to a soft point behind, its edge standing a little out from
+    // the brow and the cheeks and falling to the shoulders at the back and sides; a lock of hair under the edge
+    const hc2 = st.cloth, edge = shd(hc2, 1.3), a0 = Math.PI / 2 + 0.8, N = 6, step = (TAU_ - 1.6) / N, top = C + 0.05, zc = Z - 0.012;
+    RIG.attach(m, 2, 0, top, zc, 0, -0.16, 0); m.stack([[0.198, 0], [0.2, 0.035], [0.182, 0.105], [0.12, 0.175], [0, 0.225]], 8, [edge, hc2, hc2, hc2], null, 0, ROT);
+    RIG.at(m, 2);
+    for (let i = 0; i < N; i++) {
+      const a = a0 + i * step, b = a + step, at = (q, r, y) => [Math.cos(q) * r, y, zc + Math.sin(q) * r], end = i === 0 || i === N - 1;
+      const A = at(a, 0.196, top + 0.03 * -Math.sin(a) + 0.02), B = at(b, 0.196, top + 0.03 * -Math.sin(b) + 0.02), Cc = at(b, 0.185, C - 0.24), Dd = at(a, 0.185, C - 0.24);
+      m.quad(A[0], A[1], A[2], B[0], B[1], B[2], Cc[0], Cc[1], Cc[2], Dd[0], Dd[1], Dd[2], end ? shd(hc2, 1.1) : hc2, 0, C - 0.06, zc);
+    }
+    m.tri(-0.07, top + 0.03, zc + 0.182, 0.075, top + 0.03, zc + 0.18, 0.035, C + 0.045, zc + 0.176, hair, 0, C, 0);
+    return;
   }
   if (ht < 2) for (const sd of [-1, 1]) { RIG.attach(m, 2, sd * R * 0.97, C - 0.014, Z - 0.012, sd < 0 ? Math.PI : 0); m.ball(0, 0, 0, 0.022, 0.04, 0.03, shd(skin, 0.92), 3, true); }
   if (ht === 0) { RIG.attach(m, 2, 0, C + 0.01, Z, 0, -0.3, 0); m.stack([[0.192, 0], [0.194, 0.035], [0.15, 0.13], [0, 0.205]], 7, [rim, hc, hc], null, 0, ROT); }
@@ -1123,10 +1171,10 @@ function buildBody(m, st, poseName, scale, flut) {
   part(2, () => {
     const h = st.head;
     let faced = false;
-    if (person && h !== "hood") m.stack([[0.052, -0.06], [0.046, 0.06]], 5, skin, null); else m.box(0, -0.04, 0, 0.09, 0.08, 0.09, skin);
+    if (person) m.stack([[0.052, -0.06], [0.046, 0.06]], 5, skin, null); else m.box(0, -0.04, 0, 0.09, 0.08, 0.09, skin);
     if (h === "skull") { m.stack([[0.1, 0.02], [0.14, 0.1], [0.13, 0.24], [0.06, 0.3]], 6, skin, skin); m.box(0, 0.0, 0.05, 0.16, 0.06, 0.1, skin); }
     else if (h === "block") { m.box(0, 0, 0.02, 0.32 * Math.sqrt(bulk), 0.26, 0.28, skin); }
-    else if (h === "hood") { m.stack([[0.15, 0.0], [0.17, 0.14], [0.13, 0.28], [0, 0.36]], 6, cloth, cloth); }
+    else if (h === "hood" && !person) { m.stack([[0.15, 0.0], [0.17, 0.14], [0.13, 0.28], [0, 0.36]], 6, cloth, cloth); }
     else if (h === "horns") { m.ball(0, 0.15, 0.005, 0.13, 0.15, 0.13, skin, 6, true);   // (round, and lighter than the stack it was)
       L3.Kit.face(m, { r: 0.13, y: 0.15, z: 0.005, d: 0.82, skin, glow: st.eyes, brow: shd(skin, 0.6) }); faced = true;
       m.box(-0.1, 0.22, -0.02, 0.04, 0.16, 0.04, 0x2a1a14); m.box(0.1, 0.22, -0.02, 0.04, 0.16, 0.04, 0x2a1a14); }
@@ -1217,7 +1265,7 @@ function delverStyle(d, tool) {
   return { skin: SKIN[L.skin], hair: HAIR[L.hair], cut: L.cut | 0, dress, cloth: g.chest ? mix(CLOTH[L.cloth], t("chest"), 0.55) : CLOTH[L.cloth], legs: mix(CLOTH[L.cloth], 0x2a2420, 0.6),
     boots: t("boots") || 0x4a3426, gloves: t("gloves") || SKIN[L.skin], head: g.helm ? "helmet" : "hair", helmCol: t("helm"), bulk: [0.92, 1.0, 1.12][L.build],
     pads: g.chest && g.chest.tier >= 2 ? t("chest") : null, kit: "pack", weapon: g.weapon ? weaponModel(g.weapon) : null,
-    tool: tool || null, toolCol: tool === "pick" ? ORECOL[d.tools.pick | 0] : tool === "hatchet" ? ORECOL[d.tools.axe | 0] : null, kind: SHOW && SHOW.kind ? SHOW.kind : g.weapon ? g.weapon.kind : "blade",
+    tool: tool || null, toolCol: tool === "pick" ? ORECOL[d.tools.pick | 0] : tool === "hatchet" ? ORECOL[d.tools.axe | 0] : tool === "shuttle" ? CLOTHCOL[H && H.gather && H.gather.job === "weave" ? H.gather.tier : WR.tierFor(lv("weave"))] : null, kind: SHOW && SHOW.kind ? SHOW.kind : g.weapon ? g.weapon.kind : "blade",
     shine: g.weapon && (g.weapon.r >= 3 || g.weapon.set) ? itemCol(g.weapon) : 0,
     mantle: SHOW && SHOW.look ? { look: SHOW.look, col: SHOW.col, mark: SHOW.mark || null } : g.mantle && g.mantle.m ? { look: MLOOK, col: WR.SKILL[g.mantle.m].col, mark: g.mantle.m } : null,
     relic: SHOW && SHOW.look ? { look: SHOW.look, kind: SHOW.kind || "blade", col: SHOW.col, size: 1, fang: !!SHOW.fang } : g.weapon && g.weapon.m ? { look: MLOOK, kind: g.weapon.kind, col: WR.SKILL[g.weapon.m].col, size: 1, fang: g.weapon.m === "summon" } : null };
@@ -1554,6 +1602,7 @@ function closeChunk(c) {
   const w = OVER, d = c.data; if (!d) return;
   for (const b of d.blocks) w.blocks.remove(b);
   for (const nd of d.nodes) if (nd.spent && nd.id >= 0) w.spent.set(nd.id, w.clock + nd.backT);
+  if (w.spent.size > 400) for (const [id, back] of w.spent) if (back <= w.clock) w.spent.delete(id);   // (those that are back anyway)
   let k = 0; for (let i = 0; i < w.nodes.length; i++) { const nd = w.nodes[i]; if (nd.ck === d.key || nd.fixed && d.nodes.indexOf(nd) >= 0) continue; w.nodes[k++] = nd; } w.nodes.length = k;
   if (G && W === w) { k = 0; for (let i = 0; i < G.foes.length; i++) { const fo = G.foes[i]; if (fo.ck === d.key) { if (H.target === fo) H.target = null; continue; } G.foes[k++] = fo; } G.foes.length = k; }
   c.data = null;
@@ -1568,7 +1617,7 @@ function buildTown(w, r, place, prop, node) {
   prop("rack", -16.5, -6.5, 0.6, 1.8, 0.9); prop("whetstone", -10.4, -7.2, -0.3, 1.4, 0.8);
   station("herbalist", 13, -4, "The herbalist: brew draughts", "cauldron", 1.5, -0.4);
   prop("stall", 16.5, -6, -0.5, 2.6, 1.2);
-  station("loom", -12, 10, "The Loom: reweave a piece", "loom", 1.9, 0.6);
+  station("loom", -12, 10, "The Loom: weave cloth, reweave a piece", "loom", 1.9, 0.6);
   station("stash", 12, 10, "Your stash", "trunk", 1.0, -0.6);
   station("waystone", 6, -17, "The waystone", "waystone", 1.9, 0);
   station("maw", 0, -19.5, "Down into the Maw", "abyssgate", 3.0, 0, 1.0);
@@ -1589,7 +1638,7 @@ function buildTown(w, r, place, prop, node) {
   w.folk = [
     { who: "smith", x: -12.75, z: -5.35, home: [-12.75, -5.35], face: Math.atan2(-0.25, 1.35), style: FOLK.smith },   // (at the anvil, facing it)
     { who: "herbalist", x: 13.4, z: -6.4, home: [13.4, -6.4], style: FOLK.herbalist },
-    { who: "weaver", x: -10.4, z: 12.2, home: [-10.4, 12.2], style: FOLK.weaver },
+    { who: "weaver", x: -11.45, z: 11.35, home: [-11.45, 11.35], face: Math.atan2(-0.55, -1.35), style: FOLK.weaver },   // (at the Loom, facing it)
     { who: "folk", x: -5, z: 5, home: [-5, 5], wander: true, style: FOLK.folk1 },
     { who: "folk", x: 7, z: 4, home: [7, 4], wander: true, style: FOLK.folk2 },
     { who: "folk", x: 2, z: -8, home: [2, -8], wander: true, style: FOLK.folk3 }
@@ -1756,15 +1805,16 @@ function newDelver(name, look, kind) {
 // it stays theirs
 function cutOf(name) { let h = 7; for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0; return (h >>> 0) % 4; }
 // what a delver has had since the skills came (one made before them gets it all as they wake): each skill's xp, bars,
-// logs and embers beside the ore, what's kept in the stash, the pick and the hatchet, the creatures bound and found,
+// logs, embers, fibre and cloth beside the ore, what's kept in the stash, the pick and the hatchet, the creatures bound and found,
 // the best weapon that has dropped (the mastery weapons follow it), and the skills mastered
 const WR = window.WyrdRules, SIX = () => [0, 0, 0, 0, 0, 0];
 function ensure(d) {
   if (d.look && d.look.cut == null) d.look.cut = cutOf(d.name || "");
-  d.sk = Object.assign({ mine: 0, smith: 0, wood: 0, fire: 0, summon: 0 }, d.sk || {});
+  d.sk = Object.assign({ mine: 0, smith: 0, wood: 0, fire: 0, weave: 0, summon: 0 }, d.sk || {});
   d.bars = d.bars || SIX(); d.logs = d.logs || SIX(); d.embers = d.embers || 0; d.heat = d.heat || 0; d.glow = d.glow || 0;
   d.store = d.store || { ore: SIX(), bars: SIX(), logs: SIX() };
-  d.tools = d.tools || { pick: 0, axe: 0 };
+  d.tools = d.tools || { pick: 0, axe: 0 }; d.tools.pack = d.tools.pack | 0;   // (pack: how many sizes larger it's been sewn)
+  d.fibre = d.fibre || SIX(); d.cloth = d.cloth || SIX();
   d.kin = d.kin || { have: [], found: [], pet: null, ride: null, seek: {}, at: {} };
   d.mastered = d.mastered || []; d.best = d.best || null;
   d.gems = d.gems || Array(WR.GEMS.length * 3).fill(0);   // (a gem: kind * 3 + grade)
@@ -1773,19 +1823,20 @@ function ensure(d) {
   if (!d.best) for (const it of d.bag.concat(d.stash, [d.gear.weapon])) if (it && it.k === "weapon" && !it.m && WR.betterDrop(d.best, it)) d.best = { p: it.p, lvl: it.lvl, tier: it.tier };
   return d;
 }
-const lv = k => WR.levelOf(D.sk[k]), TRADE = { any: "mining or woodcutting", mine: "mining", wood: "woodcutting", smith: "smithing", fire: "firemaking" };
+const lv = k => WR.levelOf(D.sk[k]), TRADE = { any: "mining or woodcutting", mine: "mining", wood: "woodcutting", smith: "smithing", fire: "firemaking", weave: "weaving" };
 const kinOf = id => { for (let i = 0; i < WR.KIN.length; i++) if (WR.KIN[i].id === id) return WR.KIN[i]; return null; };
 const mastered = k => D.mastered.indexOf(k) >= 0 && D.gear.mantle && D.gear.mantle.m === k;   // (its mantle worn: its perk counts)
 // the pet walking with you, if its help is of this kind: how much (0: none). Summoning's mantle makes it half as much again
 function petHelp(kind) { const p = D.kin.pet && kinOf(D.kin.pet); if (!p || p.help !== kind) return 0; return (p[kind] || 1) * (mastered("summon") ? 1.5 : 1); }
 function packCount() { let n = 0; for (let i = 0; i < 6; i++) n += D.ore[i] + D.bars[i] + D.logs[i]; return n; }
-function packMax() { const p = D.kin.pet && kinOf(D.kin.pet), r = D.kin.ride && kinOf(D.kin.ride); return WR.PACK + (p && p.carry ? Math.round(p.carry * (mastered("summon") ? 1.5 : 1)) : 0) + (r && r.carry ? r.carry : 0); }
+function packMax() { const p = D.kin.pet && kinOf(D.kin.pet), r = D.kin.ride && kinOf(D.kin.ride); return WR.PACK + (D.tools.pack | 0) * WR.PACK_SEWN + (p && p.carry ? Math.round(p.carry * (mastered("summon") ? 1.5 : 1)) : 0) + (r && r.carry ? r.carry : 0); }
 let S = null;
 function recalc() {
   heroStale = true;
   const s = { might: 0, vigor: 0, guard: 0, haste: 0, keen: 0, leech: 0, focus: 0, fortune: 0, swift: 0, delve: 0 };
   let armour = 0;
   for (const k of WORN) { const it = D.gear[k]; if (!it) continue; for (const [a, v] of it.a) s[a] += v; if (k !== "weapon") armour += power(it);
+    if (it.ln) s.vigor += WR.LINING[it.ln - 1];       // (its lining: the cloth's tier and one)
     if (it.kn) for (const g of it.kn) if (g >= 0) { const P = WR.GEMS[g / 3 | 0].power; s[P] += WR.GEM_POWER[P][g % 3]; } }
   for (const set of WR.SETS) { const w = setWorn(set.id); if (w.n < 2) continue;   // (a set's bonuses: two worn, then all three)
     for (const [a, k] of w.n >= 3 ? set.two.concat(set.three) : set.two) s[a] += setVal(a, w.lo, k); }
@@ -2012,6 +2063,7 @@ function updateHero(dt) {
   const mv = moveInput();
   if (H.deed) { const d = H.deed; d.t += dt;
     if (d.t >= d.dur || mv[0] || mv[1] || H.act && H.act !== "walk" || H.ride) H.deed = null;
+    else if (d.job === "loom") { const k = Math.floor(d.t / d.dur * 4); if (d.hit !== k) { d.hit = k; if (k & 1) sfx("weave"); } }
     else if (d.job === "forge") { const k = Math.floor(d.t / d.dur * 4); if (k & 1 && d.hit !== k) {   // (the hammer comes down: a ring, and sparks off the work)
       d.hit = k; sfx("anvil"); const fx = Math.sin(H.yaw), fz = Math.cos(H.yaw); burst(H.x + fx * 0.68 - fz * 0.15, H.y + 0.95, H.z + fz * 0.68 + fx * 0.15, 9, 0xffb04a, 2.4); } } }
   let speed = 0;
@@ -2107,11 +2159,15 @@ function gatherStart(nd) {
   H.gather = { job: ore ? "ore" : "tree", nd, k, tier, t: 0, dur: swingTime(k), snd: ore ? "mine" : "chop", again: () => swingTime(k) };
   H.yaw = Math.atan2(nd.x - H.x, nd.z - H.z);
 }
+let stalkTold = -1;                                  // (the herb whose fibre was last said to be beyond the delver: said once, not at every plant)
 // a swing lands: true to go on with the next one
 function workDone(g) {
   const nd = g.nd;
   if (g.job === "herb") {
     const n = Math.max(1, Math.round((1 + R()) * (1 + stat("delve") / 100))); D.herbs[nd.herb] += n; toast("+" + n + " " + HERBS[nd.herb], HERBCOL[nd.herb]); sfx("herb");
+    const t = nd.herb;                                // its stalks: fibre, once its cloth is within the delver's Weaving
+    if (lv("weave") >= WR.TIER_LVL[t]) { D.fibre[t] += WR.FIBRE; drop(nd.x, nd.y + 1.9, nd.z, "+" + WR.FIBRE + " " + WR.CLOTHS[t] + " fibre", CLOTHCOL[t]); gainSkill("weave", WR.STRIP_XP[t], nd.x, nd.y + 1.4, nd.z); }
+    else if (stalkTold !== t) { stalkTold = t; toast("Weaving " + WR.TIER_LVL[t] + " would strip its stalks for " + WR.CLOTHS[t], CLOTHCOL[t]); }
     burst(nd.x, nd.y + 0.6, nd.z, 10, HERBCOL[nd.herb], 3); nd.left--; if (nd.left <= 0) { nd.on = false; if (nd.back) { nd.spent = true; nd.backT = nd.back; } nodeGone(nd); }
     return false;
   }
@@ -2145,6 +2201,7 @@ function workDone(g) {
   }
   if (g.job === "feed") { const t = bestLog(); if (t < 0 || !nd.on) return false; burnLog(nd, t); return bestLog() >= 0; }
   if (g.job === "smelt") return smeltOne(g);
+  if (g.job === "weave") return weaveOne(g);
   return false;
 }
 // ---- fires: a log is lit where you stand, more are fed to it; it mends who stands by it and leaves embers
@@ -2174,10 +2231,11 @@ function feedFire(f) {
   H.gather = { job: "feed", nd: f, t: 0, dur: 0.7 }; H.yaw = Math.atan2(f.x - H.x, f.z - H.z);
 }
 // the rocks and trees that come back, the fires that burn down, the warmth of a fire
-let nodeT = 0;
+let nodeT = 0, tidyT = 0;                             // (tidyT: every twenty seconds, what's kept for nothing is let go)
 function updateNodes(dt) {
   if (D.glow > 0) D.glow -= dt;
   nodeT += dt; if (nodeT < 0.25) return; const d = nodeT; nodeT = 0;
+  if ((tidyT += d) > 20) { tidyT = 0; fadeDrops(); putBodiesBy(); }
   for (let i = W.nodes.length - 1; i >= 0; i--) {
     const nd = W.nodes[i];
     if (nd.spent) { nd.backT -= d; if (nd.backT <= 0) { nd.spent = false; nd.on = true; nd.left = WR.NODE[nd.kind] ? (nd.vein ? 14 : WR.NODE[nd.kind].holds) : 2; nodeGone(nd); } }
@@ -2256,9 +2314,11 @@ function levelUp(k, from, to) {
   toast(S_.name + " " + to + "!", S_.col, EMBLEMS[k]); sfx("skillup"); burst(H.x, H.y + 1, H.z, 26, S_.col, 6); G.rings.push({ x: H.x, z: H.z, r: 0.4, grow: 9, life: 0.6, col: S_.col });
   for (let t = 1; t < 6; t++) if (WR.TIER_LVL[t] > from && WR.TIER_LVL[t] <= to) {
     if (k === "mine") toast("You can mine " + ORES[t] + " now", ORECOL[t]); else if (k === "wood") toast("You can fell " + WR.TREES[t] + " now", TREECOL[t]);
+    else if (k === "weave") toast("You can weave " + WR.CLOTHS[t] + " now", CLOTHCOL[t]);
     else if (k === "smith") toast("You can work " + ORES[t] + " now", ORECOL[t]); else if (k === "fire") toast("You can burn " + WR.TREES[t] + " now", TREECOL[t]);
   }
   if (k === "fire") for (const f of WR.FIRE) if (f.lvl > from && f.lvl <= to && f.lvl > 1) toast("Your fires: " + f.name + " (see Skills)", S_.col);
+  if (k === "weave") for (const f of WR.LOOM) if (f.lvl > from && f.lvl <= to && f.lvl > 1) toast("At the Loom: " + f.name + " (see Skills)", S_.col);
   if (k === "summon") for (const c of WR.KIN) if (c.lvl > from && c.lvl <= to) toast(c.kind === "mount" ? "A " + c.name + " would answer a saddle now" : "A " + c.name + " might take to you now", S_.col);
   if (to >= WR.MAX) master(k);
   saveT = Math.max(saveT, 41);                        // (kept within a few seconds, not this frame: writing it is work, and levels come quickly at first)
@@ -2278,7 +2338,7 @@ function seek(trade) {
 // ---------------------------------------------------------------- mastery: at 75 a mantle and a weapon come by themselves
 // (never bought), and the moment is marked. What they're worth is worked out from the best weapon that has dropped,
 // with no chance in it, and again whenever a better one drops.
-const MANTLE_POWERS = { mine: ["delve", "vigor"], smith: ["guard", "vigor"], wood: ["delve", "swift"], fire: ["might", "vigor"], summon: ["fortune", "swift"] };
+const MANTLE_POWERS = { mine: ["delve", "vigor"], smith: ["guard", "vigor"], wood: ["delve", "swift"], fire: ["might", "vigor"], weave: ["focus", "fortune"], summon: ["fortune", "swift"] };
 const fixedAffix = (a, lvl, k) => Math.max(1, Math.round(AFFIX[a].v * Math.pow(Math.max(1, lvl), 0.62) * k * 10) / 10);
 function masteryStats(it) {
   const best = D.best || { p: 7, lvl: 1, tier: 0 };
@@ -2312,7 +2372,7 @@ function celebrate(k, mantle, weapon) {
   POPS.push({ title: sk.name + " " + WR.MAX, text: "Mastered: there's nothing left in it to learn", col: sk.col, hold: 9.5, emblem: EMBLEMS[k] });
   POPS.push({ title: M_.mantle, text: "In your " + (D.bag.indexOf(mantle) >= 0 ? "bag" : "stash") + ". " + M_.perk, col: BONE, hold: 9.5 });
   POPS.push({ title: M_.weapon, text: "In your " + (D.bag.indexOf(weapon) >= 0 ? "bag" : "stash") + ": " + weapon.p + " damage, and it grows with your best find", col: PINK, hold: 9.5 });
-  if (all) POPS.push({ title: "All five mastered", text: "Every skill at " + WR.MAX + ". Hearthrim will talk of it for years", col: GREEN, hold: 11 });
+  if (all) POPS.push({ title: "All six mastered", text: "Every skill at " + WR.MAX + ". Hearthrim will talk of it for years", col: GREEN, hold: 11 });
   try { const p = window.SofaPad; if (p && p.rumble) p.rumble(0.8, 0.5, 500); } catch (e) { /* no rumble */ }
 }
 function updateFest(dt) {
@@ -2334,6 +2394,15 @@ function updateFest(dt) {
   if (f.t > 6) G.fest = null;
 }
 const itemCol = it => it.m ? WR.SKILL[it.m].col : it.set && SETOF[it.set] ? SETOF[it.set].col : RARITY[it.r].col;
+// what's left lying goes in the end, or a long day in the open world would only add to it: ten minutes on (its count
+// starts again while the delver's by), or the oldest once there are LYING of them; never a Legendary or a set piece
+const LYING = 80, STALE = 600;
+function fadeDrops() {
+  const D_ = G.drops, prized = d => d.kind === "item" && (d.item.r >= 4 || d.item.set || d.item.m);
+  for (let i = D_.length - 1; i >= 0; i--) { const d = D_[i]; if (dist2(d.x, d.z, H.x, H.z) < 1600) d.t = Math.min(d.t, 60); else if (d.t > STALE && !prized(d)) D_.splice(i, 1); }
+  for (let i = 0; D_.length > LYING && i < D_.length;) if (prized(D_[i])) i++; else D_.splice(i, 1);
+  if (D_.length > LYING * 2) D_.splice(0, D_.length - LYING * 2);
+}
 function pickUp(dt) {
   for (let i = G.drops.length - 1; i >= 0; i--) {
     const d = G.drops[i]; d.t += dt;
@@ -2564,6 +2633,7 @@ for (let i = 0; i < MN; i++) { MX[i] = Math.random(); MY[i] = Math.random(); MZ[
 
 // ---------------------------------------------------------------- the floor on the GPU (or baked for 2D)
 let GPU = null;                                       // what's uploaded for this floor
+let PLAYED = 0;                                      // (seconds of play since the page opened: when a body was last wanted)
 const BODIES = new Map();                             // a body's poses, uploaded: key → {pose: handle}
 const cam = L3.camera(), MAT = new Float32Array(16);
 function landColour(w) {
@@ -2858,7 +2928,7 @@ function prepareGL() {
   // the bodies this floor needs, each pose baked once (kept from floor to floor)
   heroBody(true);
   for (const f of G.foes) bodyFor(f);
-  if (w.folk) for (const p of w.folk) bodyOf("folk:" + p.who + p.x, p.style, ["idle0", "idle1", "walk0", "walk1", "walk2", "walk3"].concat(p.who === "smith" ? ["smith0", "smith1"] : p.who === "herbalist" ? ["reach"] : []));
+  if (w.folk) for (const p of w.folk) bodyOf("folk:" + p.who + p.x, p.style, ["idle0", "idle1", "walk0", "walk1", "walk2", "walk3"].concat(p.who === "smith" ? ["smith0", "smith1"] : p.who === "weaver" ? ["weave0", "weave1"] : p.who === "herbalist" ? ["reach"] : []));
 }
 function buildNodeCells() {
   if (!GPU || !GPU.nodeCells.length) return;
@@ -2904,7 +2974,7 @@ function bakeStep() { if (BAKEU) return; while (BAKES.length) { const j = BAKES.
 // (2D), baked the first time it's asked for. Past one bake a frame a body that has its first pose stands in that for
 // now and the one it wanted is baked next (bakeStep), as a body met mid-play always has; must: the delver's, always now
 function poseOf(b, p, sway, must) {
-  if (b.g3 !== E.g3 || b.mode !== E.mode) return null;   // (a body of the other way of drawing, from before a change: not drawn)
+  if (b.g3 !== E.g3 || b.mode !== E.mode || b.gone) return null;   // (a body of the other way of drawing, from before a change: not drawn)
   const gl = b.mode === "gl", has = gl ? b.h : b.spr;
   if (b.model) return has.idle0;
   if (!POSES[p]) p = "idle0";
@@ -2917,19 +2987,27 @@ function poseOf(b, p, sway, must) {
 function freeBody(b) { if (b.g3 && b.g3 === E.g3) { for (const p in b.h) E.g3.free(b.h[p]); if (b.mh) E.g3.free(b.mh); } b.h = {}; b.spr = {}; b.skin = b.mh = null; }
 // a new frame: what was put by since the last is given back now, before anything is drawn (never what this frame drew)
 // a foe's body, made again if it was made for the other way of drawing (the picture was changed from 3D to 2D, or back)
-function bodyNow(f) { const b = f.bodyRef; return b && b.g3 === E.g3 && b.mode === E.mode ? b : (f.bodyRef = bodyFor(f, true)); }
+function bodyNow(f) { const b = f.bodyRef; if (b && !b.gone && b.g3 === E.g3 && b.mode === E.mode) { b.at = PLAYED; return b; } return (f.bodyRef = bodyFor(f, true)); }
+// a body no one has been drawn with for KEPT seconds of play is let go: every pose of every foe met, kept for good, came
+// to tens of megabytes of the GPU's memory in an evening. Not the townsfolk, who are looked up by name while the open
+// world is; met again, a foe's body is made again a pose a step, as the first time
+const KEPT = 180;
+function putBodiesBy() {
+  for (const [k, b] of BODIES) { if (PLAYED - b.at < KEPT || k === heroKey || k === "fire" || W.folk && k.startsWith("folk:")) continue;
+    BODIES.delete(k); b.gone = true; GONE.push(b); const i = HEROES.indexOf(k); if (i >= 0) HEROES.splice(i, 1); if (MOVE.b === b) MOVE.b = null; }
+}
 function bodiesFrame() { BAKEN = BAKEU; BAKEU = 0; while (GONE.length) freeBody(GONE.pop()); }
 function bodyOf(key, style, poses, lazy) {
   let b = BODIES.get(key);
-  if (b && b.g3 === E.g3 && b.mode === E.mode) return b;
+  if (b && b.g3 === E.g3 && b.mode === E.mode) { b.at = PLAYED; return b; }
   if (b) freeBody(b);
-  b = { key, g3: E.g3, mode: E.mode, h: {}, spr: {}, style, skin: null, mh: null };
+  b = { at: PLAYED, key, g3: E.g3, mode: E.mode, h: {}, spr: {}, style, skin: null, mh: null };
   BODIES.set(key, b);
   if (E.mode !== "gl") poses = poses.map(flatPose).filter((p, i, all) => all.indexOf(p) === i);   // (2D draws a few of them)
   for (let i = 0; i < poses.length; i++) { if (lazy && i) BAKES.unshift({ key, b, p: poses[i] }); else bakePose(b, poses[i]); }
   return b;
 }
-const FLATPOSE = new Set(["idle0", "walk0", "walk2", "swing1", "chop1", "draw0", "cast1", "spin", "roll", "hit", "fall1", "mine1", "cheer", "roar", "ride", "hew1", "smith1", "kneel1", "reach", "bind0"]);
+const FLATPOSE = new Set(["idle0", "walk0", "walk2", "swing1", "chop1", "draw0", "cast1", "spin", "roll", "hit", "fall1", "mine1", "cheer", "roar", "ride", "hew1", "smith1", "kneel1", "reach", "weave0", "bind0"]);
 const HERO_POSES = ["idle0", "idle1", "walk0", "walk1", "walk2", "walk3", "swing0", "swing1", "swing2", "chop0", "chop1", "chop2", "draw0", "draw1", "cast0", "cast1", "spin", "roar", "roll", "hit", "fall0", "fall1", "mine0", "mine1", "cheer", "ride", "hew0", "hew1", "smith0", "smith1", "kneel0", "kneel1", "reach", "bind0", "bind1"];
 const FOE_POSES = ["idle0", "idle1", "walk0", "walk1", "walk2", "walk3", "swing0", "swing1", "chop0", "chop1", "cast0", "cast1", "hit", "fall0", "fall1", "roar", "spin"];
 // The delver: nothing baked ahead. The plain look in GL is one body moved (heroMoves) and bakes no pose at all; a
@@ -2955,9 +3033,9 @@ function bodyFor(f, lazy) {
 function modelBody(name, tint) {
   const key = "model:" + name + (tint || "");
   let b = BODIES.get(key);
-  if (b && b.g3 === E.g3 && b.mode === E.mode) return b;
+  if (b && b.g3 === E.g3 && b.mode === E.mode) { b.at = PLAYED; return b; }
   const m = new L3.Mesh(2048); putModel(m, name, 0, 0, 0, 0, 1, tint ? tintTo(tint, 0.45) : null);
-  b = { g3: E.g3, mode: E.mode, h: {}, spr: {}, model: true };
+  b = { at: PLAYED, g3: E.g3, mode: E.mode, h: {}, spr: {}, model: true };
   if (E.mode === "gl") b.h.idle0 = E.g3.upload(m); else b.spr.idle0 = bake8(m);
   BODIES.set(key, b);
   return b;
@@ -2969,7 +3047,7 @@ function fireLogs() {
   const m = new L3.Mesh(512);
   for (let k = 0; k < 3; k++) { m.at(0, 0.1, 0, k * 2.09, 1, 1, 1, 0.5); m.stack([[0.09, -0.5], [0.08, 0.45]], 5, k ? 0x4a3426 : 0x3a281c, 0x2a1c14); }
   m.seed = 9; for (let k = 0; k < 7; k++) { const a = k / 7 * TAU; m.at(Math.cos(a) * 0.62, -0.05, Math.sin(a) * 0.62, a, 1); m.stack([[0.15, 0], [0.12, 0.16], [0, 0.22]], 5, 0x5a585e, null, 0.25); }
-  b = { g3: E.g3, mode: E.mode, h: {}, spr: {}, model: true };
+  b = { at: PLAYED, g3: E.g3, mode: E.mode, h: {}, spr: {}, model: true };
   if (E.mode === "gl") b.h.idle0 = E.g3.upload(m); else b.spr.idle0 = bake8(m);
   BODIES.set("fire", b); return b;
 }
@@ -3006,18 +3084,18 @@ function heroMoves(hb, hp) {
 }
 // which pose a body shows now
 // Work that shows: each job's two poses (the first half of a stroke, then the second) and the tool in hand. tree, ore,
-// smelt, herb, light and feed are H.gather's (the delver stands to them); bind (a creature bound at a kinstone, or one
-// taking to you) and forge (the anvil's work, once its menu closes) are H.deed's, a short while that stops nothing.
-// light and forge strike twice in their while.
+// smelt, weave, herb, light and feed are H.gather's (the delver stands to them); bind (a creature bound at a kinstone, or one
+// taking to you), forge and loom (the anvil's work and the Loom's, once the menu closes) are H.deed's, a short while that stops nothing.
+// light, forge and loom go twice through their two in their while.
 const WORK = { tree: ["hew0", "hew1", "hatchet"], ore: ["mine0", "mine1", "pick"], smelt: ["smith0", "smith1", "hammer"], herb: ["reach", "reach", "sickle"],
-  light: ["kneel0", "kneel1", "flint"], feed: ["kneel0", "kneel1", "flint"], bind: ["bind0", "bind1", "hands"], forge: ["smith0", "smith1", "hammer"] };
+  light: ["kneel0", "kneel1", "flint"], feed: ["kneel0", "kneel1", "flint"], weave: ["weave0", "weave1", "shuttle"], loom: ["weave0", "weave1", "shuttle"], bind: ["bind0", "bind1", "hands"], forge: ["smith0", "smith1", "hammer"] };
 const WORKTOOL = {}; for (const k in WORK) WORKTOOL[WORK[k][0]] = WORKTOOL[WORK[k][1]] = WORK[k][2];   // (#test's close looks: a work pose shows its tool)
 function workOf() { return H && !H.dead ? H.deed || H.gather : null; }
 function workTool() {
   if (SHOW && SHOW.pose) return SHOW.tool !== undefined ? SHOW.tool : WORKTOOL[SHOW.pose] || null;
   const g = workOf(), w = g && WORK[g.job]; return w ? w[2] : null;
 }
-function workPose(g) { const w = WORK[g.job]; if (!w) return "mine1"; const n = g.job === "light" || g.job === "forge" ? 4 : 2; return w[Math.min(n - 1, Math.floor(g.t / g.dur * n)) & 1]; }
+function workPose(g) { const w = WORK[g.job]; if (!w) return "mine1"; const n = g.job === "light" || g.job === "forge" || g.job === "loom" ? 4 : 2; return w[Math.min(n - 1, Math.floor(g.t / g.dur * n)) & 1]; }
 // a short while of work that shows, and stops nothing: moving, a swing, a dodge or a mount ends it
 function deed(job, dur, face) { if (!H || H.dead) return; H.ride = false; H.deed = { job, t: 0, dur, hit: -1 }; if (face) H.yaw = Math.atan2(face.x - H.x, face.z - H.z); }
 function heroPose() {
@@ -3039,8 +3117,9 @@ function heroPose() {
   if (a === "walk") return WALK[Math.floor(H.walkT * 2) % 4];
   return (G.t * 0.8) % 2 < 1 ? "idle0" : "idle1";
 }
-// one of Hearthrim's folk: walking, or at their work (the smith at his anvil, the herbalist now and then down to a herb)
-function folkPose(p, t) { return p.mv ? WALK[Math.floor(p.walkT * 2) % 4] : p.work ? (p.who === "smith" ? ((t * 1.6) % 1 < 0.5 ? "smith0" : "smith1") : "reach") : (t * 0.7 + p.x) % 2 < 1 ? "idle0" : "idle1"; }
+// one of Hearthrim's folk: walking, or at their work (the smith at his anvil, the weaver at the Loom, the herbalist now
+// and then down to a herb)
+function folkPose(p, t) { return p.mv ? WALK[Math.floor(p.walkT * 2) % 4] : p.work ? (p.who === "smith" ? ((t * 1.6) % 1 < 0.5 ? "smith0" : "smith1") : p.who === "weaver" ? ((t * 0.9) % 1 < 0.5 ? "weave0" : "weave1") : "reach") : (t * 0.7 + p.x) % 2 < 1 ? "idle0" : "idle1"; }
 function foePose(f) {
   if (f.st === "dead") return f.dieT < 0.3 ? "fall0" : "fall1";
   if (f.boss) {
@@ -3062,6 +3141,7 @@ function draw(now, dt) {
   if (TIPON && !pointOk()) hoverAt(null);                // (a menu, a new place: the pointer's name goes)
   const solid = menu.at && menu.at !== "title" && menu.at !== "pause" && menu.at !== "fallen" && menu.at !== "create";
   if (solid && frozen) return false;
+  if (resting()) { if (now - restDrew < 1000) return false; restDrew = now; }
   frozen = solid;
   if (!W || !G) return false;
   updateCam(dt);
@@ -3472,7 +3552,7 @@ function drawFlat(now) {
   for (const te of G.tele) { if (!flat.project(te.x, W.h(te.x, te.z), te.z, P2)) continue; const r = (te.r || 2) * P2[2] * 0.5; ctx.beginPath(); ctx.ellipse(P2[0], P2[1], r * 1.2, r * 0.75, 0, 0, TAU); ctx.fill(); }
   ctx.restore();
 }
-function flatPose(p) { if (FLATPOSE.has(p)) return p; if (/^walk[13]/.test(p)) return "walk0"; if (/^idle/.test(p)) return "idle0"; if (/^swing/.test(p)) return "swing1"; if (/^chop/.test(p)) return "chop1"; if (/^draw/.test(p)) return "draw0"; if (/^cast/.test(p)) return "cast1"; if (/^fall/.test(p)) return "fall1"; if (/^mine/.test(p)) return "mine1"; if (/^hew/.test(p)) return "hew1"; if (/^smith/.test(p)) return "smith1"; if (/^kneel/.test(p)) return "kneel1"; if (/^bind/.test(p)) return "bind0"; return "idle0"; }
+function flatPose(p) { if (FLATPOSE.has(p)) return p; if (/^walk[13]/.test(p)) return "walk0"; if (/^idle/.test(p)) return "idle0"; if (/^swing/.test(p)) return "swing1"; if (/^chop/.test(p)) return "chop1"; if (/^draw/.test(p)) return "draw0"; if (/^cast/.test(p)) return "cast1"; if (/^fall/.test(p)) return "fall1"; if (/^mine/.test(p)) return "mine1"; if (/^hew/.test(p)) return "hew1"; if (/^smith/.test(p)) return "smith1"; if (/^weave/.test(p)) return "weave0"; if (/^kneel/.test(p)) return "kneel1"; if (/^bind/.test(p)) return "bind0"; return "idle0"; }
 function applyRung() {
   if (!W || !E.rung) return;
   // (the air thickens with distance from the eye, which stands 17 m off: a cave's dark is how soon past the delver it closes in)
@@ -3647,6 +3727,7 @@ const synth = new L3.Synth();
   d("strike", (s, t) => { for (let k = 0; k < 2; k++) s.noise(t + k * 0.16, 0.04, 0.25, 5200, 0.5); });
   d("kindle", (s, t) => { s.noise(t, 0.5, 0.2, 1100, 0.4); s.note(t, 262, 0.25, "sine", 0.06, null, 0.01, 1600); });
   d("anvil", (s, t) => { s.noise(t, 0.05, 0.25, 3200, 0.5); s.note(t, 1245, 0.3, "triangle", 0.06); s.note(t, 1870, 0.2, "sine", 0.03); });
+  d("weave", (s, t) => { s.noise(t, 0.07, 0.12, 1800, 0.5); s.note(t + 0.07, 240, 0.05, "square", 0.05, null, 0.004, 900); s.note(t + 0.09, 494, 0.12, "triangle", 0.04); });
   d("smelt", (s, t) => { s.noise(t, 0.3, 0.14, 500, 0.5); s.note(t + 0.05, 330, 0.14, "triangle", 0.06); });
   d("mount", (s, t) => { s.noise(t, 0.15, 0.2, 500, 0.6); s.note(t + 0.05, 220, 0.2, "triangle", 0.08, null, 0.01, 900); });
   d("pop", (s, t) => { s.note(t, 880, 0.12, "square", 0.05, null, 0.004, 3000); s.note(t + 0.05, 1320, 0.18, "triangle", 0.07); });
@@ -3790,6 +3871,7 @@ let state = "boot", confirmGo = 0;
 const ARROWS = { aU: "up", aD: "down", aL: "left", aR: "right" };
 function onButton(b, how) {
   if (E.demo) return;
+  used();
   if (ARROWS[b]) { if (arrowsTurn()) return; b = ARROWS[b]; }   // (an arrow key: a direction like any other, but the orbit view's while playing)
   synth.start(); volumes();
   if (how === "release") return;
@@ -3985,6 +4067,11 @@ function skillAbout() {
     lines.push((k === "mine" ? "Mines " : k === "wood" ? "Fells " : k === "smith" ? "Works " : "Burns ") + names.slice(0, nt < 0 ? 6 : nt).join(", ") + (nt < 0 ? "." : `. Next: <b>${names[nt]}</b> at level ${WR.TIER_LVL[nt]}.`));
     if (k === "mine") lines.push("Your pick: " + ORES[D.tools.pick] + "."); if (k === "wood") lines.push("Your hatchet: " + ORES[D.tools.axe] + ".");
     if (k === "fire") { const f = WR.FIRE.find(x => x.lvl > L); lines.push(WR.FIRE.filter(x => x.lvl <= L).map(x => x.name).join(", ") + (f ? `. Next: <b>${esc(f.name)}</b> at level ${f.lvl}: ${esc(f.about)}` : ".")); lines.push(D.embers + " embers." + (D.glow > 0 ? " Hearthglow is on you." : "")); }
+  } else if (k === "weave") {
+    const f = WR.LOOM.find(x => x.lvl > L);
+    lines.push("Weaves " + WR.CLOTHS.slice(0, nt < 0 ? 6 : nt).join(", ") + (nt < 0 ? "." : `. Next: <b>${WR.CLOTHS[nt]}</b> at level ${WR.TIER_LVL[nt]}, from ${HERBS[nt]} stalks.`));
+    lines.push(WR.LOOM.filter(x => x.lvl <= L).map(x => x.name).join(", ") + (f ? `. Next: <b>${esc(f.name)}</b> at level ${f.lvl}: ${esc(f.about)}` : "."));
+    lines.push("Your pack holds " + packMax() + (D.tools.pack ? ", sewn larger " + (D.tools.pack === 1 ? "once" : D.tools.pack + " times") : "") + ".");
   } else {
     const have = D.kin.have.map(id => kinOf(id).name), c = WR.KIN.find(x => D.kin.have.indexOf(x.id) < 0);
     lines.push((have.length ? "Bound: " + have.join(", ") + "." : "Nothing bound yet.") + (c ? ` Next: <b>${esc(c.name)}</b> at level ${c.lvl} (${c.kind === "mount" ? "a saddle from the anvil" : "found while " + TRADE[c.found]}).` : ""));
@@ -4009,11 +4096,12 @@ function renderBag() {
   BAG.render();
   const ores = D.ore.map((n, i) => n ? n + " " + ORES[i] : "").filter(Boolean).join(", ") || "none", herbs = D.herbs.map((n, i) => n ? n + " " + HERBS[i] : "").filter(Boolean).join(", ") || "none";
   $("herostats").innerHTML = [["Level", D.level], ["Life", S.hpMax], ["Damage", Math.round(S.dmg)], ["Armour", S.armour], ["Critical", S.crit.toFixed(1) + "%"], ["Coin", D.coin], ["Thread", D.thread], ["Draughts", D.draughts + "/" + maxDraughts()], ["Pack", packCount() + "/" + packMax()], ["Ore", ores],
-    ["Bars", D.bars.map((n, i) => n ? n + " " + ORES[i] : "").filter(Boolean).join(", ") || "none"], ["Logs", D.logs.map((n, i) => n ? n + " " + WR.TREES[i] : "").filter(Boolean).join(", ") || "none"], ["Embers", D.embers], ["Herbs", herbs], ["Gems", D.gems.map((n, g) => n ? n + " " + gemName(g) : "").filter(Boolean).join(", ") || "none"]]
+    ["Bars", D.bars.map((n, i) => n ? n + " " + ORES[i] : "").filter(Boolean).join(", ") || "none"], ["Logs", D.logs.map((n, i) => n ? n + " " + WR.TREES[i] : "").filter(Boolean).join(", ") || "none"], ["Embers", D.embers], ["Herbs", herbs], ["Cloth", clothList().join(", ") || "none"], ["Gems", D.gems.map((n, g) => n ? n + " " + gemName(g) : "").filter(Boolean).join(", ") || "none"]]
     .concat(WR.SETS.filter(set => setWorn(set.id).n).map(set => [set.name.replace(/^the /, ""), setWorn(set.id).n + " of 3", set.col]))   // (the sets worn: how much of each)
     .map(r => `<span>${esc(r[0])}</span><b${r[2] != null ? ` style="color:${hex(r[2])}"` : ""}>${esc(String(r[1]))}</b>`).join("");
   bagAbout(); return Math.min(menu.i || 0, 29);
 }
+const clothList = () => { const out = []; for (let t = 0; t < 6; t++) { if (D.cloth[t]) out.push(D.cloth[t] + " " + WR.CLOTHS[t]); if (D.fibre[t]) out.push(D.fibre[t] + " " + WR.CLOTHS[t] + " fibre"); } return out; };
 let bagI = -1;
 function bagAbout() {
   bagI = menu.i; const it = D.bag[menu.i], el = $("bagabout");
@@ -4064,15 +4152,16 @@ function cost(o) {                                   // can it be paid? (and how
   if (o.coin) { parts.push(o.coin + " coin"); ok.push(D.coin >= o.coin); }
   if (o.thread) { parts.push(o.thread + " thread"); ok.push(D.thread >= o.thread); }
   if (o.ore) { parts.push(o.ore[1] + " " + ORES[o.ore[0]]); ok.push(D.ore[o.ore[0]] >= o.ore[1]); }
+  if (o.cloth) { parts.push(o.cloth[1] + " " + WR.CLOTHS[o.cloth[0]]); ok.push(D.cloth[o.cloth[0]] >= o.cloth[1]); }
   if (o.herbs) { parts.push(o.herbs + " herbs"); ok.push(D.herbs.reduce((a, b) => a + b, 0) >= o.herbs); }
   return { text: parts.join(", "), ok: ok.every(Boolean) };
 }
-function pay(o) { if (o.bars) matTake("bars", o.bars[0], o.bars[1]); if (o.logs) matTake("logs", o.logs[0], o.logs[1]); if (o.coin) D.coin -= o.coin; if (o.thread) D.thread -= o.thread; if (o.ore) D.ore[o.ore[0]] -= o.ore[1]; if (o.herbs) { let n = o.herbs; for (let i = 0; i < 6 && n > 0; i++) { const k = Math.min(n, D.herbs[i]); D.herbs[i] -= k; n -= k; } } }
+function pay(o) { if (o.bars) matTake("bars", o.bars[0], o.bars[1]); if (o.logs) matTake("logs", o.logs[0], o.logs[1]); if (o.coin) D.coin -= o.coin; if (o.thread) D.thread -= o.thread; if (o.ore) D.ore[o.ore[0]] -= o.ore[1]; if (o.cloth) D.cloth[o.cloth[0]] -= o.cloth[1]; if (o.herbs) { let n = o.herbs; for (let i = 0; i < 6 && n > 0; i++) { const k = Math.min(n, D.herbs[i]); D.herbs[i] -= k; n -= k; } } }
 let SHOP = [];
 function renderShop() {
   const T = { smith: ["The smith", "Ore from the floors becomes new gear here, and what you wear can be tempered: each step adds a tenth to its power. Gems from the rock are cut here, and set in a piece's thread-knots."],
     herbalist: ["The herbalist", "Two herbs of any kind and a little coin make a draught: half your life back, in a moment."],
-    loom: ["The Loom", "Wyrd thread from the deep reweaves a piece: its powers rolled again, or one more power woven in, or a thread-knot tied for a gem."],
+    loom: ["The Loom", "Wyrd thread from the deep reweaves a piece: its powers rolled again, or one more power woven in, or a thread-knot tied for a gem. Fibre from the herbs' stalks is woven into cloth here, and finds can be unpicked for theirs."],
     stash: ["Your stash", "What's kept here stays in Hearthrim. Ore, bars and logs put by here are still to hand at the furnace and the anvil."],
     furnace: ["The furnace", "Ore into bars, one for one. Silver and better want the heat of an ember: every log you burn leaves one, and one fires five bars."],
     kin: ["The kinstone", "Creatures that take to you are bound here, and a saddle calls a mount. One pet walks with you and gives its help; your mount comes when you call."] }[shopKind];
@@ -4083,7 +4172,7 @@ function renderShop() {
     const top = WR.tierFor(lv("smith")); let best = top; for (let i = top; i >= 0; i--) if (matHave("bars", i) >= 3) { best = i; break; }
     const smithXp = (t, n) => { gainSkill("smith", WR.FORGE_XP[t] * n, H.x, H.y + 2.4, H.z); seek("smith"); if (mastered("smith") && R() < n / 6) { matGive("bars", t, 1); toast("A bar spared", WR.SKILL.smith.col); }
       deed("forge", 1.2, nearNodeOf("smith")); };   // (the menu stays as quick as it was; the hammer falls twice once it closes)
-    for (const k of SLOTS) { const t = best, n = k === "weapon" || k === "chest" ? 5 : 3; SHOP.push({ label: "Forge " + (k === "weapon" ? "a " + KINDS[S.kind].name.toLowerCase() : SLOTNAME[k].toLowerCase()) + " of " + ORES[t], pay: { bars: [t, n], coin: 20 + t * 35 }, act: () => { forge(k, t); smithXp(t, n); } }); }
+    for (const k of SLOTS) { const t = best, n = k === "weapon" || k === "chest" ? 5 : 3; SHOP.push({ label: "Forge " + (k === "weapon" ? "a " + KINDS[S.kind].name.toLowerCase() : SLOTNAME[k].toLowerCase()) + " of " + ORES[t] + (noRoom() ? " (your bag and stash are full)" : ""), pay: noRoom() ? { coin: 1e9 } : { bars: [t, n], coin: 20 + t * 35 }, act: () => { forge(k, t); smithXp(t, n); } }); }
     for (const [tool, name, what] of [["pick", "pick", "quicker at the rock"], ["axe", "hatchet", "quicker at the tree"]]) { const t = D.tools[tool] + 1; if (t > 5) continue;
       SHOP.push({ label: "Make " + (/^[aeiou]/.test(ORES[t]) ? "an " : "a ") + ORES[t] + " " + name + " (" + what + ")", pay: { need: ["smith", WR.TIER_LVL[t]], bars: [t, WR.TOOL.bars], logs: [t - 1, WR.TOOL.logs] }, act: () => { D.tools[tool] = t; smithXp(t, WR.TOOL.bars); toast("A " + ORES[t] + " " + name, ORECOL[t]); } }); }
     for (const c of WR.KIN) { if (c.kind !== "mount" || D.kin.have.indexOf(c.id) >= 0 || D.kin.found.indexOf(c.id) >= 0 || lv("summon") < c.lvl) continue;
@@ -4108,11 +4197,34 @@ function renderShop() {
     SHOP.push({ label: room > 0 ? "Brew a draught (" + D.draughts + "/" + maxDraughts() + ")" : "Your belt is full (" + D.draughts + "/" + maxDraughts() + ")", pay: room > 0 ? { herbs: 2, coin: 8 } : { coin: 1e9 }, act: () => { D.draughts++; } });
     if (room > 1) SHOP.push({ label: "Brew until the belt is full", pay: { herbs: 2 * room, coin: 8 * room }, act: () => { D.draughts = maxDraughts(); } });
   } else if (shopKind === "loom") {
-    for (const k of SLOTS) { const it = D.gear[k]; if (!it || it.m) continue;
-      if (it.a.length && it.r < 4 && !it.set) SHOP.push({ label: "Reweave " + it.n, pay: { thread: 2 + it.r, coin: 10 + it.tier * 15 }, act: () => { reweave(it); toast(it.n, RARITY[it.r].col); } });
-      if ((it.kn || []).length < (WR.KNOTS[k] || 0)) SHOP.push({ label: "Tie a thread-knot into " + it.n + " (a place for a gem)", pay: { thread: 5 + 3 * (it.kn || []).length, coin: 20 + it.tier * 25 }, act: () => { (it.kn || (it.kn = [])).push(-1); it.tied = (it.tied | 0) + 1; toast(it.n + " has a thread-knot", BONE); } });
-      if (it.r < 3) SHOP.push({ label: "Weave a power into " + it.n + " (to " + RARITY[it.r + 1].name + ")", pay: { thread: 4 + it.r * 4, coin: 25 + it.tier * 30 }, act: () => { strengthen(it); toast(it.n + " is " + RARITY[it.r].name, RARITY[it.r].col); } }); }
-    if (!SHOP.length) SHOP.push({ label: "Nothing worn the Loom can work", pay: { coin: 1e9 }, act: () => {} });
+    const L = lv("weave"), nd = W.nodes.find(n => n.kind === "loom") || { x: H.x, y: H.y, z: H.z }, col = WR.SKILL.weave.col;
+    // every piece of work here teaches Weaving, and shows once the menu closes; a master's, now and then, takes no thread
+    const wove = (xp, o) => { gainSkill("weave", xp, H.x, H.y + 2.4, H.z); if (o && o.thread && mastered("weave") && Math.random() < 0.25) { D.thread += o.thread; toast("The thread held: none spent", col); } deed("loom", 1.2, nearNodeOf("loom")); };
+    for (let t = 5; t >= 0; t--) { const n = D.fibre[t] >> 1; if (!n) continue;
+      SHOP.push({ label: "Weave " + D.fibre[t] + " " + WR.CLOTHS[t] + " fibre into cloth", col: CLOTHCOL[t], close: true, pay: { need: ["weave", WR.TIER_LVL[t]] }, act: () => { H.ride = false; H.deed = null; H.gather = { job: "weave", nd, tier: t, left: n, t: 0, dur: 0.55, snd: "weave" }; H.yaw = Math.atan2(nd.x - H.x, nd.z - H.z); } }); }
+    const size = D.tools.pack; if (size < 6) SHOP.push({ label: "Sew your pack larger (holds " + WR.PACK_SEWN + " more)", col, pay: { need: ["weave", WR.TIER_LVL[size]], cloth: [size, WR.sewCloth(size)] }, act: () => { D.tools.pack++; wove(WR.WEAVE_XP[size] * 3); toast("Your pack holds " + packMax() + " now", GREEN); } });
+    for (const k of ["helm", "chest", "gloves", "boots"]) { const it = D.gear[k]; if (!it || it.m) continue;   // (the best cloth held that's better than what's in it)
+      for (let t = 5; t >= (it.ln | 0); t--) { if (D.cloth[t] < WR.LINE_CLOTH || L < WR.TIER_LVL[t]) continue;
+        SHOP.push({ label: "Line " + it.n + " with " + WR.CLOTHS[t] + " (+" + WR.LINING[t] + " life" + (it.ln ? ", for +" + WR.LINING[it.ln - 1] : "") + ")", col: CLOTHCOL[t], pay: { cloth: [t, WR.LINE_CLOTH] }, act: () => { it.ln = t + 1; recalc(); wove(WR.WEAVE_XP[t] * 2); toast(it.n + " is lined with " + WR.CLOTHS[t], CLOTHCOL[t]); } }); break; } }
+    for (const k of SLOTS) { const it = D.gear[k]; if (!it || it.m) continue; const xp = WR.GATHER_XP[it.tier], th = n => WR.loomThread(n, L);
+      if (it.a.length && it.r < 4 && !it.set) { const o = { thread: th(2 + it.r), coin: 10 + it.tier * 15 };
+        SHOP.push({ label: "Reweave " + it.n, pay: o, act: () => { reweave(it); wove(xp, o); toast(it.n, RARITY[it.r].col); } });
+        if (it.a.length > 1 && WR.loomCan(L, "Held thread")) { const b = bestPower(it), h = { thread: th(2 + it.r) + WR.HELD.thread, coin: 10 + it.tier * 15, cloth: [it.tier, WR.HELD.cloth] };
+          SHOP.push({ label: "Reweave " + it.n + ", holding " + AFFIX[it.a[b][0]].f(it.a[b][1]), pay: h, act: () => { reweave(it, b); wove(xp * 2, h); toast(it.n, RARITY[it.r].col); } }); } }
+      if ((it.kn || []).length < (WR.KNOTS[k] || 0)) { const o = { thread: th(5 + 3 * (it.kn || []).length), coin: 20 + it.tier * 25 }; SHOP.push({ label: "Tie a thread-knot into " + it.n + " (a place for a gem)", pay: o, act: () => { (it.kn || (it.kn = [])).push(-1); it.tied = (it.tied | 0) + 1; wove(xp * 3, o); toast(it.n + " has a thread-knot", BONE); } }); }
+      if (it.r < 3) { const o = { thread: 4 + it.r * 4, coin: 25 + it.tier * 30 }; SHOP.push({ label: "Weave a power into " + it.n + " (to " + RARITY[it.r + 1].name + ")", pay: o, act: () => { strengthen(it); wove(xp * 4, o); toast(it.n + " is " + RARITY[it.r].name, RARITY[it.r].col); } }); } }
+    // a set piece in the bag into another of its set (Pattern), and a find unpicked: cloth of its tier, its thread, its gems
+    if (WR.loomCan(L, "Pattern")) for (const it of D.bag) { if (!it.set) continue; const set = SETOF[it.set];
+      for (const q of set.pieces) { if (q.k === it.k) continue; const o = { thread: WR.PATTERN.thread, cloth: [it.tier, WR.PATTERN.cloth] };
+        SHOP.push({ label: "Weave " + it.n + " into " + WR.pieceName(set, q.k, S.kind), col: set.col, top: true, pay: o, act: () => { const made = patterned(it, set, q.k); D.bag[D.bag.indexOf(it)] = made; keepGems(it); wove(WR.GATHER_XP[it.tier] * 5, o); toast(made.n, set.col); } }); } }
+    const unpick = list => { let xp = 0, thread = 0; const got = [0, 0, 0, 0, 0, 0];
+      for (const it of list) { const n = WR.unpickCloth(it.r, it.forged); got[it.tier] += n; D.cloth[it.tier] += n; thread += salvageValue(it).thread; xp += WR.unpickXp(it.tier, it.r, it.forged); keepGems(it); }
+      D.thread += thread; D.bag = D.bag.filter(it => list.indexOf(it) < 0); wove(xp);
+      return got.map((n, t) => n ? "+" + n + " " + WR.CLOTHS[t] : "").concat(thread ? "+" + thread + " thread" : "").filter(Boolean).join(", ") || "nothing but the practice"; };
+    const junk = D.bag.filter(it => it.r <= 1 && !it.m); if (junk.length) SHOP.push({ label: "Unpick the " + junk.length + " common and fine pieces in the bag for cloth", pay: {}, top: true, act: () => toast("Unpicked: " + unpick(junk), GREEN) });
+    for (const it of D.bag) { if (it.r < 2 || it.m) continue; const n = WR.unpickCloth(it.r, it.forged), th = salvageValue(it).thread;
+      SHOP.push({ label: "Unpick " + it.n + (n ? " (" + n + " " + WR.CLOTHS[it.tier] + ", " + th + " thread)" : ""), col: itemCol(it), pay: {}, top: true, act: () => toast(it.n + ": " + unpick([it]), itemCol(it)) }); }
+    if (!SHOP.length) SHOP.push({ label: "Nothing here for the Loom: wear a piece, or bring fibre from the herbs", pay: { coin: 1e9 }, act: () => {} });
   } else if (shopKind === "furnace") {
     const nd = W.nodes.find(n => n.kind === "furnace") || { x: H.x, y: H.y, z: H.z };
     for (let t = 0; t < 6; t++) { const n = matHave("ore", t); if (!n) continue;
@@ -4137,6 +4249,7 @@ function renderShop() {
   $("shoplist").innerHTML = SHOP.map((o, i) => { const c = cost(o.pay); return `<div class="item row${c.ok ? "" : " off"}" data-do="do" data-i="${i}"${o.col ? ` style="color:${hex(o.col)}"` : ""}><span>${esc(o.label)}</span><span class="cost">${esc(c.ok || !(o.pay.coin >= 1e9) ? c.text : "")}</span></div>`; }).join("");
   const mats = (kind, names, word) => { const out = []; for (let t = 0; t < 6; t++) { const n = matHave(kind, t); if (n) out.push(n + " " + names[t] + word); } return out; };
   $("shopHave").textContent = shopKind === "kin" ? "Summoning " + lv("summon") + " · " + D.kin.have.length + " of " + WR.KIN.length + " bound"
+    : shopKind === "loom" ? ["Weaving " + lv("weave"), D.coin + " coin", D.thread + " thread"].concat(clothList()).join(" · ")
     : [D.coin + " coin", D.thread + " thread"].concat(mats("ore", ORES, " ore"), mats("bars", ORES, " bars"), mats("logs", WR.TREES, " logs"), D.embers ? [D.embers + " embers"] : [], D.herbs.some(Boolean) ? [D.herbs.reduce((a, b) => a + b, 0) + " herbs"] : []).join(" · ");
   return clamp(menu.i || 0, 0, SHOP.length - 1);
 }
@@ -4158,6 +4271,14 @@ function smeltOne(g) {
   if (g.left <= 0 || matHave("ore", t) <= 0) { store(); return false; }
   return true;
 }
+// a cloth off the Loom: two stalks of its fibre, and what it teaches; now and then, for a practised hand, a second
+function weaveOne(g) {
+  const t = g.tier, nd = g.nd; if (g.left <= 0 || D.fibre[t] < 2) return false;
+  const n = WR.loomCan(lv("weave"), "Double weave") && Math.random() < 0.25 ? 2 : 1; D.fibre[t] -= 2; D.cloth[t] += n; g.left--;
+  drop(nd.x, nd.y + 2.6, nd.z, "+" + n + " " + WR.CLOTHS[t], CLOTHCOL[t]); gainSkill("weave", WR.WEAVE_XP[t], nd.x, nd.y + 2.1, nd.z); burst(nd.x, nd.y + 1.1, nd.z, 5, CLOTHCOL[t], 2);
+  if (g.left <= 0 || D.fibre[t] < 2) { store(); return false; }
+  return true;
+}
 function nearNodeOf(kind) { for (const nd of W.nodes) if (nd.kind === kind && dist2(H.x, H.z, nd.x, nd.z) < 16) return nd; return null; }
 // a creature bound: it's yours for good, and Summoning grows by what it's worth
 function bind(c) {
@@ -4169,12 +4290,21 @@ function bind(c) {
 }
 // the best weapon that has dropped or been forged for this delver: the mastery weapons keep just under it
 function noteBest(it) { if (it.k !== "weapon" || it.m) return; if (WR.betterDrop(D.best, it)) { D.best = { p: it.p, lvl: it.lvl, tier: it.tier }; rescale(true); } }
+const noRoom = () => D.bag.length >= 30 && D.stash.length >= 40;   // (nowhere to put another piece)
 function forge(k, t) {
   const r = Math.min(3, rollRarity(D.level, 0) + 1), it = makeItem(k, t, Math.max(D.level, t * 4 + 2), r, k === "weapon" ? S.kind : null); it.forged = 1; noteBest(it);
   if (D.bag.length >= 30) { D.stash.push(it); toast("The bag was full: " + it.n + " went to the stash", RARITY[it.r].col); }
   else { D.bag.push(it); toast("Forged: " + it.n, RARITY[it.r].col); }
 }
-function reweave(it) { const n = it.a.length, pool = AFFIX_FOR[it.k].slice(); it.a = []; for (let i = 0; i < n && pool.length; i++) { const a = pool.splice(ri(pool.length), 1)[0]; it.a.push([a, affixVal(a, it.lvl, 1 + it.r * 0.12)]); } nameItem(it); recalc(); }
+// the power that rolled best for what it is; a reweave may be made round it (hold: which one stays)
+function bestPower(it) { let b = 0; for (let i = 1; i < it.a.length; i++) if (it.a[i][1] / AFFIX[it.a[i][0]].v > it.a[b][1] / AFFIX[it.a[b][0]].v) b = i; return b; }
+// a set piece woven into another of its set: the same level and metal, its own knots and gems not carried (the gems come back)
+function patterned(it, set, slot) {
+  const p = set.pieces.find(q => q.k === slot), made = makeItem(slot, it.tier, it.lvl, 3, slot === "weapon" ? S.kind : null); made.set = set.id; made.up = it.up;
+  made.n = WR.pieceName(set, slot, made.kind); made.a = p.a.map((x, i) => [x[0], setVal(x[0], it.lvl, x[1] * 1.15, idRoll(made.id, i + 1))]);
+  const kn = WR.knotsFor(slot, 3, 0); if (kn) made.kn = Array(kn).fill(-1); else delete made.kn; return made;
+}
+function reweave(it, hold) { const n = it.a.length, keep = hold == null ? null : it.a[hold], pool = AFFIX_FOR[it.k].filter(a => !keep || a !== keep[0]); it.a = keep ? [keep] : []; for (let i = it.a.length; i < n && pool.length; i++) { const a = pool.splice(ri(pool.length), 1)[0]; it.a.push([a, affixVal(a, it.lvl, 1 + it.r * 0.12)]); } nameItem(it); recalc(); }
 function strengthen(it) { it.r++; const pool = AFFIX_FOR[it.k].filter(a => !it.a.some(x => x[0] === a)); if (pool.length) { const a = pick(pool); it.a.push([a, affixVal(a, it.lvl, 1 + it.r * 0.12)]); } nameItem(it); recalc(); }
 let wayNode = null, WAYS = [];
 function openWay(nd) { wayNode = nd; state = "menu"; menu.show("way"); }
@@ -4236,7 +4366,7 @@ function updatePet(dt) {
 function updateFolk(dt) {
   if (!W || !W.folk) return;
   for (const p of W.folk) {
-    p.walkT = (p.walkT || 0) + dt; p.mv = 0; p.work = p.who === "smith" || p.who === "herbalist" && (p.walkT * 0.16) % 1 < 0.2;   // (she's down to a herb a second or so in six)
+    p.walkT = (p.walkT || 0) + dt; p.mv = 0; p.work = p.who === "smith" || p.who === "weaver" && (p.walkT * 0.05) % 1 < 0.8 || p.who === "herbalist" && (p.walkT * 0.16) % 1 < 0.2;   // (she's down to a herb a second or so in six)
     const dh = H ? dist2(p.x, p.z, H.x, H.z) : 999;
     if (dh < 16 && H) { p.yaw = Math.atan2(H.x - p.x, H.z - p.z); p.work = false; continue; }
     if (!p.wander) { p.yaw = p.yaw == null ? p.face || 0 : p.face != null ? p.yaw + wrap(p.face - p.yaw) * Math.min(1, dt * 3) : p.yaw; continue; }   // (back to the work they face)
@@ -4280,6 +4410,25 @@ const GHOST = newDelver("Wren", { build: 1, skin: 0, hair: 1, cloth: 0 }, "blade
 
 // ---------------------------------------------------------------- the engine: the screen, tuning, the loop
 let saveT = 0, focusAt = null, focusI = -1;
+// left alone: a menu nobody has touched for two minutes rests (its picture stands, a frame a second in case the page
+// changed under it), and a delver standing idle in the world for five is given the pause menu, so a box left on all
+// night isn't drawing a town for no one. The sound stops with a page that's hidden, and ten minutes into a rest. Any key,
+// button, stick or touch and it goes on
+const REST = 120, AWAY = 300, HUSH = 600;
+let usedAt = performance.now(), restDrew = 0;
+const used = () => { if (resting()) hudKey = ""; usedAt = performance.now(); };
+const idleFor = () => (performance.now() - usedAt) / 1000;
+const resting = () => !E.demo && !AI.on && state !== "play" && !!menu.at && idleFor() > REST;
+for (const n of ["keydown", "pointerdown", "pointermove", "touchstart", "wheel"]) addEventListener(n, used, { capture: true, passive: true });
+document.addEventListener("visibilitychange", () => { if (document.hidden) hush(); else { used(); if (synth.ac && !E.demo) synth.ac.resume(); } });
+function hush() { if (synth.ac && synth.ac.state === "running") synth.ac.suspend(); }
+function restless() {                                 // (asked once a step, before anything else: is this step wanted?)
+  const st = input.stick(); if (st.x || st.y) used();
+  if (state === "play" && !E.demo && !AI.on && !menu.at && H && !H.dead && !H.gather && !pendingWorld && idleFor() > AWAY) openPause();
+  if (!resting()) return false;
+  if (idleFor() > HUSH) hush();
+  return true;
+}
 function update(dt) {
   if (!W || !G || !H) return;
   input.tick(performance.now());
@@ -4299,7 +4448,7 @@ function update(dt) {
   updateWorldChange(dt);
   if (pendingWorld) return;
   if (E.demo || AI.on) aiThink(dt);
-  D.time += dt;
+  D.time += dt; PLAYED += dt;
   updateHero(dt); updateNodes(dt); updatePet(dt); updateFoes(dt);
   if (W.over && STREAM) { W.clock += dt; STREAM.update(E.mode === "gl" && E.g3 ? E.g3 : NOGPU, H.x, H.z); }
   if (BAKES.length) bakeStep(); updateShots(dt); updateTele(dt); pickUp(dt); updateFallen(dt);
@@ -4322,13 +4471,13 @@ const E = L3.game({
     menu.show("title");
   },
   prepare, rung: applyRung, update, draw,
-  paused: () => false, resized: () => { hudKey = ""; }
+  paused: () => !!H && restless(), resized: () => { hudKey = ""; }
 });
 if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() { return D; }, get W() { return W; }, get S() { return S; }, E, menu,
   sim: (sec) => { for (let i = 0, n = Math.round(sec * 60); i < n; i++) update(1 / 60); return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
   go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
   killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI,
-  begin: () => { slotNo = 0; begin(); return D.name; }, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
+  begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
   gainSkill, lightFire, toggleRide, bind, kinOf, lv, WR, EMBLEMS, packCount, packMax, openShop, shopDo: i => shopDo({ dataset: { i } }), SHOP: () => SHOP, master,
   moves: on => { MOVE.off = !on; return !MOVE.off; },
   bodies: () => { const o = { bodies: BODIES.size, gl: 0, sprites: 0, heroes: 0, heroGl: 0, moved: 0, queued: BAKES.length };   // (what's baked: GL meshes, 2D sets of eight pictures)
