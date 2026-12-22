@@ -8,6 +8,15 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
 
 
+## 1.5.63 (2026-12-22)
+
+- **Live TV in the Fire TV and Android TV app plays in the TV's own player** (app 1.2 and later, android/CHANGES.md), as
+  films do: the page hands it the channel, the channels up and down go through, and the same channel's copies in the
+  household's other lists. An older app gets the page's player, as before.
+- When the TV's player can't play a channel the remote had changed to, the page's player opens that one, not the one Live
+  TV was opened on; and **Last watched** gets the channel you ended on.
+- Music stops when a film or a channel starts in the TV app's player or a Sofa Box's, as it does in the page's own.
+
 ## 1.5.59 (2026-12-13)
 
 - **After a reboot, the page no longer waits for the rest of Sofa, and the library is there straight away.** On a

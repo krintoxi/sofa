@@ -161,6 +161,7 @@ properties; Roku: `HttpHeaders` on the content node).
   over ADB (port 5555, "ADB debugging" on); `GET /api/apps/firetv/install` says how it's going:
   `{"state": "preparing" | "connecting" | "approve" | "copying" | "installing" | "opening" | "done" | "failed", "message", "progress"}`.
 - Inside the app, `SofaNative.appVersion()` is its build; Sofa offers "Update" when `firetv.version` is newer.
+  `SofaNative.live` is there when the app's player takes Live TV's channels (1.2 and later).
 
 ## Being a screen (the phone remote)
 

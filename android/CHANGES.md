@@ -4,6 +4,29 @@ The app's version is `versionName` in `app/build.gradle.kts`: `1.1.<build>`, whe
 (also its `versionCode`, which Sofa compares when it offers **Update the app**). Each build from `main` is on the
 Releases page as `firetv-<build>`. Sofa's own changes are in [../CHANGES.md](../CHANGES.md).
 
+## 1.2 (2026-12-22)
+
+- **Live TV plays in Android's own player**, like films do. Up and down, or the remote's channel keys, change the channel:
+  its number and name show at once, and it's tuned when the presses stop. The channels next to it are made ready ahead.
+  When a channel doesn't answer, the same one from another of your lists is tried; when none does, the screen says so
+  and up and down go on working. Sofa's channels of Internet Archive films play too, joined where they are, with each
+  film's name. Needs Sofa 1.5.63 or newer; with an older Sofa, Live TV plays in the page as before.
+- **Right and left skip every time.** The first skip opened the player's controls, and the next press moved the highlight
+  in them instead of skipping again. Now each press skips, and the place shows on the screen.
+- **Nothing goes on behind the home screen.** A TV app stays in memory for days after Home is pressed. A paused film used
+  to keep the video chip and up to 144 MB, and save the same place to Sofa every 10 seconds, for as long as the app was
+  there; the search for Sofa went on too. Now the player lets go of all of it and takes it up again when you're back,
+  and the page's timers stop (music goes on playing).
+- **Short of memory, the film goes on.** When a stick runs out, Android ends the process that draws Sofa's pages, and that
+  ended the whole app. Now the film goes on, and the page opens again after it. The player also keeps less of a film
+  ahead in memory on a small stick: a third of what Android gives the app.
+- **A paused film lets the TV rest:** the screen saver may come on. It couldn't while the player was open.
+- **Sofa is looked for until it's found.** On a TV switched on before its network was up, one half of the search ended at
+  the first error, for good.
+- Pressing Sofa's icon on the home screen with a film open tells the page where the film was, so Resume is right.
+- **Tests:** the emulator check has a TV station of its own (`tv_air.py`) and tries all of the above; it then changes
+  channels again and again and compares the app's memory, threads and open files before and after.
+
 ## 1.1 (2026-12-11)
 
 - **A video Android's player can't play now plays anyway.** When the device's player couldn't open a file (a picture

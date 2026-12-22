@@ -98,6 +98,7 @@ class TheTwoBuilds(unittest.TestCase):
         self.assertIn("python3 android/tv_air.py", flow)
         for step in ("live_tv(page, status)", "page = short_of_memory(page, film, play)", "long_run(page, film, play)"):
             self.assertIn("    " + step + "\n", check)
+        self.assertRegex(flow, r"(?m)^permissions:\n  contents: read$")                # only the Fire TV release writes
         # a full storage quota on GitHub stops neither the release nor the check
         for upload in flow.split("uses: actions/upload-artifact@v4")[1:]:
             self.assertIn("continue-on-error: true", upload.split("- uses:")[0].split("- name:")[0])
@@ -106,7 +107,6 @@ class TheTwoBuilds(unittest.TestCase):
         activity = read("android", "app", "src", "main", "java", "uk", "edgeventure", "sofa", "MainActivity.kt")
         self.assertRegex(activity, r"@JavascriptInterface\s+fun live\(\): Boolean = true")
         self.assertIn("NATIVE && (window.SofaBox || NATIVE.live)", read("client", "app.js"))
-        self.assertRegex(flow, r"(?m)^permissions:\n  contents: read$")                # only the Fire TV release writes
 
 
 if __name__ == "__main__":
