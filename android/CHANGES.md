@@ -1,6 +1,6 @@
 # Sofa for Fire TV, Android TV and Google TV: what's new
 
-The app's version is `versionName` in `app/build.gradle.kts`: `1.1.<build>`, where the build is GitHub's run number
+The app's version is `versionName` in `app/build.gradle.kts`: `1.2.<build>`, where the build is GitHub's run number
 (also its `versionCode`, which Sofa compares when it offers **Update the app**). Each build from `main` is on the
 Releases page as `firetv-<build>`. Sofa's own changes are in [../CHANGES.md](../CHANGES.md).
 
@@ -24,8 +24,10 @@ Releases page as `firetv-<build>`. Sofa's own changes are in [../CHANGES.md](../
 - **Sofa is looked for until it's found.** On a TV switched on before its network was up, one half of the search ended at
   the first error, for good.
 - Pressing Sofa's icon on the home screen with a film open tells the page where the film was, so Resume is right.
-- **Tests:** the emulator check has a TV station of its own (`tv_air.py`) and tries all of the above; it then changes
-  channels again and again and compares the app's memory, threads and open files before and after.
+- **Tests:** the emulator check has a TV station of its own (`tv_air.py`). It tries the channels, one that's only on the
+  second list, one that isn't available, quick skips, another app in front, Home, and the pages' process ended under a
+  film; it then changes channels again and again and compares the app's memory, threads and open files before and after.
+  The screen saver and the search on a network that comes up late are not in it.
 
 ## 1.1 (2026-12-11)
 
