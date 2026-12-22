@@ -257,6 +257,8 @@ SOUND_PROBE = r"""(function () {
   if (window.__sofaSound) return;
   var players = new Set(), sources = new Set(), contexts = new Set(), waitFrom = new WeakMap(), handlers = {}, last = null;
   var heard = { waits: 0, longest: 0, stalls: 0, errors: 0, started: 0 };
+  var began = new WeakSet();                           // players this page has started, however (own() asks)
+  try { document.addEventListener("play", function (e) { try { began.add(e.target); } catch (x) {} }, true); } catch (e) {}
   function watch(m) {
     last = m;
     if (players.has(m)) return;
@@ -271,7 +273,7 @@ SOUND_PROBE = r"""(function () {
   }
   try {
     var play = HTMLMediaElement.prototype.play;
-    HTMLMediaElement.prototype.play = function () { try { watch(this); heard.started++; } catch (e) {} return play.apply(this, arguments); };
+    HTMLMediaElement.prototype.play = function () { try { watch(this); began.add(this); heard.started++; } catch (e) {} return play.apply(this, arguments); };
   } catch (e) {}
   try {
     var S = window.AudioScheduledSourceNode;
@@ -321,12 +323,12 @@ SOUND_PROBE = r"""(function () {
                d: last && isFinite(last.duration) ? Math.round(last.duration) : null };
     },
     // A player of its own: a video, or a programme a minute long or more (or with no end: a live one), that this page
-    // has played, playing or paused. The remote's music keys are this page's then, not the music's behind it. A game's
+    // has played, playing or paused (one paused in its first moment, still at 0:00, has played too). The remote's music keys are this page's then, not the music's behind it. A game's
     // sounds are short, or made with Web Audio: not one.
     own: function () {
       var is = false, look = function (m) {
         try {
-          if (m.muted || !(m.currentTime > 0 || !m.paused)) return;
+          if (m.muted || !(began.has(m) || m.currentTime > 0 || !m.paused)) return;
           if (m.tagName === "VIDEO" || !isFinite(m.duration) || m.duration >= 60) is = true;
         } catch (e) {}
       };

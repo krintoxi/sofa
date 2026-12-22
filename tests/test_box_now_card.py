@@ -742,6 +742,12 @@ class OverAPage(unittest.TestCase):
         time.sleep(1.5)
         self.assertEqual(self.m.value("log.join()"), "")                          # ...and the music doesn't start up behind it
         self.assertTrue(self.m.value("player.paused"))
+        page.value("(v.pause(), v.currentTime = 0, 1)")                           # back at its start and paused, as a video is
+        self.wait(page, "v.paused && v.currentTime === 0")                        # that was stopped in its first moment
+        page.key("MediaTrackNext", 176)                                           # (a key this page does nothing with)
+        time.sleep(1.5)
+        self.assertEqual(self.m.value("log.join()"), "")                          # still this page's: it has played
+        self.assertEqual(page.value("keys.join()"), "MediaPlayPause,MediaTrackNext")
         # (last on purpose: the music it paused goes to sleep behind the page, as any app that isn't playing does)
 
     def test_4_paused_and_asleep_behind_another_page_play_still_finds_it(self):
