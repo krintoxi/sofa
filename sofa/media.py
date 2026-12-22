@@ -1182,8 +1182,25 @@ def to_vtt(text, offset=0.0):
     return body
 
 
+def subs_dir():
+    return os.path.join(config.DATA_DIR, "cache", "subs")
+
+
+def used(path):
+    """Is the made file `path` there? Its date says when it was last asked for (to the day), so what nobody asks for
+    any more can go (sofa/upkeep.py)."""
+    try:
+        if time.time() - os.stat(path).st_mtime > 86400:
+            os.utime(path)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return os.path.exists(path)            # (there, but its date can't be changed)
+    return True
+
+
 def subtitle_vtt(item, track, offset):
-    cache_dir = os.path.join(config.DATA_DIR, "cache", "subs")
+    cache_dir = subs_dir()
     os.makedirs(cache_dir, exist_ok=True)
     if track["source"] == "file":
         ext = os.path.splitext(track["path"])[1].lower()
@@ -1196,7 +1213,7 @@ def subtitle_vtt(item, track, offset):
     st = os.stat(src)
     key = hashlib.sha1(("%s|%s|%d|%d" % (src, selector, st.st_size, st.st_mtime)).encode()).hexdigest()
     cached = os.path.join(cache_dir, key + ".vtt")
-    if not os.path.exists(cached):
+    if not used(cached):
         exe = tool("ffmpeg")
         if not exe:
             return "WEBVTT\n"

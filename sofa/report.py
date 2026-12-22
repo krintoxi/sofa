@@ -247,8 +247,12 @@ def build(admin_name, include_private=False):
 
     section("Server log (the end of data/sofa.log)")
     try:
-        with open(os.path.join(config.DATA_DIR, "sofa.log"), encoding="utf-8", errors="replace") as f:
-            tail = f.readlines()[-600:]
+        tail = []
+        for name in ("sofa.log.1", "sofa.log"):               # (.1: the end of what was there when it got long)
+            path = os.path.join(config.DATA_DIR, name)
+            if name == "sofa.log" or os.path.exists(path):
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    tail = (tail + f.readlines())[-600:]
         out.extend(line.rstrip("\n") for line in tail)
     except OSError:
         add("(no data/sofa.log: Sofa may be running in a Terminal window instead of in the background)")

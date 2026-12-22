@@ -100,6 +100,8 @@ def request_account(name, password, note, ip):
         recent = [t for t in _asked.get(ip, []) if t > now - 3600]
         if len(recent) >= SIGNUPS_PER_HOUR:
             raise ValueError("Several accounts were asked for from here already. Try again in an hour.")
+        for old in [a for a, times in _asked.items() if times[-1] <= now - 3600]:         # (their hour is over)
+            del _asked[old]
         _asked[ip] = recent + [now]
     if store.q1("SELECT COUNT(*) AS n FROM users WHERE pending = 1")["n"] >= MAX_WAITING:
         raise ValueError("Lots of people are waiting for an account already. Ask whoever runs this Sofa.")

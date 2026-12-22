@@ -142,7 +142,7 @@ class EveryLoopSaysSo(unittest.TestCase):
                 says = any(isinstance(n, ast.Attribute) and n.attr == "moving" for n in ast.walk(funcs[target]))
                 (said if says else silent).add(loop)
         self.assertEqual(silent, BLOCK_ON_PURPOSE)
-        self.assertEqual(len(said), 23)
+        self.assertEqual(len(said), 24)
 
 
 if __name__ == "__main__":

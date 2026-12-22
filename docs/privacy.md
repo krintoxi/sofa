@@ -89,7 +89,7 @@ on it. Nothing is marked "not found" because of it: the lookups happen when the 
 written down anywhere:
 
 - no activity list (Server → Activity shows only how many problems there were, never what),
-- no server log file (`data/sofa.log`, or the system journal on Linux),
+- no server log file (`data/sofa.log` and `sofa.log.1`, or the system journal on Linux),
 - no Adult details log (`data/logs/private.jsonl`),
 - no list of downloads or conversions once they're done (with their titles and links),
 - not where anyone signed in from, nor with what device,

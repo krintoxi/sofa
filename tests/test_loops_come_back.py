@@ -20,7 +20,7 @@ from tests.test_found_on_the_network import SEARCH, Asking, Done, Listening, onl
 SOFA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sofa")
 
 # every loop that runs for as long as Sofa does, by the name its thread has
-LOOPS = {"ahead", "adult-top-removals", "apps", "backup", "bonjour", "converter", "demo-reset", "downloads", "duckdns",
+LOOPS = {"upkeep", "ahead", "adult-top-removals", "apps", "backup", "bonjour", "converter", "demo-reset", "downloads", "duckdns",
          "dvr", "give-back", "hls-reaper", "https", "https-renew", "intros", "live-check-loop", "live-refresh", "previews",
          "prober", "ssdp-announce", "ssdp-listen", "travel", "trickplay", "update-check", "upnp", "watcher"}
 

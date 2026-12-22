@@ -163,24 +163,6 @@ def _wanted(library):
     return [i for i in out if i]
 
 
-def _prune(library):
-    """Clips of videos that are gone for good (a week, so an unplugged drive doesn't count)."""
-    keep = {_key(i["path"]) for i in list(library.items.values())}
-    if not keep:
-        return
-    try:
-        names = os.listdir(CACHE)
-    except OSError:
-        return
-    for n in names:
-        p = os.path.join(CACHE, n)
-        try:
-            if n.endswith(".mp4") and n[:-4].split("-")[0] not in keep and time.time() - os.path.getmtime(p) > 7 * 86400:
-                os.remove(p)
-        except OSError:
-            pass
-
-
 def _next(library):
     with _lock:
         if _urgent:
@@ -221,16 +203,12 @@ def _loop(library):
     except Exception as exc:
         store.log("error", "Hover previews: %s" % exc)
     time.sleep(90)                  # let the library be read first
-    pruned = 0
     while True:
         loops.moving(within=300 + loops.WORK)
         item = None
         try:
             if config.get("previews") and media.tool("ffmpeg") and library.generated \
                     and getattr(library, "from_saved", False) is not True:     # (read since starting)
-                if time.time() - pruned > 86400 and not library.scanning:
-                    _prune(library)
-                    pruned = time.time()
                 item = _next(library)
         except Exception as exc:
             store.log("error", "Hover previews: %s" % exc)
