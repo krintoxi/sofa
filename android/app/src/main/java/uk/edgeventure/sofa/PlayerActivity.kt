@@ -1,6 +1,7 @@
 package uk.edgeventure.sofa
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -8,12 +9,14 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
-import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.media3.common.C
@@ -24,6 +27,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
@@ -39,17 +43,36 @@ import kotlin.concurrent.thread
  * The payload (from Sofa's web app): {"item", "url", "title", "start", "offset", "duration", "subtitles":
  * [{"url", "lang", "label"}], "markers": [{"kind", "start", "end"}]}. Converted video starts where the person
  * left off: `offset` seconds into the episode is 0 in the stream, and `duration` is the whole episode's.
+ *
+ * Live TV (since 1.2): {"live": true, "url", "channels": [{"id", "name", "group", "number", "archive", "tuner", "url",
+ * "alt"}], "at"}, the same as a Sofa Box's player gets. Up and down change the channel (Dial). A channel of Internet
+ * Archive films comes with the film that's on: "url" from "start_at" seconds, "then" the films after it, and
+ * "programs" their names. The result says which channel was on ("channel").
+ *
+ * When the app leaves the screen the player lets go of the network, the memory and the video chip, and takes them up
+ * again when it's back: a TV app can stay behind the home screen for days.
  */
 @OptIn(UnstableApi::class)
 class PlayerActivity : Activity() {
     companion object {
         var current: PlayerActivity? = null
         @Volatile var status: String = "{}"
+        /** What to play, from the page (MainActivity's play). */
+        var payload: String? = null
+        /** What the page is told when the player is closed from outside, by Sofa's icon on the home screen. */
+        var last: String? = null
+        /** Up and down pressed quickly: the names go by at once, and the channel stopped on is tuned. */
+        private const val SETTLE = 250L
+        /** Played this long, a channel that stops is a new hiccup, not the same trouble again. */
+        private const val STEADY = 30_000L
     }
 
     private lateinit var player: ExoPlayer
     private lateinit var view: PlayerView
     private lateinit var skip: Button
+    private lateinit var banner: LinearLayout
+    private lateinit var bannerTop: TextView
+    private lateinit var bannerSub: TextView
     private val handler = Handler(Looper.getMainLooper())
     private var base = ""
     private var cookie = ""
@@ -58,20 +81,49 @@ class PlayerActivity : Activity() {
     private var offset = 0.0
     private var length = 0.0
     private var lastSave = 0L
+    private var saved = -1.0
     private var skipShownFor = ""
     private var finished = false
     /** A picture has shown (so a lost connection keeps the place rather than starting over in the page's player). */
     private var played = false
     /** Times the video was opened again since it last played (Rules.next). */
     private var tries = 0
+    /** Keys acted on when pressed: their release is kept from the player's own controls too. */
+    private val eaten = HashSet<Int>()
+    /** The app left the screen, and the player let go of everything (onStop). */
+    private var away = false
+
+    private var live = false
+    private var dial = Dial(emptyList(), 0)
+    /** Counts the channels tuned: what an older one was still waiting for is dropped. */
+    private var tuning = 0
+    /** The other lists' copies of the channel on, not tried yet, and the id being played (the channel's, or a copy's). */
+    private var others = ArrayDeque<String>()
+    private var trying = ""
+    /** An archive channel's films, by name, in the order the player has them. */
+    private var films: List<String> = emptyList()
+    /** The channel can't be shown just now: its message stays up until another is picked. */
+    private var saying = false
+    private var playingSince = 0L
+    private var askedAt = 0L
+    /** From asking for the video or channel to its first picture, in milliseconds. */
+    private var firstPicture = 0L
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val payload = JSONObject(intent.getStringExtra("payload") ?: "{}")
+        val given = payload
+        payload = null
+        last = null
+        if (given == null) {                    // (Android brought back the player of an app it had ended: nothing to play)
+            finished = true
+            finish()
+            return
+        }
+        val payload = JSONObject(given)
         base = (intent.getStringExtra("base") ?: "").trimEnd('/')
         cookie = intent.getStringExtra("cookie") ?: ""
-        item = payload.optString("item")
+        item = if (payload.isNull("item")) "" else payload.optString("item")
+        live = payload.optBoolean("live")
         markers = payload.optJSONArray("markers") ?: JSONArray()
         offset = payload.optDouble("offset", 0.0)
         length = payload.optDouble("duration", 0.0)
@@ -84,13 +136,17 @@ class PlayerActivity : Activity() {
         val signedIn = ResolvingDataSource.Factory(http) { spec ->
             if (cookie.isNotEmpty() && fromSofa(spec.uri.toString())) spec.withAdditionalHeaders(mapOf("Cookie" to cookie)) else spec
         }
-        player = ExoPlayer.Builder(this).setMediaSourceFactory(DefaultMediaSourceFactory(signedIn)).build()
+        val heap = (getSystemService(ACTIVITY_SERVICE) as ActivityManager).memoryClass
+        player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(signedIn))
+            .setLoadControl(DefaultLoadControl.Builder().setTargetBufferBytes(Rules.bufferBytes(heap)).build())
+            .build()
 
         view = PlayerView(this)
         view.player = player
         view.controllerShowTimeoutMs = 4000
         view.setShowSubtitleButton(true)
-        view.keepScreenOn = true
+        view.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
         skip = Button(this).apply {
             text = "Skip Intro"
             setTextColor(Color.parseColor("#1A1405"))
@@ -105,6 +161,7 @@ class PlayerActivity : Activity() {
         root.setBackgroundColor(Color.BLACK)
         root.addView(view, FrameLayout.LayoutParams(-1, -1))
         root.addView(skip, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, 80, 160) })
+        root.addView(makeBanner(), FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(80, 0, 80, 160) })
         setContentView(root)
 
         val subs = ArrayList<MediaItem.SubtitleConfiguration>()
@@ -119,30 +176,244 @@ class PlayerActivity : Activity() {
                     .build()
             )
         }
-        val url = absolute(payload.optString("url"))
-        val media = MediaItem.Builder()
-            .setUri(url)
-            .setSubtitleConfigurations(subs)
-            .apply { if (url.contains(".m3u8")) setMimeType(MimeTypes.APPLICATION_M3U8) }
-            // Sofa's converted video is a playlist that grows: never speed up to catch a "live" edge.
-            .setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f).build())
-            .build()
-        player.setMediaItem(media, (payload.optDouble("start", 0.0) * 1000).toLong())
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED) done(true)
+                awake()
+                if (state == Player.STATE_ENDED) { if (live) channelEnded() else done(true) }
             }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = awake()
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying) { played = true; tries = 0 }
+                if (isPlaying) {
+                    played = true
+                    playingSince = SystemClock.elapsedRealtime()
+                    if (!live) tries = 0
+                }
             }
 
-            override fun onPlayerError(error: PlaybackException) = trouble(error.errorCode)
+            override fun onRenderedFirstFrame() {
+                if (askedAt > 0) { firstPicture = SystemClock.elapsedRealtime() - askedAt; askedAt = 0 }
+                if (live && !saying) handler.postDelayed(hideBanner, 4000)
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (live && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) showChannel(brief = true)
+            }
+
+            override fun onPlayerError(error: PlaybackException) = if (live) channelTrouble(error.errorCode) else trouble(error.errorCode)
         })
-        player.prepare()
-        player.playWhenReady = true
         current = this
-        handler.post(ticker)
+        askedAt = SystemClock.elapsedRealtime()
+        player.playWhenReady = true
+        if (live) startLive(payload)
+        else {
+            player.setMediaItem(mediaItem(absolute(payload.optString("url")), subs), (payload.optDouble("start", 0.0) * 1000).toLong())
+            player.prepare()
+        }
+    }
+
+    private fun mediaItem(url: String, subs: List<MediaItem.SubtitleConfiguration> = emptyList(), hls: Boolean = url.contains(".m3u8")): MediaItem =
+        MediaItem.Builder()
+            .setUri(url)
+            .setSubtitleConfigurations(subs)
+            .apply { if (hls) setMimeType(MimeTypes.APPLICATION_M3U8) }
+            // A playlist that grows (Sofa's converted video, a live channel): never speed up to catch the "live" edge.
+            .setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f).build())
+            .build()
+
+    /** The TV may dim or show its screen saver over a video that's paused or has stopped, not over one that plays. */
+    private fun awake() {
+        view.keepScreenOn = player.playWhenReady && (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
+    }
+
+    // ---- Live TV ----
+
+    private fun startLive(p: JSONObject) {
+        val list = ArrayList<Channel>()
+        val given = p.optJSONArray("channels") ?: JSONArray()
+        for (i in 0 until given.length()) {
+            val c = given.optJSONObject(i) ?: continue
+            fun text(k: String) = if (c.isNull(k)) "" else c.optString(k)
+            val alt = c.optJSONArray("alt") ?: JSONArray()
+            list.add(Channel(text("id"), text("name"), text("group"), text("number"), c.optBoolean("archive"), c.optBoolean("tuner"),
+                             text("url"), (0 until alt.length()).map { alt.optString(it) }.filter { it.isNotEmpty() }))
+        }
+        dial = Dial(list, p.optInt("at"))
+        val then = p.optJSONArray("then") ?: JSONArray()
+        if (dial.current?.archive == true && p.optString("url").isNotEmpty()) {
+            val names = p.optJSONArray("programs") ?: JSONArray()
+            playFilms(listOf(p.optString("url")) + (0 until then.length()).map { then.optString(it) },
+                      (0 until names.length()).map { filmName(names.optJSONObject(it)) }, p.optDouble("start_at", 0.0))
+        } else tune()
+    }
+
+    private fun filmName(f: JSONObject?): String {
+        if (f == null || f.optBoolean("ad")) return ""
+        val year = if (f.isNull("year")) "" else f.optString("year")
+        return f.optString("title") + if (year.isEmpty()) "" else " ($year)"
+    }
+
+    /** Up (-1) or down (1). The name shows at once; the channel is tuned when the presses stop. */
+    private fun zap(step: Int) {
+        if (!dial.step(step)) return
+        tuning++
+        askedAt = SystemClock.elapsedRealtime()
+        showChannel()
+        handler.removeCallbacks(tuneNow)
+        handler.postDelayed(tuneNow, SETTLE)
+    }
+
+    private val tuneNow = Runnable { tune() }
+
+    /** The channel the dial is on, from its start: its own list's stream first. */
+    private fun tune() {
+        val ch = dial.current ?: return done(false)
+        tries = 0
+        played = false
+        others = ArrayDeque(ch.alt)
+        if (askedAt == 0L) askedAt = SystemClock.elapsedRealtime()
+        if (ch.archive) return askWhatsOn(ch)
+        playChannel(ch, ch.id, ch.url)
+        val near = dial.near()
+        if (near.isNotEmpty() && fromSofa(absolute(ch.url))) {
+            val (b, c) = base to cookie
+            thread { Api.post(b, "/api/live/warm", c, JSONObject().put("ids", JSONArray(near))) }
+        }
+    }
+
+    private fun playChannel(ch: Channel, id: String, url: String) {
+        tuning++
+        trying = id
+        films = emptyList()
+        showChannel()
+        player.setMediaItem(mediaItem(absolute(url), hls = true))
+        player.prepare()
+        player.play()
+    }
+
+    /** An archive channel: Sofa says which film is on, from where, and the ones after it. */
+    private fun askWhatsOn(ch: Channel) {
+        val mine = ++tuning
+        showChannel()
+        player.stop()
+        thread {
+            val on = Api.get(absolute(ch.url), if (fromSofa(absolute(ch.url))) cookie else "")
+            handler.post {
+                if (finished || away || mine != tuning) return@post
+                val film = on?.optJSONObject("film")
+                if (film == null) return@post say()
+                val next = on.optJSONArray("next") ?: JSONArray()
+                val all = listOf(film) + (0 until next.length()).mapNotNull { next.optJSONObject(it) }
+                playFilms(all.map { it.optString("url") }, all.map { filmName(it) }, on.optDouble("offset", 0.0))
+            }
+        }
+    }
+
+    private fun playFilms(urls: List<String>, names: List<String>, from: Double) {
+        tuning++
+        trying = dial.current?.id ?: ""
+        films = names
+        player.setMediaItems(urls.map { mediaItem(it) }, 0, (from * 1000).toLong())
+        player.prepare()
+        player.play()
+        showChannel()
+    }
+
+    /** The films ran out, or the station ended its stream. */
+    private fun channelEnded() {
+        if (dial.current?.archive == true) tune() else channelTrouble(PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
+    }
+
+    /** A channel stopped with an error (Rules.live says what then). */
+    private fun channelTrouble(code: Int) {
+        if (finished || away) return
+        val ch = dial.current ?: return done(false)
+        if (played && playingSince > 0 && SystemClock.elapsedRealtime() - playingSince > STEADY) tries = 0
+        playingSince = 0
+        if (ch.archive) {                       // a film the archive can't send: the next one, a few times
+            if (tries++ < Rules.TRIES && player.hasNextMediaItem()) {
+                player.seekToNextMediaItem()
+                player.prepare()
+                showChannel(brief = true)
+            } else say()
+            return
+        }
+        when (Rules.live(code, tries, played, others.size)) {
+            Rules.Live.CATCH_UP -> {
+                tries++
+                player.seekToDefaultPosition()
+                player.prepare()
+            }
+            Rules.Live.RETRY -> {
+                tries++
+                val mine = tuning
+                handler.postDelayed({
+                    if (!finished && !away && mine == tuning) { player.seekToDefaultPosition(); player.prepare() }
+                }, 1000L * tries)
+            }
+            Rules.Live.OTHER_LIST -> {
+                tellFailed()
+                tries = 0
+                played = false
+                val id = others.removeFirst()
+                playChannel(ch, id, "/live/$id/index.m3u8")
+            }
+            Rules.Live.FALL_BACK -> done(false, Rules.words(code))
+            Rules.Live.SAY -> { tellFailed(); say() }
+        }
+    }
+
+    /** Sofa looks at the channel itself, and leaves it out of Live TV until it answers. */
+    private fun tellFailed() {
+        val (b, c, id) = Triple(base, cookie, trying)
+        if (fromSofa(absolute("/live/"))) thread { Api.post(b, "/api/live/failed/" + Uri.encode(id), c, JSONObject()) }
+    }
+
+    /** The channel isn't there: say so, and stay for up and down (or OK, to try it again). */
+    private fun say() {
+        saying = true
+        player.stop()
+        handler.removeCallbacks(hideBanner)
+        bannerSub.text = if (dial.channels.size > 1) "This channel isn't available right now. Up and down change the channel." else "This channel isn't available right now."
+        bannerSub.visibility = View.VISIBLE
+        banner.visibility = View.VISIBLE
+    }
+
+    // ---- the line of words over the picture: the channel, or where a skip went ----
+
+    private fun makeBanner(): LinearLayout {
+        fun line(size: Float, color: String) = TextView(this).apply { textSize = size; setTextColor(Color.parseColor(color)); maxLines = 2 }
+        bannerTop = line(26f, "#F5F1E8")
+        bannerSub = line(17f, "#C9CBD6")
+        banner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { setColor(Color.parseColor("#D90A0E1A")); cornerRadius = 28f }
+            setPadding(48, 28, 48, 28)
+            visibility = View.GONE
+            addView(bannerTop)
+            addView(bannerSub)
+        }
+        return banner
+    }
+
+    private val hideBanner = Runnable { if (!saying) banner.visibility = View.GONE }
+
+    private fun showBanner(top: String, sub: String, forMs: Long) {
+        bannerTop.text = top
+        bannerSub.text = sub
+        bannerSub.visibility = if (sub.isEmpty()) View.GONE else View.VISIBLE
+        banner.visibility = View.VISIBLE
+        handler.removeCallbacks(hideBanner)
+        if (forMs > 0) handler.postDelayed(hideBanner, forMs)
+    }
+
+    /** The channel's number and name, and the film that's on or its group. `brief`: over a picture already showing. */
+    private fun showChannel(brief: Boolean = false) {
+        saying = false
+        val ch = dial.current ?: return
+        val film = films.getOrNull(player.currentMediaItemIndex).orEmpty()
+        showBanner(listOf(ch.number, ch.name).filter { it.isNotEmpty() }.joinToString("  "), film.ifEmpty { ch.group }, if (brief) 4000 else 0)
     }
 
     /**
@@ -186,10 +457,17 @@ class PlayerActivity : Activity() {
     private val ticker = object : Runnable {
         override fun run() {
             if (finished) return
+            if (live) {
+                // (the page tells the phone remote; the channel's name stays out of it, one from the Adult page is private)
+                status = JSONObject().put("live", true).put("channel", dial.current?.id ?: "").put("paused", !player.isPlaying)
+                    .put("t", (player.currentPosition / 1000).toInt()).put("ms", firstPicture).put("saying", saying).toString()
+                handler.postDelayed(this, 1000)
+                return
+            }
             val t = position()
             val d = total()
             status = JSONObject().put("item", item).put("t", t.toInt()).put("d", d.toInt()).put("paused", !player.isPlaying)
-                .put("text", player.currentTracks.groups.count { it.type == C.TRACK_TYPE_TEXT }).toString()
+                .put("text", player.currentTracks.groups.count { it.type == C.TRACK_TYPE_TEXT }).put("ms", firstPicture).toString()
             val intro = activeMarker(t)
             if (intro != null) {
                 if (skip.visibility != View.VISIBLE) {
@@ -201,7 +479,7 @@ class PlayerActivity : Activity() {
             } else if (skip.visibility == View.VISIBLE) {
                 skip.visibility = View.GONE
             }
-            if (d > 0 && System.currentTimeMillis() - lastSave > 10_000) {
+            if (d > 0 && System.currentTimeMillis() - lastSave > 10_000 && Rules.worthSaving(t, saved)) {
                 lastSave = System.currentTimeMillis()
                 save(t, d, false)
             }
@@ -225,12 +503,17 @@ class PlayerActivity : Activity() {
     }
 
     private fun save(t: Double, d: Double, done: Boolean) {
+        if (live || item.isEmpty()) return
+        saved = t
         val (b, c, i) = Triple(base, cookie, item)
         thread { Api.progress(b, c, i, t, d, done) }
     }
 
     private fun seekBy(seconds: Int) {
+        if (live) return
         player.seekTo((player.currentPosition + seconds * 1000L).coerceAtLeast(0))
+        val d = total()
+        if (!view.isControllerFullyVisible) showBanner(Rules.clock(position()) + if (d > 0) " / " + Rules.clock(d) else "", "", 1500)
     }
 
     /** From Sofa's web app (the phone remote). */
@@ -239,26 +522,51 @@ class PlayerActivity : Activity() {
             "toggle" -> player.playWhenReady = !player.playWhenReady
             "pause" -> player.pause()
             "resume" -> player.play()
-            "seek" -> seekToAbsolute(c.optDouble("t", 0.0))
+            "seek" -> if (!live) seekToAbsolute(c.optDouble("t", 0.0))
             "skip" -> seekBy(c.optInt("by", 0))
-            "next" -> done(true)
+            "next" -> if (live) zap(1) else done(true)
             "stop" -> done(false)
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN) {
-            val controls = view.isControllerFullyVisible
-            when (event.keyCode) {
-                KeyEvent.KEYCODE_BACK -> {
-                    if (controls) view.hideController() else done(false)
-                    return true
-                }
-                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(30); return true }
-                KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-10); return true }
-                KeyEvent.KEYCODE_DPAD_RIGHT -> if (!controls && !skip.isFocused) { seekBy(30); return true }
-                KeyEvent.KEYCODE_DPAD_LEFT -> if (!controls && !skip.isFocused) { seekBy(-10); return true }
+    /** The remote's keys the app acts on itself. The rest are the player's own controls' (play, the subtitles button...). */
+    private fun pressed(key: Int): Boolean {
+        val controls = view.isControllerFullyVisible
+        when (key) {
+            KeyEvent.KEYCODE_BACK -> { if (controls) view.hideController() else done(false); return true }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(30); return true }
+            KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-10); return true }
+        }
+        if (live) {
+            when (key) {
+                KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { zap(-1); return true }
+                KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT -> { zap(1); return true }
             }
+            if (controls) return false
+            when (key) {
+                KeyEvent.KEYCODE_DPAD_UP -> { zap(-1); return true }
+                KeyEvent.KEYCODE_DPAD_DOWN -> { zap(1); return true }
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> { if (!saying) showChannel(brief = true); return true }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (saying) { tune(); return true }
+            }
+            return false
+        }
+        if (controls || skip.isFocused) return false
+        when (key) {
+            KeyEvent.KEYCODE_DPAD_RIGHT -> { seekBy(30); return true }
+            KeyEvent.KEYCODE_DPAD_LEFT -> { seekBy(-10); return true }
+        }
+        return false
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (finished) return true
+        // (the player's controls open on a key's release as well as its press: before 1.2 the first skip to the right
+        // opened them, and the next press moved the highlight in them instead of skipping again)
+        if (event.action == KeyEvent.ACTION_UP && eaten.remove(event.keyCode)) return true
+        if (event.action == KeyEvent.ACTION_DOWN && pressed(event.keyCode)) {
+            eaten.add(event.keyCode)
+            return true
         }
         return view.dispatchKeyEvent(event) || super.dispatchKeyEvent(event)
     }
@@ -268,32 +576,72 @@ class PlayerActivity : Activity() {
     private fun done(ended: Boolean, failed: String? = null) {
         if (finished) return
         finished = true
-        val t = position()
-        val d = total()
-        val watched = ended || (d > 0 && t > d * 0.95)
-        if (d > 0 && (failed == null || played)) save(if (watched) d else t, d, watched)
+        handler.removeCallbacksAndMessages(null)
         status = "{}"
-        val result = JSONObject().put("item", item).put("t", t).put("d", d).put("ended", ended).put("done", watched)
-        if (failed != null) result.put("failed", true).put("error", failed)
-        setResult(RESULT_OK, Intent().putExtra("result", result.toString()))
+        val answer = result(ended, failed)
+        last = null
+        setResult(RESULT_OK, Intent().putExtra("result", answer))
         finish()
+    }
+
+    private fun result(ended: Boolean, failed: String?): String {
+        val out = JSONObject().put("item", item)
+        if (live) {
+            out.put("live", true).put("channel", dial.current?.id ?: "").put("t", 0).put("d", 0).put("ended", false).put("done", false)
+        } else {
+            val t = position()
+            val d = total()
+            val watched = ended || (d > 0 && t > d * 0.95)
+            if (d > 0 && (failed == null || played)) save(if (watched) d else t, d, watched)
+            out.put("t", t).put("d", d).put("ended", ended).put("done", watched)
+        }
+        if (failed != null) out.put("failed", true).put("error", failed)
+        return out.toString()
     }
 
     override fun onPause() {
         super.onPause()
-        if (!finished) player.pause()
+        if (!finished && !live) player.pause()
+    }
+
+    /** Off the screen (Home was pressed): nothing goes on behind it, and the video chip is free for other apps. */
+    override fun onStop() {
+        super.onStop()
+        if (finished) return
+        away = true
+        handler.removeCallbacksAndMessages(null)
+        tuning++
+        val (t, d) = position() to total()
+        if (d > 0 && Rules.worthSaving(t, saved)) save(t, d, false)
+        player.stop()                           // (it keeps its place)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (finished) return
+        if (away) {
+            away = false
+            if (live) tune()                    // (what's on now, not what was)
+            else {
+                player.prepare()
+                view.showController()           // (paused where it was: OK plays)
+            }
+        }
+        handler.removeCallbacks(ticker)
+        handler.post(ticker)
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(ticker)
+        handler.removeCallbacksAndMessages(null)
         if (!finished) {
+            last = result(false, null)
             finished = true
-            val d = total()
-            if (d > 0) save(position(), d, false)
         }
-        if (current === this) current = null
-        status = "{}"
-        player.release()
+        if (current === this) {
+            current = null
+            status = "{}"
+        }
+        if (this::player.isInitialized) player.release()
         super.onDestroy()
     }
 }

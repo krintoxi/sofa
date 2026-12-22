@@ -93,7 +93,19 @@ class TheTwoBuilds(unittest.TestCase):
         self.assertIn('Test Card (2024).en.srt"', flow)
         check = read("android", "tv_check.py")
         self.assertIn("def playback(page, phone):", check)
-        self.assertIn("    playback(page, phone)\n", check)
+        self.assertIn("    page = playback(page, phone)\n", check)
+        # ...and a station of its own for Live TV (tv_air.py), with changes of channel watched for growing memory
+        self.assertIn("python3 android/tv_air.py", flow)
+        for step in ("live_tv(page, status)", "page = short_of_memory(page, film, play)", "long_run(page, film, play)"):
+            self.assertIn("    " + step + "\n", check)
+        # a full storage quota on GitHub stops neither the release nor the check
+        for upload in flow.split("uses: actions/upload-artifact@v4")[1:]:
+            self.assertIn("continue-on-error: true", upload.split("- uses:")[0].split("- name:")[0])
+
+    def test_the_app_says_it_takes_live_tv_and_the_page_asks(self):
+        activity = read("android", "app", "src", "main", "java", "uk", "edgeventure", "sofa", "MainActivity.kt")
+        self.assertRegex(activity, r"@JavascriptInterface\s+fun live\(\): Boolean = true")
+        self.assertIn("NATIVE && (window.SofaBox || NATIVE.live)", read("client", "app.js"))
         self.assertRegex(flow, r"(?m)^permissions:\n  contents: read$")                # only the Fire TV release writes
 
 

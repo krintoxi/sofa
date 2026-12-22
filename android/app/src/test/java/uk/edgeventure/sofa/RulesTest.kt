@@ -155,6 +155,86 @@ class RulesTest {
         }
     }
 
+    @Test
+    fun aFilmAheadInMemoryLeavesRoomForTheApp() {
+        val mb = 1024 * 1024
+        assertEquals(64 * mb, Rules.bufferBytes(192))      // (a 1 GB stick)
+        assertEquals(85 * mb, Rules.bufferBytes(256))
+        assertEquals(16 * mb, Rules.bufferBytes(32))
+        assertEquals(128 * mb, Rules.bufferBytes(512))
+    }
+
+    @Test
+    fun aPausedVideoIsNotSavedAgainAndAgain() {
+        assertTrue(Rules.worthSaving(12.0, -1.0))
+        assertFalse(Rules.worthSaving(12.4, 12.0))
+        assertTrue(Rules.worthSaving(22.0, 12.0))
+        assertTrue(Rules.worthSaving(2.0, 12.0))           // (skipped back)
+    }
+
+    @Test
+    fun theTimeInWords() {
+        assertEquals("0:00", Rules.clock(-3.0))
+        assertEquals("1:15", Rules.clock(75.9))
+        assertEquals("1:01:15", Rules.clock(3675.0))
+    }
+
+    // ---- Live TV ----
+
+    @Test
+    fun aChannelThatWasPlayingIsOpenedAgainTwice() {
+        val gone = PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
+        assertEquals(Rules.Live.RETRY, Rules.live(gone, 0, played = true, others = 1))
+        assertEquals(Rules.Live.RETRY, Rules.live(gone, 1, played = true, others = 1))
+        assertEquals(Rules.Live.OTHER_LIST, Rules.live(gone, 2, played = true, others = 1))
+        assertEquals(Rules.Live.SAY, Rules.live(gone, 2, played = true, others = 0))
+        assertEquals(Rules.Live.CATCH_UP, Rules.live(PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW, 0, true, 1))
+    }
+
+    @Test
+    fun aChannelThatNeverAnsweredGoesStraightToTheOtherList() {
+        val gone = PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
+        assertEquals(Rules.Live.OTHER_LIST, Rules.live(gone, 0, played = false, others = 2))
+        assertEquals(Rules.Live.SAY, Rules.live(gone, 0, played = false, others = 0))
+        // Sofa itself not answering (restarting): asked again first
+        assertEquals(Rules.Live.RETRY, Rules.live(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, 0, false, 2))
+    }
+
+    @Test
+    fun aStreamThePlayerCantReadGoesToThePageAfterTheOtherLists() {
+        for (code in listOf(PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                            PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED)) {
+            assertEquals(Rules.Live.OTHER_LIST, Rules.live(code, 0, played = true, others = 1))
+            assertEquals(Rules.Live.FALL_BACK, Rules.live(code, 0, played = false, others = 0))
+        }
+    }
+
+    private fun home(id: String, archive: Boolean = false, tuner: Boolean = false) =
+        Channel(id, "Channel $id", archive = archive, tuner = tuner, url = "http://sofa:8090/live/$id/index.m3u8")
+
+    @Test
+    fun upAndDownGoRoundTheEnds() {
+        val dial = Dial(listOf(home("a"), home("b"), home("c")), 0)
+        assertTrue(dial.step(-1)); assertEquals("c", dial.current?.id)
+        assertTrue(dial.step(1)); assertEquals("a", dial.current?.id)
+        assertTrue(dial.step(1)); assertEquals("b", dial.current?.id)
+        assertFalse(Dial(listOf(home("a")), 0).step(1))
+        assertFalse(Dial(emptyList(), 3).step(1))
+        assertNull(Dial(emptyList(), 3).current)
+        assertEquals("c", Dial(listOf(home("a"), home("b"), home("c")), 99).current?.id)
+    }
+
+    @Test
+    fun onlyChannelsSofaRelaysAreFetchedAhead() {
+        assertEquals(listOf("b", "d"), Dial(listOf(home("a"), home("b"), home("c"), home("d")), 0).near())
+        assertEquals(listOf("b"), Dial(listOf(home("a"), home("b")), 0).near())            // (once, not twice)
+        assertEquals(emptyList<String>(), Dial(listOf(home("a")), 0).near())
+        // a tuner's channel would take the tuner; an archive one has no playlist; away from home Sofa has no part in it
+        val away = Channel("z", "Z", url = "https://station.example/z.m3u8")
+        assertEquals(emptyList<String>(), Dial(listOf(home("a"), home("b", tuner = true), away), 0).near())
+        assertEquals(emptyList<String>(), Dial(listOf(home("a"), home("ia-x", archive = true)), 0).near())
+    }
+
     // ---- finding Sofa again ----
 
     @Test
