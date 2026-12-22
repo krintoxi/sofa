@@ -617,12 +617,24 @@ class OverAPage(unittest.TestCase):
 
     def open(self, path):
         """A page in front of the music, as the Browser opens one (a new tab each time; closed when the test is over)."""
-        before = set(self.listed(path))
-        self.ask("/box/api/open", {"url": self.site + path})
-        tab = self.tab(path, before)
-        self.wait(tab, "document.readyState === 'complete' && !document.hidden")
-        self.addCleanup(self.shut, tab)
-        return tab
+        shown = "document.readyState === 'complete' && !document.hidden"
+        for last in (False, False, True):
+            before = set(self.listed(path))
+            self.ask("/box/api/open", {"url": self.site + path})
+            tab = self.tab(path, before)
+            try:
+                self.wait(tab, shown, timeout=20 if last else 8)
+            except AssertionError:
+                # Seen once on a Linux runner: the page opened in front and the browser kept it down as hidden. What
+                # the box knew of its pages then goes into the log, and the page is opened again.
+                print("a page opened hidden (%s): %s" % (tab.value("document.visibilityState + ' ' + document.readyState", "?"),
+                                                         json.dumps(self.ask("/box/api/apps").get("running"))), file=sys.stderr, flush=True)
+                self.shut(tab)
+                if last:
+                    raise
+                continue
+            self.addCleanup(self.shut, tab)
+            return tab
 
     def shut(self, tab):
         try:
