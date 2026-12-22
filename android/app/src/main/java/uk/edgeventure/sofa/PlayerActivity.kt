@@ -147,6 +147,13 @@ class PlayerActivity : Activity() {
         view.controllerShowTimeoutMs = 4000
         view.setShowSubtitleButton(true)
         view.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+        if (live) {                              // (the controls on OK only: opened by themselves over a channel that
+            view.controllerAutoShow = false      // stopped, they took up and down for themselves)
+            view.setShowPreviousButton(false)
+            view.setShowNextButton(false)
+            view.setShowRewindButton(false)
+            view.setShowFastForwardButton(false)
+        }
         skip = Button(this).apply {
             text = "Skip Intro"
             setTextColor(Color.parseColor("#1A1405"))
@@ -375,6 +382,7 @@ class PlayerActivity : Activity() {
     /** The channel isn't there: say so, and stay for up and down (or OK, to try it again). */
     private fun say() {
         saying = true
+        view.hideController()
         player.stop()
         handler.removeCallbacks(hideBanner)
         bannerSub.text = if (dial.channels.size > 1) "This channel isn't available right now. Up and down change the channel." else "This channel isn't available right now."
@@ -544,7 +552,7 @@ class PlayerActivity : Activity() {
                 KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { zap(-1); return true }
                 KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT -> { zap(1); return true }
             }
-            if (controls) return false
+            if (controls && !saying) return false
             when (key) {
                 KeyEvent.KEYCODE_DPAD_UP -> { zap(-1); return true }
                 KeyEvent.KEYCODE_DPAD_DOWN -> { zap(1); return true }
