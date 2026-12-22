@@ -66,8 +66,10 @@ function connect(ws) {
 }
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 const net = [];
+let only = null, left = 0;                           // (a long run's game: a random press on a link out of it, to the box's games check, goes nowhere)
 const srv = http.createServer((req, res) => {
   if (req.url === "/favicon.ico") { res.writeHead(204); return res.end(); }
+  if (only && req.headers["sec-fetch-dest"] === "document" && !req.url.startsWith("/games/" + only + "/")) { left++; res.writeHead(204); return res.end(); }
   let p = decodeURIComponent(req.url.split(/[?#]/)[0]); if (p.endsWith("/")) p += "index.html";
   const full = path.join(ROOT, path.normalize(p));
   fs.readFile(full, (err, data) => { if (err) { net.push("404 " + req.url); res.writeHead(404); return res.end(); } res.writeHead(200, { "Content-Type": TYPES[path.extname(full)] || "application/octet-stream", "Cache-Control": "no-store" }); res.end(data); });
@@ -248,7 +250,7 @@ const rss = pid => { try { return +execFileSync("ps", ["-o", "rss=", "-p", Strin
 const median = a => a.slice().sort((x, y) => x - y)[a.length >> 1];
 async function longRun(game, as) {
   const P = await open(game, "tv"), { c, ev, key } = P, row = { game, as, mins: MINS, errors: P.errors, notes: [], samples: [] };
-  let cover = null;
+  let cover = null; only = game; left = 0;
   try {
     await c.send("Performance.enable"); await c.send("HeapProfiler.enable");
     await P.go(as === "demo" ? "#demo" : "#test"); await key("ArrowLeft");   // (a key: the sound may start)
@@ -296,6 +298,7 @@ async function longRun(game, as) {
       row.ends[k] = [median(y.slice(0, third)), median(y.slice(-third)), +slope.toFixed(1)];
       if (slope > GROWS[k] && !(MINS < 8 && /^(page|gpu)MB$/.test(k)) && Math.min(...y.slice(-third)) > Math.max(...y.slice(0, third))) row.grows.push(k);
     }
+    row.stayed = left; if (!(await ev(`location.pathname.startsWith("/games/${game}/")`))) row.notes.push("driver: it left the game");
     row.core = median(S.map(q => q.core)); row.sound = S[S.length - 1].sound;
     if (as === "hidden") { const a = S[0], b = S[S.length - 1]; if (b.soundAt - a.soundAt > 1) row.notes.push("hidden, and its sound runs on (" + Math.round(b.soundAt - a.soundAt) + " s of it)"); if (b.frames - a.frames > 5) row.notes.push("driver: hidden, but it draws"); }
   } catch (e) { row.notes.push("driver: " + e.message); }
