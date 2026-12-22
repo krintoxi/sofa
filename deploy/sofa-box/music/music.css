@@ -8,21 +8,22 @@
 
 :root {
   --bg: #0D0D10; --bg2: #18181E; --fg: #F6F6F8; --mist: #9C9CA8; --a: #FF2E88; --a2: #E8FF3A; --a-ink: #fff;
+  --fill: #DE1A72;   /* under words in the ink, as on Home: white on --a is 3.5:1, on this 4.7:1 */
   --tile: rgba(255,255,255,.06); --line: rgba(255,255,255,.1); --r: 1.1rem;
   --display: "Bricolage Grotesque", "Avenir Next Condensed", "DejaVu Sans", sans-serif;
   --text: "Instrument Sans", "Helvetica Neue", "DejaVu Sans", sans-serif;
 }
 [data-theme="terminal"] {
-  --bg: #020604; --bg2: #06120B; --fg: #C8FFD9; --mist: #5FAF7E; --a: #39FF88; --a2: #00E0FF; --a-ink: #021006;
+  --bg: #020604; --bg2: #06120B; --fg: #C8FFD9; --mist: #5FAF7E; --a: #39FF88; --a2: #00E0FF; --a-ink: #021006; --fill: var(--a);
   --tile: rgba(57,255,136,.06); --line: rgba(57,255,136,.2); --r: .35rem;
   --display: "DejaVu Sans Mono", ui-monospace, "SFMono-Regular", Menlo, monospace; --text: var(--display);
 }
 [data-theme="pirate"] {
-  --bg: #0A1220; --bg2: #11203A; --fg: #EFE6D2; --mist: #A5AEC0; --a: #E6B450; --a2: #C0392B; --a-ink: #1D1400;
+  --bg: #0A1220; --bg2: #11203A; --fg: #EFE6D2; --mist: #A5AEC0; --a: #E6B450; --a2: #C0392B; --a-ink: #1D1400; --fill: var(--a);
   --tile: rgba(239,230,210,.06); --line: rgba(230,180,80,.24); --r: .9rem;
 }
 [data-theme="sofa"] {
-  --bg: #0A0E1A; --bg2: #141A2B; --fg: #EDEFF6; --mist: #8C94AB; --a: #F4B740; --a2: #3CC8D8; --a-ink: #2B1D00;
+  --bg: #0A0E1A; --bg2: #141A2B; --fg: #EDEFF6; --mist: #8C94AB; --a: #F4B740; --a2: #3CC8D8; --a-ink: #2B1D00; --fill: var(--a);
   --tile: rgba(237,239,246,.06); --line: rgba(237,239,246,.1); --r: 1.1rem;
 }
 
@@ -84,7 +85,7 @@ h2 { font: 700 1.25rem/1.2 var(--display); margin: 1.6rem 0 .7rem; }
 .hero h1 { margin: .3rem 0 .4rem; }
 .acts { display: flex; gap: .7rem; margin-top: 1.1rem; }
 .btn { padding: .7rem 1.5rem; border-radius: 2rem; background: var(--tile); border: .08rem solid var(--line); font-weight: 700; }
-.btn.go { background: var(--a); border-color: var(--a); color: var(--a-ink); }
+.btn.go { background: var(--fill); border-color: var(--fill); color: var(--a-ink); }
 
 /* search: letters to pick with the remote, or type on a keyboard or the phone */
 .find { display: grid; grid-template-columns: 22rem 1fr; gap: 2.4rem; align-items: start; }
@@ -107,7 +108,7 @@ h2 { font: 700 1.25rem/1.2 var(--display); margin: 1.6rem 0 .7rem; }
 .ctl { display: flex; gap: .8rem; align-items: center; }
 .ctl button { width: 3.6rem; height: 3.6rem; border-radius: 50%; background: var(--tile); display: grid; place-items: center; }
 .ctl button svg { width: 1.5rem; height: 1.5rem; fill: currentColor; }
-.ctl .main { width: 4.6rem; height: 4.6rem; background: var(--a); color: var(--a-ink); }
+.ctl .main { width: 4.6rem; height: 4.6rem; background: var(--fill); color: var(--a-ink); }
 .ctl .main svg { width: 2rem; height: 2rem; }
 .ctl [aria-pressed="true"] { color: var(--a); }
 .next { margin-top: 1.6rem; color: var(--mist); font-size: .95rem; }
