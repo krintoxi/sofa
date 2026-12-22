@@ -19,7 +19,8 @@ How to install and use it: [docs/install.md, "On Windows"](../../docs/install.md
 Elsewhere: `tools/windows-deps.py` (the Python, ffmpeg and certificate authorities it carries, at fixed versions,
 checked byte for byte),
 `tools/windows-build.py` (puts it together in `build/windows/Sofa`), `.github/workflows/windows.yml` (builds,
-tests and releases it), `tests/test_windows.py`.
+tests and releases it), `tests/test_windows.py`, `tools/windows-long-run.py` (memory, what's held open, processor time
+and files over hours, beside another version; `.github/workflows/windows-long-run.yml` runs it).
 
 ## How it's built
 
@@ -41,6 +42,10 @@ GitHub builds it on `windows-latest` from every change to Sofa (`.github/workflo
 
 On a Windows PC of your own (Python 3.9 or newer, Inno Setup 6): `python tools\windows-build.py`, then
 `"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=1.5.9 deploy\windows\sofa.iss`.
+
+When GitHub can't build it: step 1 runs on a Mac or Linux too (`python3 tools/windows-build.py`). Only `iscc` needs
+Windows: copy `deploy/windows`, `build/windows` (without `downloads`) and `LICENSE` there and run step 3 (half a minute
+in the virtual machine below).
 
 To move to a newer Python or ffmpeg: the version, address and SHA-256 in `tools/windows-deps.py`, together.
 
@@ -67,6 +72,9 @@ To move to a newer Python or ffmpeg: the version, address and SHA-256 in `tools/
 - It's started again when it stops (after 15 seconds, like launchd's ThrottleInterval on a Mac), at once when it
   asks to be (after an update: exit code 75, since a Windows process can't replace itself the way `os.execv` does),
   and after five stops in two minutes it's left stopped, with a notification and **Open the log** in the menu.
+- A server that runs but hasn't answered eight looks in a row (two to three minutes) is said to: the icon goes grey,
+  the menu says **Sofa isn't answering**, and one notification says it. It isn't ended by itself, because a recording
+  or a conversion in it may still be going: **Restart Sofa** in the menu does that.
 - **Quit**, signing out, shutting down and the installer ask the server to stop through a named event it watches
   (`SOFA_STOP_EVENT`): it takes back its Bonjour and SSDP announcements first, the way SIGTERM is used elsewhere.
 - One app per Sofa folder: opening Sofa from the Start menu again opens the browser instead.
@@ -80,9 +88,10 @@ To move to a newer Python or ffmpeg: the version, address and SHA-256 in `tools/
 ## The home network
 
 Windows Firewall lets phones and TVs reach Sofa on a private network only. Windows 11 starts every new network as
-**Public**, so on a new PC they often can't. The app asks Windows what the network is (`Get-NetConnectionProfile`,
-two minutes apart, in the background) and, when it's Public, its menu says so and offers **Make this network
-Private** (Settings → Network & internet), the icon's tip says "on this PC only", and one notification says it once.
+**Public**, so on a new PC they often can't. The app asks Windows what the network is (its Network List Manager, in the
+app's own process: every 15 seconds while phones are kept out, once a minute otherwise) and, when it's Public, its menu says so and offers **Make this network
+Private** (Settings → Network & internet), the icon's tip says "on this PC only", and one notification says it once. When it's
+been made Private, another gives the address to open on them.
 The log has a line each time it changes ("Sofa app: Windows has ... as Public").
 
 ## Websites' certificates
@@ -135,7 +144,8 @@ On GitHub's Windows machines (Windows Server, `windows-latest`), on every change
   awake, drive letters, the port Sofa's alone; start with Windows (and Task Manager switching it off).
 - The installer, end to end (above, "How it's built", step 4): both firewall rules made, Settings → Apps' version
   kept the one that runs, the app saying what the network is, and every rule for Sofa's Python (one Windows would
-  have made included) gone after uninstalling.
+  have made included) gone after uninstalling; the network made Private while Sofa runs, and the app seeing it.
+- After a change to the app, `tools/windows-long-run.py` for 45 minutes, left alone and in use.
 
 On Windows 11 Pro on Arm in a virtual machine (QEMU on an M4 Mac mini; Sofa's x64 build emulated), with a person's
 desktop, by hand, on 2026-12-11 (1.5.49, 1.5.51 and this version's installer):
@@ -151,6 +161,21 @@ desktop, by hand, on 2026-12-11 (1.5.49, 1.5.51 and this version's installer):
 - websites' certificates: without `vendor\certs`, Sofa's Python couldn't check api.themoviedb.org, archive.org or
   python.org on that Windows (24 authorities in its list); with it, all of them;
 - uninstalling: the data question, Windows' permission question, nothing left running or in the firewall.
+
+In the same virtual machine on 2026-12-22 (1.5.62, its installer built there):
+
+- made Private in Windows, the network was seen as Private two seconds later, with a notification giving the address;
+- a server frozen on purpose was said to be silent after 2 minutes 40, by a notification, and to answer again ten
+  seconds after it was let go;
+- three hours beside 1.5.59, one pair left alone and one in use (20,993 requests answered by each). Processes started
+  per hour: 4, not 64. Processor time of everything else Sofa starts: 1 second an hour, not 58; the app's own: 3
+  seconds, not 7. The app's memory went from 30 to 34 MB in the first two hours and stayed at 33 to 34 after that
+  (1.5.59: 30 MB throughout); the server's stayed at 61 to 63 MB. What they hold open, the log and the temporary files
+  didn't grow, and nothing was left running after Quit. Three hours, not weeks;
+- uninstalled from the desktop with Sofa running: nothing left running, in the firewall or in Settings → Apps; the data
+  folder kept, as a quiet uninstall does. (Uninstalled over SSH while Sofa ran on the desktop, the app and server kept
+  running: the message that asks the app to quit doesn't cross from one Windows session to another. Quit Sofa first
+  when uninstalling that way.)
 
 **Not yet on a real Windows PC.** Nobody has run it on a PC at home: Windows 10, a real x64 processor, the graphics
 chip's encoders, a TV or phone finding Sofa by SSDP or Bonjour (the VM's network passes no multicast), playback to a

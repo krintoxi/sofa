@@ -1,0 +1,64 @@
+name: Windows, hours on end
+
+# Sofa for Windows left running, and asked for its pages every two seconds, while tools/windows-long-run.py looks once a
+# minute at its memory, what it holds open, the processor time it takes and what it writes. main's Sofa runs beside it
+# on the same machine to compare with. By itself after a change to the app or the tool (45 minutes); for as long as
+# wanted (up to 5 hours) from Actions → this workflow → Run workflow. The table is on the run's own page.
+on:
+  push:
+    paths:
+      - "sofa/winapp.py"
+      - "sofa/windows.py"
+      - "tools/windows-long-run.py"
+      - ".github/workflows/windows-long-run.yml"
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "Minutes (up to 300)"
+        default: "300"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-long-run-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hours:
+    runs-on: windows-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        how: ["left alone", "in use"]
+    name: ${{ matrix.how }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+        with:
+          path: new
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          path: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: new/build/windows/downloads
+          key: windows-deps-${{ hashFiles('new/tools/windows-deps.py') }}
+      - name: The Python and ffmpeg the installer carries
+        shell: bash
+        run: |
+          cd new && python tools/windows-build.py
+          cp -r build/windows/Sofa/vendor vendor
+          cp -r build/windows/Sofa/vendor ../main/vendor
+      - name: Run them
+        shell: bash
+        env:
+          MINUTES: ${{ inputs.minutes || '45' }}
+        run: |
+          new/vendor/python/python.exe -X utf8 new/tools/windows-long-run.py --minutes "$MINUTES" --only new \
+            ${{ matrix.how == 'in use' && '--use' || '' }} new=new main=main
