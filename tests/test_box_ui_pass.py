@@ -242,7 +242,10 @@ class OnTheScreen(unittest.TestCase):
                 " getComputedStyle(document.documentElement).getPropertyValue('--a').trim()]); })(document.querySelector('#view .btn.primary'))")
         for theme in ("street", "terminal", "pirate", "sofa"):
             p.value("document.documentElement.dataset.theme = %s; 0" % json.dumps(theme))
-            time.sleep(0.4)                                                   # (a colour eases over)
+            want = "rgb(222, 26, 114)" if theme == "street" else None         # (a colour eases over: wait for it to arrive)
+            self.until("(e => { const c = getComputedStyle(e), a = getComputedStyle(document.documentElement).getPropertyValue('--a').trim();"
+                       " const t = document.createElement('i'); t.style.color = a; e.appendChild(t); const b = getComputedStyle(t).color; t.remove();"
+                       " return c.backgroundColor === (%s || b); })(document.querySelector('#view .btn.primary'))" % json.dumps(want))
             fill, ink, accent = json.loads(p.value(look))
             self.assertGreaterEqual(contrast(colour(fill), colour(ink)), 4.5, "%s: %s on %s" % (theme, ink, fill))
             if theme == "street":
