@@ -9,7 +9,7 @@ import tempfile
 import unittest
 import urllib.parse
 
-import tests  # noqa: F401  (sets Sofa up for the tests)
+import tests  # (sets Sofa up for the tests)
 from sofa import acme, config, ddns, outside
 
 BOX = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "deploy", "sofa-box")
@@ -167,7 +167,7 @@ class ThisBox(unittest.TestCase):
         spec.loader.exec_module(cls.agent)
 
     def setUp(self):
-        self.data = tempfile.mkdtemp()
+        self.data = tempfile.mkdtemp(dir=tests.ROOT)
         with open(os.path.join(self.data, "config.json"), "w") as f:
             json.dump({"port": 8095}, f)
         self.real = self.agent.local_sofa, self.agent.time.sleep

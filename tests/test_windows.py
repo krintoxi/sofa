@@ -164,7 +164,7 @@ class Restarting(unittest.TestCase):
 
 class WhereFfmpegIs(unittest.TestCase):
     def test_the_ffmpeg_sofa_brought_comes_first(self):
-        app = tempfile.mkdtemp(prefix="sofa-app-")
+        app = tempfile.mkdtemp(prefix="sofa-app-", dir=tests.ROOT)
         exe = os.path.join(app, "vendor", "ffmpeg", "bin", "ffmpeg.exe" if WINDOWS else "ffmpeg")
         os.makedirs(os.path.dirname(exe))
         with open(exe, "wb") as f:
@@ -199,7 +199,7 @@ class WhatTheInstallerCarries(unittest.TestCase):
 
     def setUp(self):
         self.deps = load_deps()
-        self.dir = tempfile.mkdtemp(prefix="sofa-deps-")
+        self.dir = tempfile.mkdtemp(prefix="sofa-deps-", dir=tests.ROOT)
 
     def zip(self, name, members):
         path = os.path.join(self.dir, name)
@@ -292,7 +292,7 @@ class FirstRun(unittest.TestCase):
     """The installer's last page: where the library lives, written once (an update or a reinstall keeps it)."""
 
     def test_first_run_sets_the_library(self):
-        root = tempfile.mkdtemp(prefix="sofa-first-")
+        root = tempfile.mkdtemp(prefix="sofa-first-", dir=tests.ROOT)
         data, media_dir = os.path.join(root, "data"), os.path.join(root, "My Media")
         with mock.patch.object(winapp, "DATA", data), mock.patch.object(config, "DATA_DIR", data), \
                 mock.patch.object(config, "CONFIG_PATH", os.path.join(data, "config.json")), \
@@ -458,7 +458,7 @@ class WindowsItself(unittest.TestCase):
 
     def test_a_file_being_read_is_replaced_once_its_closed(self):
         import threading
-        folder = tempfile.mkdtemp(prefix="sofa-replace-")
+        folder = tempfile.mkdtemp(prefix="sofa-replace-", dir=tests.ROOT)
         target, new = os.path.join(folder, "live-health.json"), os.path.join(folder, "live-health.json.tmp")
         for path, text in ((target, "old"), (new, "new")):
             with open(path, "w", encoding="utf-8") as f:
@@ -501,7 +501,7 @@ def _alive(pid):
 
 def _data_folder(port):
     """A data folder of its own with a config.json: its own port, the library inside it, nothing from the internet."""
-    root = tempfile.mkdtemp(prefix="sofa-winapp-")
+    root = tempfile.mkdtemp(prefix="sofa-winapp-", dir=tests.ROOT)
     data, lib = os.path.join(root, "data"), os.path.join(root, "Library")
     os.makedirs(data)
     conf = {k: os.path.join(lib, v) for k, v in {"shows": "Shows", "movies": "Movies", "music": "Music",
@@ -537,7 +537,7 @@ class TheServerInAJob(unittest.TestCase):
             server.close()
 
     def test_what_it_started_ends_with_it(self):
-        log = os.path.join(tempfile.mkdtemp(prefix="sofa-job-"), "out.log")
+        log = os.path.join(tempfile.mkdtemp(prefix="sofa-job-", dir=tests.ROOT), "out.log")
         child = "import subprocess, sys, time; p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)']); " \
                 "print(p.pid, flush=True); time.sleep(120)"
         server = winapp.Server([sys.executable, "-c", child], cwd=ROOT, log_path=log)

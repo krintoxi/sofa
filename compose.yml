@@ -39,4 +39,7 @@ services:
     volumes:
       - ./data:/data                # Sofa's data/ folder: keep it (back it up: Server → Backups does, nightly)
       - ./media:/media              # your library; another drive: add "- /mnt/bigdisk:/mnt/bigdisk" and Server → Storage sees it
+    logging:                        # Docker keeps a container's log for ever unless it's told how much
+      driver: json-file
+      options: {max-size: 10m, max-file: "2"}
     restart: unless-stopped

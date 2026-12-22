@@ -208,6 +208,11 @@ def confirm_update():
                     json.dump(rb, f)
         except (OSError, ValueError):
             pass
+    try:
+        if not os.path.exists(WATCH_FILE):
+            backup.prune_updates()
+    except OSError:
+        pass
 
 
 # ---------------------------------------------------------------- doing it

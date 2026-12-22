@@ -457,6 +457,8 @@ def _run_one(job):
     with _lock:
         _current.update(id=job["id"], progress=0.0, title=None)
     try:
+        if not (fileops.has_room(STAGING) and fileops.has_room(config.path("inbox"))):
+            raise RuntimeError(fileops.NO_ROOM)
         proc = subprocess.Popen(_command(job, folder), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                 errors="replace")
         with _lock:

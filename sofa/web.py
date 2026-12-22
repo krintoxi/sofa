@@ -785,7 +785,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     sid = media.hls_start({"id": "live:" + chan["id"], "path": chan["url"], "title": chan["name"],
                                            "adult": bool(chan.get("adult")),   # ("Watching now" says "something private")
-                                           "input_opts": live.ffmpeg_input(chan), "interlaced": convert},
+                                           "input_opts": live.ffmpeg_input(chan), "interlaced": convert, "endless": True},
                                           "transcode" if convert else "remux", 0, u["name"], owner=self.owner())
                 except (RuntimeError, OSError):
                     return self.send_body("The server is busy. Try again in a moment.", status=503)

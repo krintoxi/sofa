@@ -608,9 +608,13 @@ def stream_command(item, mode, start, info, fmt="mp4", out="pipe:1", audio_index
         # it wrote init.mp4 into the folder Sofa runs in, where no player could have it)
         out = out.replace(os.sep, "/")
         index, init, seg = ("index%d.m3u8" % part, "init%d.mp4" % part, "alt%05d.m4s") if part else ("index.m3u8", "init.mp4", "seg%05d.m4s")
-        cmd += ["-f", "hls", "-hls_time", "4", "-hls_list_size", "0", "-hls_playlist_type", "event",
-                "-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", init,
-                "-hls_flags", "independent_segments", "-hls_segment_filename", out + "/" + seg,
+        # a channel never ends: only its last half hour is kept (every piece of it was, for as long as it was watched:
+        # gigabytes an hour). A video keeps all of it, to go back to.
+        kept = ["-hls_list_size", str(LIVE_KEPT), "-hls_delete_threshold", "3"] if item.get("endless") else \
+            ["-hls_list_size", "0", "-hls_playlist_type", "event"]
+        cmd += ["-f", "hls", "-hls_time", "4"] + kept + ["-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", init,
+                "-hls_flags", "independent_segments" + ("+delete_segments" if item.get("endless") else ""),
+                "-hls_segment_filename", out + "/" + seg,
                 out + "/" + index]
     return cmd
 
@@ -657,6 +661,25 @@ def _release(owner, stop):
     with _streams_lock:
         if owner and _owners.get(owner) is stop:
             del _owners[owner]
+
+
+def drain(stream, most=20):
+    """The last lines of a program's output, read as they come, for one whose other output is being followed: left
+    unread, a damaged file's errors filled the pipe, the program waited for room in it and Sofa for the program,
+    for good. (lines, the thread that reads: join it once the program has ended.)"""
+    lines = collections.deque(maxlen=most)
+
+    def read():
+        try:
+            for raw in getattr(stream, "buffer", stream):              # (its bytes: a name in it may be no text at all)
+                line = raw.decode("utf-8", "replace").strip()
+                if line:
+                    lines.append(line[:400])
+        except (OSError, ValueError):
+            pass
+    t = threading.Thread(target=read, daemon=True, name="ffmpeg-errors")
+    t.start()
+    return lines, t
 
 
 def _collect_stderr(proc, item):
@@ -827,7 +850,8 @@ def should_wait():
 _hls = {}
 _hls_lock = threading.Lock()
 HLS_IDLE = 90
-HLS_FILE = re.compile(r"(index\.m3u8|init1?\.mp4|(?:seg|alt)\d{5}\.(?:ts|m4s))")
+HLS_FILE = re.compile(r"(index\.m3u8|init1?\.mp4|(?:seg|alt)\d{5,9}\.(?:ts|m4s))")    # (six digits after 4 1/2 days of a channel)
+LIVE_KEPT = 450          # pieces (4 s each) of a channel to go back to: half an hour
 
 
 def hls_dir():
@@ -934,7 +958,19 @@ def _made(playlist):
             text = f.read()
     except OSError:
         return 0.0, ""
-    return sum(float(x) for x in re.findall(r"#EXTINF:([\d.]+)", text)), text
+    return _listed(text), text
+
+
+def _listed(text):
+    """Seconds of video a playlist's text stands for: what it lists, and what a channel's has let go already (as many
+    pieces as its first one's number, taken as long as those it lists)."""
+    each = [float(x) for x in re.findall(r"#EXTINF:([\d.]+)", text)]
+    return sum(each) + (_first_number(text) * sum(each) / len(each) if each else 0.0)
+
+
+def _first_number(text):
+    m = re.search(r"#EXT-X-MEDIA-SEQUENCE:(\d+)", text)
+    return int(m.group(1)) if m else 0
 
 
 def _carry_on(sid, proc):
@@ -967,7 +1003,8 @@ def _carry_on(sid, proc):
             part, head = 0, None
         else:
             part, head = 1, text.replace("#EXT-X-ENDLIST", "").rstrip("\n") + "\n"
-        cmd = stream_command(job["item"], job["mode"], job["start"] + made, job["info"], "hls", folder,
+        at = 0 if job["item"].get("endless") else job["start"] + made       # (a channel goes on from now)
+        cmd = stream_command(job["item"], job["mode"], at, job["info"], "hls", folder,
                              audio_index=job["audio_index"], max_height=job["height"], caps=job["caps"], burn=job["burn"],
                              software=True, part=part)
         new = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=_env(job["item"]))
@@ -1003,6 +1040,8 @@ def _join(s):
     if not s.get("joined"):
         return
     _, tail = _made(os.path.join(s["dir"], "index1.m3u8"))
+    if _first_number(tail):
+        return _join_over(s, tail)
     lines = [l for l in tail.split("\n") if l.strip() and not l.startswith(JOIN_SKIP)]
     text = s["joined"]
     longest = [int(x) for x in re.findall(r"#EXT-X-TARGETDURATION:(\d+)", s["joined"] + tail)]
@@ -1010,6 +1049,27 @@ def _join(s):
         text = re.sub(r"#EXT-X-TARGETDURATION:\d+", "#EXT-X-TARGETDURATION:%d" % max(longest), text, count=1)
     if lines:
         text += "#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"init1.mp4\"\n" + "\n".join(lines) + "\n"
+    _write_playlist(s, text)
+
+
+def _join_over(s, tail):
+    """A channel's second part has begun to let go of its own pieces: what's before it is older than all it keeps, and
+    goes. Its pieces keep the numbers they had in the joined playlist, or players would lose their place."""
+    before = _first_number(s["joined"]) + s["joined"].count("#EXTINF")
+    text = re.sub(r"#EXT-X-MEDIA-SEQUENCE:(\d+)",
+                  lambda m: "#EXT-X-MEDIA-SEQUENCE:%d\n#EXT-X-DISCONTINUITY-SEQUENCE:1" % (before + int(m.group(1))), tail, count=1)
+    _write_playlist(s, text)
+    if not s.get("part_gone"):
+        s["part_gone"] = True
+        for n in os.listdir(s["dir"]):
+            if n == "init.mp4" or n.startswith("seg"):
+                try:
+                    os.remove(os.path.join(s["dir"], n))
+                except OSError:
+                    pass
+
+
+def _write_playlist(s, text):
     tmp = os.path.join(s["dir"], "index.m3u8.join")
     try:
         with open(tmp, "w", encoding="utf-8", newline="\n") as f:
@@ -1028,7 +1088,7 @@ def _speed(s):
         if took < 20:
             return None
         with open(playlist, encoding="utf-8") as f:
-            made = sum(float(x) for x in re.findall(r"#EXTINF:([\d.]+)", f.read()))
+            made = _listed(f.read())
     except (OSError, ValueError):
         return None
     return made / took
@@ -1050,6 +1110,8 @@ def hls_file(sid, name):
         _join(s)
         if os.path.exists(path) and (name.endswith(".m3u8") or _segment_done(s, name)):
             return path
+        if _let_go(s, name):
+            return path if os.path.exists(path) else None      # (a channel's, from before what it keeps: not coming)
         if s["proc"].poll() is not None and not os.path.exists(path) and not s.get("chip"):
             return None                 # (a chip's encoder that just stopped: the processor is about to take over)
         time.sleep(0.2)
@@ -1063,6 +1125,23 @@ def _segment_done(s, name):
             return name in f.read()
     except OSError:
         return False
+
+
+def _let_go(s, name):
+    """A channel's piece from before the ones it still lists."""
+    m = re.match(r"(seg|alt)(\d+)\.", name)
+    if not m or not s["job"]["item"].get("endless"):
+        return False
+    try:
+        with open(os.path.join(s["dir"], "index.m3u8"), encoding="utf-8") as f:
+            listed = re.findall(r"^(seg|alt)(\d+)\.", f.read(), re.M)
+    except OSError:
+        return False
+    if not listed:
+        return False
+    if m.group(1) != listed[0][0]:
+        return m.group(1) == "seg"                             # (the first part, when only the second is listed)
+    return int(m.group(2)) < int(listed[0][1])
 
 
 def hls_stop(sid):
