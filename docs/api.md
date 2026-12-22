@@ -132,7 +132,13 @@ A `401` means the token was signed out: pair again.
    - `h` (360, 480, 540, 720, 1080) caps the picture. Without it Sofa picks the tallest picture this
      computer converted that kind of video fast enough at before.
 3. Subtitles: each `url` is WebVTT. Scrubbing pictures: `/media/<id>/trick.json`, then
-   `/media/<id>/trick/<n>.jpg`.
+   `/media/<id>/trick/<n>.jpg`. The same pictures as one BIF file, which is what a Roku's player reads (Sofa 1.5.64):
+   `/media/<id>/trick.bif`, a picture every 10 seconds, 320 pixels wide. For a converted stream add
+   `?offset=<start>`, like the subtitles.
+4. A player that fetches the subtitles and the BIF file by itself, without your `Authorization` header (a Roku's may):
+   add `keys=1` to `/api/play`. The answer then has `"key"`, to put in those addresses as `k=<key>`, and `"scrub"`:
+   whether this video's pictures are made yet (if not, asking has Sofa make them next). A key opens only this video's
+   subtitles and BIF file, at home or over Tailscale, for 12 hours or until the sign-in that asked for it ends.
 
 Media addresses take the same `Authorization` header (ExoPlayer: `DefaultHttpDataSource` request
 properties; Roku: `HttpHeaders` on the content node).

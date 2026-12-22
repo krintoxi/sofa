@@ -38,7 +38,7 @@ shows a new code to approve.
   playing, keeping your place). Back while Sofa gets something ready stops waiting for it. Back to
   Home lands on what you picked, not at the top.
 - **\*** (options) on Home: use a different Sofa, or sign out.
-- In the player: Roku's own controls (◀◀ ▶▶, the **\*** menu for subtitles and sound). On a Live TV
+- In the player: Roku's own controls (◀◀ ▶▶, with pictures of where you are once Sofa has made them, the **\*** menu for subtitles and sound). On a Live TV
   channel, **up** and **down** go to the next channel in the row.
 
 ## Live TV
@@ -87,6 +87,7 @@ Messages go to the Roku's debug console: `telnet <roku address> 8085`.
 ### What only a Roku can show
 
 Video playback itself (direct MKV, converted HLS starting at its beginning, a copy made ahead),
-whether subtitle files are fetched with the sign-in header, Live TV channels through Sofa, finding
+the pictures above the seek bar, subtitles (both carry a key of their own in
+their address, in case the player leaves the sign-in out), Live TV channels through Sofa, finding
 Sofa with SSDP on a real network, the 4K check (a Roku that decodes H.264 at level 5.1), up and down
 in the player on a Live TV channel, and Roku's time limits on a slow Roku with a big library.

@@ -95,6 +95,15 @@ def db():
     return conn
 
 
+def close():
+    """This thread is done with the database. A connection to the web server that ended used to leave its own open until
+    Python next tidied up: hundreds of open files on a busy evening, where macOS gives a program it starts 256."""
+    conn = getattr(_local, "conn", None)
+    if conn is not None:
+        _local.conn = None
+        conn.close()
+
+
 def q(sql, *args):
     return db().execute(sql, args).fetchall()
 

@@ -23,7 +23,7 @@ import threading
 from . import (archive, __version__, acme, apps, artwork, auth, awake, backup, config, ddns, demo, dlna, dvr, fetch, guide, housekeeping, intros, live, media, metadata, music,
                outside,
                kids, machine, net, optimize, organizer, places, previews, report, screens, store, tls, trickplay, updater, upnp,
-               discovery, pairing, qr, sharing, slow, together, travel, tuners, uploads)
+               discovery, pairing, qr, sharing, sidekeys, slow, together, travel, tuners, uploads)
 from . import ahead, details, disc, freeadult, freefilms, history, loops, toplists
 from .library import LIBRARY
 
@@ -805,8 +805,17 @@ class Handler(BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------ media for signed-in users
 
+    def side_user(self, path, qs):
+        """A player that can't send its sign-in with a video's subtitles and seek-bar pictures: the key in the address
+        (sofa/sidekeys.py). At home only, and never a Visitor's."""
+        m = re.match(r"^/media/([^/]+)/(?:subs/\d+\.vtt|trick\.bif)$", path)
+        if not m or not qs.get("k") or self.network() not in HOME_NETS or self.visitor_only:
+            return None
+        u = auth.session_user(sidekeys.token_for(qs["k"][0], m.group(1)))
+        return None if u and u.get("visitor") else u
+
     def media_get(self, path, qs):
-        u = self.need_user()
+        u = self.user() or self.side_user(path, qs) or self.need_user()
         if not u:
             return
         h = re.match(r"^/media/hls/([0-9a-f]{20})/([\w.]+)$", path)
@@ -823,7 +832,7 @@ class Handler(BaseHTTPRequestHandler):
             if f.endswith(".m3u8"):   # start at the beginning, not the "live" end of a playlist still being written
                 data = data.replace(b"#EXTM3U\n", b"#EXTM3U\n#EXT-X-START:TIME-OFFSET=0,PRECISE=YES\n", 1)
             return self.send_body(data, ctype, headers={"Cache-Control": "no-cache"})
-        m = re.match(r"^/media/([^/]+)/(file|ahead|stream|travel\.mp4|preview\.mp4|subs/(\d+)\.vtt|trick\.json|trick/(\d{1,3})\.jpg)$", path)
+        m = re.match(r"^/media/([^/]+)/(file|ahead|stream|travel\.mp4|preview\.mp4|subs/(\d+)\.vtt|trick\.json|trick\.bif|trick/(\d{1,3})\.jpg)$", path)
         item = self.visible_item(m.group(1), u) if m else None
         if not item:
             return self.send_body("Not found", status=404)
@@ -839,6 +848,18 @@ class Handler(BaseHTTPRequestHandler):
             if not info:
                 trickplay.want(item)
             return self.json(info or {"pending": bool(config.get("trickplay"))})
+        if kind == "trick.bif":                       # the same pictures as a Roku reads them
+            f = trickplay.bif(item)
+            if not f:
+                return self.send_body("Not found", status=404)
+            try:
+                start = min(max(0.0, float((qs.get("offset") or ["0"])[0] or 0)), 1e6)
+            except ValueError:
+                start = 0.0
+            if start:                                 # (converted video starts partway: so do its pictures)
+                return self.send_body(trickplay.bif_from(f, start), "application/octet-stream",
+                                      headers={"Cache-Control": "private, max-age=3600"})
+            return self.send_file(f, cache="private, max-age=3600")
         if kind == "preview.mp4":
             f = previews.for_request(item, hd=bool((qs.get("hd") or [""])[0]))
             return self.send_file(f, cache="private, max-age=604800") if f else self.send_body("Not ready", status=503)
@@ -1160,6 +1181,14 @@ class Handler(BaseHTTPRequestHandler):
             # would load a slow server for a few minutes of background, so the short preview clip plays instead.
             out["trailer"] = ("direct" if p["mode"] == "direct" else "stream" if p["mode"] == "remux" or
                               (p["mode"] == "transcode" and not machine.gentle() and not media.should_wait()) else "clip")
+            if (qs.get("keys") or [""])[0] == "1" and not trailer and not u.get("visitor"):
+                # a player that fetches the files beside the video without the app's sign-in (Roku's: sofa/sidekeys.py)
+                out["key"] = sidekeys.make(self.token(), item["id"])
+                out["scrub"] = bool(trickplay.meta(item))
+                if out["scrub"]:
+                    trickplay.want_bif(item)
+                else:
+                    trickplay.want(item)
             return self.json(out)
         m = re.match(r"^/api/hls/(.+)$", path)
         if m and config.demo_on():                    # the public demo converts nothing for anyone
@@ -2419,6 +2448,10 @@ class Server(ThreadingHTTPServer):
         try:
             super().process_request_thread(request, client_address)
         finally:
+            try:
+                store.close()
+            except Exception:                       # (a write cut off halfway: its place in the count is given back all the same)
+                pass
             self._slots.release()
             ip = client_address[0] if isinstance(client_address, tuple) else ""
             with self._per_lock:

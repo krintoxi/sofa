@@ -216,7 +216,22 @@ function liveSource(base as string, c as object) as object
     return { kind: "stream", url: base + "/live/" + c.id + "/index.m3u8", sofa: true }
 end function
 
-' A channel logo a Roku can draw: a PNG or JPEG address (not an SVG, not one made in place), or "".
+' A file beside the video that Roku's player fetches by itself (subtitles, the seek bar's pictures): `path` on Sofa, with
+' where the stream starts in the video and the key /api/play gave. Sofa may not get the channel's sign-in with these.
+function sideUrl(base as string, path as string, offset as float, key as dynamic) as string
+    q = []
+    if offset > 0 then q.Push("offset=" + Str(offset).Trim())
+    if strOf(key) <> "" then q.Push("k=" + key)
+    if q.Count() = 0 then return base + path
+    return base + path + "?" + q.Join("&")
+end function
+
+' The seek bar's pictures, when Sofa has them for this video (`scrub`, Sofa 1.5.64 and newer): else "".
+function bifUrl(base as string, itemPath as string, plan as dynamic, offset as float) as string
+    if plan = invalid or not isTrue(plan.scrub) or strOf(plan.key) = "" then return ""
+    return sideUrl(base, "/media/" + itemPath + "/trick.bif", offset, plan.key)
+end function
+
 ' The pairing screen's QR code: Sofa draws it (/api/pair/qr.png, Sofa 1.5.55 and newer). An older Sofa sends none.
 function pairQrUrl(base as string, qr as dynamic) as string
     s = strOf(qr)
@@ -224,6 +239,7 @@ function pairQrUrl(base as string, qr as dynamic) as string
     return base + s
 end function
 
+' A channel logo a Roku can draw: a PNG or JPEG address (not an SVG, not one made in place), or "".
 function logoUrl(base as string, logo as dynamic) as string
     s = strOf(logo)
     if s = "" or LCase(Left(s, 5)) = "data:" then return ""
