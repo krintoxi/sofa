@@ -101,7 +101,8 @@ app; it opens on its start page; the arrows move the highlight and a typed addre
 shows Sofa's sign-in for a TV; the code on the TV, approved through Sofa's own API as a phone approves it, signs the
 TV in and Home shows; the arrows move the highlight there. Then a film (a test card made on the spot, with English
 subtitles beside it) plays from its page's **Play** in Android's player: it moves, it has the subtitles, Sofa keeps its
-place, Back ends it there, and **Resume** starts it again from that place; a video the player can't open goes back to
+place, Back ends it there, and **Resume** starts it again from that place; OK on **Skip Intro** goes to the
+intro's end; a video the player can't open goes back to
 the page as failed (the page's own player taking it over is the web app's part, not run here). Then Live TV, from a
 pretend station on the same machine (`tv_air.py`): channels changed with the remote's keys, one that only another list can
 play, one that never answers, nothing asked behind another app. Then the process that draws the pages is ended under a

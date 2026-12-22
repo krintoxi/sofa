@@ -23,6 +23,14 @@ Releases page as `firetv-<build>`. Sofa's own changes are in [../CHANGES.md](../
 - **A paused film lets the TV rest:** the screen saver may come on. It couldn't while the player was open.
 - **Sofa is looked for until it's found.** On a TV switched on before its network was up, one half of the search ended at
   the first error, for good.
+- **OK on Skip Intro skips the intro.** It opened the player's controls instead, and the film played on.
+- **The highlight shows on every control.** Skip Intro is gold only when OK would press it, dark with a light line when
+  not; the player's buttons and its time bar get a gold ring; on the start page a line goes all round what's picked,
+  Connect too, which was gold on gold. The controls and the times keep off the edge of the screen, and Skip Intro off
+  the time bar. The two skip buttons say 10 and 30 seconds, as the remote's keys do (they were 5 and 15).
+- **The start page's small words can be read from the sofa:** the address of a Sofa it found, the example address and the
+  lines round the fields were too dark (3.7, 3.8 and 1.5 to 1; now 7.4, 7.4 and 4.1). Its spinner stands still on a TV
+  set to remove animations, and a TV that reads its screen out reads its problems and the channel's name.
 - Pressing Sofa's icon on the home screen with a film open tells the page where the film was, so Resume is right.
 - **Tests:** the emulator check has a TV station of its own (`tv_air.py`). It tries the channels, one that's only on the
   second list, one that isn't available, quick skips, another app in front, Home, and the pages' process ended under a
