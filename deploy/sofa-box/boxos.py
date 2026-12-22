@@ -1235,19 +1235,26 @@ def shield_status(path=None):
         key = (path, st.st_mtime_ns, st.st_size)
         if _shield_seen.get("key") == key:
             return dict(_shield_seen["status"])
-        with open(path, encoding="utf-8", errors="replace") as f:
-            text = f.read()
+        head, sites, on = None, 0, False
+        with open(path, "rb") as f:                        # (a line at a time: it's half a megabyte, and the first says it all)
+            for line in f:
+                if head is None:
+                    if line.startswith(b"# >>> Sofa Shield"):
+                        head = line.decode("utf-8", "replace")
+                elif line.startswith(b"0.0.0.0"):
+                    sites += 1
+                elif line.startswith(b"# <<< Sofa Shield"):
+                    on = True
+                    break
     except OSError:
-        key, text = None, ""
-    at = text.find("# >>> Sofa Shield")
-    status = {"on": at >= 0 and "# <<< Sofa Shield" in text[at:], "sites": 0, "day": None, "let_through": 0}
-    if status["on"]:
-        head = re.match(r"# >>> Sofa Shield \((\d+) sites(?:, (\d{4}-\d\d-\d\d))?(?:, (\d+) let through)?", text[at:at + 200])
-        if head:
-            status.update(sites=int(head.group(1)), day=head.group(2), let_through=int(head.group(3) or 0))
+        key, on = None, False
+    status = {"on": on, "sites": 0, "day": None, "let_through": 0}
+    if on:
+        said = re.match(r"# >>> Sofa Shield \((\d+) sites(?:, (\d{4}-\d\d-\d\d))?(?:, (\d+) let through)?", head)
+        if said:
+            status.update(sites=int(said.group(1)), day=said.group(2), let_through=int(said.group(3) or 0))
         else:                                              # (a block written some other way: counted)
-            block = text[at:text.find("# <<< Sofa Shield", at)]
-            status["sites"] = len(re.findall(r"^0\.0\.0\.0\s", block, re.M))
+            status["sites"] = sites
     if key:
         _shield_seen.update(key=key, status=status)
     return dict(status)
