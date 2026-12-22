@@ -17,6 +17,9 @@ sub init()
     m.seq = 0                                       ' the play request that counts; a later Back or pick makes older answers stale
     m.waiting = false                               ' a play request is out (Back cancels it)
     m.launched = false
+    m.polling = false                               ' "was it approved?" is out: not asked again until it's answered
+    m.codes = 0                                     ' codes that ran out one after another with nobody there
+    m.pairPaused = false
     m.library = invalid
     m.progress = {}
     m.byId = {}
@@ -314,6 +317,7 @@ sub showPair()
     m.pairHint.width = 1500
     m.pairQr.visible = false
     m.pairQr.uri = ""
+    m.pairPaused = false
     m.top.setFocus(true)
     model = CreateObject("roDeviceInfo").GetModelDisplayName()
     if Left(model, 4) <> "Roku" then model = "Roku " + model
@@ -349,21 +353,38 @@ sub onPairStart(r as object)
 end sub
 
 sub onPollTimer()
-    if m.view = "pair" and m.poll <> invalid then api("GET", "/api/pair/poll?poll=" + esc(m.poll), invalid, "pairPoll")
+    if m.view <> "pair" or m.poll = invalid or m.polling then return   ' (a Sofa that's off: one request waiting, not fifteen)
+    m.polling = true
+    api("GET", "/api/pair/poll?poll=" + esc(m.poll), invalid, "pairPoll")
 end sub
 
 sub onPairPoll(r as object)
+    m.polling = false
     if m.view <> "pair" or r.json = invalid then return
     if r.json.state = "approved" then
         m.pollTimer.control = "stop"
+        m.codes = 0
         m.token = r.json.token
         m.reg.Write("token", m.token)
         m.reg.Flush()
         loadHome()
     else if r.json.state = "expired" then
         m.pollTimer.control = "stop"
-        showPair()
+        m.codes = m.codes + 1
+        if m.codes < 3 then showPair() else pausePairing()
     end if
+end sub
+
+' Half an hour of codes and nobody: a TV left on this screen doesn't ask Sofa every two seconds for weeks.
+sub pausePairing()
+    print "[sofa] pairing paused"
+    m.pairPaused = true
+    m.poll = invalid
+    m.pairCode.text = ""
+    m.pairQr.visible = false
+    m.pairQr.uri = ""
+    m.pairHint.width = 1500
+    m.pairHint.text = "Press OK for a new code. Press * to use a different Sofa."
 end sub
 
 sub onSession(r as object)
@@ -659,7 +680,7 @@ sub play(x as object)
     m.waiting = true
     busy(true)
     say("Getting it ready…")
-    api("GET", "/api/play/" + esc(x.id) + "?" + m.caps, invalid, "play")
+    api("GET", "/api/play/" + esc(x.id) + "?keys=1&" + m.caps, invalid, "play")
 end sub
 
 sub onPlan(r as object)
@@ -755,11 +776,16 @@ sub startVideo(url as string, fmt as string, start as float, offset as float)
     if start > 0 then c.PlayStart = start
     subs = []
     for each s in m.plan.subtitles
-        u = m.base + s.url
-        if offset > 0 then u = u + "?offset=" + Str(offset).Trim()
+        u = sideUrl(m.base, s.url, offset, m.plan.key)
         subs.Push({ Language: strOf(s.lang), TrackName: u, Description: strOf(s.label) })
     end for
     c.SubtitleTracks = subs
+    bif = bifUrl(m.base, esc(m.item.id), m.plan, offset)
+    if bif <> "" then                               ' (320 pixels wide: the same file for every kind of screen)
+        c.SDBifUrl = bif
+        c.HDBifUrl = bif
+        c.FHDBifUrl = bif
+    end if
     m.offset = offset
     m.duration = num(m.plan.duration, 0)
     begin(c)
@@ -955,6 +981,10 @@ function onKeyEvent(key as string, press as boolean) as boolean
         end if
     else if (key = "up" or key = "down") and m.view = "video" and m.channel <> invalid then
         if key = "up" then changeChannel(1) else changeChannel(-1)
+        return true
+    else if key = "OK" and m.view = "pair" and m.pairPaused then
+        m.codes = 0
+        showPair()
         return true
     else if key = "options" then
         if m.view = "home" or m.view = "pair" then

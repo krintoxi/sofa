@@ -103,6 +103,18 @@ The web app, opened again and left open:
 - Less kept in memory over the weeks: the list of copies made for each change of the library, films looked at in the free
   catalogue more than six hours ago, and addresses that once asked for an account.
 
+## 1.5.64 (2026-12-22)
+
+- **Sofa for Roku 1.3.0 shows pictures above the seek bar.** They're the ones the web app has, in the one kind of file a
+  Roku reads (`/media/<id>/trick.bif`), cut from Sofa's sheets when a Roku plays the video. Sofa keeps the last 30 of
+  those files.
+- **Subtitles and those pictures reach a player that leaves the sign-in out.** `/api/play?keys=1` gives a key that opens
+  one video's subtitles and seek-bar pictures and nothing else: at home only, for 12 hours, or until that TV is signed
+  out.
+- **Sofa closes what each visit opened.** Every connection to Sofa opens its database, and those stayed open until Python
+  happened to tidy up: over 350 open files in a long run of plays, where macOS gives a program it starts 256 ("too many
+  open files"). They're closed as each connection ends now: 9 to 11 open throughout the same run.
+
 ## 1.5.59 (2026-12-13)
 
 - **After a reboot, the page no longer waits for the rest of Sofa, and the library is there straight away.** On a
