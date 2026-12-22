@@ -44,7 +44,7 @@ def brightness(jpegs):
 class SeekBar(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.film = os.path.join(LIBRARY, "Movies/Roku Bif Film (2001)/Roku Bif Film (2001).mp4")
+        cls.film = os.path.join(LIBRARY, "Movies", "Roku Bif Film (2001)", "Roku Bif Film (2001).mp4")
         os.makedirs(os.path.dirname(cls.film), exist_ok=True)
         frames = b"".join(bytes([30 + n * 200 // SECONDS]) * (160 * 90) for n in range(SECONDS))      # one a second
         subprocess.run([media.tool("ffmpeg"), "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", "160x90",
@@ -61,7 +61,8 @@ class SeekBar(unittest.TestCase):
         cls.user = store.q1("SELECT id FROM users WHERE name = 'bif-viewer'")["id"]
         cls.cache = trickplay.CACHE
         trickplay.CACHE = tempfile.mkdtemp()
-        cls.item = next(i for i in LIB.items.values() if i["path"] == cls.film)
+        same = lambda path: os.path.normcase(os.path.normpath(path))        # Windows writes the same path with other slashes
+        cls.item = next(i for i in LIB.items.values() if same(i["path"]) == same(cls.film))
         assert trickplay.make(cls.item)
 
     @classmethod
