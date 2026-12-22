@@ -33,6 +33,10 @@ the phone page. What failed and had a plain fix is fixed here; nothing is restyl
   the pink the web app uses under its white words, and each of those reads 4.7:1. The bright pink stays on the mark,
   the rings, the lines, the bars and the glow. Terminal, Pirate and Sofa are as they were: their fill is their own
   accent, and the Store in each is the same pixel for pixel.
+- **The same on the phone remote and in the box's Music.** On the phone, Connect, Join and OK while it is pressed
+  go from 3.5:1 to 4.7:1, and the word under the Home key from 2.9:1 to 4.7:1 (it was a fainter white, and is now
+  the key's own). In Music, "Get a code" and an album's Play go from 3.5:1 to 4.7:1 in Street; in Terminal, Pirate
+  and Sofa both screens are the same pixel for pixel.
 - **The phone remote: every button is 44 px or more each way.** Twelve were under: the power button (40), the Home
   Screen tip's close (33 by 39), Hide beside a Wi-Fi's key (38 high), "Something wrong? Send a report" (18 high),
   and on the controller the four small round buttons (42), LB and RB (40 high) and LS and RS (40). 41 buttons and
@@ -53,8 +57,8 @@ panes), the full look and the Pi 3's; the phone page at a true 375 by 812, and f
 after at 1920 and at 1280 by 720: no label is cut off or runs outside its tile. Not on a TV across a room, and not
 on a Pi.
 
-**Checks:** `tests/test_box_ui_pass.py`, 15: eleven read the styles, four open Home and the phone page in a real
-browser. Thirteen fail on the version before this one.
+**Checks:** `tests/test_box_ui_pass.py`, 17: thirteen read the styles, four open Home and the phone page in a real
+browser. Fifteen fail on the version before this one.
 
 **Left as it is, with the numbers:** Over a bright part of a game's picture the clock's "PM" and one top tab drop
 to between 2.9:1 and 4.1:1 at their worst spot. In the Sofa theme a TV maker's second line is 3.9:1 while its tile is in focus. The tick on a
@@ -67,7 +71,7 @@ screen (a Mac is not a Pi), the Wi-Fi and Bluetooth lists with entries in them, 
 the phone page's Wi-Fi list with networks in it, the page that looks for Sofa on the network, the short
 phones' fit with an Android phone's own font (measured with a Mac's), and the places that take Street's deeper
 pink by the same rule but were on no screen measured (the keyboard's Done key, the path in Files, a server's
-letter, the disc screen's buttons).
+letter, the disc screen's buttons, Music's round play button, and the phone controller's keys while pressed).
 
 
 ## 1.1.117

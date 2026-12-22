@@ -3,7 +3,8 @@
 On the TV: the app the remote is on has a ring in the full look too (the box's own icons take none, so their tile takes
 it), nothing is written smaller than 23 px on a 1080p TV (.72rem), and an app that is on Home already keeps its
 "On Home" label at full strength. Words in the ink sit on a fill that carries them at 4.5:1 or more: in Street a deeper
-pink than the accent, which stays on the mark, the rings and the lines. On the phone: every button is 44 px or more each way, the two fields have names, the
+pink than the accent, which stays on the mark, the rings and the lines; the same in the box's Music and on the phone's
+remote. On the phone: every button is 44 px or more each way, the two fields have names, the
 controller's MOVE and LOOK can be read, and "reduce motion" stills what is drawn after an element as well."""
 import json
 import os
@@ -106,6 +107,26 @@ class HomeStyles(unittest.TestCase):
             self.assertIn("var(--fill)", r, r.strip()[:60])
 
 
+class MusicStyles(unittest.TestCase):
+    """The box's Music app has Home's four themes and the same rule: words in the ink sit on the fill."""
+
+    def setUp(self):
+        self.css = read("music", "music.css")
+
+    def test_words_in_the_ink_sit_on_the_fill(self):
+        street = rule(self.css, ":root")
+        ink, fill = (colour(re.search(r"%s:\s*(#[0-9A-Fa-f]{3,6})" % name, street).group(1)) for name in ("--a-ink", "--fill"))
+        self.assertGreaterEqual(contrast(ink, fill), 4.5)
+        self.assertEqual(fill, colour(re.search(r"--fill:\s*(#[0-9A-Fa-f]{6})", rule(read("home", "home.css"), ":root")).group(1)))   # Home's
+        for theme in ("terminal", "pirate", "sofa"):
+            self.assertIn("--fill: var(--a);", rule(self.css, '[data-theme="%s"]' % theme), theme)
+        rules = [m.group(0) for m in re.finditer(r"[^{}]+\{[^{}]*color: var\(--a-ink\)[^{}]*\}", self.css)]
+        self.assertGreaterEqual(len(rules), 2)
+        for r in rules:
+            self.assertNotIn("var(--a)", r, r.strip()[:60])
+            self.assertIn("background: var(--fill)", r, r.strip()[:60])
+
+
 class PhoneStyles(unittest.TestCase):
     def setUp(self):
         self.page = read("remote.html")
@@ -121,6 +142,22 @@ class PhoneStyles(unittest.TestCase):
         self.assertGreaterEqual(13 * 1.4 + 2 * (px(report, "padding") or 0), 44)
         self.assertIn("margin: -10px auto;", report)                          # (and it takes a line's room, as before: a short phone has none to spare)
         self.assertIn("@media (max-height: 700px) { .key { height: 50px; } .bar .key { height: 44px; }", self.page)   # (a short phone: still 44)
+
+    def test_white_words_sit_on_the_fill(self):
+        root = rule(self.page, ":root")
+        fill, hi, accent = (colour(re.search(r"%s:\s*(#[0-9A-Fa-f]{3,6})" % name, root).group(1)) for name in ("--fill", "--fill-hi", "--a"))
+        white = (255, 255, 255)
+        self.assertGreaterEqual(contrast(white, fill), 4.5)
+        self.assertGreaterEqual(contrast(white, hi), 4.5)                     # (the Home key while it is held)
+        self.assertLess(contrast(white, accent), 4.5)
+        for selector in (".key.home", ".btn", ".pad.hit-ok .ok", ".music button.on"):
+            body = rule(self.page, selector)
+            self.assertIn("background: var(--fill);", body, selector)
+            self.assertIn("color: #fff;", body, selector)
+        self.assertIn("color: #fff;", rule(self.page, ".key.home small"))     # ("Home" at 12 px: no fainter than the key's own white)
+        self.assertIn("background: var(--fill-hi);", rule(self.page, ".key.home.down, .key.home.hit"))
+        self.assertIn("--c: var(--fill); color: #fff !important;", rule(self.page, ".gp-sh.on, .gp-sm.on, .gp-click.on"))
+        self.assertNotRegex(self.page, r"background: var\(--a\); color: #fff")
 
     def test_the_fields_have_names(self):
         self.assertRegex(self.page, r'<input class="field code" id="code" aria-label="[^"]+"')
@@ -270,6 +307,10 @@ class OnTheScreen(unittest.TestCase):
                 self.until("!document.getElementById('tab-%s').hidden" % name)
                 time.sleep(0.3)
 
+            home = json.loads(p.value("(k => JSON.stringify([getComputedStyle(k).backgroundColor, getComputedStyle(k).color,"
+                                      " getComputedStyle(k.querySelector('small')).color]))(document.querySelector('.key.home'))"))
+            for ink in home[1:]:                                              # the Home key and the word under its picture
+                self.assertGreaterEqual(contrast(colour(home[0]), colour(ink)), 4.5, home)
             seen = 0
             for name in ("remote", "type", "pad"):
                 tab(name)
