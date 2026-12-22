@@ -121,6 +121,8 @@ def _kept(key, make):
             return hit["value"]
     value = make()
     with _lock:
+        for old in [k for k, v in _cache.items() if time.time() - v["at"] >= FRESH]:      # (never read again)
+            del _cache[old]
         _cache[key] = {"at": time.time(), "value": value}
     return value
 

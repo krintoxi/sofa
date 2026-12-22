@@ -1074,6 +1074,7 @@ def play(drive_id, n=None, who="someone"):
          "-hls_playlist_type", "event", "-hls_segment_filename", os.path.join(folder, "seg%05d.ts"), os.path.join(folder, "index.m3u8")]
     cmd, extra = media.gently(cmd)
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, **extra)
+    said, reading = media.drain(proc.stderr)           # (a scratched disc has a lot to say)
     st = {"dir": folder, "proc": proc, "drive": drive_id, "title": title["n"], "last": time.time(), "error": None, "stop": False}
     with _lock:
         _plays[sid] = st
@@ -1108,8 +1109,9 @@ def play(drive_id, n=None, who="someone"):
             break
         time.sleep(0.2)
     if not os.path.exists(os.path.join(folder, "index.m3u8")):
-        why = st["error"] or (proc.stderr.read().decode("utf-8", "replace").strip().splitlines() or ["it didn't start"])[-1][:200]
         play_stop(sid)
+        reading.join(5)
+        why = st["error"] or (list(said) or ["it didn't start"])[-1][:200]
         raise ValueError("The disc didn't play: %s" % why if not st["error"] else why)
     t = next(x for x in disc["_titles"] if x["n"] == title["n"])
     g = disc.get("guess") or {}

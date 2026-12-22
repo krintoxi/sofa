@@ -350,6 +350,8 @@ def _begin(r, now):
             if now < r["start"]:
                 return None                         # (its own extra minutes before: they wait for a tuner)
             return _fail(r, "Every tuner was in use when it began (someone watching, or another recording).")
+    if not _procs.get(r["id"]) and not fileops.has_room(folder()):
+        return _fail(r, fileops.NO_ROOM)
     os.makedirs(folder(), exist_ok=True)
     with _lock:
         p = _procs.setdefault(r["id"], {"parts": [], "restarts": 0})
@@ -381,6 +383,21 @@ def _end_padding(device, now):
                 p["proc"].kill()
             n += 1
     return n
+
+
+def _stop_when_full():
+    """The disk is almost full: what's being recorded ends here, and what there is of it is kept (going on, it would take
+    the last of the disk from Sofa's own accounts and history, and from everything else on the computer)."""
+    if fileops.has_room(folder()):
+        return
+    with _lock:
+        running = list(_procs.items())
+    for rid, p in running:
+        if p["proc"].poll() is None and not p.get("stopping"):
+            r = get(rid)
+            p["stopping"] = True
+            p["proc"].terminate()
+            store.log("live", "Stopped recording %s early: %s" % ((r or {"title": "a programme"})["title"], fileops.NO_ROOM))
 
 
 def _fail(r, why):
@@ -456,6 +473,7 @@ def tick(now=None):
     _table()
     now = int(now or time.time())
     expand(now=now)
+    _stop_when_full()
     _follow(now)
     plan(now)
     for r in [dict(x) for x in store.q("SELECT * FROM recordings WHERE state = 'scheduled' ORDER BY start")]:

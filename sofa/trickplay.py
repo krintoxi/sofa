@@ -72,6 +72,7 @@ def make(item):
     info = media.probe(item["path"]) or {}
     video, duration = info.get("video") or {}, info.get("duration") or 0
     if not video.get("width") or duration < 60:
+        _failed.add(item["path"])        # (too short, or no picture: not picked again every second, before all the others)
         return False
     height = max(2, int(round(WIDTH * video["height"] / video["width"] / 2)) * 2)
     out = folder(item)

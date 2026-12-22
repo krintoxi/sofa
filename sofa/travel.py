@@ -12,7 +12,7 @@ import subprocess
 import threading
 import time
 
-from . import config, loops, media, store
+from . import config, fileops, loops, media, store
 
 CACHE = os.path.join(config.DATA_DIR, "cache", "travel")
 KEEP_DAYS = 14
@@ -102,16 +102,21 @@ def _make(item, k):
     dest = os.path.join(CACHE, k + ".mp4")
     part = dest + ".part"
     total = info.get("duration") or 0
+    if not fileops.has_room(CACHE, total / 3600 * 2**30):      # (a copy is about 1 GB an hour)
+        raise RuntimeError(fileops.NO_ROOM)
     for with_subs in (True, False):                  # a broken subtitle file mustn't sink the whole copy
         proc = subprocess.Popen(_command(item, info, part, with_subs), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        said, reading = media.drain(proc.stderr)
         for line in proc.stdout:
             loops.moving(within=loops.WORK)
             m = re.match(r"out_time_(?:us|ms)=(\d+)", line.strip())
             if m and total:
                 with _lock:
                     _jobs[k]["progress"] = min(0.99, int(m.group(1)) / 1e6 / total)
-        err = proc.stderr.read()
-        if proc.wait() == 0 and os.path.exists(part):
+        code = proc.wait()
+        reading.join(10)
+        err = "\n".join(said)
+        if code == 0 and os.path.exists(part):
             os.replace(part, dest)
             return
         if os.path.exists(part):

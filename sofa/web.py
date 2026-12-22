@@ -607,7 +607,16 @@ class Handler(BaseHTTPRequestHandler):
         self.send_file(full, cache="private, max-age=604800")
 
     def send_file(self, full, cache=None, dlna_headers=False, download=None):
-        size = os.path.getsize(full)
+        try:
+            f = open(full, "rb")                     # before anything is answered: it may have gone since it was listed
+        except OSError:
+            return self.send_body("Not found", status=404)
+        with f:
+            self._send_open(f, full, cache, dlna_headers, download)
+
+    def _send_open(self, f, full, cache, dlna_headers, download):
+        st = os.fstat(f.fileno())
+        size = st.st_size
         ctype = MIME.get(os.path.splitext(full)[1].lower(), "application/octet-stream")
         start, end = 0, size - 1
         rng = re.match(r"bytes=(\d*)-(\d*)$", self.headers.get("Range", ""))
@@ -630,7 +639,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(end - start + 1))
         self.send_header("Accept-Ranges", "bytes")
-        self.send_header("Last-Modified", email.utils.formatdate(os.path.getmtime(full), usegmt=True))
+        self.send_header("Last-Modified", email.utils.formatdate(st.st_mtime, usegmt=True))
         if cache:
             self.send_header("Cache-Control", cache)
         if dlna_headers:
@@ -643,17 +652,17 @@ class Handler(BaseHTTPRequestHandler):
         if self.command == "HEAD":
             return
         try:
-            with open(full, "rb") as f:
-                f.seek(start)
-                left = end - start + 1
-                while left > 0:
-                    chunk = f.read(min(1 << 20, left))
-                    if not chunk:
-                        break
-                    self.wfile.write(chunk)
-                    left -= len(chunk)
-        except (BrokenPipeError, ConnectionResetError):
-            pass   # players drop connections while seeking
+            f.seek(start)
+            left = end - start + 1
+            while left > 0:
+                chunk = f.read(min(1 << 20, left))
+                if not chunk:
+                    self.close_connection = True     # (cut shorter meanwhile: the rest never comes)
+                    break
+                self.wfile.write(chunk)
+                left -= len(chunk)
+        except OSError:
+            self.close_connection = True             # players drop connections while seeking; or its drive was pulled out
 
     def owner(self):
         """Who a live conversion belongs to: one per browser session, or per TV."""
@@ -776,7 +785,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     sid = media.hls_start({"id": "live:" + chan["id"], "path": chan["url"], "title": chan["name"],
                                            "adult": bool(chan.get("adult")),   # ("Watching now" says "something private")
-                                           "input_opts": live.ffmpeg_input(chan), "interlaced": convert},
+                                           "input_opts": live.ffmpeg_input(chan), "interlaced": convert, "endless": True},
                                           "transcode" if convert else "remux", 0, u["name"], owner=self.owner())
                 except (RuntimeError, OSError):
                     return self.send_body("The server is busy. Try again in a moment.", status=503)
@@ -1235,7 +1244,8 @@ class Handler(BaseHTTPRequestHandler):
         if m:                                          # a show's copies made ahead, for its page
             return self.json(ahead.show_state(m.group(1), LIBRARY))
         if path == "/api/admin/duplicates":
-            return self.json({"groups": slow.cached("duplicates-%s" % LIBRARY.generated, 300, lambda: housekeeping.duplicates(LIBRARY), wait=25, default=[])})
+            return self.json({"groups": slow.cached("duplicates-%s" % LIBRARY.generated, 300, lambda: housekeeping.duplicates(LIBRARY), wait=25, default=[],
+                                                        instead_of="duplicates-")})
         if path == "/api/admin/sessions":
             return self.json({"sessions": auth.sessions()})
         if path == "/api/admin/upload/check":          # before sending a file: will it be taken?

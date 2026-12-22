@@ -157,7 +157,7 @@ def log_private(kind, message, detail=None):
             pass
 
 
-LOG_FILES = ("sofa.log", "selftest.log", os.path.join("logs", "private.jsonl"), os.path.join("logs", "private.jsonl.1"))
+LOG_FILES = ("sofa.log", "sofa.log.1", "selftest.log", os.path.join("logs", "private.jsonl"), os.path.join("logs", "private.jsonl.1"))
 
 
 def wipe_logs():

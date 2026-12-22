@@ -4,7 +4,7 @@ import os
 import threading
 import time
 
-from . import ahead, archive, artwork, backup, config, disc, dvr, fetch, fileops, freefilms, hardware, intros, live, loops, machine, media, optimize, organizer, places, previews, starting, store, toplists, travel, trickplay, updater
+from . import ahead, archive, artwork, backup, config, disc, dvr, fetch, fileops, freefilms, hardware, intros, live, loops, machine, media, optimize, organizer, places, previews, starting, store, toplists, travel, trickplay, updater, upkeep
 from .library import LIBRARY
 
 INTERVAL = 20
@@ -149,5 +149,6 @@ def start():
     starting.took("pictures above the seek bar", trickplay.start, LIBRARY)
     previews.start(LIBRARY)
     travel.start()
+    upkeep.start(LIBRARY)
     machine.start()
     archive.start()

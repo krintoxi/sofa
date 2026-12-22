@@ -406,14 +406,16 @@ def convert(path, item_id=None, source=None):
         proc = subprocess.Popen(run, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **extra)
         with _lock:
             _current["proc"] = proc
+        said, reading = media.drain(proc.stderr)
         for line in proc.stdout:
             loops.moving(within=loops.WORK)              # (ffmpeg says how far it is twice a second)
             m = re.match(r"out_time_(?:us|ms)=(\d+)", line.strip())
             if m and total:
                 with _lock:
                     _current["progress"] = min(0.999, int(m.group(1)) / 1e6 / total)
-        err = proc.stderr.read()
         code = proc.wait()
+        reading.join(10)
+        err = "\n".join(said)
         if code == 0 or not encoders.fallback(used) or _current.get("cancelled"):
             break
         # the graphics chip's encoder gave up on this file: once more, from the start, with the processor

@@ -8,6 +8,40 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
 
 
+## 1.5.60 (2026-12-22)
+
+- **Sofa's own files stop growing for ever.** Sofa runs for months, and what it made for a video (the pictures above
+  the seek bar, hover previews, what it read of the file) stayed for good once that video was moved, converted or
+  deleted. On a household's iMac 1,361 of the 2,743 files Sofa had notes about weren't there any more. Once a day,
+  what has belonged to no video for 14 days in a row now goes (the days start when Sofa first misses it, so an
+  unplugged drive keeps its own for two weeks), and so do pictures sized for screens and subtitles taken out of videos
+  that nothing asked for in 60 days. All of it is made again when it's needed. The videos' own folders are never
+  touched.
+- **The server's log has a limit.** Past 10 MB its last 2 MB are kept in `data/sofa.log.1` and it starts empty. The report
+  reads both, and "Keep no logs" erases both.
+- **A channel left on no longer fills the disk.** Live TV that Sofa repackages or converts (a tuner's channels, a raw
+  feed from a list) kept every piece of it for as long as it was watched: by the bit rates, from under 2 GB an hour
+  converted to several for a broadcast copied as it is. Now it keeps the last half hour, which is how far back such a
+  channel can be wound. One left on for more than four and a half days would have stopped, its pieces having run out
+  of numbers; that's gone too.
+- **A nearly full disk is left alone.** With less than 2 GB free, no recording, download or travel copy is begun, and
+  a recording under way ends with what there is of it kept. The converter and copies made ahead already left 15 GB.
+- **A backup that fails leaves no half behind,** and is tried again after an hour, not every five minutes: on a full
+  disk each try took more of it.
+- **Of the copies made before each update, the newest two stay** (`code-*` and `data-before-update-*` in
+  `data/backups`). Every update left one and none ever went. `tools/update.sh` no longer packs recordings and the log
+  into its copy.
+- **A damaged file or a scratched disc can't stop the converter, travel copies or a disc being watched** by making
+  ffmpeg print more errors than anyone was reading.
+- In Docker, `compose.yml` limits the container's log to two files of 10 MB.
+- **Hover previews of an unplugged drive aren't thrown away at once.** They were meant to be kept a week, but it was the
+  clip's age that was looked at, not how long its video had been gone.
+- **A video shorter than a minute no longer holds up the pictures above the seek bar.** It was picked again every second,
+  before all the others.
+- **A picture or video whose file has just gone answers "not found"** instead of ending in an error in the log.
+- Less kept in memory over the weeks: the list of copies made for each change of the library, films looked at in the free
+  catalogue more than six hours ago, and addresses that once asked for an account.
+
 ## 1.5.59 (2026-12-13)
 
 - **After a reboot, the page no longer waits for the rest of Sofa, and the library is there straight away.** On a
