@@ -10,6 +10,9 @@ household's iMac half of what Sofa had saved about files was about files that we
 
 Once an hour the server's log is looked at: past LOG_MOST its end is kept beside it (sofa.log.1) and it starts empty.
 
+While the main library's drive is away nothing is judged at all, and what was last used before it went counts as used
+that much later once it's back (came_back()).
+
 All of it is made again when it's needed. Nothing outside data/ is ever touched.
 """
 import hashlib
@@ -20,7 +23,7 @@ import shutil
 import sys
 import time
 
-from . import artwork, config, loops, media, previews, store, trickplay
+from . import artwork, config, loops, media, places, previews, store, trickplay
 
 GONE_DAYS = 14
 UNUSED_DAYS = 60
@@ -83,6 +86,8 @@ def left_behind(library, now=None):
     done = {"count": 0, "bytes": 0}
     if not library.generated or library.from_saved is True or library.scanning:
         return done                                      # (the folders haven't been read yet)
+    if not getattr(library, "whole", True) or places.away():
+        return done                                      # (read without the main library's drive)
     found = _left_behind(library)
     if found is None:
         return done
@@ -115,6 +120,8 @@ def unused(now=None):
     """Remove sized pictures and taken-out subtitles nobody asked for in UNUSED_DAYS (media.used marks each use)."""
     now = now or time.time()
     done = {"count": 0, "bytes": 0}
+    if places.away():
+        return done                                      # (nobody could ask for them)
     for folder in (artwork.CACHE, media.subs_dir()):
         for n in _listed(folder):
             path = os.path.join(folder, n)
@@ -127,6 +134,22 @@ def unused(now=None):
             except OSError:
                 pass
     return done
+
+
+def came_back(seconds):
+    """The main library's drive was away this long: its pictures and subtitles couldn't be asked for meanwhile, so the
+    time doesn't count (unused())."""
+    if seconds < DAY:
+        return
+    now = time.time()
+    for folder in (artwork.CACHE, media.subs_dir()):
+        for n in _listed(folder):
+            path = os.path.join(folder, n)
+            try:
+                st = os.stat(path)
+                os.utime(path, (st.st_atime, min(now, st.st_mtime + seconds)))
+            except OSError:
+                pass
 
 
 def _only_adds(path):

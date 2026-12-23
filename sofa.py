@@ -137,7 +137,7 @@ if __name__ == "__main__" and sys.argv[1:2] == ["serve"]:
     finish_swap()
     watch_update()
 
-from sofa import __version__, apps, auth, awake, ddns, demo, tls, upnp, backup, children, config, disc, discovery, dlna, dvr, loops, media, organizer, starting, store, updater, uploads, watcher, web, windows  # noqa: E402
+from sofa import __version__, apps, auth, awake, ddns, demo, tls, upnp, backup, children, config, disc, discovery, dlna, dvr, loops, media, organizer, places, starting, store, updater, uploads, watcher, web, windows  # noqa: E402
 from sofa.library import LIBRARY  # noqa: E402
 
 windows.retry_file_moves()          # (Windows only: see sofa/windows.py)
@@ -213,12 +213,9 @@ def main(argv):
         return 0
     cmd, rest = argv[0], argv[1:]
     config.load()
-    for key in ("shows", "movies", "music", "musicvideos", "inbox"):
-        try:
-            os.makedirs(config.path(key), exist_ok=True)
-        except OSError:
-            if not config.demo_on():              # (the public demo's library is mounted read-only: that's fine)
-                raise
+    if cmd in ("scan", "inbox") and places.make_main():
+        print(places.away_words())                # (what these do needs the library; the rest goes on without it)
+        return 1
 
     if cmd == "serve":
         Stamped.quiet = staticmethod(store.no_logs)
@@ -230,6 +227,8 @@ def main(argv):
         # Answer straight away: only what a visitor could trip over comes first; the rest of Sofa starts behind the
         # page, and the library's folders are read in the background (sofa/starting.py).
         print("Sofa %s is starting." % __version__, flush=True)
+        # the library's folders, made if they aren't there; on a drive that isn't connected, Sofa starts without them
+        starting.first((("looking for the library's folders", watcher.look),))
         done = starting.first((
             # started again in place (Restart, an update): what the start before left running is ended (before the
             # page answers: a stream asked for now would be ended with them)

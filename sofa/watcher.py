@@ -4,7 +4,7 @@ import os
 import threading
 import time
 
-from . import ahead, archive, artwork, backup, config, disc, dvr, fetch, fileops, freefilms, hardware, intros, live, loops, machine, media, optimize, organizer, places, previews, starting, store, toplists, travel, trickplay, updater, upkeep
+from . import ahead, archive, artwork, backup, config, disc, dvr, fetch, fileops, freefilms, hardware, intros, live, loops, machine, media, optimize, organizer, places, previews, slow, starting, store, toplists, travel, trickplay, updater, upkeep
 from .library import LIBRARY
 
 INTERVAL = 20
@@ -24,12 +24,27 @@ def _first_read():
     _after_scan()
 
 
+def look():
+    """The main library's drive (places.look): gone, the library is read without it; back, Sofa carries on where it was.
+    True when that has just changed."""
+    change, seconds = places.look()
+    if change == "back":
+        upkeep.came_back(seconds)
+        for failed in (trickplay._failed, previews._failed, LIBRARY._art_failed):
+            failed.clear()                        # (what couldn't be read as the drive went)
+        optimize._wake.set()
+    if change:
+        slow.forget("disk", "deleted", "inbox")
+    return bool(change)
+
+
 def _watch():
     places.auto_drives()                      # drives plugged in already (Sofa on a Sofa Box): in the first read too
     _first_read()
     tidied_at = 0
     while True:
         try:
+            moved = look()
             if time.time() - tidied_at > 600 and not config.demo_on():   # tidy folders now and then (the demo's are read-only)
                 tidied_at = time.time()
                 organizer.tidy_library()
@@ -44,7 +59,7 @@ def _watch():
             elif filed:
                 LIBRARY.scan("%d new from Inbox" % filed)
                 _after_scan()
-            elif LIBRARY.changed():
+            elif moved or LIBRARY.changed():
                 LIBRARY.scan("files changed")
                 _after_scan()
             elif LIBRARY.art_pending or (LIBRARY.art_waiting and machine.heavy_ok()):   # more artwork than one scan does
@@ -100,7 +115,7 @@ def _prober():
         batch, first = to_read(list(LIBRARY.items.values()), unreadable | waiting, media.should_wait(), 20 * n)
 
         def read(item):
-            if media.probe(item["path"], detail=True) is None:
+            if media.probe(item["path"], detail=True) is None and os.path.exists(item["path"]):
                 unreadable.add(item["path"])              # (tried again after a restart, not every five seconds)
             time.sleep(0.5)
         try:

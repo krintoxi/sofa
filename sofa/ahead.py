@@ -384,6 +384,8 @@ def _gone(row, item, now):
         return not _fresh(row, item)
     if os.path.exists(row["path"]):
         return True
+    if places.blocked(row["path"]):
+        return False                                 # (the drive it's on isn't there: kept, however long)
     return now - max(row["used"] or 0, row["finished"] or 0, row["added"] or 0) > UNUSED_DAYS * 86400
 
 
@@ -410,7 +412,7 @@ def sweep(library, now=None):
         if row["item"] == making:
             continue
         item = library.item(row["item"]) if hasattr(library, "item") else library.items.get(row["item"])
-        stale = row["state"] == "ready" and now - max(row["used"] or 0, row["finished"] or 0) > UNUSED_DAYS * 86400
+        stale = row["state"] == "ready" and not places.blocked(row["path"]) and now - max(row["used"] or 0, row["finished"] or 0) > UNUSED_DAYS * 86400
         if _gone(row, item, now) or watched(row["item"]) or stale:
             _drop(row["item"])
             gone += row["state"] == "ready"

@@ -98,6 +98,7 @@ class Library:
         self.generated = 0      # 0 until the first read after starting has finished (or the saved lists are shown)
         self.from_saved = False  # the lists are the ones the last full read saved; the folders haven't been read yet
         self._saved_digest = None
+        self.whole = True        # the last read had the main library in it (its drive was there: places.away)
         self.signature = None
         self.scanning = False
         self.quick = False
@@ -207,8 +208,8 @@ class Library:
         Reading every folder again takes a couple of seconds on most computers, but after a reboot on a spinning disk
         (with everything else starting too) it took 16 s to over a minute, and TVs showed an empty library meanwhile. The
         folders are read straight after, as before, and their lists replace these. True when there were some."""
-        if self.generated:
-            return False
+        if self.generated or places.away():
+            return False             # (away: its titles would be shown, and can't be played; the lists are kept)
         try:
             with open(SAVED, encoding="utf-8") as f:
                 data = json.load(f)
@@ -282,7 +283,7 @@ class Library:
         return h.hexdigest()
 
     def changed(self):
-        return self.current_signature() != self.signature
+        return self.current_signature() != self.signature or (not self.whole and not places.away())
 
     # ------------------------------------------------------------ scanning
 
@@ -296,6 +297,7 @@ class Library:
         started = time.time()
         self._ls, self._ls_owner = {}, threading.get_ident()
         try:
+            whole = not places.away()
             signature = self.current_signature()
             self._downloads = self._stills_made = self._gentle_grabs = 0
             self._problems = []
@@ -343,6 +345,7 @@ class Library:
                 self.known_performers = self._known
                 self.generated = int(time.time())
                 self.from_saved = False
+                self.whole = whole and not places.away()
                 self.signature = None if quick else signature     # a quick read is always followed by a full one
             from . import machine
             heavy = machine.heavy_ok()
@@ -351,7 +354,7 @@ class Library:
             self.art_waiting = not quick and not heavy and (self._stills_made > 15 or self._gentle_grabs > 25)
             self._save_stills()
             self._save_first_seen()
-            if not quick:
+            if not quick and self.whole:         # (without the main library's drive, the lists saved with it stay)
                 self._save_lists(shows, movies, items, tunes, adult, self._dirs, self.generated)
             self._migrate_ids()
             self.last_scan_seconds = round(time.time() - started, 1)
@@ -704,7 +707,7 @@ class Library:
         if folder in self._art_failed:
             return False
         try:
-            os.makedirs(folder, exist_ok=True)
+            places.make(folder)
             if os.access(folder, os.W_OK):
                 return True
         except OSError:

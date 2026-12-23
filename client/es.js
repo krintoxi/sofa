@@ -60,6 +60,9 @@
     "Rows with nothing in them don't show.": "Las filas vacías no se muestran.",
     "New": "Nuevo", "New episode": "Episodio nuevo", "Most episodes": "Más episodios",
     "Sofa is reading your library": "Sofa está leyendo tu biblioteca",
+    "The library's drive isn't connected": "El disco de la biblioteca no está conectado",
+    "The shows and movies on it come back by themselves when it is. Nothing you've watched is forgotten.":
+      "Sus series y películas vuelven solas cuando se conecte. No se olvida nada de lo que has visto.",
     "It just started. Your shows and movies appear here in a moment, by themselves.": "Acaba de empezar. Tus series y películas aparecerán aquí en un momento, solas.",
     "Nothing shared yet": "Aún no hay nada compartido", "Nothing to watch yet": "Aún no hay nada que ver",
     "Open the Server page": "Abrir la página del servidor",

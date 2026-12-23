@@ -6,6 +6,19 @@ has its own numbers and list: [deploy/sofa-box/CHANGES.md](deploy/sofa-box/CHANG
 A change to Sofa's code (`sofa/`, `client/`, `sofa.py`) gets a new version: raise `__version__`, add a section
 here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
+## 1.5.68 (2026-12-23)
+
+- **Sofa starts when the library's drive isn't connected.** It used to stop at once, again at every start, so nobody could
+  open it: not the Server page, not what's on another drive. Now it starts without that drive, Server → Overview and
+  Storage and the log say that it isn't connected and where Sofa looks for it, what's on other drives plays, and the
+  library comes back by itself within a minute of the drive. The same when the drive goes while Sofa runs.
+- **Nothing is made at an empty mount point.** On Linux, where a drive's folder can stay when the drive is gone, Sofa made a
+  second, empty library there, on the system's disk. It notes where the library's folders are (`data/library-folders.json`)
+  and tells a drive that's away from a folder that was deleted, which it makes again, as before.
+- **Nothing is forgotten meanwhile.** The library's saved lists, seek-bar pictures, hover previews, details of files,
+  copies made ahead and the conversion queue are kept however long the drive is away. The Inbox, uploads and downloads
+  wait for it, and a recording that ends meanwhile is kept and filed when it's back.
+
 ## 1.5.66 (2026-12-22)
 
 - **The Server page fits a phone.** On a 375 px screen a drive's folder, or what's in a channel list, stayed on one

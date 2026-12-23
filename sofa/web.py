@@ -1023,9 +1023,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({"same": True})              # the once-a-minute check: nothing new, nothing to send
             out = slim_library(u)
             out["reading"] = not LIBRARY.generated          # just started: the first read isn't done yet
+            if not u.get("visitor") and places.away():
+                out["away"] = True                          # the main library's drive isn't connected
             if u.get("admin"):
                 out["shared"], out["share"] = sorted(sharing.shared_ids()), {"on": sharing.on(), "all": bool(config.get("share_all"))}
-                out["places"] = [{"id": "", "name": "This computer", "connected": True}] + \
+                out["places"] = [{"id": "", "name": "This computer", "connected": not places.away()}] + \
                     [{"id": p["id"], "name": p["name"], "connected": places.connected(p)} for p in places.extra()]
             out["likes"] = [r["item"] for r in store.q("SELECT item FROM likes WHERE user_id = ? ORDER BY at DESC", u["id"])
                             if u.get("adult") or not r["item"].startswith(("am:", "as:", "ae:", "ax:", "perf:"))]
@@ -2392,6 +2394,8 @@ def _disc_status():
 
 
 def _disk():
+    if places.away():
+        return None                  # (the disk its empty mount point is on isn't the library's)
     du = shutil.disk_usage(config.path("shows"))
     return {"free": du.free, "total": du.total}
 
@@ -2406,7 +2410,7 @@ def _admin_status():
                    "port": config.get("port"), "lan": lan, "tailscale": slow.cached("tailscale", 30, dlna.tailscale_addresses, default=[]),
                    "remote": config.get("remote"), "dlna": config.get("dlna")},
         "library": dict(LIBRARY.counts(), generated=LIBRARY.generated, scanning=LIBRARY.scanning,
-                        scan_seconds=LIBRARY.last_scan_seconds, disk=slow.cached("disk", 30, _disk),
+                        scan_seconds=LIBRARY.last_scan_seconds, disk=slow.cached("disk", 30, _disk), away=places.away_status(),
                         missing=len(missing), missing_adult=sum(1 for m in missing if m.get("adult")),
                         folders={k: config.path(k).replace(os.path.expanduser("~"), "~", 1)
                                  for k in ("shows", "movies", "music", "musicvideos", "adult", "inbox", "review",

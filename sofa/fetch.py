@@ -23,7 +23,7 @@ import threading
 import time
 import urllib.request
 
-from . import config, fileops, loops, media, naming, net, store
+from . import config, fileops, loops, media, naming, net, places, store
 
 STAGING = os.path.join(config.DATA_DIR, "cache", "downloads")
 OWN_BIN = os.path.join(config.DATA_DIR, "bin")
@@ -379,11 +379,13 @@ def status(viewer_adult=False):
         rows.append(r)
     return {"rows": rows, "tool": tool(), "version": version() if tool() else None, "own": tool() == own_copy(),
             "installing": {k: install_state.get(k) for k in ("running", "step", "error", "done")},
-            "ffmpeg": bool(media.tool("ffmpeg")), "waiting": bool(_current.get("waiting"))}
+            "ffmpeg": bool(media.tool("ffmpeg")), "waiting": bool(_current.get("waiting")),
+            "away": places.blocked(config.path("inbox"))}
 
 
 # ---------------------------------------------------------------- doing one
 
+AWAY_WAIT = 20              # seconds between looks at whether the library's drive is back
 PROGRESS = re.compile(r"\[download\]\s+([\d.]+)%")
 TITLE = re.compile(r"^SOFA-TITLE (.*)$")
 
@@ -496,7 +498,12 @@ def _run_one(job):
         if job.get("title") and len(videos) == 1:       # (a title it was queued with: the file, its details, its name)
             _own_name(folder, videos[0], job["title"], json.loads(job.get("extra") or "null") or {})
         inbox = os.path.join(config.path("inbox"), "XXX") if job["adult"] else config.path("inbox")
-        os.makedirs(inbox, exist_ok=True)
+        while places.blocked(inbox):                    # (the library's drive went meanwhile: what's saved waits for it)
+            if _current.get("cancelled"):
+                raise InterruptedError()
+            loops.moving(within=loops.WORK)
+            time.sleep(AWAY_WAIT)
+        places.make(inbox)
         title = store.q1("SELECT title FROM downloads WHERE id = ?", job["id"])["title"] or "Download %d" % job["id"]
         base = naming.safe_filename(title)[:100] or "Download"
         if job["adult"] and base.lower() in naming.ADULT_CATEGORIES:
@@ -547,7 +554,7 @@ def _loop():
             pass
         while tool():
             loops.moving(within=loops.WORK)
-            if media.should_wait():
+            if media.should_wait() or places.blocked(config.path("inbox")):     # (or its drive isn't there to save to)
                 with _lock:
                     _current["waiting"] = True
                 time.sleep(20)

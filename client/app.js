@@ -1073,6 +1073,9 @@ function viewEmptyLibrary() {
   setGlow("");
   if (LIB.reading) return `<section class="empty"><i class="reading-spin" aria-hidden="true"></i><h1>Sofa is reading your library</h1>
     <p>It just started. Your shows and movies appear here in a moment, by themselves.</p></section>`;
+  if (LIB.away) return `<section class="empty"><h1>The library's drive isn't connected</h1>
+    <p>The shows and movies on it come back by themselves when it is. Nothing you've watched is forgotten.</p>
+    ${session.user.admin ? `<p><a class="btn" href="#/server">Open the Server page</a></p>` : ""}</section>`;
   if (visitorMode()) return `<section class="empty"><h1>Nothing shared yet</h1>
     <p>${esc((session.share || {}).title || "This Sofa")} hasn't shared any shows or movies yet. Come back later.</p>${(session.share || {}).live || gamesOn() ? `<p class="row-actions">${(session.share || {}).live ? `<a class="btn primary" href="#/live">${icon("i-live")} Watch Live TV</a>` : ""}${gamesOn() ? `<a class="btn" href="#/games">${icon("i-games")} Play a game</a>` : ""}</p>` : ""}</section>`;
   if (!session.user.admin && session.retro_tv)          // a guest or a viewer: something on now, not the server's chores
@@ -3545,7 +3548,7 @@ function recRow(r) {
   const now = Date.now() / 1000, live = r.state === "recording", act = DVR_ON.has(r.state) && dvrMay();
   const what = [epText(r), r.channel_name].filter(Boolean).join(" · ");
   const it = recItem(r), pr = it && prog(it.id), part = pr && !pr.done && pr.t > 30 && pr.d ? pr.t / pr.d : 0;
-  const why = r.state === "conflict" || r.state === "failed" ? r.why : r.state === "done" ? "In the Inbox: it's filed in a minute."
+  const why = r.state === "conflict" || r.state === "failed" ? r.why : r.state === "done" ? r.waiting ? "Kept until the library's drive is connected again." : "In the Inbox: it's filed in a minute."
     : r.state === "filed" && pr && pr.done ? "Watched" : r.state === "filed" && part ? mins(pr.d - pr.t) + " left" : r.state === "filed" && r.size ? bytes(r.size) : "";
   return `<li class="rec-row s-${esc(r.state)}"${act || it ? "" : ` tabindex="0"`}${TV && (act || it) ? ` tabindex="0" data-rec-more="${r.id}"` : ""}><div class="rec-when"><b>${hhmm(r.start)}</b><span>${esc(dayWord(r.start) || "Today")}</span></div>
     <div class="rec-what"><b>${esc(r.title)}</b>${what ? `<span>${esc(what)}</span>` : ""}${why ? `<span class="rec-why">${esc(why)}</span>` : ""}
@@ -4029,6 +4032,7 @@ function srvOverview(d) {
     : `<li class="empty-row">Empty. Drop shows and movies here and they're filed within a minute.</li>`;
   const c = d.convert || { counts: {} };
   const alerts = [];
+  if (L.away) alerts.push(`<div class="alert"><b>${L.away.why ? "Sofa can't find or make the library's folder" : "The library's drive isn't connected"}.</b><span>Sofa looks for it at <code>${esc(L.away.folder)}</code>${L.away.why ? ` (${esc(L.away.why)})` : ""}. Everything else goes on, and its titles come back by themselves when the drive does. Nothing is forgotten; the Inbox, downloads and recordings wait for it.</span><button class="btn" data-srv-tab="storage">Storage</button></div>`);
   if (d.update && d.update.available) alerts.push(`<div class="alert"><b>A new version of Sofa is ready${d.update.latest ? " (" + esc(d.update.latest) + ")" : ""}.</b><span>Your media and settings stay as they are.</span><button class="btn primary" data-srv-tab="update">See the update</button></div>`);
   if (L.adult && !session.user.adult) alerts.push(`<div class="alert"><b>There ${L.adult === 1 ? "is 1 title" : "are " + L.adult + " titles"} in the Adult section.</b><span>Nobody sees it until it's switched on for them, admins included. Switch it on for yourself here, and for others under People.</span><button class="btn primary" data-enable-adult="1">Show me the Adult section</button></div>`);
   if (L.missing) alerts.push(`<div class="alert soft"><b>${plural(L.missing, "title")} without details or artwork.</b><span>Pick the right match in a couple of clicks.</span><button class="btn" data-srv-tab="library">Fix them</button></div>`);
@@ -4178,7 +4182,7 @@ function srvStorage(d) {
     return `<li class="place${p.connected ? "" : " gone"}"><div class="place-main">
         <span class="place-name"><b>${esc(p.name)}</b>${p.main ? `<span class="tag">Main</span>` : ""}${p.usb ? `<span class="tag" title="Sorted here with links: nothing on the drive is moved, renamed or deleted">USB drive</span>` : ""}${p.connected ? "" : `<span class="tag bad">Not plugged in</span>`}</span>
         <span class="when"><code>${esc(p.path)}</code></span>
-        <span class="when">${esc(what)}</span>${p.connected ? spaceBar(p) : `<span class="when">Its shows and movies come back when it's plugged in again.</span>`}</div>
+        ${p.connected ? `<span class="when">${esc(what)}</span>` : ""}${p.connected ? spaceBar(p) : `<span class="when">Its shows and movies come back when it's plugged in again.${p.main ? ` A new, empty drive in its place: make a folder called Shows at <code>${esc(p.path)}</code>, and Sofa starts a library there.` : ""}</span>`}</div>
       <div class="place-actions">${p.usb ? "" : `<label class="check"><input type="radio" name="newTo" data-new-to="${esc(p.id)}"${st.new_to === p.id ? " checked" : ""}${p.connected ? "" : " disabled"}> New things go here</label>`}
         ${p.main ? "" : `<button class="mini danger" data-place-remove="${esc(p.id)}">Stop using</button>`}</div></li>`;
   };
@@ -4303,7 +4307,7 @@ function srvDownloads(d) {
       <div class="actions"><button class="btn primary" data-add-link="normal">+ Add a link</button>${session.user.adult ? `<button class="btn" data-add-link="adult">+ Add a link to Adult</button>` : ""}
         <button class="btn" data-send-files="normal">Send files from this device</button>
         ${x.rows.some(r => r.state === "done" || r.state === "failed") ? `<button class="btn ghost" data-dl-clear="1">Clear finished</button>` : ""}</div>
-      ${x.waiting ? `<p class="hint">Waiting while someone watches a video Sofa is converting.</p>` : ""}
+      ${x.away ? `<p class="hint">Waiting for the library's drive: it isn't connected.</p>` : x.waiting ? `<p class="hint">Waiting while someone watches a video Sofa is converting.</p>` : ""}
       <ul class="list" style="margin-top:14px">${rows || `<li class="empty-row">Nothing yet.</li>`}</ul></div>
     <div class="panel wide"><h2>Send to Sofa from your browser</h2>
       <p class="hint">Drag a button to your bookmarks bar. On any video page, click it and Sofa's "Save a video" box opens with the link filled in.</p>
