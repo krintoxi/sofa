@@ -1157,7 +1157,7 @@ function dressStage(P, map) {
 }
 
 // ---------------------------------------------------------------- the backdrops: a sky and four layers a region (the
-// light look draws the two far ones), painted once, when first wanted (behind a fade). Far things are near the sky's own
+// light look draws the two far ones), painted once, all four at the start. Far things are near the sky's own
 // colour, near ones dark, with an edge lit from where the light is.
 const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const rgbOf = h => { const v = parseInt(h.slice(1), 16); return [v >> 16 & 255, v >> 8 & 255, v & 255]; };
@@ -2805,9 +2805,8 @@ function onButton(b, how, who) {
     return;
   }
   if (mode === "map") {
-    if (b === "down") { if (how === "press") { snd("ok"); setMode("forge"); } }
-    else if (b === "right") { if (mapAt < Math.min(slot.reached, 15)) goTo(mapAt + 1); }
-    else if (b === "left") { if (mapAt > 0) goTo(mapAt - 1); }
+    if (b === "right" || b === "down") { if (mapAt < Math.min(slot.reached, 15)) goTo(mapAt + 1); }
+    else if (b === "left" || b === "up") { if (mapAt > 0) goTo(mapAt - 1); }
     else if (how !== "press") return;
     else if (b === "a" || b === "start") { if (mapAt <= slot.reached) { snd("ok"); startStage(mapAt); } else snd("no"); }
     else if (b === "y" || b === "x") { snd("ok"); setMode("forge"); }
@@ -2952,7 +2951,7 @@ function demoInput(inp) {
 
 // ================================================================ the start: the art, then the title (or the demo)
 function ready() {
-  sounds(); knightSheet(); foeSheets(); bossSheets(); propSheets(); hitSheets(); hudArt(); glows(); titleArt(); makeLogo(); strokes(); backdrop(0);
+  sounds(); knightSheet(); foeSheets(); bossSheets(); propSheets(); hitSheets(); hudArt(); glows(); titleArt(); makeLogo(); strokes(); for (let r = 0; r < 4; r++) backdrop(r);
   cloakReset(Object.assign(KN, { x: 266, y: 236, face: -1 }));
   onTier(G, G.tier);
   G.options(SAVE.opts);

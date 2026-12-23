@@ -2564,7 +2564,7 @@ class BoxBrowser(unittest.TestCase):
         time.sleep(0.6)
         self.assertGreater(js("JSON.parse(localStorage.getItem('cinder-knight')).slots[0].shards[0]"), 0)
         js("CK.KN.x = CK.ST.exit.x; CK.KN.y = CK.ST.exit.y; 1")
-        time.sleep(1.5)
+        until("CK.mode === 'tally'", 8)
         clear = json.loads(js("(() => { const s = JSON.parse(localStorage.getItem('cinder-knight')).slots[0]; return JSON.stringify({ mode: CK.mode, best: s.best['1-1'] > 0, reached: s.reached }); })()"))
         self.assertEqual(clear, {"mode": "tally", "best": True, "reached": 1})
         forge = json.loads(js("(() => { CK.slot.embers = 100; CK.slot.shards[1] = 7; CK.buy(CK.FORGE[0]); return JSON.stringify({ blade: CK.slot.forge.blade, embers: CK.slot.embers, spent: CK.slot.spent }); })()"))
@@ -2590,7 +2590,7 @@ class BoxBrowser(unittest.TestCase):
         until("CK.KN.swing === 1", 3)
         # one mistake costs one heart: a blow, and the thorns it threw you in; then the last safe ground again
         self.assertTrue(js("(() => { const k = CK.KN; CK.loadStage(0); k.hp = 5; k.hitT = 0; k.x0 = k.x; CK.hurtKnight(1, k.x + 9); CK.hazard(false); return k.hazT > 0; })()"))
-        time.sleep(0.8)
+        until("CK.KN.hazT <= 0 && CK.KN.ground", 8)
         hurt = json.loads(js("JSON.stringify({ hp: CK.KN.hp, back: Math.abs(CK.KN.x - CK.KN.x0) < 40, dead: CK.KN.dead })"))
         self.assertEqual(hurt, {"hp": 4, "back": True, "dead": False})
         # a knocked foe breaks off its thrust, and does you no harm by touch while it slides
