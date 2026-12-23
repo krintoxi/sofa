@@ -238,6 +238,19 @@ class WyrdMenus(unittest.TestCase):
         self.assertEqual(out[:3], [True, "finish", False])
         self.assertGreater(out[3], 2.4)                                      # (three blows' worth, less what a swing varies by)
 
+    def test_a_powers_body_comes_down_when_its_warning_does(self):
+        """Every lair's power, on the fuller look, through a move it warns of: drawn back until it lands, then down; it falls when
+        it's beaten; and no error in the graphics all the while."""
+        self.open("tv")
+        for fi in (2, 5, 8, 11, 14, 17):
+            out = self.p.value("""(async () => { const W = WY, frame = () => new Promise(r => requestAnimationFrame(r)); W.go(%d); for (let i = 0; i < 600 && !(W.W.fi === %d && W.G && W.G.foes.some(f => f.boss)); i++) await frame();
+              const b = W.G.foes.find(f => f.boss), H = W.H, says = () => b.shows ? b.shows.fam : b.moves ? b.moves.fam : null; H.x = b.x; H.z = b.z + 5; W.S.hpMax = H.hp = 1e7; H.inv = 1e9; let back = 0, late = 0, down = 0, seen = "", moves = new Set();
+              for (let i = 0; i < 1500 && !(back > 5 && down > 2); i++) { await frame(); H.hp = 1e7; if (b.st !== "move" || !(b.blow > 0.3) || b.move === "dive" || b.move === "charge") continue; moves.add(b.move); const s = String(says()); seen = s; if (b.t < b.blow - 0.05) { if (/^back/.test(s)) back++; } else if (b.t > b.blow + 0.05) { if (/^down/.test(s)) down++; else if (/^back/.test(s)) late++; } }
+              W.kill(b); for (let i = 0; i < 40; i++) await frame(); return { key: b.key, back, down, late, seen, dead: String(says()), moves: [...moves], gl: W.E.g3 ? W.E.g3.gl.getError() : -1 }; })()""" % (fi, fi))
+            self.assertGreater(out["back"], 5, out)
+            self.assertGreater(out["down"], 2, out)
+            self.assertEqual([out["late"], out["dead"], out["gl"]], [0, "dead", 0], out)
+
     def test_the_dock_opens_beside_the_play(self):
         self.open("tv")
         self.p.value(BAG)

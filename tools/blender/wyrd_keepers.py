@@ -13,6 +13,14 @@ X, Y, Z = (1, 0, 0), (0, 1, 0), (0, 0, 1)
 TAU = 2 * math.pi
 
 
+def grounded(m):
+    """nothing of it under the floor: what would be lies on it"""
+    for k, P in m.shapes.items():
+        for q in P:
+            q.y = max(q.y, 0.004) if k != "idle0" else q.y
+    return m
+
+
 # ---------------------------------------------------------------- the Devourer (and the Ironback, which is ridden)
 def beetle():
     """As tall as its horn: a shield over its shoulders, two wing cases over a back full of spores, jaws like sickles"""
@@ -97,7 +105,7 @@ def beetle():
     m.shape("open", pose(lambda s, i: (0, 0.1, -0.08), 1.0, 0.4, 0.18, body={"turn": [(X, 0.1)], "move": (0, -0.04, 0)}))
     m.shape("hurt", pose(lambda s, i: (0.15 * s, 0.12, -0.1), 0.35, 0.45, -0.2, body={"turn": [(Z, 0.12), (X, -0.1)], "move": (0, -0.03, -0.06)}))
     m.shape("dead", pose(lambda s, i: (0.25 * (1 - i), 0.62, -1.0), 0.55, 0.5, 0.42, body={"turn": [(Z, 0.2), (X, 0.05)], "move": (0, -0.2, 0)}))
-    return m
+    return grounded(m)
 
 
 # ---------------------------------------------------------------- the Drowned Wyrm
@@ -172,10 +180,7 @@ def wyrm():
     m.shape("spit", pose((0.2, 0.12, -0.05, -0.02), (0, 0, 0, 0), -0.12, 0.85, 0.3)); m.shape("sweep0", pose((0.75, 0.42, 0.1, -0.2), (0.35, 0.3, 0.3, 0.2), -0.5, 0.25, 0.2, turn=-1.5)); m.shape("sweep1", pose((0.82, 0.45, 0.1, -0.2), (-0.35, -0.3, -0.3, -0.2), -0.5, 0.3, 0.7, turn=1.5))
     m.shape("dive", pose((0.5, 0.75, 0.75, 0.55), (0, 0, 0, 0), 0.45, 0.06, 0.4, 0.06)); m.shape("hurt", pose((-0.25, -0.15, 0.1, 0.0), (0.2, 0.26, 0.2, 0.1), -0.25, 0.65, 0.5, 0.04))
     m.shape("dead", pose((0.98, 0.42, 0.14, -0.06), (0.2, 0.24, 0.12, 0.05), 0.02, 0.5, 0.0, 0.0, 0.8))
-    for k, P in m.shapes.items():                                      # (nothing of it under the floor: what would be lies on it)
-        for q in P:
-            q.y = max(q.y, 0.004) if k != "idle0" else q.y
-    return m
+    return grounded(m)
 
 
 # ---------------------------------------------------------------- the Furnace Golem and the Rust Colossus: a machine of
