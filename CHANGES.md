@@ -19,8 +19,10 @@ Sofa for Windows, the icon by the clock and the installer:
 - **Sharp on a laptop's screen.** Windows drew the icon and its menu for a 100% screen and stretched them on the 125%
   to 200% most laptops use. The menu and the installer are dark when Windows' apps are dark.
 - The icon says **Sofa is stopping** while it does, and every line of the menu has its own key.
-- **The installer says less and tells more.** Shorter pages, the library's box has a name for a screen reader, and a
-  folder where Sofa can't make its own is said at once, with where to choose another.
+- **The installer says less.** Shorter pages, and the library's box has a name for a screen reader.
+- **A library folder that can't be used is said on the page where it's chosen**, so another can be. The installer took
+  it, and Sofa then never started: it stops when it can't make the library's folders.
+- **A library drive that isn't connected is named.** Sofa can't start without it, and only said that it keeps stopping.
 
 ## 1.5.66 (2026-12-22)
 

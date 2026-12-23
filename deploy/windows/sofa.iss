@@ -190,6 +190,38 @@ begin
   FirewallPage.Values[0] := True;
 end;
 
+function CanMakeFolders(Dir: String): Boolean;
+var
+  probe: String;
+begin
+  // In Dir, or in the nearest folder above it that's there: a folder made and taken away again, so nothing is left
+  // when another place is chosen after all.
+  Result := False;
+  Dir := RemoveBackslashUnlessRoot(Dir);
+  while not DirExists(Dir) do
+  begin
+    if (Dir = '') or FileExists(Dir) or (ExtractFileDir(Dir) = Dir) then
+      Exit;
+    Dir := ExtractFileDir(Dir);
+  end;
+  probe := AddBackslash(Dir) + '.sofa-setup-check';
+  RemoveDir(probe);
+  Result := CreateDir(probe);
+  RemoveDir(probe);
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if (CurPageID = LibraryPage.ID) and not WizardSilent and not CanMakeFolders(LibraryPage.Values[0]) then
+  begin
+    MsgBox('Sofa can''t make its folders in ' + LibraryPage.Values[0] + '.' + #13#10#13#10 +
+           'Windows may not let you write there, or the drive may be full or gone. Choose another folder.',
+           mbError, MB_OK);
+    Result := False;
+  end;
+end;
+
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := (PageID = LibraryPage.ID) and not FirstInstall;
@@ -288,9 +320,9 @@ begin
     begin
       TrayCommand('--set-library "' + AddBackslash(library) + '."', True);            // (no \" at the end of D:\)
       if not DirExists(AddBackslash(library) + 'Inbox') and not WizardSilent then
-        MsgBox('Sofa couldn''t make its folders in ' + library + '. Windows may not let you write there, or the ' +
-               'drive may be full or gone. Sofa is installed all the same: choose another folder on its Server ' +
-               'page, under Storage.', mbError, MB_OK);
+        MsgBox('Sofa couldn''t make its folders in ' + library + ', so your library is in ' +
+               ExpandConstant('{%USERPROFILE}\Entertainment') + ' for now.' + #13#10#13#10 +
+               'Folders on other drives can be added on Sofa''s Server page, under Storage.', mbError, MB_OK);
     end;
     if not WizardIsTaskSelected('startup') then
       RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Sofa');

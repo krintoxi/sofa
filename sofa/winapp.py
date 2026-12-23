@@ -147,18 +147,32 @@ def open_append(path):
 
 def set_library(folder):
     """Right after the first install: the library's folders under `folder` (Shows, Movies, Music, ...), unless
-    Sofa has settings already (an update, or a reinstall that kept data\\). True if they were set."""
+    Sofa has settings already (an update, or a reinstall that kept data\\). True if they were set. Folders that can't be
+    made (a drive that's gone or full, a place Windows keeps closed) aren't written down: Sofa can't start without its
+    library's folders, so it keeps to its usual one, Entertainment in the person's own folder."""
     if os.path.exists(os.path.join(DATA, "config.json")) or not folder:
         return False
     from . import config
     folder = os.path.abspath(os.path.expanduser(folder))
     names = {"shows": "Shows", "movies": "Movies", "music": "Music", "musicvideos": "Music Videos", "inbox": "Inbox",
              "review": "Needs Review", "adult": "Adult", "originals": "Converted Originals"}
+    try:
+        for k in ("shows", "movies", "music", "musicvideos", "inbox"):
+            os.makedirs(os.path.join(folder, names[k]), exist_ok=True)
+    except OSError as exc:
+        log("couldn't make the library's folders in %s: %r" % (folder, exc))
+        return False
     config.load()
     config.update({k: os.path.join(folder, v) for k, v in names.items()})
-    for k in ("shows", "movies", "music", "musicvideos", "inbox"):
-        os.makedirs(config.path(k), exist_ok=True)
     return True
+
+
+def missing_drive():
+    """The library's folder when the drive it's on isn't there (unplugged, or a network folder that's away), else None:
+    the server doesn't start without it."""
+    folder = os.path.expanduser(settings().get("shows") or "")
+    drive = os.path.splitdrive(folder)[0]
+    return os.path.dirname(folder) if drive and not os.path.isdir(drive + os.sep) else None
 
 
 def inbox_folder():
@@ -870,7 +884,11 @@ class TrayApp:
                          "that way, right-click the Sofa icon: Restart Sofa.", warning=True)
         if state == "failing" and before != "failing":
             self.open_when_ready = False
-            if len(self.keeper.stops) >= self.keeper.give_up[0]:
+            gone = missing_drive()
+            if gone:
+                self.balloon("Sofa can't find your library", "Its drive isn't connected, so Sofa can't start. Connect it, "
+                             "then right-click the Sofa icon: Start Sofa. The library: %s" % gone, warning=True)
+            elif len(self.keeper.stops) >= self.keeper.give_up[0]:
                 self.balloon("Sofa keeps stopping", "It stopped five times in two minutes, so it's left stopped. "
                              "Right-click the Sofa icon: Open the log, or Start Sofa.", warning=True)
             else:
