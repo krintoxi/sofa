@@ -1180,8 +1180,8 @@ drawing itself (the last column): that is for the Pi's own line to say.
 `#fps` shows the frame rate, the look, the pace and the work a frame; `#tier=light|full|rich` and `#pace=60|30` hold
 them; `#slow=N`, `#demo` and `#test` work as in Low3D. Cinder Knight (made over, on an M4
 with a GPU): 0.5 ms a frame on the light look, 0.7 on full; as a stand-in Pi 3 it holds the light look at 60, none
-of 720 late, 4.1 ms of work a frame (8 to 12 at the 95th; the page before it 8 to 10, on the same computer the same day),
-4.87 screens filled in 63 calls (5.25 in 52). Its worst moments are the bosses: about 0.15 ms of script a frame on the
+of 720 late, 4.1 ms of work a frame, 8.1 at the 95th (the page before it 4.2 and 8, on the same computer the same day), 4.87
+screens filled in 64 calls (5.25 in 52). Its figures are drawn as it starts, about 0.13 s there: longer on a Pi 3, not timed on one. Its worst moments are the bosses: about 0.15 ms of script a frame on the
 light look, 0.5 at the 95th. A stage is painted as it loads, 3 to 9 ms there, behind the fade. Micro Drifters, racing by itself: 0.16 ms on the light look,
 0.25 ms on full and rich; with `#slow=20` it holds 60 on the light look, 3.6 ms of work a frame on a day track,
 5.6 ms in the night's storm (lamps and headlights in the light map) and 8.2 ms in the blizzard. A track is painted
