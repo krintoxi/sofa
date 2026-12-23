@@ -13,14 +13,17 @@ GitHub builds the card and makes the release by itself.
 
 **WYRD: creatures and people with real shape, and stone you can see the grain of.**
 
-- **Five creatures made anew**: the Cave Spider, the Glowbat, the Mosskin, the Mire Eel and the Drift Jelly, each shaped and
-  posed by us in Blender. Spiders walk on eight jointed legs, bats beat their wings, eels swim; they rear back before a blow,
-  strike, flinch, and fall over when they die.
+- **Eleven creatures made anew**, each shaped and posed by us in Blender: the Cave Spider, the Glowbat, the Mosskin, the Mire Eel,
+  the Drift Jelly, the Tomb Eye, the Gill Grub, the Lantern Eye, the Cog Drone, the Forge Salamander and the Ash Worm. Spiders walk
+  on eight jointed legs, bats beat their wings, eels swim, grubs inch along; they rear back before a blow, strike, flinch, and
+  fall over when they die. Pets and mounts of the same kinds have them too.
 - **People with bodies**: the delver, the folk of Hearthrim, Bonewalkers, the Drowned and the rest have shoulders, sleeves, a belt
   and a tunic, tall boots and round toes in place of boxes. What you wear still shows on them.
 - **Stone, lamps and shine.** Where there's room for it (a computer's graphics, a picture 720 lines tall or more), light is
   worked out for every point of the picture: flagstones have edges and grain, crystals, lamps, blows and spells light the walls
   round them, and wet floors shine. It's in Graphics, **Stone, lamps and shine**, and can be turned off.
+- **Halls with something in them**: broken rocks, arching ferns, coral, ribs in the dust, tall caps and black glass spikes, where
+  there were cones and flat leaves.
 - **Smooth ground under the Maw** on every machine, in place of flat facets, for no more work.
 - A Pi, and anything as slow, keeps the plain look and the light bodies, as they were. Phones and small pictures go without the
   new stone and lamps.
