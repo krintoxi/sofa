@@ -1813,7 +1813,7 @@ class Browser:
         """The mini player over the page in front (a web page, Sofa, an app, a game in the browser): a card at the top
         right with the cover, the track and its buttons, drawn by the box's own script in the page (home/inject.js),
         gone after a moment. `how`: secs, keys (the card takes the remote: left, right, OK, Back), did (the button just
-        pressed), look, lite, quiet (only tell the page's Sofa bar whether something plays). Not on Home, which shows
+        pressed), look, lite, quiet (only tell the page's Sofa bar whether something plays), shield (for the bar: on or off). Not on Home, which shows
         its own. True when the page drew it (or, quiet, when something plays)."""
         t = getattr(self, "front", None)
         tab = self.tabs.get(t) or {}
