@@ -21,8 +21,10 @@ GitHub builds the card and makes the release by itself.
   bomb and the shield, and a boss goes up a piece at a time. The shake and the light of an explosion show at last: the
   game asked for both and drew neither.
 - **The screen in pictures.** Your ship, its gun with a light for each level and the next one in the rack, ore, a bomb for
-  each you carry, a light for each wave. Player 2 has their own. The map and the shop have pictures too, and a ring
+  each you carry, a light for each wave (a new one blinks, where words used to lie across the fight). Player 2 has their own. The map and the shop have pictures too, and a ring
   under the ship shows the dash coming back.
+- Big rocks are round (they were cut off flat on one side), and a boss that's hit shows a lighter shade instead of flashing
+  white many times a second.
 - The bomb gets every foe near it (it used to miss the one after each it destroyed), and the shop says no when you can't pay.
 
 Saves and best scores are as they were.
