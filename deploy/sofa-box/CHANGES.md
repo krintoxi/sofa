@@ -25,7 +25,8 @@ they were.
 - **A mouse works.** On a computer, moving over a menu chooses and a click picks, in the eight games on Low2D; a click
   also turns Pair Up's cards, works Gloamwell's main menus and starts Neon Dodge and Sky Hop.
 - **Gloamwell: the faint words can be read** (2.1:1 against their background, now 4.6:1 or more), the first task and
-  the button names in the village have a shadow behind them, and the screen where you choose a class no longer writes
+  the button names in the village have a shadow behind them, the numbers on the health and wick bars a dark edge (white on
+  the wick's amber was 2.0:1), and the screen where you choose a class no longer writes
   one line over another. It now shows the level the third skill comes at, which used to be cut off.
 - **Less motion where it's asked for.** On a device set to reduce motion, the screen's shake is off to start with (and
   Ironmaw's head bob). A choice already made is kept. Halogen and Tidewing have a Camera shake option, which they

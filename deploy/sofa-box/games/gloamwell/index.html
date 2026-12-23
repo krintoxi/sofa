@@ -678,6 +678,8 @@ function textW(s, sc) {
 function stext(g, s, x, y, col, sc) { sc = sc || 1; if (!s) return x; const c = txImg(s, col, sc, true); g.drawImage(c, x, y - sc); return x + c.adv; }
 function ctext(g, s, cx, y, col, sc) { sc = sc || 1; if (!s) return cx; const c = txImg(s, col, sc, false), x = Math.round(cx - c.tw / 2); g.drawImage(c, x, y - sc); return x + c.adv; }
 function cstext(g, s, cx, y, col, sc) { sc = sc || 1; if (!s) return cx; const c = txImg(s, col, sc, true), x = Math.round(cx - c.tw / 2); g.drawImage(c, x, y - sc); return x + c.adv; }
+// a number on a bar: a dark line all round it, so it reads on the full part and on the empty one
+function btext(g, s, cx, y) { ctext(g, s, cx - 1, y, C_BLACK); ctext(g, s, cx + 1, y, C_BLACK); ctext(g, s, cx, y - 1, C_BLACK); ctext(g, s, cx, y + 1, C_BLACK); ctext(g, s, cx, y, C_W); }
 function rtext(g, s, rx, y, col) { if (!s) return rx; const c = txImg(s, col, 1, false); g.drawImage(c, rx - c.tw, y - 1); return rx - c.tw + c.adv; }
 function wrap(s, maxW) {
   const words = s.split(" "), out = []; let line = "";
@@ -5102,8 +5104,8 @@ function hudBars(side) {
   const p = hudPanel("A" + side, R ? VW - pw : 0, 0, pw, ph);
   if (p.redraw) {
     const bx = R ? VW - 106 : 6;
-    bar(bx, 6, 100, 9, P.hp / P.mhp, P.hurt > 0 || low ? "#ff6a5a" : "#c8303a", "#3a0f16"); ctext(ctx, H.hpS, bx + 50, 7, C_W);
-    bar(bx, 18, 100, 9, P.mp / P.mmp, "#e09a2a", "#3a2408"); ctext(ctx, H.mpS, bx + 50, 19, C_W);
+    bar(bx, 6, 100, 9, P.hp / P.mhp, P.hurt > 0 || low ? "#ff6a5a" : "#c8303a", "#3a0f16"); btext(ctx, H.hpS, bx + 50, 7);
+    bar(bx, 18, 100, 9, P.mp / P.mmp, "#e09a2a", "#3a2408"); btext(ctx, H.mpS, bx + 50, 19);
     bar(bx, 30, 100, 2, P.lvl >= MAXLVL ? 1 : P.xp / needXP(P.lvl), "#c79bff", "#241d2e");
     if (!R) {
       const lx = stext(ctx, H.lvS, 111, 7, side ? PLC[P.pi] : C_PURP); if (tp) stext(ctx, "+" + tp, lx + 4, 7, C_GOLD);
@@ -5639,7 +5641,7 @@ function questRow(q, x, y, w, sel) {
   text(ctx, questText(q), x + 24, y + 6, q.done ? C_GREEN : C_W);
   text(ctx, q.done ? "DONE: CLAIM IT AT THE BOARD" : (q.n > 1 ? q.c + " OF " + q.n : q.t === Q_FETCH ? "IT LIES NEAR THE STAIR DOWN" : "NOT YET"), x + 24, y + 18, q.done ? C_GOLD : C_GREY);
   text(ctx, "REWARD: " + q.g + " GOLD, " + q.x + " XP AND " + (q.t === Q_BOSS ? "A RARE OR SET PIECE" : "A " + RAR_N[q.rar] + " FIND"), x + 24, y + 30, C_PURP);
-  rtext(ctx, q.who ? "- " + q.who : "", x + w - 6, y + 6, C_DARK);
+  rtext(ctx, q.who ? "- " + q.who : "", x + w - 6, y + 6, C_GREY);
 }
 function drawTasks() {
   text(ctx, "TASKS", 24, 14, C_GOLD, 2);
