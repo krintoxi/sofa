@@ -9,12 +9,14 @@ import gc
 import hashlib
 import importlib.util
 import json
+import ntpath
 import os
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.request
@@ -330,6 +332,11 @@ class FirstRun(unittest.TestCase):
             self.assertEqual(config.get("shows"), os.path.join(media_dir, "Shows"))
             self.assertTrue(os.path.isdir(os.path.join(media_dir, "Inbox")))
             self.assertFalse(winapp.set_library(os.path.join(root, "Elsewhere")))     # settings there already: kept
+            os.remove(config.CONFIG_PATH)
+            with open(os.path.join(root, "a file"), "w"):
+                pass
+            self.assertFalse(winapp.set_library(os.path.join(root, "a file")))         # can't be made: the usual one stays
+            self.assertFalse(os.path.exists(config.CONFIG_PATH))
         config.load()                                                                  # (the tests' own settings back)
 
 
@@ -381,17 +388,145 @@ class TheHomeNetwork(unittest.TestCase):
         lines = winapp.menu_lines("running", ["10.0.2.15"], 8090, public)
         self.assertEqual(lines[0], (winapp.ID_STATE, "Sofa %s is running" % winapp.__version__))
         self.assertIn("this network as Public", lines[1][1])                # ("Network 2" is Windows' own name)
+        self.assertEqual(lines[1][0], winapp.ID_NETWORK)                    # (a line to click isn't grey)
+        self.assertEqual(winapp.menu_lines("failing", [], 8090)[0][0], winapp.ID_LOG)
         self.assertEqual(lines[2][0], winapp.ID_NETWORK)
         self.assertNotIn("http://", " ".join(label for _i, label in lines))
         self.assertIn("on this PC only", winapp.tip_text("running", ["10.0.2.15"], 8090, public))
         home = {"category": "Private", "name": "Home WiFi"}
         lines = winapp.menu_lines("running", ["192.168.1.20"], 8090, home)
-        self.assertEqual(lines[1], (winapp.ID_ADDRESS, "Phones and TVs at home: http://192.168.1.20:8090"))
+        self.assertEqual(lines[1], (winapp.ID_COPY, "&Copy the address for phones and TVs: http://192.168.1.20:8090"))
         self.assertNotIn(winapp.ID_NETWORK, [i for i, _label in lines])
         self.assertEqual(winapp.tip_text("running", ["192.168.1.20"], 8090, home), "Sofa is running at http://192.168.1.20:8090")
         self.assertEqual(winapp.tip_text("starting", ["192.168.1.20"], 8090, home), "Sofa is starting")
         self.assertIn("\u201cCaf\u00e9\u201d", winapp.network_words({"category": "Public", "name": "Caf\u00e9"}))
         self.assertEqual(len(winapp.menu_lines("running", [], 8090, None)), 1)                # (not known yet: no line)
+
+
+class TheIconsMenu(unittest.TestCase):
+    """What a click on the icon or its menu does: something is opened, or a notification says why not."""
+
+    def setUp(self):
+        self.said, self.opened, self.fail = [], [], False
+        with mock.patch.multiple(winapp.TrayApp, __init__=lambda app: None):
+            self.app = app = winapp.TrayApp()
+        app.keeper = winapp.Keeper(FakeServer)
+        app.hwnd, app.seen, app.shown_state, app.icon_added, app.started = None, None, None, True, time.time()
+        app.open_when_ready = app.welcome = False
+        app.answered, app.unanswered, app.looked_after, app.look_now = None, 0, None, threading.Event()
+        app.network, app.network_told, app.addresses = None, set(), ["192.168.1.20"]
+        app.balloon = lambda title, text, warning=False: self.said.append((title, text))
+        app.shown = []
+        app.update_icon = app.shown.append
+
+        def startfile(what):
+            if self.fail:
+                raise OSError("nothing opens it")
+            self.opened.append(what)
+        for patch in (mock.patch.object(os, "startfile", startfile, create=True), mock.patch.object(winapp, "log", lambda line: None)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def answers(self):
+        self.app.answered = self.app.keeper.server
+        self.app.tick()
+
+    def test_open_while_it_runs(self):
+        self.app.start_server()
+        self.answers()
+        self.app.command(winapp.ID_OPEN)
+        self.assertEqual(self.opened, ["http://localhost:%d/" % self.app.port()])
+        self.assertEqual(self.said, [])
+        self.fail = True                                                  # (no browser)
+        self.app.command(winapp.ID_OPEN)
+        self.assertIn("http://localhost:", self.said[0][1])
+
+    def test_open_while_its_stopped_starts_it_and_opens_when_its_ready(self):
+        self.app.command(winapp.ID_OPEN)
+        self.assertEqual((self.opened, self.app.keeper.state), ([], "starting"))         # (not a page that can't load)
+        self.assertEqual([title for title, _text in self.said], ["Sofa is starting"])
+        self.answers()
+        self.assertEqual(len(self.opened), 1)
+        self.app.tick()
+        self.assertEqual(len(self.opened), 1)                                            # (once)
+
+    def test_stopped_before_it_was_ready_it_doesnt_open_later(self):
+        self.app.command(winapp.ID_OPEN)
+        self.app.command(winapp.ID_TOGGLE)
+        self.assertIn("stopping", self.app.shown)                                        # (said while it stops)
+        self.app.command(winapp.ID_TOGGLE)
+        self.answers()
+        self.assertEqual(self.opened, [])
+
+    def test_open_while_it_doesnt_answer(self):
+        self.app.start_server()
+        self.answers()
+        self.app.unanswered = winapp.HUNG_AFTER
+        self.app.tick()
+        self.app.command(winapp.ID_OPEN)
+        self.assertEqual(self.opened, [])
+        self.assertEqual([title for title, _text in self.said], ["Sofa isn't answering"] * 2)
+
+    def test_a_start_that_fails_is_said_each_time(self):
+        def refuses():
+            raise OSError("blocked")
+        self.app.keeper.factory = refuses
+        for _ in range(2):
+            self.app.command(winapp.ID_TOGGLE)
+            self.app.tick()
+        self.assertEqual([title for title, _text in self.said], ["Sofa couldn't start"] * 2)
+
+    def test_a_library_on_a_drive_that_isnt_there_is_named(self):
+        self.app.keeper.state, self.app.keeper.stops = "failing", [1, 2, 3, 4, 5]
+        with mock.patch.object(winapp, "missing_drive", lambda: "E:\\Media"):
+            self.app.tick()
+        self.assertEqual(self.said[-1][0], "Sofa can't find your library")
+        self.assertIn("E:\\Media", self.said[-1][1])
+        with mock.patch.object(winapp, "settings", lambda: {"shows": "E:\\Media\\Shows"}), \
+                mock.patch.object(os.path, "splitdrive", ntpath.splitdrive), \
+                mock.patch.object(os.path, "dirname", ntpath.dirname):
+            for there, says in ((False, "E:\\Media"), (True, None)):
+                with mock.patch.object(os.path, "isdir", lambda _path: there):
+                    self.assertEqual(winapp.missing_drive(), says)
+
+    def test_an_inbox_on_a_drive_that_isnt_there(self):
+        self.fail = True
+        with mock.patch.object(winapp, "inbox_folder", lambda: "E:\\Media\\Inbox"), \
+                mock.patch.object(os, "makedirs", side_effect=OSError("no drive")):
+            self.app.command(winapp.ID_INBOX)
+        self.assertIn("E:\\Media\\Inbox", self.said[0][1])
+
+    def test_copying_the_address(self):
+        for copied, title in ((True, "Address copied"), (False, "Windows couldn't copy it")):
+            with mock.patch.object(winapp, "copy_text", lambda text, hwnd=None: copied):
+                self.app.command(winapp.ID_COPY)
+            self.assertEqual(self.said[-1][0], title)
+            self.assertIn("http://192.168.1.20:", self.said[-1][1])
+
+    def test_no_log_is_said_in_the_menu(self):
+        self.assertFalse(winapp.log_line(True, False)[0])
+        for kept in ((False, False), (False, True), (True, True)):       # (an old log can still be read)
+            self.assertTrue(winapp.log_line(*kept)[0])
+
+    def test_a_key_of_its_own_for_every_line(self):
+        import inspect
+        import re
+        fixed = re.findall(r'"([^"]*&[^"]*)"', inspect.getsource(winapp.TrayApp.menu)) + [winapp.log_line(False, True)[1]]
+        self.assertGreater(len(fixed), 6)
+        for network in ({"category": "Private", "name": "Home"}, {"category": "Public", "name": "R&D"}):
+            lines = [label for _i, label in winapp.menu_lines("running", ["192.168.1.20"], 8090, network)] + fixed
+            keys = [k.lower() for label in lines for k in re.findall(r"&(\w)", label.replace("&&", ""))]
+            keys.remove("t")                                             # (Stop and Start Sofa share T: one or the other)
+            self.assertEqual(len(keys), len(set(keys)), keys)
+
+    def test_words_fit_a_notification(self):
+        """Windows cuts a title at 63 characters and a text at 255."""
+        import inspect
+        import re
+        texts = re.findall(r'self\.(?:balloon|open_thing)\((.*?)\)\n', inspect.getsource(winapp.TrayApp), re.S)
+        self.assertGreater(len(texts), 10)
+        for call in texts:
+            self.assertLess(len("".join(re.findall(r'"([^"]*)"', call))), 230, call)
 
 
 class WhetherItAnswers(unittest.TestCase):
@@ -470,6 +605,14 @@ class TheInstallersPages(unittest.TestCase):
             self.assertNotRegex(text, r"(?<!&)&(?!&)", text)
         self.assertIn("Network && internet", pages)
 
+    def test_no_line_begins_with_a_character_code(self):
+        self.assertNotRegex(self.iss, r"(?m)^\s*#\d")                     # (Inno Setup takes it for a directive)
+
+    def test_the_library_box_has_a_name_and_a_failure_is_said(self):
+        self.assertNotIn("LibraryPage.Add('')", self.iss)                 # (a screen reader reads it)
+        self.assertIn("Sofa can''t make its folders in ", self.iss)       # (on the page, where another can be chosen)
+        self.assertIn("Sofa couldn''t make its folders in ", self.iss)    # (and after it, if the drive went meanwhile)
+
     def test_the_firewall_rules(self):
         """Private networks may reach Sofa; public ones may not, and Windows is told, so it doesn't ask about Python;
         rules for Sofa's Python that Windows made itself go first (a block wins over an allow) and on uninstall."""
@@ -501,7 +644,7 @@ class TheInstallersPages(unittest.TestCase):
                 head = f.read(30)
             self.assertEqual(head[:2], b"BM", name)
             self.assertEqual(struct.unpack("<iiHH", head[18:30]), size + (1, 24), name)
-            self.assertIn(name, self.iss)
+            self.assertEqual(self.iss.count(name), 2, name)                 # (light pages and dark ones)
 
 
 class WhatsSkippedOnWindows(unittest.TestCase):
@@ -686,6 +829,27 @@ class TheApp(unittest.TestCase):
         finally:
             if app.poll() is None:
                 app.kill()
+
+    def test_the_screens_own_scale(self):
+        code = ("from sofa import winapp; import ctypes; winapp.look_right(); winapp.fresh_menu_colours(); a = ctypes.c_int(-1); "
+                "ctypes.WinDLL('shcore').GetProcessDpiAwareness(None, ctypes.byref(a)); print(a.value)")
+        r = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, %r); %s" % (ROOT, code)],
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.stdout.strip(), "2", r.stderr)                 # (2: per monitor, not stretched)
+
+    def test_an_address_on_the_clipboard(self):
+        import ctypes
+        if not winapp.copy_text("http://192.168.1.20:8090"):
+            self.skipTest("no clipboard here")
+        u32, k32 = winapp._u32, winapp._k32
+        u32.GetClipboardData.restype = ctypes.c_void_p
+        self.assertTrue(u32.OpenClipboard(None))
+        try:
+            where = k32.GlobalLock(u32.GetClipboardData(winapp.CF_UNICODETEXT))
+            self.assertEqual(ctypes.wstring_at(where), "http://192.168.1.20:8090")
+            k32.GlobalUnlock(u32.GetClipboardData(winapp.CF_UNICODETEXT))
+        finally:
+            u32.CloseClipboard()
 
     def test_settings_apps_says_the_version_that_runs(self):
         import winreg
