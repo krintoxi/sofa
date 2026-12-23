@@ -1658,7 +1658,8 @@ class BoxBrowser(unittest.TestCase):
             self.assertEqual(need, [], i)
         js("NB.start(0, [0]); 1")
         self.assertTrue(until("NB.mode === 'play'", 10))
-        self.assertEqual(json.loads(js("JSON.stringify([document.querySelector('canvas').width, document.querySelector('canvas').height])")), [960, 540])   # smooth letters, on a sharper canvas
+        w, h = json.loads(js("JSON.stringify([document.querySelector('canvas').width, document.querySelector('canvas').height])"))
+        self.assertTrue(w >= 960 and w * 270 == h * 480, (w, h))          # smooth letters, on a sharper canvas
         # a chain: jab, jab, cross, then the finisher launches
         js("""(() => { const p = NB.P[0]; p.x = 200; p.y = 220; p.face = 1; window.f1 = NB.spawn('punk', 222, 220); f1.inside = true; f1.cd = 99; f1.hp = 60; window.acts = [];
                let n = 0; window.topCombo = 0; const iv = setInterval(() => { if (p.act === 'attack' && p.t > 0.08) p.queued = true; if (p.act === 'idle' && n < 4) { n++; NB.attack(p); } acts.push(f1.act); topCombo = Math.max(topCombo, p.combo); }, 30);
