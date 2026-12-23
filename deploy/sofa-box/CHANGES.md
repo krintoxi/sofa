@@ -38,7 +38,7 @@ bouncing, and your best height is still there.
   shakes at last (it was asked to before, and never did; Options turns it off).
 - **Back on the road sooner** after a fall, by about half a second, for everyone in the race.
 - **Your place jumps** when it changes, with an arrow for which way and a sound for one gained.
-- **Light on the road**, on boxes that can (a Pi 3 keeps the plain look; the box picks by how fast it draws). At night each
+- **Light on the road**, on boxes that can (the box picks by how fast it draws; a Pi 3 starts on the plain look). At night each
   car carries its own headlights, neon colours the ground under it, and brakes glow red. Rain dims the day and the wet
   road gives the lights back. At sundown the lamps are on. By day clouds drift over, and water and ice catch the light.
 - **Smoke and dust** are soft clouds now: grey from the tyres, gold from sand, white from snow.
@@ -61,8 +61,8 @@ Tracks, cars, bots, records and ghosts are as they were.
 - **Being seen and being caught are moments now.** The world stops for a blink, the controller shakes, the ! lands big;
   a guard's hand comes down on your shoulder before the menu does. Loot flies to you and its worth rises from it.
 - **A guard's doubt shows early**, filling a small bar, where it used to stay hidden until they were a third sure.
-- **Light that behaves like light**, on boxes that can (a Pi 4 or better, a PC, a phone; a Pi 3 keeps the plain look, and
-  the box picks by how fast it draws). Lamps are warm in the manor and cold in the tower, and the dark is blue. Walls,
+- **Light that behaves like light**, on boxes that can: the box picks by how fast it draws, and a Pi 3 starts on
+  the plain look. Lamps are warm in the manor and cold in the tower, and the dark is blue. Walls,
   doors and shelves throw shadows of their own shape. A guard's torch lights the floor it falls on and stops at what's in
   its way. Polished floors give people back faintly, and dust hangs in the lamplight. The guards see by the same rules as before.
 - Carpets have a border, and floors are shaded where they meet a wall.

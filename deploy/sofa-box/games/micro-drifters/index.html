@@ -903,7 +903,7 @@ function setMode(m) { mode = m; modeT = 0; }
 let P = [];                                         // the players: { pad, ci, col }
 let parts = null, puffs = null, light = null, GLOWS = null, CLOUDS = null, LIT = null;
 function onTier(G, t) { if (parts) { parts.k = t.parts; parts.cap = Math.min(parts.max, t.cap); } if (light) light.size(t.light); if (puffs) puffs.tier(t); }
-const inView = (x, y) => x > camX - 30 && x < camX + VW + 30 && y > camY - 30 && y < camY + VH + 30;
+const inView = (x, y, m = 30) => x > camX - m && x < camX + VW + m && y > camY - m && y < camY + VH + m;
 function sparks(x, y, n) { parts.emit(x, y, n, { c: [5, 7, 0], v: 90, life: 0.3, bright: 1 }); }
 function play(n, x, gain) {
   if (x == null) { synth.play(n); return; }
@@ -1244,7 +1244,7 @@ function shadeLight(g, cx, cy, A) {
     for (const b of R.boosts || []) L2.pool(q, b[0], b[1], null, 30, [80, 220, 255], A[1] * 0.7);
   });
   const q = LIT.begin(R.sh, cx, cy, A[0]);
-  for (const c of cars) if (!c.out && c.fall <= 0 && inView(c.x, c.y)) {
+  for (const c of cars) if (!c.out && c.fall <= 0 && inView(c.x, c.y, 96)) {   // (its beams reach in before it does)
     const f = frameOf(c.a), a = f / ANG * TAU, x = c.x + Math.cos(c.a) * 5, y = c.y + Math.sin(c.a) * 5 - c.z * 0.6, t = c.sheet.tails[f];
     const B = BEAMS[f] || (BEAMS[f] = L2.fan(0, 0, a, 0.44, 88, () => false, 0, 10));
     L2.pool(q, x, y, B, 88, A[3] || [255, 236, 190], A[2]); L2.pool(q, c.x, c.y, null, 14, A[3] || [255, 240, 220], A[2] * 0.6);
