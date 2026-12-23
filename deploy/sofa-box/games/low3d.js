@@ -2928,25 +2928,74 @@ Letters.prototype = {
   }
 };
 let LETTERS = null;
+// Smooth letters, for a game that wants a face of its own instead of the pixels: every letter drawn once from a font the
+// page has (or any it falls back to) onto the same sheet as the shapes, so writing is still one draw call. k means what
+// it does for the pixels (capitals 7 k high, now any k, not only whole ones), so a game's sums stay the same; small
+// letters are small, and figures are all as wide as each other, so a number that counts doesn't shiver.
+const SOFT_W = 512, SOFT_H = 256, SOFT_EM = 30, SOFT_LINE = 38, SOFT_BASE = 28;
+const SOFT_SIGN = { 16: "x", 17: "o", 18: "q", 19: "t", 20: "l", 21: "r", 22: "h", 23: "s", 24: ".", 25: "u", 26: "d", 27: "p", 28: "o" };   // (the pixel font's own signs, drawn as shapes)
+function SoftLetters(o) {
+  this.face = o.face || "system-ui, sans-serif"; this.weight = o.weight || 700;
+  this.font = this.weight + " " + SOFT_EM + "px " + this.face; this.at = new Int16Array(256).fill(-1); this.list = [];
+  const g = document.createElement("canvas").getContext("2d"); g.font = this.font;
+  const cap = g.measureText("H").actualBoundingBoxAscent || SOFT_EM * 0.7; this.unit = cap / 7;   // (the sheet's pixels to a k)
+  const chars = []; for (let c = 33; c < 127; c++) chars.push(c); for (const c in SOFT_SIGN) chars.push(+c);
+  let digit = 0; for (let c = 48; c < 58; c++) digit = Math.max(digit, g.measureText(String.fromCharCode(c)).width);
+  let x = 258, y = 0;                                // (the right half of the top, then the whole width under the shapes)
+  for (const c of chars) {
+    const sign = c < 32, adv = sign ? cap * (c === 24 ? 0.45 : 1.12) : c > 47 && c < 58 ? digit : g.measureText(String.fromCharCode(c)).width, w = Math.ceil(adv) + 4;
+    if (x + w > SOFT_W) { y += SOFT_LINE; x = y >= 128 ? 2 : 258; if (y > 113 && y < 128) { y = 130; x = 2; } }
+    if (y > 90 && y < 130 && x === 258) { y = 130; x = 2; }
+    this.at[c] = this.list.length; this.list.push({ c, u: x, v: y, w, adv: adv / this.unit, pad: !sign && c > 47 && c < 58 ? (digit - g.measureText(String.fromCharCode(c)).width) / 2 : 0 }); x += w + 1;
+  }
+  this.space = g.measureText(" ").width / this.unit; this.cap = cap;
+}
+SoftLetters.prototype = {
+  code(s, i) { const c = s.charCodeAt(i); return SPECIAL[c] || c < 256 && c || (c === 0x2019 ? 39 : c === 0x2013 || c === 0x2014 ? 45 : 63); },
+  width(s, k) { let w = 0; for (let i = 0; i < s.length; i++) { const n = this.at[this.code(s, i)]; w += n < 0 ? this.space : this.list[n].adv; } return w * (k || 1); },
+  ink(g) {
+    g.font = this.font; g.textBaseline = "alphabetic"; g.fillStyle = g.strokeStyle = "#fff"; g.lineCap = g.lineJoin = "round";
+    for (const q of this.list) {
+      if (q.c > 31) { g.fillText(String.fromCharCode(q.c), q.u + 2 + q.pad, q.v + SOFT_BASE); continue; }
+      const h = this.cap, r = h * 0.42, x = q.u + q.w / 2, y = q.v + SOFT_BASE - h / 2, sg = SOFT_SIGN[q.c]; g.lineWidth = h * 0.15; g.beginPath();
+      if (sg === "x") { g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x + r, y - r); g.lineTo(x - r, y + r); g.stroke(); }
+      else if (sg === "o") { g.arc(x, y, r, 0, TAU); g.stroke(); } else if (sg === "p") { g.arc(x, y, r, 0, TAU); g.fill(); } else if (sg === ".") { g.arc(x, y, h * 0.1, 0, TAU); g.fill(); }
+      else if (sg === "q") g.strokeRect(x - r, y - r, r * 2, r * 2);
+      else if (sg === "t") { g.moveTo(x, y - r); g.lineTo(x + r, y + r * 0.8); g.lineTo(x - r, y + r * 0.8); g.closePath(); g.stroke(); }
+      else if (sg === "l" || sg === "r") { const d = sg === "l" ? -1 : 1; g.moveTo(x - d * r * 0.6, y - r); g.lineTo(x + d * r * 0.8, y); g.lineTo(x - d * r * 0.6, y + r); g.closePath(); g.fill(); }
+      else if (sg === "u" || sg === "d") { const d = sg === "u" ? -1 : 1; g.moveTo(x, y - d * r); g.lineTo(x, y + d * r); g.moveTo(x - r * 0.7, y + d * r * 0.25); g.lineTo(x, y + d * r); g.lineTo(x + r * 0.7, y + d * r * 0.25); g.stroke(); }
+      else if (sg === "h") { g.moveTo(x, y + r); g.bezierCurveTo(x - r * 2, y - r * 0.2, x - r * 0.9, y - r * 1.6, x, y - r * 0.45); g.bezierCurveTo(x + r * 0.9, y - r * 1.6, x + r * 2, y - r * 0.2, x, y + r); g.fill(); }
+      else { for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, d = i & 1 ? r * 0.45 : r * 1.1; g[i ? "lineTo" : "moveTo"](x + Math.sin(a) * d, y - Math.cos(a) * d); } g.fill(); }
+    }
+  }
+};
 const UI_COLS = 42, UI_W = 256, UI_H = 128;        // the picture the letters and shapes are cut from: 6 × 8 cells, then shapes
-function UI() {
+// o: {face, weight}: smooth letters from that font (see SoftLetters); without it, the pixels
+function UI(o) {
   if (!LETTERS) LETTERS = new Letters();
+  this.look = o && o.face ? o : null; this.soft = null; this.sw = this.look ? SOFT_W : UI_W; this.sh = this.look ? SOFT_H : UI_H;
   this.L = LETTERS; this.cap = 512; this.q = new Float32Array(this.cap * 16); this.n = 0; this.w = 320; this.h = 180;
   this.mesh = null; this.handle = null; this.tex = null; this.dirty = false; this.g3 = null; this.tints = new Map(); this.atlas = null;
 }
 UI.prototype = {
   sheet() {                                          // the letters and a few shapes, white: made once
     if (this.atlas) return this.atlas;
-    const c = document.createElement("canvas"); c.width = UI_W; c.height = UI_H;
-    const g = c.getContext("2d"), L = this.L; g.fillStyle = "#fff";
-    for (let i = 0; i < L.rows.length; i++) for (let y = 0; y < 7; y++) for (let b = 0; b < 5; b++) if ((L.rows[i][y] >> (4 - b)) & 1) g.fillRect((i % UI_COLS) * 6 + b, ((i / UI_COLS) | 0) * 8 + y, 1, 1);
+    const fine = this.look && this.gl ? 2 : 1, c = document.createElement("canvas"); c.width = this.sw * fine; c.height = this.sh * fine;   // (smooth: twice as fine for a graphics chip)
+    const g = c.getContext("2d"), L = this.L; g.scale(fine, fine); g.fillStyle = "#fff";
+    if (this.look) this.letters().ink(g);
+    else for (let i = 0; i < L.rows.length; i++) for (let y = 0; y < 7; y++) for (let b = 0; b < 5; b++) if ((L.rows[i][y] >> (4 - b)) & 1) g.fillRect((i % UI_COLS) * 6 + b, ((i / UI_COLS) | 0) * 8 + y, 1, 1);
     g.fillRect(0, 40, 8, 8);                           // a block (bars, lines)
     g.beginPath(); g.arc(20, 48, 7.5, 0, TAU); g.fill();   // a disc, 16 across at 12 40
     g.beginPath(); g.moveTo(32, 55); g.lineTo(40, 41); g.lineTo(48, 55); g.lineTo(40, 51); g.closePath(); g.fill();   // an arrowhead, 16 across at 32 40
     g.beginPath(); g.arc(32, 96, 31.5, 0, TAU); g.fill();   // a big disc and a ring, 64 across at 0 64 and 64 64 (a touch screen's buttons)
     g.strokeStyle = "#fff"; g.lineWidth = 4; g.beginPath(); g.arc(96, 96, 29.5, 0, TAU); g.stroke();
+    const f = g.createLinearGradient(0, 64, 0, 128); f.addColorStop(0, "rgba(255,255,255,0)"); f.addColorStop(1, "#fff"); g.fillStyle = f; g.fillRect(130, 64, 8, 64);   // a fade, nothing at the top (fade())
+    const o = g.createRadialGradient(176, 96, 0, 176, 96, 31); o.addColorStop(0, "#fff"); o.addColorStop(0.5, "rgba(255,255,255,.4)"); o.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = o; g.fillRect(144, 64, 64, 64);   // and a glow (halo())
     return (this.atlas = c);
   },
+  letters() { return this.soft || (this.soft = new SoftLetters(this.look)); },
+  // the sheet made again (the page's font has come)
+  again() { this.soft = this.atlas = null; this.tints.clear(); if (this.g3 && this.g3.gl && this.tex) { this.g3.gl.deleteTexture(this.tex); this.g3.gl.deleteBuffer(this.buf); } this.g3 = null; this.dirty = true; },
   begin(w, h) { this.n = 0; this.base = 0; this.w = w; this.h = h; return this; },
   // what's in the list so far stays (a map's lines, a panel): rewind() goes back to here, to build the rest again
   hold() { this.base = this.n; return this; },
@@ -2964,19 +3013,44 @@ UI.prototype = {
     let dx = x1 - x0, dy = y1 - y0; const l = Math.sqrt(dx * dx + dy * dy) || 1; dx = dx / l * t / 2; dy = dy / l * t / 2;
     this.quad(x0 - dy, y0 + dx, x1 - dy, y1 + dx, x1 + dy, y1 - dx, x0 + dy, y0 - dx, 2, 42, 6, 46, col, a);
   },
-  disc(x, y, r, col, a) { this.quad(x - r, y - r, x + r, y - r, x + r, y + r, x - r, y + r, 12, 40, 28, 56, col, a); },
+  disc(x, y, r, col, a) { if (r > 8) this.quad(x - r, y - r, x + r, y - r, x + r, y + r, x - r, y + r, 0, 64, 64, 128, col, a); else this.quad(x - r, y - r, x + r, y - r, x + r, y + r, x - r, y + r, 12, 40, 28, 56, col, a); },
+  ring(x, y, r, col, a) { this.quad(x - r, y - r, x + r, y - r, x + r, y + r, x - r, y + r, 64, 64, 128, 128, col, a); },
+  halo(x, y, r, col, a) { this.quad(x - r, y - r, x + r, y - r, x + r, y + r, x - r, y + r, 144, 64, 208, 128, col, a); },
+  // a block that fades away to one side: up (0: solid at its foot), down (1), left (2: solid at its right), right (3)
+  fade(x, y, w, h, col, a, way) {
+    const X = x + w, Y = y + h;
+    if (!way) this.quad(x, y, X, y, X, Y, x, Y, 132, 65, 136, 127, col, a); else if (way === 1) this.quad(X, Y, x, Y, x, y, X, y, 132, 65, 136, 127, col, a);
+    else if (way === 2) this.quad(x, Y, x, y, X, y, X, Y, 132, 65, 136, 127, col, a); else this.quad(X, y, X, Y, x, Y, x, y, 132, 65, 136, 127, col, a);
+  },
+  // a block with round corners, r at each
+  panel(x, y, w, h, r, col, a) {
+    x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h); r = Math.min(Math.round(r), w >> 1, h >> 1); if (w <= 0 || h <= 0) return;
+    if (r < 1) { this.rect(x, y, w, h, col, a); return; }
+    const X = x + w, Y = y + h, l = x + r, R = X - r, t = y + r, b = Y - r;
+    this.quad(x, y, l, y, l, t, x, t, 0.5, 64.5, 32, 96, col, a); this.quad(R, y, X, y, X, t, R, t, 32, 64.5, 63.5, 96, col, a);
+    this.quad(R, b, X, b, X, Y, R, Y, 32, 96, 63.5, 127.5, col, a); this.quad(x, b, l, b, l, Y, x, Y, 0.5, 96, 32, 127.5, col, a);
+    if (R > l) { this.rect(l, y, R - l, r, col, a); this.rect(l, b, R - l, r, col, a); }
+    if (b > t) this.rect(x, t, w, b - t, col, a);
+  },
+  // part of a ring, r0 to r1 from its middle, from one angle to another (0: straight up, clockwise)
+  dial(x, y, r0, r1, from, to, col, a) {
+    const n = Math.ceil(Math.abs(to - from) / 0.2); if (n < 1) return; const st = (to - from) / n;
+    let s0 = Math.sin(from), c0 = -Math.cos(from);
+    for (let i = 1; i <= n; i++) { const s1 = Math.sin(from + st * i), c1 = -Math.cos(from + st * i); this.quad(x + s0 * r1, y + c0 * r1, x + s1 * r1, y + c1 * r1, x + s1 * r0, y + c1 * r0, x + s0 * r0, y + c0 * r0, 2, 42, 6, 46, col, a); s0 = s1; c0 = c1; }
+  },
   arrow(x, y, r, turn, col, a) {                     // an arrowhead pointing up, turned clockwise by turn
     const c = Math.cos(turn), s = Math.sin(turn), P = (px, py, k) => k ? x + (px * c - py * s) * r : y + (px * s + py * c) * r;
     this.quad(P(-1, -1, 1), P(-1, -1, 0), P(1, -1, 1), P(1, -1, 0), P(1, 1, 1), P(1, 1, 0), P(-1, 1, 1), P(-1, 1, 0), 32, 40, 48, 56, col, a);
   },
-  width(s, k) { return this.L.width(String(s), k); },
+  width(s, k) { return this.look ? this.letters().width(String(s), k) : this.L.width(String(s), k); },
   // the biggest whole k, k at most, at which a line is no wider than room (1 at the least): a line that's crisp on a
   // wide picture and still on the screen on a narrower one (a 4:3 tablet, a TV's 720 lines)
-  fit(s, k, room) { s = String(s); k = Math.max(1, Math.round(k || 1)); while (k > 1 && this.L.width(s, k) > room) k--; return k; },
+  fit(s, k, room) { s = String(s); if (this.look) { const w = this.width(s, k); return w > room ? k * room / w : k; } k = Math.max(1, Math.round(k || 1)); while (k > 1 && this.L.width(s, k) > room) k--; return k; },
   // a line of text, its top left at x y, each of the font's pixels k of the picture's (a whole number); align: 0 from
   // x, 0.5 centred on it, 1 ending at it; shade: a dark copy behind (a colour)
   text(s, x, y, k, col, a, align, shade) {
-    s = String(s); k = Math.max(1, Math.round(k || 1)); const L = this.L;
+    s = String(s); if (this.look) return this.write(s, x, y, k || 1, col, a == null ? 1 : a, align, shade);
+    k = Math.max(1, Math.round(k || 1)); const L = this.L;
     x = Math.round(align ? x - L.width(s, k) * align : x); y = Math.round(y);
     if (shade != null) this.text(s, x + Math.max(1, k >> 1), y + Math.max(1, k >> 1), k, shade, a);
     const al = a == null ? 1 : a;
@@ -2992,13 +3066,26 @@ UI.prototype = {
     }
     return x;
   },
+  write(s, x, y, k, col, a, align, shade) {          // (text(), in smooth letters)
+    const L = this.letters(), u = k / L.unit, top = (SOFT_BASE - L.cap) * u, tall = (SOFT_LINE - 1) * u; if (align) x -= L.width(s, k) * align;
+    x = Math.round(x); y = Math.round(y);
+    if (shade != null) this.write(s, x + Math.max(1, Math.round(k * 0.45)), y + Math.max(1, Math.round(k * 0.55)), k, shade, a * 0.8);
+    for (let i = 0; i < s.length; i++) {
+      const n = L.at[L.code(s, i)]; if (n < 0) { x += L.space * k; continue; }
+      const g = L.list[n], x0 = x - 2 * u, x1 = x0 + g.w * u, y0 = y - top, y1 = y0 + tall; this.room(); const q = this.q, o = this.n++ * 16;
+      q[o] = x0; q[o + 1] = y0; q[o + 2] = x1; q[o + 3] = y0; q[o + 4] = x1; q[o + 5] = y1; q[o + 6] = x0; q[o + 7] = y1;
+      q[o + 8] = g.u; q[o + 9] = g.v; q[o + 10] = g.u + g.w; q[o + 11] = g.v + SOFT_LINE - 1; q[o + 12] = col; q[o + 13] = a; q[o + 14] = 0; q[o + 15] = 0;
+      x += g.adv * k;
+    }
+    return x;
+  },
   end() { this.dirty = true; },
   // drawn: with WebGL one call (the list is sent again only when it changed), else through a 2D context
   show(g3, ctx) {
     if (!this.n) return;
     if (g3) {
       const gl = g3.gl;
-      if (this.g3 !== g3) { this.g3 = g3; this.tex = g3.picture(this.sheet(), { rgba: true, nearest: true }); this.buf = gl.createBuffer(); this.dirty = true; this.sent = 0; }
+      if (this.g3 !== g3) { this.g3 = g3; this.gl = true; this.atlas = null; this.tex = g3.picture(this.sheet(), this.look ? { rgba: true, mip: true } : { rgba: true, nearest: true }); this.buf = gl.createBuffer(); this.dirty = true; this.sent = 0; }
       const u = g3.use(g3.prog("ui"));
       if (g3.vao) g3.vao.bindVertexArrayOES(null);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); g3.curBuf = null;
@@ -3011,7 +3098,7 @@ UI.prototype = {
           for (let k = 0; k < 6; k++) {
             const c = ORD[k], vi = (i * 6 + k) * 5, bi = (i * 6 + k) * 20;
             f[vi] = q[o + c * 2]; f[vi + 1] = q[o + c * 2 + 1];
-            f[vi + 2] = (c === 0 || c === 3 ? q[o + 8] : q[o + 10]) / UI_W; f[vi + 3] = (c < 2 ? q[o + 9] : q[o + 11]) / UI_H;
+            f[vi + 2] = (c === 0 || c === 3 ? q[o + 8] : q[o + 10]) / this.sw; f[vi + 3] = (c < 2 ? q[o + 9] : q[o + 11]) / this.sh;
             b8[bi + 16] = r; b8[bi + 17] = gg; b8[bi + 18] = bb; b8[bi + 19] = a;
           }
         }
@@ -3031,8 +3118,9 @@ UI.prototype = {
       return;
     }
     if (!ctx) return;
+    if (this.gl) { this.gl = false; this.atlas = null; this.tints.clear(); }
     const q = this.q, sx = ctx.canvas.width / this.w, sy = ctx.canvas.height / this.h;
-    ctx.save(); ctx.setTransform(sx, 0, 0, sy, 0, 0); ctx.imageSmoothingEnabled = false;
+    ctx.save(); ctx.setTransform(sx, 0, 0, sy, 0, 0); ctx.imageSmoothingEnabled = !!this.look;
     for (let i = 0; i < this.n; i++) {
       const o = i * 16, col = q[o + 12], a = q[o + 13];
       ctx.globalAlpha = Math.max(0, Math.min(1, a));
@@ -3053,9 +3141,9 @@ UI.prototype = {
   tinted(col) {                                      // (2D) the sheet in a colour, kept
     let c = this.tints.get(col);
     if (!c) {
-      if (this.tints.size > 24) this.tints.clear();
-      c = document.createElement("canvas"); c.width = UI_W; c.height = UI_H;
-      const g = c.getContext("2d"); g.drawImage(this.sheet(), 0, 0); g.globalCompositeOperation = "source-in"; g.fillStyle = U.hex(col); g.fillRect(0, 0, UI_W, UI_H);
+      if (this.tints.size > (this.look ? 14 : 24)) this.tints.clear();
+      c = document.createElement("canvas"); c.width = this.sw; c.height = this.sh;
+      const g = c.getContext("2d"); g.drawImage(this.sheet(), 0, 0); g.globalCompositeOperation = "source-in"; g.fillStyle = U.hex(col); g.fillRect(0, 0, this.sw, this.sh);
       this.tints.set(col, c);
     }
     return c;
@@ -3143,7 +3231,7 @@ Confetti.prototype = {
 // comes in (for its sound). What it writes is big and dark-backed on purpose: it has to read from a sofa.
 function Banners(o) { this.list = []; this.gap = (o && o.gap) || 0.34; this.on = (o && o.on) || null; this.wait = 0; this.count = 0; }
 Banners.prototype = {
-  push(o) { this.list.push({ title: String(o.title || "").toUpperCase(), text: String(o.text || "").toUpperCase(), col: o.col == null ? 0xefe6d2 : o.col, hold: o.hold || 7, t: -this.wait, said: false, n: this.count++, em: o.emblem || null }); this.wait += this.gap; return this; },
+  push(o) { this.list.push({ title: String(o.title || ""), text: String(o.text || ""), col: o.col == null ? 0xefe6d2 : o.col, hold: o.hold || 7, t: -this.wait, said: false, n: this.count++, em: o.emblem || null }); this.wait += this.gap; return this; },
   get busy() { return this.list.length > 0; },
   clear() { this.list.length = 0; this.wait = 0; },
   step(dt) {
@@ -3162,12 +3250,13 @@ Banners.prototype = {
       const bh = (b.title ? 7 * kt + 3 * k : 0) + (b.text ? 7 * k + 3 * k : 0) + 3 * k, er = b.em ? Math.round((bh - 6 * k) / 2) : 0, ex = er ? er * 2 + pad : 0;
       const bw = Math.max(tw, xw) + pad * 2 + 3 * k + ex, inK = b.t < 0.22 ? b.t / 0.22 : 1, outK = b.t > b.hold ? Math.max(0, 1 - (b.t - b.hold) / 0.4) : 1, a = outK * (0.25 + 0.75 * inK);
       const x = Math.round((w - bw) / 2 + (1 - inK) * (1 - inK) * w * 0.3 - (1 - outK) * w * 0.12);
-      ui.rect(x, y, bw, bh, 0x0b0d10, 0.9 * a); ui.rect(x, y, 3 * k, bh, b.col, a); ui.rect(x + 3 * k, y + bh - k, bw - 3 * k, k, b.col, 0.5 * a);
+      if (ui.look) { ui.panel(x, y, bw, bh, 5 * k, 0x0b0d10, 0.84 * a); if (b.em) ui.halo(x + 3 * k + pad + er, y + bh / 2, er * 2, b.col, 0.3 * a); }
+      else { ui.rect(x, y, bw, bh, 0x0b0d10, 0.9 * a); ui.rect(x, y, 3 * k, bh, b.col, a); ui.rect(x + 3 * k, y + bh - k, bw - 3 * k, k, b.col, 0.5 * a); }
       let ty = y + 3 * k;
       if (b.em) b.em.draw(ui, x + 3 * k + pad + er, y + bh / 2, er, b.col, a);
       if (b.title) { ui.text(b.title, x + 3 * k + pad + ex, ty, kt, b.col, a); ty += 7 * kt + 3 * k; }
       if (b.text) ui.text(b.text, x + 3 * k + pad + ex, ty, k, 0xefe6d2, a);
-      if (b.t < 0.3) ui.rect(x, y, bw, bh, 0xffffff, (1 - b.t / 0.3) * 0.55);       // (it lands with a flash)
+      if (b.t < 0.3) ui.panel(x, y, bw, bh, ui.look ? 5 * k : 0, 0xffffff, (1 - b.t / 0.3) * 0.55);       // (it lands with a flash)
       y += Math.round((bh + 2 * k) * Math.min(1, inK * 1.4));
     }
   }
@@ -3213,7 +3302,9 @@ Emblem.prototype = {
   },
   svg(col, hi) {
     const n = v => Math.round(v * 1000) / 1000;
-    const path = q => { let d = ""; for (let o = 0; o < q.length; o += 8) { d += "M" + n(q[o]) + " " + n(-q[o + 1]); for (let k = 1; k < 4; k++) d += "L" + n(q[o + k * 2]) + " " + n(-q[o + k * 2 + 1]); d += "Z"; } return d; };
+    // (every part the same way round, or two that overlap would cut a hole in each other)
+    const path = q => { let d = ""; for (let o = 0; o < q.length; o += 8) { let area = 0; for (let k = 0; k < 4; k++) { const j = (k + 1) % 4; area += q[o + k * 2] * q[o + j * 2 + 1] - q[o + j * 2] * q[o + k * 2 + 1]; }
+      d += "M" + n(q[o]) + " " + n(-q[o + 1]); for (let i = 1; i < 4; i++) { const k = area < 0 ? i : 4 - i; d += "L" + n(q[o + k * 2]) + " " + n(-q[o + k * 2 + 1]); } d += "Z"; } return d; };
     return `<svg class="emblem" viewBox="-1 -1 2 2" aria-hidden="true"><path fill="${U.hex(col)}" d="${path(this.a)}"/>` + (this.b.length ? `<path fill="${U.hex(hi == null ? U.mix(col, 0xffffff, 0.6) : hi)}" d="${path(this.b)}"/>` : "") + "</svg>";
   }
 };
@@ -3744,6 +3835,7 @@ Slots.prototype = {
     if (!it) return `<div class="slot empty${tag}"><span class="k">${place ? U.esc(place[1]) : ""}</span></div>`;
     const s = o.show(it, !!place), pips = s.pips && s.pips.length ? Slots.pips(s.pips) : "";
     const style = s.col != null ? ` style="color:${U.hex(s.col)}${pips ? ";position:relative" : ""}"` : pips ? ` style="position:relative"` : "";
+    if (s.icon) return `<div class="slot pic${tag}"${style} aria-label="${U.esc(s.title)}">${s.icon.svg(s.col == null ? 0xefe6d2 : s.col)}${s.mark ? `<span class="up">${U.esc(s.mark)}</span>` : ""}${pips}</div>`;   // (icon: a picture in place of the words)
     return `<div class="slot${tag}"${style}><span class="k">${U.esc(s.kind || "")}</span>${U.esc(s.title)}${s.mark ? `<span class="up">${U.esc(s.mark)}</span>` : ""}${s.emblem ? s.emblem.svg(s.col == null ? 0xefe6d2 : s.col) : ""}${pips}</div>`;
   },
   render() {
@@ -3958,7 +4050,8 @@ function game(o) {
   // #demo: the game plays by itself (an attract mode that saves nothing and takes no controller), for the games
   // check (probe/), which reads window.SofaStats: whether it's ready and playing itself, the rung, the frame rate drawn
   E.demo = /demo/.test(H);
-  E.ui = new UI(); E.alpha = 0; E.div = 1;
+  E.ui = new UI(o.lettering); if (o.lettering && document.fonts && document.fonts.load) document.fonts.load((o.lettering.weight || 700) + " 30px " + o.lettering.face).then(() => E.ui.again(), () => { /* the page's next face */ });
+  E.alpha = 0; E.div = 1;
   window.SofaStats = {
     get ready() { return E.ready; },
     get tier() { return E.ready && E.gov ? (E.mode === "gl" ? "3D" : E.mode === "ray" ? "ray" : "2D") + " rung " + E.gov.rung + " of " + (E.gov.ladder.length - 1) : null; },
