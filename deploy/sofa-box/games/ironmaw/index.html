@@ -116,13 +116,13 @@ const L3 = window.Low3D, U = L3.U, TAU = U.TAU, clamp = U.clamp, lerp = U.lerp, 
 
 // ---------------------------------------------------------------- what's kept on the box
 const SAVE = "ironmaw";
-// (a device set to show less motion starts with the shake and the head bob off; Options turns them on)
-const CALM = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-function fresh() { return { v: 1, reached: 1, skill: 1, best: {}, opts: { turn: 6, look: 1, assist: 1, invert: 0, rumble: 1, bob: CALM ? 0 : 1, shake: CALM ? 0 : 1, music: 5, sound: 8, crisp: 1, cores: "auto",
+function fresh() { return { v: 1, reached: 1, skill: 1, best: {}, opts: { turn: 6, look: 1, assist: 1, invert: 0, rumble: 1, bob: 1, shake: 1, music: 5, sound: 8, crisp: 1, cores: "auto",
     // the picture: quality "auto" (the light set on a slow box, the full one on the rest), "light", "full", or "own" (what's set below)
     quality: "auto", lines: 0, rate: 0, glow: 1, lights: 1, debris: 2, marks: 2, weather: 2, vig: 1, fps: 0 } }; }
 let save = fresh();
-try { const j = JSON.parse(localStorage.getItem(SAVE) || "null"); if (j && j.v === 1) save = Object.assign(fresh(), j, { opts: Object.assign(fresh().opts, j.opts || {}) }); } catch (e) { /* a fresh start */ }
+// (a device set to show less motion starts with the shake and the head bob off; Options turns them on)
+if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) save.opts.bob = save.opts.shake = 0;
+try { const j = JSON.parse(localStorage.getItem(SAVE) || "null"); if (j && j.v === 1) save = Object.assign(fresh(), j, { opts: Object.assign(save.opts, j.opts || {}) }); } catch (e) { /* a fresh start */ }
 save.arena = Object.assign({ mode: 0, map: 0, bots: 4, skill: 1, limit: 1, time: 1, crews: 0 }, save.arena || {});   // (the arena's last settings)
 const DEMO = /(^|[#&-])demo\b/.test(location.hash);              // #demo: it plays itself, and keeps nothing
 function store() { if (DEMO) return; try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch (e) { /* full or blocked */ } }

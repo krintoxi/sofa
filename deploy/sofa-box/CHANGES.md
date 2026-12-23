@@ -9,6 +9,34 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.126
+
+**The Arcade's menus, measured: words you can read from the sofa, rows a finger can hit, and a mouse that works.**
+Fourteen games (WYRD has its own round), every menu and the picture in play, at a 1080p TV's size, a laptop's and a
+phone's both ways round. Each line of text was measured against the pixels behind it. The games' own looks are as
+they were.
+
+- **Nothing in Halogen, Tidewing and Ironmaw is written smaller than 23 px on a 1080p TV.** A race's card, the cars'
+  figures, "This box" and the notes under a level were 16 to 22 px. On a phone on its side the smallest was about
+  6 px and is 12.
+- **Menus on a phone have rows for a finger.** They were 17 to 25 px high; most are now 42 to 44. A long title menu
+  stands in two columns, and so do the options in the 3D games. What can't fit stays smaller: Pair Up's twelve boards
+  are 22 px a row.
+- **A mouse works.** On a computer, moving over a menu chooses and a click picks, in the eight games on Low2D; a click
+  also turns Pair Up's cards, works Gloamwell's main menus and starts Neon Dodge and Sky Hop.
+- **Gloamwell: the faint words can be read** (2.1:1 against their background, now 4.6:1 or more), the first task and
+  the button names in the village have a shadow behind them, and the screen where you choose a class no longer writes
+  one line over another. It now shows the level the third skill comes at, which used to be cut off.
+- **Less motion where it's asked for.** On a device set to reduce motion, the screen's shake is off to start with (and
+  Ironmaw's head bob). A choice already made is kept. Halogen and Tidewing have a Camera shake option, which they
+  lacked.
+- **On a touch screen the 3D games' menus no longer list a controller's buttons**, and the pause button no longer
+  covers a tab of Gloamwell's gear.
+
+Measured in Chrome on a Mac, not on a TV across a room, a Pi or a real phone. Held upright, a phone still shows the
+menus very small, and the line under the picture still asks for it to be turned.
+
+
 ## 1.1.122
 
 **The box's screens, measured: a ring on the app you're on, nothing written too small for a TV, and phone buttons a

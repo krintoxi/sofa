@@ -347,11 +347,11 @@ const INK = 0x0b0d10, BONE = 0xefe6d2, GREEN = 0x39ff88, PINK = 0xff2e88, MAP = 
 
 // ---------------------------------------------------------------- what's kept on the box (the engine keeps its tuning apart)
 const SAVE = "halogen";
-// (a device set to show less motion starts with the shake off; Options turns it on)
-const CALM = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-function fresh() { return { v: 1, car: "kernel", paint: 0, best: {}, opts: { picture: "auto", music: 6, sound: 8, camera: 0, units: 0, glow: 1, pixels: 1, shake: CALM ? 0 : 1 } }; }
+function fresh() { return { v: 1, car: "kernel", paint: 0, best: {}, opts: { picture: "auto", music: 6, sound: 8, camera: 0, units: 0, glow: 1, pixels: 1, shake: 1 } }; }
 let save = fresh();
-try { const j = JSON.parse(localStorage.getItem(SAVE) || "null"); if (j && j.v === 1) save = Object.assign(fresh(), j, { opts: Object.assign(fresh().opts, j.opts || {}) }); } catch (e) { /* a fresh start */ }
+// (a device set to show less motion starts with the shake off; Options turns it on)
+if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) save.opts.shake = 0;
+try { const j = JSON.parse(localStorage.getItem(SAVE) || "null"); if (j && j.v === 1) save = Object.assign(fresh(), j, { opts: Object.assign(save.opts, j.opts || {}) }); } catch (e) { /* a fresh start */ }
 function store() { if (E.demo) return; try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch (e) { /* full or blocked: the game still runs */ } }
 
 // ---------------------------------------------------------------- the hour: the sun just down in the west, the lamps on

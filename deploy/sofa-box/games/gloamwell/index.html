@@ -5379,7 +5379,7 @@ function drawClass() {
     for (let k = 0, yy = y + 112; k < 3; k++) {       // (each as tall as what it says)
       const sk = c.sk[k];
       ctx.drawImage(S.ic[sk.ic], x + 6, yy - 2); text(ctx, sk.label, x + 22, yy, k === 2 ? C_GREY : C_W);
-      if (k === 2) rtext(ctx, "LEVEL " + sk.lv, x + 139, yy, C_GOLD);
+      if (k === 2) rtext(ctx, "LV " + sk.lv, x + 139, yy, C_GOLD);
       for (let j = 0; j < sk.dl.length; j++) text(ctx, sk.dl[j], x + 22, yy + 10 + j * 8, C_GREY);
       yy += 13 + sk.dl.length * 8;
     }
