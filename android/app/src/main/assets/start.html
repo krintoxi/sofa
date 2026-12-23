@@ -2,23 +2,24 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sofa</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #0A0E1A; color: #F5F1E8; font: 20px/1.45 system-ui, sans-serif; }
+  html, body { margin: 0; height: 100%; background: #0D0D10; color: #F6F6F8; font: 20px/1.45 system-ui, sans-serif; }
   main { max-width: 760px; margin: 0 auto; padding: 56px 32px; }
   h1 { font-size: 46px; margin: 0 0 6px; letter-spacing: -0.02em; }
-  h1 b { color: #F4B740; }
-  p { color: #A7A9B4; margin: 0 0 18px; }
+  /* Sofa's word in Street, its look unless a person picks another: slanted capitals with a yellow shadow */
+  h1 b { display: inline-block; color: #FF2E88; text-shadow: 2px 2px 0 #E8FF3A; text-transform: uppercase; transform: skewX(-6deg); margin-right: 4px; }
+  p { color: #9C9CA8; margin: 0 0 18px; }
   .list { display: grid; gap: 12px; margin: 22px 0 30px; }
-  button, input { font: inherit; border-radius: 14px; border: 2px solid #6F7385; background: #151A28; color: #F5F1E8; padding: 16px 22px; text-align: left; }
-  input::placeholder { color: #A7A9B4; opacity: 1; }
-  /* The highlight, as on Sofa's TV pages: a line all round, away from the control, so a gold button has it too. */
-  button:focus, input:focus { outline: none; box-shadow: 0 0 0 4px #0A0E1A, 0 0 0 8px #F4B740; }
+  button, input { font: inherit; border-radius: 14px; border: 2px solid #74747F; background: #18181E; color: #F6F6F8; padding: 16px 22px; text-align: left; }
+  input::placeholder { color: #9C9CA8; opacity: 1; }
+  /* The highlight, as on Sofa's TV pages: a line all round, away from the control, so a pink button has it too. */
+  button:focus, input:focus { outline: none; box-shadow: 0 0 0 4px #0D0D10, 0 0 0 8px #FF2E88; }
   .row { display: flex; gap: 12px; }
   input { flex: 1; }
-  .connect { background: #F4B740; color: #1A1405; border-color: #F4B740; font-weight: 700; }
-  .problem { color: #FF8A8A; min-height: 1.4em; }
-  .spin { display: inline-block; width: 16px; height: 16px; border: 3px solid #2A3042; border-top-color: #F4B740; border-radius: 50%; animation: s 1s linear infinite; vertical-align: -2px; margin-right: 8px; }
+  .connect { background: #FF2E88; color: #FFFFFF; border-color: #FF2E88; font-weight: 700; }
+  .problem { color: #FF8A7A; min-height: 1.4em; }
+  .spin { display: inline-block; width: 16px; height: 16px; border: 3px solid #31313B; border-top-color: #FF2E88; border-radius: 50%; animation: s 1s linear infinite; vertical-align: -2px; margin-right: 8px; }
   @keyframes s { to { transform: rotate(360deg); } }
-  small { color: #A7A9B4; }
+  small { color: #9C9CA8; }
   @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 </style></head>
 <body><main>
