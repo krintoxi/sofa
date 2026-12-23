@@ -1871,8 +1871,8 @@ class BoxBrowser(unittest.TestCase):
         self.assertEqual(kept, [[[0, False], [0, False], [1, True]], "pause", "count", 1, True, 8, "title"])
         # put away and brought back, a run is counted once; a press in the count-in after a pause counts; the wreck stays gone
         away = json.loads(js("""(() => { ND.menu.hide(); ND.newRun(2); const S = ND.SAVE, was = [S.runs, S.shaves], out = []; ND.R.shaves = 5; dispatchEvent(new Event('pagehide')); out.push(S.runs - was[0], S.shaves - was[1]); ND.R.shaves = 7; dispatchEvent(new Event('pagehide'));
-               ND.pause(); ND.resume(); const take = ND.ctl.take; ND.ctl.take = b => b === 'right'; ND.update(1 / 60); ND.ctl.take = take; out.push(ND.mode, ND.R.lane); ND.crash(); out.push(S.runs - was[0], S.shaves - was[1]); ND.toTitle(); ND.menu.hide(); return JSON.stringify(out); })()"""))
-        self.assertEqual(away, [1, 5, "count", 2, 1, 7])
+               ND.pause(); ND.resume(); const take = ND.ctl.take; ND.ctl.take = b => b === 'right'; ND.update(1 / 60); ND.ctl.take = take; out.push(ND.mode, ND.R.lane); ND.crash(); out.push(S.runs - was[0], S.shaves - was[1], !!ND.R.dead); ND.toTitle(); out.push(!!ND.R.dead); ND.menu.hide(); return JSON.stringify(out); })()"""))
+        self.assertEqual(away, [1, 5, "count", 2, 1, 7, True, False])
         js("ND.menu.show('title'); 1")
         # a remote's arrows and OK: play, a lane, the pause (down), options and back out
         key = lambda k: js("(() => { const o = { key: '%s', code: '%s', bubbles: true }; dispatchEvent(new KeyboardEvent('keydown', o)); setTimeout(() => dispatchEvent(new KeyboardEvent('keyup', o)), 40); return 1; })()" % (k, k))

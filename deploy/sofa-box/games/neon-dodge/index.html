@@ -119,7 +119,7 @@ function hash(x, y) { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)
 function quad(g, a, b, c, d, e, f, h, i) { g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.lineTo(e, f); g.lineTo(h, i); g.fill(); }
 
 // ---------------------------------------------------------------- the road in perspective: z is beats away from the ship
-const HZ = 84, DEEP = 1.2, FALL = 130, NEAR = -0.36, PASS = -0.66, LX = [136, 240, 344], OFF = [-104, 0, 104];
+const HZ = 84, DEEP = 1.2, FALL = 130, NEAR = -0.36, PASS = -0.76, LX = [136, 240, 344], OFF = [-104, 0, 104];
 const sOf = z => DEEP / (z + DEEP);
 // one language of colour: yellow kills, pink is you, cyan is your charge, white is the smash, gold is your best
 const YEL = "#f2c14e", PINK = "#ff5a8a", CYAN = "#7ad8f0", GOLD = "#ffd27a";
@@ -364,7 +364,7 @@ function pilot() {
   const d = rd.way(R.beat, R.lane); if (d) turn(d);
 }
 function crash() {
-  mode = "crash"; modeT = 0; synth.stopSong(); bank(); G.stop(110); knock(0.8); play("crash", R.x); feel(1, 0.7, 380); R.burst = false; if (G.tier.extras && G.opts.shake) G.zoomOn(1.06, R.x, 210, 8);
+  R.dead = true; mode = "crash"; modeT = 0; synth.stopSong(); bank(); G.stop(110); knock(0.8); play("crash", R.x); feel(1, 0.7, 380); R.burst = false; if (G.tier.extras && G.opts.shake) G.zoomOn(1.06, R.x, 210, 8);
 }
 // a run kept, once: at the crash, or when it's left from the pause; and its time alone whenever the game may be closed
 function bank() { if (!R || R.kept) return; const n = score(); R.best = n > R.start; keepHi(n); tally(); R.kept = true; }
@@ -417,9 +417,9 @@ function car(g, z, len, lo, first) {
 }
 function blocks(g, past) {
   const rd = R.road, b = R.beat; for (let k = rd.n1 - 1; k >= rd.n0; k--) {
-    const i = k % MAXB, z = rd.b[i] - b; if (rd.st[i] || z > 8 || z < -1.95 || (z < -0.05) !== past) continue; const lo = OFF[rd.lane[i]], ghost = past && untouch() && rd.lane[i] === near(R.x); if (ghost) g.globalAlpha = 0.35;
+    const i = k % MAXB, z = rd.b[i] - b; if (rd.st[i] || z > 8 || z < -2 || (z < -0.05) !== past) continue; const lo = OFF[rd.lane[i]], ghost = past && untouch() && rd.lane[i] === near(R.x); if (ghost) g.globalAlpha = 0.35;
     if (z > 7.4) g.globalAlpha = (8 - z) / 0.6;
-    if (rd.car[i]) car(g, z, rd.len[i] / 4 - 0.06, lo, rd.car[i] === 1); else if (z > PASS) { const s = sOf(z); stamp(g, PIC.cube[rd.lane[i]], s, X(lo, s), Y(s)); }
+    if (rd.car[i]) car(g, z, rd.len[i] / 4 - 0.05, lo, rd.car[i] === 1); else if (z > PASS) { const s = sOf(z); stamp(g, PIC.cube[rd.lane[i]], s, X(lo, s), Y(s)); }
     g.globalAlpha = 1;
   }
 }
@@ -438,7 +438,7 @@ function draw(g) {
   if (!R) { px(g, 0, 0, VW, VH, "#05040d"); return; }
   if (mode === "play") tune();
   const T = G.tier, b = R.beat, w = RULES.worldAt(Math.max(0, b + NEAR)), lap = RULES.lapAt(Math.max(0, b + NEAR)), t = G.time, W = WORLDS[w], calm = !G.opts.shake; OY = G.oy; CX = 240 - (R.x - 240) * 0.05 + G.ox;
-  const rx = Math.round(CX) - 256, sx = Math.round(240 - (R.x - 240) * 0.02 + G.ox) - 256, hz = HZ + OY, at = nextDoor(b + NEAR + 0.01), far = at < 0 ? 99 : at - b;
+  const rx = Math.round(CX) - 256, sx = Math.round(240 - (R.x - 240) * 0.02 + G.ox) - 256, hz = HZ + OY, at = nextDoor(b + NEAR), far = at < 0 ? 99 : at - b;
   g.drawImage(PIC.sky[w], sx, hz - 92);
   // what moves in each sky
   if (w === 0) for (let k = 0; k < 12; k++) { const a = Math.sin(t * (1 + hash(k, 3) * 2) + k * 2); if (a > 0.2) px(g, (hash(k, 1) * VW) | 0, (hash(k, 2) * 56) | 0, 1, 1, "#ffffff"); }
@@ -463,7 +463,7 @@ function draw(g) {
   // the warning on the road before you: the next one in YOUR lane
   if (mode === "play" && !hot) { const i = R.road.next(b, R.lane), z = i < 0 ? 9 : R.road.b[i] - b; if (z < 2) { const close = z < 0.5, lo = OFF[R.lane]; g.fillStyle = close ? "#ff2a6d" : "#d83a4a"; g.globalAlpha = close ? 1 : 0.85; for (let k = 0; k < (close ? 2 : 1); k++) { const u = 0.42 + k * 0.4, a = sOf(u), m = sOf(u + 0.2), t2 = sOf(u + 0.36); quad(g, X(lo - 26, a), Y(a), X(lo, m), Y(m), X(lo, t2), Y(t2), X(lo - 26, m), Y(m)); quad(g, X(lo + 26, a), Y(a), X(lo, m), Y(m), X(lo, t2), Y(t2), X(lo + 26, m), Y(m)); } g.globalAlpha = 1; } }
   blocks(g, false);
-  if (mode !== "over" && (mode !== "crash" || modeT < 0.03)) ship(g, t, hot);
+  if (!R.dead || (mode === "crash" && modeT < 0.03)) ship(g, t, hot);
   blocks(g, true);
   puffs.draw(g, 0, 0); parts.draw(g, 0, 0, false); parts.draw(g, 0, 0, true);
   if (R.ring > 0) { const q = 1 - R.ring / 0.35; g.strokeStyle = "#ffffff"; g.globalAlpha = 1 - q; g.lineWidth = 3; g.beginPath(); g.ellipse(R.x, 212, 20 + q * 150, 8 + q * 60, 0, 0, TAU); g.stroke(); g.globalAlpha = 1; }
