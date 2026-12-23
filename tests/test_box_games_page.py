@@ -551,6 +551,21 @@ class GamesPageLight(GamesPage):
         self.assertLessEqual(max(pair), 2, "the row was drawn again when the focus moved: %s pieces" % pair)
         self.assertEqual(p.value("getComputedStyle(document.querySelector('#sptBg .spt-layer.on img') || document.body).animationName"), "none")
 
+    def test_a_little_less_room_draws_nothing_again(self):
+        """The room left on the box changes by a few MB all the time: the page stays as it is, until it's really changed."""
+        p = self.games(recent=[])
+        p.value("""(() => { const was = window.fetch; window.room = 40000; window.wob = 0; window.drawn = 0;
+            window.fetch = async (...a) => { const r = await was(...a); if (!String(a[0].url || a[0]).endsWith('/box/api/games')) return r; const j = await r.json(); j.free_mb = window.room + (++window.wob % 7); return new Response(JSON.stringify(j), { headers: { 'Content-Type': 'application/json' } }); };
+            return 1; })()""")
+        until = lambda expr, secs: any(p.value(expr) or time.sleep(0.2) for _ in range(int(secs * 5)))
+        self.assertTrue(until("window.wob >= 2", 15))                     # (the page has the first of these figures)
+        p.value("new MutationObserver(() => window.drawn++).observe(document.querySelector('#view'), { childList: true }); window.from = window.wob; 1")
+        self.assertTrue(until("window.wob >= window.from + 3", 20))
+        time.sleep(0.5)
+        self.assertEqual(p.value("window.drawn"), 0)
+        p.value("window.room = 30000; 1")
+        self.assertTrue(until("window.drawn > 0", 15), "a real change isn't shown")
+
     def test_a_press_draws_no_row_again_in_any_look(self):
         """Shelf and Index are the same cards laid out another way: the Pi 3's rule holds in each."""
         p = self.games(recent=[])
