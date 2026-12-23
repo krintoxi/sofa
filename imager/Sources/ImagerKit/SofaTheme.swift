@@ -20,6 +20,8 @@ public enum SofaTheme {
     public static let alert = 0xFF8A7A        // went wrong, will erase
     /// Hairlines: paper at this opacity.
     public static let lineOpacity = 0.09
+    /// How much of `mist` rings a control: enough for 3:1 against what's round it.
+    public static let controlLineOpacity = 0.7
 
     public static let displayFamily = "Bricolage Grotesque"
     public static let textFamily = "Instrument Sans"
