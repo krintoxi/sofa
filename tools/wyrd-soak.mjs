@@ -122,7 +122,7 @@ try {
   const look = async label => {
     for (let i = 0; i < 3; i++) { await c.send("HeapProfiler.collectGarbage"); await sleep(120); }
     const h = await c.send("Runtime.getHeapUsage"), m = Object.fromEntries((await c.send("Performance.getMetrics")).metrics.map(x => [x.name, x.value])), g = await ev("window.__gpu"), l = await ev(LISTS);
-    const r = { label, heap: h.usedSize / 1048576, backing: (h.backingStorageSize || 0) / 1048576, gpu: g.bytes / 1048576, buffers: g.buffers, textures: g.textures, elements: m.Nodes, listeners: m.JSEventListeners, ...l }; rows.push(r);
+    const r = { label, heap: h.usedSize / 1048576, backing: (h.backingStorageSize || 0) / 1048576, gpu: g.bytes / 1048576, buffers: g.buffers, loose: 0, textures: g.textures, elements: m.Nodes, listeners: m.JSEventListeners, ...l }; r.loose = r.buffers - (FLAT ? 0 : r.baked); rows.push(r);   // (loose: buffers that aren't a kept body's pose; those come and go with who's about)
     console.log(`${String(label).padEnd(9)} heap ${r.heap.toFixed(1).padStart(6)} + ${r.backing.toFixed(1).padStart(5)} MB  gpu ${r.gpu.toFixed(1).padStart(5)} MB in ${r.buffers} buffers, ${r.textures} textures  page ${r.elements} / ${r.listeners}  ` +
       `drops ${r.drops} foes ${r.foes} nodes ${r.nodes} blocks ${r.blocks} spent ${r.spent} bodies ${r.bodies} (${r.baked}) stash ${r.stash} save ${(r.save / 1024).toFixed(1)} KB  played ${(r.time / 60).toFixed(0)} min` + (r.errs.length ? "  ERRORS " + r.errs.slice(0, 2).join(" | ") : ""));
     return r; };
@@ -141,7 +141,7 @@ try {
   // the second half against the first: medians, so one round's odd moment isn't a trend. (In 2D each foe about has its
   // pictures, a canvas each: they come and go with who's met, some hundreds either way.)
   const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; }, w = rows.slice(Math.min(3, rows.length >> 2)), half = w.length >> 1, grew = [];
-  const LIMIT = { heap: 1.5, backing: 2, gpu: 1.5, buffers: 12, textures: 1, elements: FLAT ? 400 : 60, listeners: 4, drops: 12, foes: 40, nodes: 40, blocks: 40, bodies: 6, stash: 4, save: 2048 };
+  const LIMIT = { heap: 1.5, backing: 2, gpu: 1.5, loose: 6, textures: 1, elements: FLAT ? 400 : 60, listeners: 4, drops: 12, foes: 40, nodes: 40, blocks: 40, bodies: 6, stash: 4, save: 2048 };
   for (const k of Object.keys(LIMIT)) { const a = med(w.slice(0, half).map(r => r[k])), b = med(w.slice(half).map(r => r[k])), up = b - a; if (up > LIMIT[k]) grew.push(`${k} ${a.toFixed(1)} to ${b.toFixed(1)}`); }
   const errs = rows[rows.length - 1].errs;
   console.log(grew.length ? "still growing: " + grew.join(", ") : "nothing grows from the first half to the second"); if (errs.length) console.log("errors: " + errs.join(" | "));
