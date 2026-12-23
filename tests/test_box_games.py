@@ -2331,7 +2331,7 @@ out.xp = [R.salvageXp(0, 0), R.salvageXp(5, 3)];""")
         for part in ("if (setP && lvl >= WR.SET_DROP.lvl && (r === 2 || r === 3) && Math.random() < setP) makeSetPiece(it);",
                      "dropLoot(nd.x, nd.z, L + 1, k === 0 ? 1 : 0, true, WR.SET_DROP.chest)", "dropLoot(f.x, f.z, W.lvl + 2, k === 0 ? 2 : 1, true, WR.SET_DROP.power)",
                      "f.elite ? WR.SET_DROP.elite : WR.SET_DROP.foe",
-                     "if (it.a.length && it.r < 4 && !it.set) SHOP.push({ label: \"Reweave \"",          # (a set piece keeps its powers)
+                     "if (it.a.length && it.r < 4 && !it.set) { const o = { thread: th(2 + it.r)",          # (a set piece keeps its powers)
                      "thread: it.forged ? 0 : WR.salvageThread(it.r, !!it.set, it.tied | 0)", "it.tied = (it.tied | 0) + 1", "it.forged = 1", "D.thread += v.thread; keepGems(it); D.bag.splice(i, 1);",
                      "xp += WR.salvageXp(it.tier, it.r);", 'gainSkill("smith", xp, H.x, H.y + 2.4, H.z)',     # (the anvil teaches; the bag's own salvage doesn't)
                      "const COLUMN_H = [1.2, 1.6, 4, 6, 9];", "fxColumn(m, d.x, g0, d.z, hh,", "flat.sprite(shaftOf(col)", "flat.sprite(blobOf(col)",
