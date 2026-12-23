@@ -383,11 +383,20 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def private_page(self, msg, status=403):
-        page = ('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sofa</title>'
-                '<body style="background:#0A0E1A;color:#EDEFF6;font:17px/1.5 system-ui;display:grid;place-items:center;'
-                'min-height:90vh;margin:0;padding:24px;text-align:center"><div><h1 style="margin:0 0 8px">%s</h1>'
-                '<p>%s</p></div>' % (html.escape(config.get("name")), html.escape(msg)))
-        return self.send_body(page, "text/html; charset=utf-8", status)
+        return self.plain_page(config.get("name"), msg, status)
+
+    def plain_page(self, title, msg, status, button=None):
+        """A page of a few words, for someone the app isn't opened for. `button`: the words of a link to the app."""
+        page = ('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+                '<meta name="color-scheme" content="dark"><title>%s</title><link rel="icon" href="/client/icons/favicon-32.png">'
+                '<style>body{background:#0D0D10;color:#F6F6F8;font:17px/1.5 system-ui,sans-serif;display:grid;place-items:center;'
+                'min-height:100vh;min-height:100svh;margin:0;padding:24px;box-sizing:border-box;text-align:center}'
+                'main{max-width:34rem;min-width:0;overflow-wrap:anywhere}h1{margin:0 0 8px;line-height:1.15}p{margin:0}'
+                'a{display:inline-block;margin-top:24px;padding:12px 24px;border-radius:999px;background:#DE1A72;color:#fff;font-weight:700;text-decoration:none}'
+                'a:hover{background:#C71463}a:focus-visible{outline:3px solid #F6F6F8;outline-offset:3px}</style>'
+                '<main><h1>%s</h1><p>%s</p>%s</main></html>' % (
+                    html.escape(title), html.escape(title), html.escape(msg), '<a href="/">%s</a>' % html.escape(button) if button else ""))
+        return self.send_body(page, "text/html; charset=utf-8", status, headers={"Cache-Control": "no-store"})
 
     def need_user(self, admin=False):
         u = self.user()
@@ -490,6 +499,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.live_get(path)
         if path.startswith("/api/"):
             return self.api_get(path, qs)
+        if "text/html" in (self.headers.get("Accept") or ""):          # someone's browser, not an app
+            return self.plain_page("Nothing here", "This address isn't one of Sofa's pages.", 404, button="Open Sofa")
         self.send_body("Not found", status=404)
 
     def do_POST(self):
@@ -569,11 +580,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.guest_ok():
             msg = ("Guest access is switched off." if not config.get("guest_access")
                    else "Guest access works on the home Wi-Fi. Connect to it and scan the code again.")
-            page = ('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sofa</title>'
-                    '<body style="background:#0A0E1A;color:#EDEFF6;font:17px/1.5 system-ui;display:grid;place-items:center;'
-                    'min-height:90vh;margin:0;padding:24px;text-align:center"><div><h1 style="margin:0 0 8px">Sofa</h1>'
-                    '<p>%s</p></div>' % msg)
-            return self.send_body(page, "text/html; charset=utf-8", 403)
+            return self.plain_page("Sofa", msg, 403, button="Sign in instead")
         user = auth.guest_user()
         token = auth.start_session(user["id"], self.client_ip(), self.headers.get("User-Agent"))
         store.log("login", "A guest joined from %s" % self.client_ip())

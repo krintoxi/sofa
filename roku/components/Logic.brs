@@ -257,6 +257,19 @@ function colorOf(hex as dynamic, fallback as string) as string
     return fallback
 end function
 
+' The colour of words on `colour` ("0x3355AAFF"): the light or the dark one, whichever reads better.
+function inkOn(colour as string) as string
+    light = 0.2126 * lit(Val(Mid(colour, 3, 2), 16)) + 0.7152 * lit(Val(Mid(colour, 5, 2), 16)) + 0.0722 * lit(Val(Mid(colour, 7, 2), 16))
+    if light > 0.18 then return "0x0D0D10FF"       ' (where the two are equally readable)
+    return "0xF6F6F8FF"
+end function
+
+function lit(part as integer) as float
+    v = part / 255
+    if v <= 0.03928 then return v / 12.92
+    return ((v + 0.055) / 1.055) ^ 2.4
+end function
+
 ' The deep link Roku hands a channel ({contentId, mediaType}), as Sofa's: {id, kind}, or invalid.
 function deepLinkOf(args as dynamic) as dynamic
     if type(args) <> "roAssociativeArray" then return invalid
