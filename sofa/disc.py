@@ -1234,13 +1234,13 @@ def inbox_rip(entry, name, year=None, done=None, who="the Inbox"):
         try:
             _work(job, d, plan, who)
         finally:
-            with _lock:
-                _inbox.discard(os.path.abspath(entry))
-            if done:
+            if done:                                 # (still busy until its files are put away: else the Inbox takes it a second time)
                 try:
                     done(_public(job))
                 except Exception as exc:
                     store.log("error", "After saving a DVD from the Inbox: %s" % exc)
+            with _lock:
+                _inbox.discard(os.path.abspath(entry))
     threading.Thread(target=run, daemon=True, name="inbox-dvd").start()
     return _public(job)
 
