@@ -96,21 +96,33 @@ final class WindowTests: XCTestCase {
             return (hi + 0.05) / (lo + 0.05)
         }
         func over(_ a: C, _ b: C, _ o: Double) -> C {
-            (a.red * o + b.red * (1 - o), a.green * o + b.green * (1 - o), a.blue * o + b.blue * (1 - o))
+            func mix(_ x: Double, _ y: Double) -> Double { x * o + y * (1 - o) }
+            return (mix(a.red, b.red), mix(a.green, b.green), mix(a.blue, b.blue))
         }
         let ink = SofaTheme.rgb(SofaTheme.ink), slate = SofaTheme.rgb(SofaTheme.slate), slate2 = SofaTheme.rgb(SofaTheme.slate2)
         let slate3 = SofaTheme.rgb(SofaTheme.slate3), amber = SofaTheme.rgb(SofaTheme.amber), mist = SofaTheme.rgb(SofaTheme.mist)
+        let paper = SofaTheme.rgb(SofaTheme.paper), alert = SofaTheme.rgb(SofaTheme.alert)
         // The room's two glows, where they're strongest.
-        let rooms = [ink, over(amber, ink, 0.16), over(slate3, ink, 0.55)]
-        for (name, words, grounds) in [("mist", SofaTheme.mist, rooms + [slate, slate2]), ("soft", SofaTheme.soft, rooms + [slate, slate2, slate3]),
-                                       ("paper", SofaTheme.paper, rooms + [slate, slate2, slate3]), ("alert", SofaTheme.alert, rooms + [slate]),
-                                       ("amber", SofaTheme.amber, rooms + [slate, slate2, slate3]), ("green", SofaTheme.green, [slate]),
-                                       ("amberInk", SofaTheme.amberInk, [amber, SofaTheme.rgb(SofaTheme.amberHi)]), ("ink", SofaTheme.ink, [SofaTheme.rgb(SofaTheme.alert)])] {
+        let rooms: [C] = [ink, over(amber, ink, 0.16), over(slate3, ink, 0.55)]
+        // One line each, with its type said: older compilers give up on one long list of them.
+        func readable(_ name: String, _ words: Int, on grounds: [C]) {
             for g in grounds { XCTAssertGreaterThanOrEqual(contrast(SofaTheme.rgb(words), g), 4.5, "\(name) on \(g)") }
         }
+        let panels: [C] = [slate, slate2]
+        let all: [C] = rooms + panels + [slate3]
+        readable("mist", SofaTheme.mist, on: rooms + panels)
+        readable("soft", SofaTheme.soft, on: all)
+        readable("paper", SofaTheme.paper, on: all)
+        readable("alert", SofaTheme.alert, on: rooms + [slate])
+        readable("amber", SofaTheme.amber, on: all)
+        readable("green", SofaTheme.green, on: [slate])
+        readable("amberInk", SofaTheme.amberInk, on: [amber, SofaTheme.rgb(SofaTheme.amberHi)])
+        readable("ink", SofaTheme.ink, on: [alert])
         for room in rooms {
-            for fill in [slate2, over(SofaTheme.rgb(SofaTheme.paper), room, 0.12)] {
-                XCTAssertGreaterThanOrEqual(contrast(over(mist, fill, SofaTheme.controlLineOpacity), room), 3, "a control's outline on \(room)")
+            let fills: [C] = [slate2, over(paper, room, 0.12)]
+            for fill in fills {
+                let outline: C = over(mist, fill, SofaTheme.controlLineOpacity)
+                XCTAssertGreaterThanOrEqual(contrast(outline, room), 3, "a control's outline on \(room)")
             }
         }
         XCTAssertGreaterThanOrEqual(contrast(mist, slate), 3, "a disk's empty circle")
