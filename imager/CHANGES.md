@@ -25,7 +25,12 @@ here. Until 0.3.0 its changes were written up with Sofa Box OS's, in `deploy/sof
   file is kept a week, for burning another. Old ones are cleared when the app opens.
 - **A long-run check**, for a Mac and for Linux: `SOFA_IMAGER_LONG_RUN=30 swift test --filter LongRunTests` writes 256 MB
   thirty times and downloads 300 files, and fails if memory grows.
-@@PROVEN@@
+- **Tried in a virtual PC** (Ubuntu 24.04 on Arm, QEMU, 2026-12-23), with the program GitHub built: an image written to a
+  USB stick and to an SD card in a slot, both read back right by other tools; Debian 13.8.0 downloaded and written; every
+  refusal, with the stick's contents untouched; a stick mounted where a desktop puts it, unmounted and written; nobody
+  could mount it meanwhile; Ctrl-C left it blank; no file or process stayed behind; 27 MB of memory at most.
+  `scripts/try-linux-write.sh` does it again (30 checks), and refuses to run anywhere but in a QEMU machine. It found one
+  fault, fixed here: Linux locks a stick in while it's open, so it wasn't ejected.
 - **What hasn't run**: a real stick or card on Linux. On Windows `edgeflash` still only reads. The Linux and Windows
   programs aren't published yet.
 
