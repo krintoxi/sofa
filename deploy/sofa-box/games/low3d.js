@@ -2930,7 +2930,8 @@ Letters.prototype = {
 let LETTERS = null;
 // Smooth letters, for a game that wants a face of its own instead of the pixels: every letter drawn once from a font the
 // page has (or any it falls back to) onto the same sheet as the shapes, so writing is still one draw call. k means what
-// it does for the pixels (capitals 7 k high, now any k, not only whole ones), so a game's sums stay the same; small
+// it does for the pixels (capitals 7 k high, now any k, not only whole ones), so a game's sums stay the same.
+// (Under 480 lines a small letter is a smudge however it's drawn: there the pixels write, as they do without it.) Small
 // letters are small, and figures are all as wide as each other, so a number that counts doesn't shiver.
 const SOFT_W = 512, SOFT_H = 256, SOFT_EM = 30, SOFT_LINE = 38, SOFT_BASE = 28;
 const SOFT_SIGN = { 16: "x", 17: "o", 18: "q", 19: "t", 20: "l", 21: "r", 22: "h", 23: "s", 24: ".", 25: "u", 26: "d", 27: "p", 28: "o" };   // (the pixel font's own signs, drawn as shapes)
@@ -2983,7 +2984,7 @@ UI.prototype = {
     const fine = this.look && this.gl ? 2 : 1, c = document.createElement("canvas"); c.width = this.sw * fine; c.height = this.sh * fine;   // (smooth: twice as fine for a graphics chip)
     const g = c.getContext("2d"), L = this.L; g.scale(fine, fine); g.fillStyle = "#fff";
     if (this.look) this.letters().ink(g);
-    else for (let i = 0; i < L.rows.length; i++) for (let y = 0; y < 7; y++) for (let b = 0; b < 5; b++) if ((L.rows[i][y] >> (4 - b)) & 1) g.fillRect((i % UI_COLS) * 6 + b, ((i / UI_COLS) | 0) * 8 + y, 1, 1);
+    for (let i = 0; i < L.rows.length; i++) for (let y = 0; y < 7; y++) for (let b = 0; b < 5; b++) if ((L.rows[i][y] >> (4 - b)) & 1) g.fillRect((i % UI_COLS) * 6 + b, ((i / UI_COLS) | 0) * 8 + y, 1, 1);
     g.fillRect(0, 40, 8, 8);                           // a block (bars, lines)
     g.beginPath(); g.arc(20, 48, 7.5, 0, TAU); g.fill();   // a disc, 16 across at 12 40
     g.beginPath(); g.moveTo(32, 55); g.lineTo(40, 41); g.lineTo(48, 55); g.lineTo(40, 51); g.closePath(); g.fill();   // an arrowhead, 16 across at 32 40
@@ -2996,7 +2997,7 @@ UI.prototype = {
   letters() { return this.soft || (this.soft = new SoftLetters(this.look)); },
   // the sheet made again (the page's font has come)
   again() { this.soft = this.atlas = null; this.tints.clear(); if (this.g3 && this.g3.gl && this.tex) { this.g3.gl.deleteTexture(this.tex); this.g3.gl.deleteBuffer(this.buf); } this.g3 = null; this.dirty = true; },
-  begin(w, h) { this.n = 0; this.base = 0; this.w = w; this.h = h; return this; },
+  begin(w, h) { this.fine = !!this.look && h >= 480; this.n = 0; this.base = 0; this.w = w; this.h = h; return this; },
   // what's in the list so far stays (a map's lines, a panel): rewind() goes back to here, to build the rest again
   hold() { this.base = this.n; return this; },
   rewind() { this.n = this.base || 0; return this; },
@@ -3042,14 +3043,14 @@ UI.prototype = {
     const c = Math.cos(turn), s = Math.sin(turn), P = (px, py, k) => k ? x + (px * c - py * s) * r : y + (px * s + py * c) * r;
     this.quad(P(-1, -1, 1), P(-1, -1, 0), P(1, -1, 1), P(1, -1, 0), P(1, 1, 1), P(1, 1, 0), P(-1, 1, 1), P(-1, 1, 0), 32, 40, 48, 56, col, a);
   },
-  width(s, k) { return this.look ? this.letters().width(String(s), k) : this.L.width(String(s), k); },
+  width(s, k) { return this.fine ? this.letters().width(String(s), k) : this.L.width(String(s), k); },
   // the biggest whole k, k at most, at which a line is no wider than room (1 at the least): a line that's crisp on a
   // wide picture and still on the screen on a narrower one (a 4:3 tablet, a TV's 720 lines)
-  fit(s, k, room) { s = String(s); if (this.look) { const w = this.width(s, k); return w > room ? k * room / w : k; } k = Math.max(1, Math.round(k || 1)); while (k > 1 && this.L.width(s, k) > room) k--; return k; },
+  fit(s, k, room) { s = String(s); if (this.fine) { const w = this.width(s, k); return w > room ? k * room / w : k; } k = Math.max(1, Math.round(k || 1)); while (k > 1 && this.L.width(s, k) > room) k--; return k; },
   // a line of text, its top left at x y, each of the font's pixels k of the picture's (a whole number); align: 0 from
   // x, 0.5 centred on it, 1 ending at it; shade: a dark copy behind (a colour)
   text(s, x, y, k, col, a, align, shade) {
-    s = String(s); if (this.look) return this.write(s, x, y, k || 1, col, a == null ? 1 : a, align, shade);
+    s = String(s); if (this.fine) return this.write(s, x, y, k || 1, col, a == null ? 1 : a, align, shade);
     k = Math.max(1, Math.round(k || 1)); const L = this.L;
     x = Math.round(align ? x - L.width(s, k) * align : x); y = Math.round(y);
     if (shade != null) this.text(s, x + Math.max(1, k >> 1), y + Math.max(1, k >> 1), k, shade, a);
@@ -3120,7 +3121,7 @@ UI.prototype = {
     if (!ctx) return;
     if (this.gl) { this.gl = false; this.atlas = null; this.tints.clear(); }
     const q = this.q, sx = ctx.canvas.width / this.w, sy = ctx.canvas.height / this.h;
-    ctx.save(); ctx.setTransform(sx, 0, 0, sy, 0, 0); ctx.imageSmoothingEnabled = !!this.look;
+    ctx.save(); ctx.setTransform(sx, 0, 0, sy, 0, 0); ctx.imageSmoothingEnabled = !!this.fine;
     for (let i = 0; i < this.n; i++) {
       const o = i * 16, col = q[o + 12], a = q[o + 13];
       ctx.globalAlpha = Math.max(0, Math.min(1, a));

@@ -769,7 +769,8 @@ below).
 **Smooth letters.** `L3.game({ lettering: { face: '"My Face", system-ui, sans-serif', weight: 700 } })` writes everything on
 the picture in that font instead of the 5×7 pixels: each letter is drawn once onto the UI's own sheet (512×256, twice as fine
 with WebGL), so it's still one draw call. `k` means the same (capitals 7 k high) and needn't be whole; small letters stay small;
-figures are all as wide as each other. The sheet is made again when the page's font has loaded. Shapes, with either lettering:
+figures are all as wide as each other. Under 480 lines the pixels write instead: a small letter there
+is a smudge however it's drawn. The sheet is made again when the page's font has loaded. Shapes, with either lettering:
 `panel(x, y, w, h, r, col, a)` round corners, `ring`, `dial(x, y, r0, r1, from, to, col, a)` part of a ring (0 is straight up,
 clockwise: a cooldown, a level), `fade(x, y, w, h, col, a, way)` and `halo(x, y, r, col, a)`. WYRD's HUD uses them all.
 

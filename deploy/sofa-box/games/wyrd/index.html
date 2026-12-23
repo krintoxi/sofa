@@ -94,7 +94,7 @@
   #skills .item b { display: block; font-size: calc(var(--u) * 3.4); line-height: 1.1; }
   .about svg.emblem { display: none; }
   #create { align-items: flex-start; padding-left: calc(var(--u) * 9); }
-  #create .menu { min-width: calc(var(--u) * 72); }
+  #create .menu { min-width: calc(var(--u) * 62); } #create .item.row { min-width: 0; }
   #create .tag { text-align: left; max-width: calc(var(--u) * 72); }
   /* the right button's menu, at the pointer (Low3D Popup) */
   .pop { position: absolute; z-index: 5; min-width: calc(var(--u) * 30); background: rgba(16, 20, 30, .95); border-radius: calc(var(--u) * 1.4); overflow: hidden; font-size: calc(var(--u) * 2.2);  }
@@ -3721,10 +3721,10 @@ function hudAct(ui, x, y, r, em, key, k, ready, col, flash, u) {
   if (key) { const kw = Math.max(ui.width(key, 0.62 * u) + 5 * u, 9 * u); ui.panel(x - kw / 2, y + r - 3.5 * u, kw, 8.5 * u, 4.2 * u, BONE, 0.95); ui.text(key, x, y + r - 1.4 * u, 0.62 * u, INK, 1, 0.5); }
 }
 function drawHUD(now) {
-  const ui = E.ui, [w, h] = E.size(), thumbs = !!(window.SofaPad && window.SofaPad.touch && window.SofaPad.touch.on), u = h / (thumbs ? 210 : 270), S1 = Math.max(1, Math.round(u)), M = Math.round(8 * u), t = G.t;
+  const ui = E.ui, [w, h] = E.size(), thumbs = !!(window.SofaPad && window.SofaPad.touch && window.SofaPad.touch.on), u = h / (thumbs ? 210 : h < 480 ? 205 : 270), S1 = Math.max(1, Math.round(u)), M = Math.round(8 * u), t = G.t;
   ui.begin(w, h);
   if (SHOW && !SHOW.hud) { ui.end(); return; }
-  if (menu.at) { if (menu.at !== "create") { ui.rect(0, 0, w, h, GLASS, menu.at === "title" ? 0.12 : menu.at === "pause" || menu.at === "fallen" ? 0.5 : 0.8); if (menu.at === "title") ui.fade(0, 0, w * 0.75, h, GLASS, 0.85, 3); } ui.end(); return; }
+  if (menu.at) { if (menu.at === "create") ui.fade(0, 0, w * 0.7, h, GLASS, 0.85, 3); else { ui.rect(0, 0, w, h, GLASS, menu.at === "title" ? 0.12 : menu.at === "pause" || menu.at === "fallen" ? 0.5 : 0.8); if (menu.at === "title") ui.fade(0, 0, w * 0.75, h, GLASS, 0.85, 3); } ui.end(); return; }
   if (fadeT > 0 || fadeIn > 0) ui.rect(0, 0, w, h, GLASS, fadeT > 0 ? 1 - fadeT / 0.35 : fadeIn / 0.5);
   if (E.demo && !H) { ui.end(); return; }
   hudWords();
@@ -3760,7 +3760,7 @@ function drawHUD(now) {
   ui.disc(mcx, mcy, mr + 1.5 * u, GLASS, 0.66); ui.ring(mcx, mcy, mr + 1.5 * u, BONE, 0.28);
   // (no closures and whole numbers only in these loops: the open world has hundreds of things round the delver, and a
   // number with a fraction handed to a function is made anew each time)
-  const sc = mw / (W.kind === "town" ? 84 : Math.max(W.rx, W.rz) * 2.2), reach = (mr - 2 * u) / sc, rr2 = reach * reach, nodes = W.nodes, foes = G.foes, d2 = Math.max(2, Math.round(1.3 * u)), d3 = Math.max(3, Math.round(2.1 * u));
+  const sc = mw / (W.kind === "town" ? 84 : Math.max(W.rx, W.rz) * 2.2), reach = (mr - 2 * u) / sc, rr2 = reach * reach, nodes = W.nodes, foes = G.foes, d2 = Math.max(1, Math.round(1.3 * u)), d3 = Math.max(2, Math.round(2.1 * u));
   for (let i = 0; i < nodes.length; i++) {
     const nd = nodes[i]; if (!nd.on || nd.hidden) continue;
     const dx = nd.x - H.x, dz = nd.z - H.z; if (dx * dx + dz * dz > rr2) continue;
