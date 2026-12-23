@@ -9,6 +9,32 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.140
+
+**Cinder Knight, made over.** The ninth game of the round: the same sixteen stages, four bosses and moves, in a land you can see
+at last. A journey you've begun goes on where it was.
+
+- **The land behind the dark.** A fault in how the dark was laid hid everything behind the stages: the hills, the furnaces, the
+  crystal caves and the spire were there and never seen. Now they are, and all of it is drawn again: burnt woods under a low sun,
+  brick kilns with fires behind bars, blue caves over still water, a frozen spire under the moon, with what belongs there standing
+  and hanging about each stage. Your ember, the torches and the lanterns light the ground round them.
+- **A new knight**, with a burning plume and a cloak that follows, sixteen poses, and every foe and boss redrawn, much larger for the
+  bosses. A blow can reach all of a boss you can see.
+- **Presses are kept.** A jump, a strike, a dash or a draught pressed a moment too early happens as soon as it can. A dash gets you out
+  of a draught or the end of a blow, and a jump out of a dash.
+- **Weight.** The third blow in a row goes further and hits harder; foes slide back, break off what they were doing and fly when
+  they're beaten, and can be knocked into thorns and pools. A boss shakes apart.
+- **You see it coming.** A sign over a foe's head says what it's about to do: gold costs a heart, red two.
+- **Fairer.** One mistake costs one heart (a blow that threw you into thorns cost two). Raise the shield just as a blow lands and it
+  costs no glow and throws the foe back. Frost veils, which stood in the way unseen, can be seen. The boss's room can't be left by
+  jumping over its gate, and stays still while you jump.
+- **In pictures.** Hearts, shards, embers, the boss's head by its strength, the road as one painted country, the forge and a stage's
+  end: signs and numbers, few words. A new move is shown by the knight doing it, with its button. What each button does is shown
+  once, when you first need it, and again when you pause.
+- A phone shows DASH and SHIELD only once you've learned them, and the road, the forge and a stage's end can be tapped.
+- **Mended:** a pause just as you reached the way out left you stuck there; CARRY ON could begin a new journey when the last one had been
+  erased; the shrine taught its move again on each visit; the button that closed a new move's picture also jumped or struck.
+
 ## 1.1.139
 
 **Rune Tactics, made over.** The eighth game of the round: the same fifteen battles, five heroes and rules, on a new field, with

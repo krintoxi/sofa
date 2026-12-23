@@ -552,7 +552,7 @@ return { PHYS, K, CRACK, CRUMBLE, VEIL, CHARS, THINGS, FOES, TS, flagsOf, parse,
 </script>
 <script>/* touch: a phone's or tablet's controls, drawn on the picture (pad.js, SofaPad.touch; ENGINE.md, "Touch") */
 SofaPad.touch.layout({ stick: "stick", buttons: [["a", "JUMP"], ["x", "STRIKE"], ["b", "DASH"], ["y", "SHIELD"], ["lb", "HEAL"]], tilt: "x",
-  sets: { n0: { buttons: [["a", "JUMP"], ["x", "STRIKE"], ["b", ""], ["y", ""], ["lb", "HEAL"]] }, n1: { buttons: [["a", "JUMP"], ["x", "STRIKE"], ["b", "DASH"], ["y", ""], ["lb", "HEAL"]] } } });
+  sets: { n0: { buttons: [["a", "JUMP"], ["x", "STRIKE"], ["lb", "HEAL"]] }, n1: { buttons: [["a", "JUMP"], ["x", "STRIKE"], ["b", "DASH"], ["lb", "HEAL"]] } } });
 </script>
 <script>
 /* Cinder Knight: the last ember of a cold world's hearth, in a knight's armour, climbing to light it again. A pixel
@@ -2217,9 +2217,10 @@ function updCloak(k, dt) {
   }
 }
 function drawCloak(g, cx, cy, f) {
-  for (let i = 0; i < CK_N - 1; i++) for (let q = 0; q < 3; q++) {
-    const t = q / 3, x = CX[i] + (CX[i + 1] - CX[i]) * t - cx, y = CY[i] + (CY[i + 1] - CY[i]) * t - cy, n = i + t, w = Math.round(4 + n * 0.9), torn = n > 4 ? (q & 1) : 0, x0 = Math.round(x - w / 2 - f);
-    g.fillStyle = KC.ink; g.fillRect(x0 - 1, Math.round(y), w + 2, 2); g.fillStyle = n > 3.6 ? KC.c0 : KC.c1; g.fillRect(x0 + torn, Math.round(y), w - torn, 1); g.fillStyle = i < 2 ? KC.c3 : KC.c2; g.fillRect(f > 0 ? x0 : x0 + w - 2, Math.round(y), 2, 1);
+  const n3 = G.tier.extras ? 3 : 1, hh = n3 > 1 ? 1 : 4;   // (a third of the strips on the plain look)
+  for (let i = 0; i < CK_N - 1; i++) for (let q = 0; q < n3; q++) {
+    const t = q / n3, x = CX[i] + (CX[i + 1] - CX[i]) * t - cx, y = CY[i] + (CY[i + 1] - CY[i]) * t - cy, n = i + t, w = Math.round(4 + n * 0.9), torn = n > 4 ? (q & 1) : 0, x0 = Math.round(x - w / 2 - f);
+    g.fillStyle = KC.ink; g.fillRect(x0 - 1, Math.round(y), w + 2, hh + 1); g.fillStyle = n > 3.6 ? KC.c0 : KC.c1; g.fillRect(x0 + torn, Math.round(y), w - torn, hh); g.fillStyle = i < 2 ? KC.c3 : KC.c2; g.fillRect(f > 0 ? x0 : x0 + w - 2, Math.round(y), 2, hh);
   }
 }
 function drawKnight(g, cx, cy) {
@@ -2527,7 +2528,7 @@ function hudArt() {
   // the four regions' signs: a burnt tree, a kiln, a crystal, a tower
   S.sign = [frameOf(17, 17, g => { limb(g, 8, 17, 8, 7, 3, 2, "#a8979a"); limb(g, 8, 10, 3, 4, 2, 1, "#a8979a"); limb(g, 8, 8, 13, 2, 2, 1, "#a8979a"); limb(g, 11, 5, 15, 7, 1, 1, "#a8979a"); limb(g, 8, 7, 8, 1, 1, 1, "#a8979a"); dot(g, 3, 3, "#ff8a3c"); dot(g, 13, 1, "#ff8a3c"); dot(g, 8, 0, "#ff8a3c"); }), frameOf(17, 17, g => { poly(g, [3, 17, 4, 7, 7, 3, 7, 0, 10, 0, 10, 3, 13, 7, 14, 17], "#a85234"); ell(g, 8, 13, 3, 4, "#2a0e08"); ell(g, 8, 14, 2, 2, "#ff9a3c"); }), frameOf(17, 17, g => { shardOf(g, 8, 17, 16, 6, 0, "#9af0ff", "#3a8ac0", "#ffffff"); shardOf(g, 4, 17, 10, 4, -0.2, "#6ae0f0", "#2a6a98", null); shardOf(g, 12, 17, 11, 4, 0.2, "#6ae0f0", "#2a6a98", null); }), frameOf(17, 17, g => { poly(g, [4, 6, 8, 0, 13, 6], "#b4c4da"); px(g, 5, 6, 7, 11, "#6e80a0"); px(g, 3, 13, 11, 4, "#6e80a0"); px(g, 7, 8, 3, 4, "#ffb45e"); })].map(c => L2.outline(c, "#0a0810"));
   // the bosses' heads, on iron, for the bar and the road (and as they are when they rage)
-  const H = [[S.charhorn, 66, 40, 38, 38], [S.brickmaw, 27, 2, 34, 34], [S.wyrmHead, 8, 3, 34, 34], [S.snuffer, 26, 6, 36, 36]];
+  const H = [[S.charhorn, 63, 23, 40, 40], [S.brickmaw, 27, 2, 34, 34], [S.wyrmHead, 8, 3, 34, 34], [S.snuffer, 26, 6, 36, 36]];
   S.heads = H.map(([s, x, y, w, h]) => [0, 1].map(r => frameOf(28, 28, g => { px(g, 0, 0, 28, 28, "#0a0810"); px(g, 1, 1, 26, 26, r ? "#ff8a3c" : "#706d86"); px(g, 2, 2, 24, 24, r ? "#4a1410" : "#241c2c"); g.drawImage(s.r[0], x, y, w, h, 2, 2, 24, 24); if (r) { g.globalCompositeOperation = "lighter"; px(g, 2, 2, 24, 24, "rgba(150,40,10,0.45)"); g.globalCompositeOperation = "source-over"; } })));
   // the screen's edges, red
   S.edge = frameOf(44, VH, g => { const id = g.createImageData && g.createImageData(44, VH); if (!id || !id.data) return; for (let y = 0; y < VH; y++) for (let x = 0; x < 44; x++) { const k = Math.pow(1 - x / 44, 2) * (0.6 + 0.4 * Math.abs(y / VH * 2 - 1)) * 8, n = Math.floor(k) + ((k % 1) * 16 > BAY[(y & 3) * 4 + (x & 3)] + 0.5 ? 1 : 0), i = (y * 44 + x) * 4; id.data[i] = 176; id.data[i + 1] = 22; id.data[i + 2] = 20; id.data[i + 3] = n / 8 * 210; } g.putImageData(id, 0, 0); }); S.edgeR = L2.flip(S.edge);
@@ -2849,7 +2850,7 @@ function updPlay(dt) {
 // each region's air (full and rich), behind the ground: ash and embers, soot, motes in the light, snow on the wind
 const WX = [[{ c: PC.ash, v: 16, a: Math.PI * 0.62, sp: 0.4, life: 6, g: 3 }, { c: EMB, v: 24, a: -Math.PI / 2, sp: 0.8, life: 4, bright: 1 }, 26], [{ c: [PC.smoke, PC.ash], v: 24, a: Math.PI / 2, sp: 0.1, life: 5, g: 10 }, { c: EMB, v: 30, a: -Math.PI / 2, sp: 0.6, life: 4, bright: 1 }, 18],
   [{ c: [PC.crystal, PC.white, PC.water], v: 5, sp: 6.3, life: 3.5, bright: 1 }, { c: PC.water, v: 60, a: Math.PI / 2, sp: 0.02, life: 3, g: 60 }, 16], [{ c: [PC.steam, PC.white], v: 150, a: Math.PI - 0.5, sp: 0.25, life: 3.4 }, { c: PC.steam, v: 210, a: Math.PI - 0.35, sp: 0.15, life: 2.6 }, 64]];
-let handSet = ""; function hands() { const T = window.SofaPad && SofaPad.touch, n = MV.shield ? "" : MV.dash ? "n1" : "n0"; if (T && T.use && n !== handSet) { handSet = n; T.use(n || null); } }   // (a phone's DASH and SHIELD get their words when they're learned)
+let handSet = ""; function hands() { const T = window.SofaPad && SofaPad.touch, n = MV.shield ? "" : MV.dash ? "n1" : "n0"; if (T && T.use && n !== handSet) { handSet = n; T.use(n || null); } }   // (a phone's DASH and SHIELD come when they're learned)
 function weather(dt) {
   const w = WX[REG]; let n = dt * w[2] * G.tier.extras; if (REG === 3) n *= 0.7 + 0.5 * Math.sin(G.time * 0.4) * Math.sin(G.time * 1.3); n = Math.floor(n) + (rnd() < n % 1 ? 1 : 0);
   for (let i = 0; i < n; i++) { const b = rnd() < 0.45, x = cam.x + rr(-20, VW + (REG === 3 ? 260 : 20)); if (REG === 2) air.emit(x, b ? cam.y - 4 : cam.y + rnd() * VH, 1, w[b && rnd() < 0.3 ? 1 : 0]); else air.emit(x, REG < 2 && b ? cam.y + VH + 4 : cam.y - 4, 1, w[b ? 1 : 0]); }
@@ -2938,7 +2939,7 @@ function ready() {
   setMode("title"); menu.show("title"); music("title");
 }
 if (G.test) window.CK = { get mode() { return mode; }, get ST() { return ST; }, KN, get MV() { return MV; }, set MV(v) { MV = v; }, get slot() { return slot; }, set slot(v) { slot = v; },
-  SAVE, store, R, G, menu, INP, cam, shown, impact, die, setBanner: b => { banner = b; }, hitFoe, tapAt, onButton, get due() { return due; }, loadStage, startStage, toMap, newJourney, pickSlot, hurtKnight, hitBoss, learn, stageClear, buy, FORGE, shardCount, shardsFree, setMode,
+  SAVE, store, R, G, menu, INP, cam, shown, impact, hazard, paintTile, die, setBanner: b => { banner = b; }, hitFoe, tapAt, onButton, get due() { return due; }, loadStage, startStage, toMap, newJourney, pickSlot, hurtKnight, hitBoss, learn, stageClear, buy, FORGE, shardCount, shardsFree, setMode,
   get SHOTS() { return SHOTS; }, parts, get light() { return light; }, DM };
 G.start();
 })();
