@@ -161,8 +161,12 @@ class InABrowser(unittest.TestCase):
     @classmethod
     def wait(cls, ready, what=None):
         for _ in range(300):
-            if cls.page.value(ready):
-                return
+            try:
+                if cls.page.value(ready):
+                    return
+            except AssertionError as exc:
+                if "navigated or closed" not in str(exc):     # (asked just as the page was loading again: ask once more)
+                    raise
             time.sleep(0.1)
         raise AssertionError("never: %s" % (what or ready))
 

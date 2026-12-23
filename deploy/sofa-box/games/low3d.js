@@ -3615,8 +3615,27 @@ let MENU = null;                                     // (the menu showing now: t
 function Menu(o) {
   this.o = o; this.at = null; this.i = 0; this.topAt = 0;
   const T = TOUCH(); if (T) T.onTap(t => this.tap(t));
+  this.pointer();
 }
 Menu.prototype = {
+  // a mouse: the item under it is the one chosen (once it moves: a list that scrolls or is made again under a still
+  // mouse keeps the keys' choice), and a click chooses it as a tap does. A finger drawn along a list longer than its
+  // box (overflow-y: auto) scrolls it: the page's own scrolling is off on a touch screen (pad.js).
+  pointer() {
+    let at = null, list = null, y = 0;
+    const here = t => { const el = this.at && t && t.closest ? this.el(this.at) : null; return !!el && el.contains(t); };
+    addEventListener("pointerdown", e => {
+      const on = here(e.target); at = on && e.pointerType === "mouse" && e.button === 0 ? this.at : null; list = null; y = e.clientY;
+      if (on && e.pointerType === "touch") for (let n = e.target; n && n.nodeType === 1 && !list; n = n.parentElement) if (n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY)) list = n;
+    });
+    addEventListener("pointermove", e => {
+      if (e.pointerType === "touch") { if (list) { list.scrollTop += y - e.clientY; y = e.clientY; } return; }
+      if (!(e.movementX || e.movementY) || !here(e.target)) return;
+      const el = e.target.closest(".item"), i = el ? this.items().indexOf(el) : -1; if (i >= 0 && i !== this.i) this.focus(i);
+    });
+    addEventListener("pointerup", e => { const was = at; at = list = null; if (was && was === this.at && e.pointerType === "mouse" && e.button === 0) this.tap({ kind: "tap", x: e.clientX, y: e.clientY, target: e.target }); });
+    addEventListener("pointercancel", () => { at = list = null; });
+  },
   el(name) { return (this.o.screens[name] || {}).el || document.getElementById(name); },
   items() { return this.at ? Array.from(this.el(this.at).querySelectorAll(".item")) : []; },
   show(name, keep) {

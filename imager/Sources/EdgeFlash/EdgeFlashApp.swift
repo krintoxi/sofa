@@ -1,5 +1,6 @@
 import AppKit
 import ImagerKit
+import ImagerMac
 import SwiftUI
 
 /// `--ours`, `--versions`, `--disks`, `--systems` and `--inspect FILE` print what the app would show and exit, without a window (for checking a build, and for
@@ -55,6 +56,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Run straight from `swift run` (no bundle), it would otherwise have no Dock icon or menu bar.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
+        // Another copy of the app may be burning from the cache right now: then it's left for next time.
+        let copies = Bundle.main.bundleIdentifier.map { NSRunningApplication.runningApplications(withBundleIdentifier: $0).count } ?? 0
+        if copies == 1 { DispatchQueue.global(qos: .utility).async { BurnJob.tidy() } }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

@@ -846,7 +846,7 @@
   }
   function viewBrowser() {
     if (!browserStart || mono() - browserAt > 20000) loadBrowserStart();
-    const b = browserStart || { recent: [], top: [], picks: [], shield: true };
+    const b = browserStart || { recent: [], top: [], picks: [], shield: !$("#shield").hidden };
     const web = data.apps.filter(a => a.kind === "web" && !a.hidden).slice(0, 12);
     const row = (title, sites, small) => sites.length ? `<h2 class="row-title">${title}${small ? ` <small>${small}</small>` : ""}</h2><div class="rail">${sites.map(siteTile).join("")}</div>` : "";
     const recentHosts = new Set(b.recent.map(x => x.host));
@@ -1104,6 +1104,7 @@
     try { const [info, shield] = await Promise.all([api("/box/api/info"), api("/box/api/shield")]); info.shield = shield; boxInfo = info; }
     catch (e) { boxInfo = { error: e.message }; }
     if (location.hash.startsWith("#/settings")) refreshPane(); else if (location.hash.startsWith("#/welcome")) render(true);
+    if (boxInfo && boxInfo.shield) { shieldChip(boxInfo.shield); if (boxInfo.shield.busy) shieldLook(1); }
   }
   // Sofa on this box, from anywhere: the box opens its own Sofa to the internet (an address, the router, a certificate,
   // the internet let in, a look from outside), the way Sofa does on any computer, in a few presses.
@@ -1219,6 +1220,7 @@
     setupLive();
     const want = location.hash.split("/")[2];
     if (want && SET_TABS.some(t => t[0] === want)) setTab = want;
+    if (setTab === "shield") shieldLook(0);         // (what's kept from the last visit may be old)
     return `<div class="settings view-in"><h1 class="page">Settings</h1><div class="set-grid">
       <nav class="set-nav" aria-label="Settings">${SET_TABS.map(([id, label, ic]) => `<button class="set-tab" data-set-tab="${id}" aria-current="${id === setTab}">${icon(ic)}<span>${label}</span></button>`).join("")}</nav>
       <div class="set-pane" id="setPane">${setPane()}</div></div></div>`;
@@ -1230,38 +1232,108 @@
     $("#setPane").innerHTML = setPane();
     if (scrollY > 0) window.scrollTo(0, 0);
     history.replaceState(null, "", "#/settings/" + id);
+    if (id === "shield") shieldLook(0);
   }
-  function refreshPane() {                    // new data for Settings: only the part on screen is drawn again
+  function refreshPane(next) {                // new data for Settings: only the part on screen is drawn again (next: where
+                                               // the remote goes when what it was on has gone with the press)
     const pane = $("#setPane");
     if (!pane) return render(true);
     const had = cur && pane.contains(cur) ? keyOf(cur) : null;
     pane.innerHTML = setPane();
     if (had && $(had)) focus($(had));
-    else if (!cur || !document.contains(cur)) focus($(`[data-set-tab="${setTab}"]`));
+    else if (!cur || !document.contains(cur)) focus((next && $(next)) || $(`[data-set-tab="${setTab}"]`));
   }
-  // Settings → Sofa Shield: on or off and how it is, the sites let through (Home's apps a press each), its lists
-  function shieldPane(sh) {
+  // Settings → Sofa Shield: on or off and how it is, the sites let through (Home's apps a press each), its lists.
+  // It says what is so now, never what was only asked for: "on" is said once its list is in.
+  let shieldAsked = "", shieldLetting = false, shieldWrong = "", shieldTurn = 0, shieldTimer = 0;
+  const shieldSites = sh => (sh.sites || 0).toLocaleString();
+  function shieldSays(sh) {
     const day = sh.day ? new Date(sh.day + "T12:00:00Z") : null, old = day && boxNow() * 1000 - day > 15 * 864e5;
     const when = day ? day.toLocaleDateString(undefined, { day: "numeric", month: "long", year: old ? "numeric" : undefined }) : "";
-    const state = sh.on ? `${(sh.sites || 0).toLocaleString()} sites kept out.${when ? ` Its list is from ${when}${old ? ": the weekly update hasn't come lately (is the box online?)" : ", brought up to date every week"}.` : ""}`
-      : sh.wanted ? (sh.busy ? "Getting its list…" : "Its list hasn't come yet: the box tries again every hour while it's online.")
-      : "Switch it on to keep known ad and tracker sites out.";
-    const allowed = sh.allowed || [], offer = sh.apps || [];
-    return `<section class="card"><div class="toggle-row"><div><h3>${sh.on ? "On" : "Off"}</h3><p>${esc(state)}</p></div>
-        <button class="switch" role="switch" aria-checked="${!!sh.wanted}" data-shield="1" aria-label="Sofa Shield"></button></div></section>
+    if (shieldAsked === "off") return ["Switching off…", "Taking its list out."];
+    if (shieldAsked === "on" || (sh.wanted && !sh.on && sh.busy)) return ["Switching on…", "Getting its list. Ad and tracker sites are kept out once it's here."];
+    if (sh.on && !sh.wanted) return ["Still on", "The box couldn't take its list out just now. It tries again by itself."];
+    if (sh.on) return ["On", `${shieldSites(sh)} sites kept out.${when ? ` Its list is from ${when}${old ? ": the weekly update hasn't come lately (is the box online?)" : ", brought up to date every week"}.` : ""}`];
+    if (sh.wanted) return ["Not on yet", "Its list hasn't come yet: the box tries again every hour while it's online."];
+    return ["Off", "Switch it on to keep known ad and tracker sites out."];
+  }
+  function shieldChip(sh) {                    // the top bar's: how many sites are kept out, gone when it's off
+    const el = $("#shield");
+    el.hidden = !sh.on;
+    $("b", el).textContent = sh.sites > 999 ? Math.round(sh.sites / 1000) + "k" : sh.sites || 0;
+    el.title = `Sofa Shield is on: ${shieldSites(sh)} sites kept out`;
+    el.setAttribute("aria-label", el.title);
+  }
+  function shieldShow() {                      // how it is, put into the card that is there: the rest of the page, the
+    const sh = (boxInfo || {}).shield || {}, card = $("#shieldState");   // remote's place and what's being typed stay as they are
+    shieldChip(sh);
+    if (!card) return;
+    const [title, text] = shieldSays(sh), sw = $(".switch", card);
+    $("h3", card).textContent = title;
+    $("p", card).textContent = (shieldWrong ? shieldWrong + " " : "") + text;
+    sw.setAttribute("aria-checked", shieldAsked ? shieldAsked === "on" : !!sh.wanted);
+    sw.setAttribute("aria-busy", !!shieldAsked);
+  }
+  function shieldPane(sh) {
+    const [title, text] = shieldSays(sh), allowed = sh.allowed || [], offer = sh.apps || [];
+    return `<section class="card" id="shieldState"><div class="toggle-row"><div role="status"><h3>${title}</h3><p>${esc((shieldWrong ? shieldWrong + " " : "") + text)}</p></div>
+        <button class="switch" role="switch" aria-checked="${shieldAsked ? shieldAsked === "on" : !!sh.wanted}" aria-busy="${!!shieldAsked}" data-shield="1" aria-label="Sofa Shield"></button></div></section>
       <section class="card" id="shieldAllow"><h3>Sites let through</h3><p>If an app or a sign-in doesn't work with Sofa Shield on, let its site through:
         Shield then leaves that site and everything under it alone, everywhere on the box.</p>
-        <div class="applist"><ul>${allowed.map(x => `<li><span class="name">${esc(x)}</span><button class="mini" data-unallow="${esc(x)}">Keep out again</button></li>`).join("") || `<li><span class="name">None yet.</span></li>`}</ul></div>
+        <div class="applist"><ul>${allowed.map(x => `<li><span class="name">${esc(x)}</span><button class="mini" data-unallow="${esc(x)}" aria-label="Keep out again: ${esc(x)}">Keep out again</button></li>`).join("") || `<li><span class="name">None yet.</span></li>`}</ul></div>
         ${offer.length ? `<p style="margin-top:1rem">Your apps on Home:</p><div class="choices">${offer.map(a => `<button class="choice" data-allow="${esc(a.site)}" title="${esc(a.site)}">${esc(a.name)}</button>`).join("")}</div>` : ""}
-        <div class="add-site"><input class="field" id="shieldSite" aria-label="A site to let through" maxlength="100" placeholder="Another site: example.com" spellcheck="false" autocomplete="off"><button class="btn" data-allow-typed="1">Let through</button></div></section>
+        <div class="add-site"><input class="field" id="shieldSite" aria-label="A site to let through" aria-describedby="shieldSaid" maxlength="100" placeholder="Another site: example.com" spellcheck="false" autocomplete="off"><button class="btn" data-allow-typed="1">Let through</button></div>
+        <p class="said" id="shieldSaid" role="status"></p></section>
       <section class="card"><h3>Its list</h3><p>StevenBlack's hosts list, kept to the sites that lists whose licences let us carry them name too:
         ${esc((sh.sources || []).map(x => `${x.name} (${x.licence})`).join(", "))}. A few names on it are always let through, because the box or its apps need them.</p></section>`;
   }
-  async function shieldAgain(tries) {          // switched: how it is once the box has fetched its list, or taken it out
-    if (!boxInfo || setTab !== "shield" || !$("#setPane")) return;
-    try { boxInfo.shield = await api("/box/api/shield"); } catch (err) { return; }
-    if (setTab === "shield" && $("#setPane")) refreshPane();
-    if (boxInfo.shield.busy && (tries || 0) < 30) setTimeout(() => shieldAgain((tries || 0) + 1), 4000);
+  async function shieldLook(tries) {           // how it is now; again while the box is at it (a list can take minutes on a slow line)
+    clearTimeout(shieldTimer);
+    if (!boxInfo || boxInfo.error || shieldAsked || shieldLetting) return;
+    if (!tries) shieldWrong = "";
+    const turn = shieldTurn;
+    let sh = null;
+    try { sh = await api("/box/api/shield"); } catch (err) { /* asked again below */ }
+    if (turn !== shieldTurn || !boxInfo || boxInfo.error) return;               // (a press since then knows better)
+    if (sh) {
+      const came = tries && sh.on && sh.wanted && !(boxInfo.shield || {}).on;
+      boxInfo.shield = sh;
+      if (came) { browserStart = null; shieldWrong = ""; toast(`Sofa Shield is on: ${shieldSites(sh)} sites kept out.`); }
+      shieldShow();
+    }
+    if ((!sh || sh.busy) && tries < 80) shieldTimer = setTimeout(() => shieldLook(tries + 1), tries < 4 ? 1500 : 4000);
+  }
+  async function shieldSwitch() {              // (one press at a time; off while its list is on its way is a press like any other)
+    if (shieldAsked) return;
+    const on = !(boxInfo.shield || {}).wanted;
+    shieldAsked = on ? "on" : "off"; shieldWrong = ""; shieldTurn++; clearTimeout(shieldTimer); untoast(); shieldShow();
+    try { const sh = await api("/box/api/shield", { on }); if (boxInfo) boxInfo.shield = sh; }
+    catch (err) { shieldWrong = "That didn't work: try again."; }
+    shieldAsked = ""; browserStart = null; shieldShow();
+    if (!on && !shieldWrong && boxInfo && !boxInfo.shield.on) toast("Sofa Shield is off.");
+    if (on || shieldWrong) shieldTimer = setTimeout(() => shieldLook(1), 1500);
+  }
+  async function shieldLet(site, out, typed, button) {      // a site let through, or kept out again: a few seconds on a Pi
+    const said = (text, wrong) => { const p = $("#shieldSaid"), f = $("#shieldSite"); if (!p) return;
+      p.textContent = text; p.classList.toggle("wrong", !!wrong); if (wrong && typed) f.setAttribute("aria-invalid", "true"); else f.removeAttribute("aria-invalid"); };
+    if (shieldLetting) return;
+    if (!site.trim()) { said("Type a site's name first, like example.com.", true); return focus($("#shieldSite")); }
+    const was = (boxInfo.shield || {}).allowed || [];
+    shieldLetting = true; shieldTurn++; clearTimeout(shieldTimer); button.setAttribute("aria-busy", "true");
+    said(out ? `Keeping ${site} out again…` : `Letting ${site.trim()} through…`);
+    try {
+      const sh = await api("/box/api/shield", out ? { unallow: site } : { allow: site });
+      if (boxInfo) boxInfo.shield = sh;
+      const row = out ? sh.allowed[Math.min(was.indexOf(site), sh.allowed.length - 1)] : sh.allowed[0];
+      if (setTab === "shield" && $("#setPane")) refreshPane(row ? `[data-unallow="${CSS.escape(row)}"]` : "#shieldAllow button");
+      toast(out ? `${site} is kept out again.` : `Let through: ${sh.allowed[0]} and everything under it.`);
+    } catch (err) {
+      button.removeAttribute("aria-busy");
+      said(err instanceof TypeError ? "That didn't work: try again." : err.message, true);
+      if (typed && $("#shieldSite") && cur && cur.closest("#shieldAllow")) focus($("#shieldSite"));
+    }
+    shieldLetting = false;
+    if ((boxInfo || {}).shield && boxInfo.shield.busy) shieldLook(1);
   }
   function setPane() {
     if (!boxInfo) { loadInfo(); return `<p class="lede">Loading…</p>`; }
@@ -1937,6 +2009,8 @@
     // means the row above it (the top bar only from the first one)
     const inPage = cur.closest("#view") ? nearest(list.filter(e => e.closest("#view"))) : null;
     let best = inPage || nearest(list);
+    // Down from the last thing of a Settings page: the rest of the page comes up; the list on the left is Left's and Back's
+    if (dy > 0 && cur.closest("#setPane") && !(best && best.closest("#setPane"))) return window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" });
     if (best && best.closest(".set-nav") && cur.closest("#setPane")) best = $(".set-tab[aria-current='true']") || best;
     if (best) focus(best);
   }
@@ -2055,13 +2129,8 @@
         const r = await api("/box/api/thisbox/internet", body); toast(r.message || (r.ok ? "Done." : "That didn't work."));
         setTimeout(loadThisBox, 1500); }
       else if (d.wxReset) { boxInfo = Object.assign(boxInfo, await api("/box/api/settings", { weather_place: null })); loadWeather(); render(true); }
-      else if (d.shield) { const on = t.getAttribute("aria-checked") !== "true"; t.setAttribute("aria-checked", on); boxInfo.shield = await api("/box/api/shield", { on });
-        toast(on ? "Sofa Shield is on: known ad and tracker sites are kept out." : "Sofa Shield is off."); refreshPane(); setTimeout(shieldAgain, 4000); }
-      else if (d.allow || d.unallow || d.allowTyped) {
-        const site = d.allowTyped ? ($("#shieldSite") || {}).value || "" : d.allow || d.unallow;
-        try { boxInfo.shield = await api("/box/api/shield", d.unallow ? { unallow: site } : { allow: site });
-          toast(d.unallow ? `${site} is kept out again.` : `Let through: ${boxInfo.shield.allowed[0]} and everything under it.`); refreshPane(); }
-        catch (err) { toast(err.message); } }
+      else if (d.shield) await shieldSwitch();
+      else if (d.allow || d.unallow || d.allowTyped) await shieldLet(d.allowTyped ? ($("#shieldSite") || {}).value || "" : d.allow || d.unallow, !!d.unallow, !!d.allowTyped, t);
       else if (d.autoUpdate) { const on = t.getAttribute("aria-checked") !== "true";
         boxInfo = Object.assign(boxInfo, await api("/box/api/settings", { auto_update: on ? "weekly" : "off" })); refreshPane();
         toast(on ? "The box updates itself once a week, at night, to a new stable version." : "The box updates only when you press Update the box."); }
@@ -2186,7 +2255,7 @@
       : [["OK", "Choose"], ["Back", "Home screen"]]);
   }
   function keyOf(el) {
-    for (const a of ["music", "cw", "app", "store", "game", "play", "gameGet", "gameRemove", "gpLook", "file", "root", "set", "themePick", "move", "hide", "action", "target", "go", "url", "server", "pick", "addFound", "drive", "disc", "goDisc", "discDo", "discTo", "discSet", "discTitle", "discTrack", "default", "forgetServer", "ask", "bt", "wifiPick", "tz", "step", "btLook", "setTab", "wifiRescan", "kb", "browserForget", "inst"]) {
+    for (const a of ["music", "cw", "app", "store", "game", "play", "gameGet", "gameRemove", "gpLook", "file", "root", "set", "themePick", "move", "hide", "action", "target", "go", "url", "server", "pick", "addFound", "drive", "disc", "goDisc", "discDo", "discTo", "discSet", "discTitle", "discTrack", "default", "forgetServer", "ask", "bt", "wifiPick", "tz", "step", "btLook", "setTab", "wifiRescan", "kb", "browserForget", "inst", "shield", "allow", "unallow", "allowTyped"]) {
       if (el.dataset[a] !== undefined) {
         const attr = "data-" + a.replace(/[A-Z]/g, c => "-" + c.toLowerCase());
         return `[${attr}="${CSS.escape(el.dataset[a])}"]` + (el.dataset.by ? `[data-by="${el.dataset.by}"]` : "") + (el.dataset.value ? `[data-value="${el.dataset.value}"]` : "");
@@ -2260,8 +2329,7 @@
     // the screen may pick the pointer up late)
     for (const ms of [3500, 20000]) setTimeout(() => api("/box/api/action/park-pointer", {}).catch(() => {}), ms);
     await introDone;
-    const shieldEl = $("#shield");
-    api("/box/api/shield").then(s => { if (s.on) { shieldEl.hidden = false; $("b", shieldEl).textContent = s.sites > 999 ? Math.round(s.sites / 1000) + "k" : s.sites; shieldEl.title = "Sofa Shield: " + s.sites + " sites blocked"; } }).catch(() => {});
+    api("/box/api/shield").then(shieldChip).catch(() => {});
   }
   start();
 })();
