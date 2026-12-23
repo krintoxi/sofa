@@ -15,8 +15,8 @@ on:
 permissions:
   contents: read
 
-# Each build on main replaces the zip on one release, "sofa-box-imager", so there is always one fixed place to
-# download the newest Mac app (edgeventure.uk/downloads links to it). The tag kept the app's old name on purpose when it
+# Each build on main puts its zip on one release, "sofa-box-imager", so there is always one fixed place to
+# download the newest Mac app (edgeventure.uk/downloads links to it). The version before it stays there too, no older one. The tag kept the app's old name on purpose when it
 # became EdgeFlash (0.6.0): the site and every link out there find it there; only the zip's name changed. A pre-release, so it never becomes the
 # repository's "latest" release. Pull requests and other branches only keep the artifact, as before.
 
@@ -341,8 +341,10 @@ jobs:
             gh release create sofa-box-imager --prerelease --title "EdgeFlash $VERSION for Mac (unsigned)" --notes-file notes.md --target "$GITHUB_SHA"
           fi
           gh release upload sofa-box-imager "$ZIP" --clobber
-          # Only the newest zip stays on the release.
-          gh release view sofa-box-imager --json assets --jq '.assets[].name' | while read -r old; do
-            [ "$old" = "$NAME" ] || gh release delete-asset sofa-box-imager "$old" -y
-          done
+          # The newest zip stays, and the version before it, so a link handed out minutes ago still works (old-zips.sh says why).
+          gh release view sofa-box-imager --json assets --jq '.assets[].name' > on-the-release.txt
+          imager/scripts/old-zips.sh "$NAME" < on-the-release.txt > to-delete.txt
+          while read -r old; do
+            gh release delete-asset sofa-box-imager "$old" -y </dev/null
+          done < to-delete.txt
           gh release edit sofa-box-imager --prerelease --title "EdgeFlash $VERSION for Mac (unsigned, build $BUILD)" --notes-file notes.md
