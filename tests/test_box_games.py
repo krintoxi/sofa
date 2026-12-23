@@ -2216,8 +2216,8 @@ out.widths = ["·", "×", "$", "–", "→", "✓", "?"].map(c => L2.font.width(
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_how_sharp_the_letters_are(self):
         out = self.node(self.INK + r"""
-const k = (s, most) => Math.round(L2.inkFor(s, 480, 270, most) * 100) / 100, light = 1.2e6, full = 2.1e6;
-out.k = { tvLight: k(4, light), tv: k(4, full), hd: k(8 / 3, light), uhdLight: k(8, light), uhd: k(8, full), small: k(1.8, full), none: k(4, 0) };
+const k = (s, most) => Math.round(L2.inkFor(s, 480, 270, most) * 100) / 100, light = 1.2e6, full = 3.4e6;
+out.k = { tvLight: k(4, light), tv: k(4, full), hd: k(8 / 3, light), uhdLight: k(8, light), uhd: k(8, full), wide: k(5, 3.4e6), wideLight: k(5, light), small: k(1.8, full), none: k(4, 0) };
 const run = async (hash, id) => { location.hash = hash; def("innerWidth", 1920); def("innerHeight", 1080); const cv = board(id), G = L2.game({ id, canvas: cv, update() {}, draw() {} }); G.start(); await wait(40); frames(3, 1000 / 60); return [cv, G]; };
 let [cv, G] = await run("", "a"); out.asIs = [cv.width, cv.height, G.ink.k];                    // (no graphics chip here: pixels)
 [cv, G] = await run("#letters=smooth", "b"); out.asked = [cv.width, cv.height, G.scale, cv.style.width];    // (asked for on such a box: a quarter of the TV's pixels)
@@ -2225,12 +2225,12 @@ Object.assign(G.probe, { family: "desktop", software: false }); G.letters = null
 def("innerWidth", 1280); def("innerHeight", 720); G.fit(); out.before = [cv.width, cv.style.width]; frames(1, 1000 / 60); out.hd = [cv.width, cv.height, cv.style.width];
 def("innerWidth", 700); def("innerHeight", 400); G.fit(); frames(1, 1000 / 60); out.tiny = [cv.width, cv.height, G.ink.k];
 def("innerWidth", 1920); def("innerHeight", 1080); G.fit(); frames(1, 1000 / 60); out.back = cv.width;
-G.gov.lock = false; const gave = G.gov.ease(); frames(1, 1000 / 60); out.eased = [gave, cv.width]; G.gov.ease(); frames(1, 1000 / 60); out.eased.push(cv.width, G.gov.ease());   // (late frames: the letters give way before the look does)
+const gave = G.gov.ease(); frames(1, 1000 / 60); out.eased = [gave, cv.width]; G.gov.ease(); frames(1, 1000 / 60); out.eased.push(cv.width, G.gov.ease());   // (late frames: the letters give way before the look does)
 out.ran = G.ran().split("; ").pop(); out.rows = G.rows().some(r => r[0] === "Letters");
 // the pages of letters: never more than their share, whatever is written
 const I = new L2.Ink(); I.size(4); const g = L2.ctx(board("many")); for (let i = 0; i < 400; i++) I.write(g, "MANY COLOURS", 0, 0, L2.font.colour("#" + (0x100000 + i * 37).toString(16)), 1 + i % 5); out.pages = [I.pages.length <= I.max, I.at.size > 0];
 """)
-        self.assertEqual(out["k"], {"tvLight": 2, "tv": 4, "hd": 2.67, "uhdLight": 2.67, "uhd": 4, "small": 0, "none": 0})
+        self.assertEqual(out["k"], {"tvLight": 2, "tv": 4, "hd": 2.67, "uhdLight": 2, "uhd": 4, "wide": 5, "wideLight": 0, "small": 0, "none": 0})
         self.assertEqual(out["asIs"], [480, 270, 0])
         self.assertEqual(out["asked"], [960, 540, 4, "1920px"])
         self.assertEqual(out["chip"][:2], [1920, 1080] if out["chip"][2] != "light" else [960, 540])
@@ -2242,6 +2242,40 @@ const I = new L2.Ink(); I.size(4); const g = L2.ctx(board("many")); for (let i =
         self.assertEqual(out["ran"], "letters pixels")
         self.assertTrue(out["rows"])
         self.assertEqual(out["pages"], [True, True])
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_late_frames_cost_the_letters_before_the_look(self):
+        """Late frames the game's own work doesn't explain: less sharp letters, then pixel ones, then the look; calm brings them back."""
+        out = self.node(self.INK + r"""
+const run = async (id, hash, keep) => { location.hash = hash || ""; if (keep) localStorage.setItem(id + ":tune2d", JSON.stringify(keep)); const cv = board(id); let ms = 0;
+  const G = L2.game({ id, canvas: cv, update() {}, draw() { now += ms; } }); G.start(); await wait(40);
+  Object.assign(G.probe, { family: "desktop", software: false, webgl1: true }); G.bench = { cpu: 30 }; G.governor(); frames(3, 1000 / 60);
+  // (60 a second, every eighth frame gap ms after the last, each with work ms of the game's own, till the canvas or the rung changes, or secs are up)
+  const till = (gap, work, secs) => { const w = cv.width, r = G.rung; ms = work; let t = 0, n = 0; while (t < secs * 1000 && cv.width === w && G.rung === r) { const g = ++n % 8 ? 1000 / 60 : gap; frame(g - work); t += g; } ms = 0; frames(1, 1000 / 60); return [cv.width, G.ladder[G.rung].name + G.ladder[G.rung].fps]; };
+  return { G, till, cv }; };
+let a = await run("late"); out.start = [a.cv.width, a.G.ladder[a.G.rung].name + a.G.ladder[a.G.rung].fps];
+a.G.gov.top = a.G.rung;                                                 // (nothing richer to climb to)
+out.late = [a.till(50, 1, 20), a.till(50, 1, 20), a.till(50, 1, 20)];
+out.kept = JSON.parse(localStorage.getItem("late:tune2d")).eased;
+a = await run("calm"); a.G.gov.top = a.G.rung; a.till(50, 1, 20); out.calm = a.till(1000 / 60, 1, 60);
+a = await run("busy"); a.G.gov.top = a.G.rung; out.busy = a.till(1000 / 60, 14, 20);
+a = await run("climb"); out.up = a.till(1000 / 60, 1, 60); out.down = a.till(50, 1, 20);      // (richer, and late at once: that's the look's doing)
+a = await run("held"); a.G.options({ fx: "full", pace: "60" }); frames(3, 1000 / 60); out.held = [a.G.gov.lock, a.till(50, 1, 20)[0]];
+a = await run("asked", "#tier=full&pace=60"); out.asked = a.till(50, 1, 20)[0];
+a = await run("light"); const T = JSON.parse(localStorage.getItem("light:tune2d") || "null") || {}; a.G.gov.rung = 2; a.G.remember(); const L = JSON.parse(localStorage.getItem("light:tune2d")); a = await run("light", "", L); out.light = [a.G.ladder[a.G.rung].name, a.cv.width];
+""")
+        self.assertEqual(out["start"], [1920, "full60"])
+        self.assertEqual(out["late"][:2], [[960, "full60"], [480, "full60"]])
+        self.assertEqual(out["late"][2][0], 480)
+        self.assertNotEqual(out["late"][2][1], "full60")                      # (nothing left of the letters: the look)
+        self.assertEqual(out["kept"], 2)
+        self.assertEqual(out["calm"], [1920, "full60"])
+        self.assertEqual(out["busy"][0], 1920)                                # the game's own work: the look, not the letters
+        self.assertNotEqual(out["busy"][1], "full60")
+        self.assertEqual((out["up"], out["down"]), ([1920, "rich60"], [1920, "full60"]))
+        self.assertEqual(out["held"], [True, 960])
+        self.assertEqual(out["asked"], 1920)                                  # (a run asked for as it is stays as it is)
+        self.assertEqual(out["light"], ["light", 960])
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_words_in_the_world_and_over_it(self):

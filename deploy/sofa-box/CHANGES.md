@@ -17,8 +17,8 @@ sharpness, where they were blocks four pixels wide. The games' pictures are as t
 letter is as wide as its pixel one.
 
 - **Not on a Pi 3 yet.** It keeps the pixel letters until one has been measured with the smooth ones, and so does any
-  board with 1 GB, a box with no graphics chip, and a very small window. When frames come late, the letters give way
-  before the game's look does.
+  board with 1 GB, a box with no graphics chip, and a very small window. When frames come late and the
+  game's own work isn't why, the letters give way before the game's look does, and come back when it's calm.
 - **Signs that were missing are there**: the dot between two words in seven of the games, the dash in Cinder Knight, the
   tick in Neon Brawler, the arrow and the × in Rune Tactics, and Shadow Heist's $. They were blank, or a "?".
 - "Send a report" says how sharp a game's letters were.

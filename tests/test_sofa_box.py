@@ -1635,7 +1635,7 @@ class BoxBrowser(unittest.TestCase):
         blows ends in a launch, a grabbed foe is thrown, a riot's shield turns a jab but not a jump kick, a full meter's
         special hits what's ahead, a pipe is picked up and thrown; the first boss comes once, and beating it clears the
         stage and starts the next; two fight together; the demo fights by itself and keeps nothing."""
-        self.post("/box/api/open", {"url": self.base + "/box/games/neon-brawler/#test"})
+        self.post("/box/api/open", {"url": self.base + "/box/games/neon-brawler/#test&letters=smooth"})   # (this browser has no graphics chip: asked for)
         js = lambda e: self.page_value("/box/games/neon-brawler", e)
 
         def until(expr, secs=30):
@@ -1658,6 +1658,7 @@ class BoxBrowser(unittest.TestCase):
             self.assertEqual(need, [], i)
         js("NB.start(0, [0]); 1")
         self.assertTrue(until("NB.mode === 'play'", 10))
+        self.assertEqual(json.loads(js("JSON.stringify([document.querySelector('canvas').width, document.querySelector('canvas').height])")), [960, 540])   # smooth letters, on a sharper canvas
         # a chain: jab, jab, cross, then the finisher launches
         js("""(() => { const p = NB.P[0]; p.x = 200; p.y = 220; p.face = 1; window.f1 = NB.spawn('punk', 222, 220); f1.inside = true; f1.cd = 99; f1.hp = 60; window.acts = [];
                let n = 0; window.topCombo = 0; const iv = setInterval(() => { if (p.act === 'attack' && p.t > 0.08) p.queued = true; if (p.act === 'idle' && n < 4) { n++; NB.attack(p); } acts.push(f1.act); topCombo = Math.max(topCombo, p.combo); }, 30);

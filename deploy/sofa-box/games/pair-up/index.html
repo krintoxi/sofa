@@ -312,7 +312,7 @@ function drawTitle(g) {
   if (!TITLE.art) { const Gm = { L: { w: 40, h: 52 }, faces: TITLE.faces.slice(0, 3).concat([TITLE.faces[4]]) }; art(Gm);
     TITLE.art = { back: ART.back, dim: ART.dim, fronts: { "4,1": ART.fronts[0], "5,0": ART.fronts[1], "0,3": ART.fronts[2], "3,4": ART.fronts[3] } }; }
   const t = G.time, A = TITLE.art;
-  font.center(g, "PAIR UP", VW / 2, 10, 2, 4);
+  font.center(g, "PAIR UP", VW / 2, 7, 2, 4);
   TITLE.faces.forEach((f, i) => {
     const ph = (t * 0.5 - i * 0.12) % 3, k = ph < 0 ? 0 : ph < 0.25 ? ph * 4 : ph < 1.6 ? 1 : ph < 1.85 ? 1 - (ph - 1.6) * 4 : 0;
     L2.turn(g, A.back, A.fronts[f.join(",")], k, VW / 2 + (i - 2.5) * 44, 68, 2, A.dim);

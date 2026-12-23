@@ -993,14 +993,15 @@ all have the same menus, pause, options and saves, the same controller handling,
   page out wider than the phone, and the picture ran off its side).
 - **Smooth letters**, at the canvas's own sharpness. The world is drawn at 480×270 on a canvas of its own and copied up
   once; the HUD, the touch controls, menus and the fade are drawn straight onto the game's canvas, which has `k` of its
-  pixels to one of the picture's (`G.ink.k`; 4 on a 1080p TV, 2 on a box that starts light). A game changes nothing: it still
+  pixels to one of the picture's (`G.ink.k`; 4 on a 1080p TV, 2 on a box that starts light, a whole number wherever the screen's is). A game changes nothing: it still
   draws in 480×270, and every line is as wide as it was in the pixel letters. A word written in `draw()` is kept and
   written just after the world is copied up, through the camera's zoom and tilt, so it lies over everything `draw()`
   drew: what has to dim or cover words belongs in `hud()`. A canvas of a game's own keeps the pixel letters, and
   `reflect` works in `draw()` only. Pixel letters stay on a picture under about 900 of the screen's pixels wide, where the
   browser draws everything itself, and on a Pi 3 or a board with 1 GB, where nobody has measured them yet: `#letters=smooth` (or
   `game({letters: "smooth"})`) asks for them there, `#letters=pixel` for the others. When frames come late and the
-  game's own work isn't why, the letters lose sharpness before the look goes down a rung.
+  game's own work isn't why, the letters lose sharpness before the look goes down a rung; after 20 calm seconds a step
+  comes back (twice at most), and what they settled at is kept with the box's tuning.
 - **A fixed-step loop**: the game's rules run 60 steps a second whatever is drawn. A frame that comes a whole
   number of steps after the last takes exactly that many (no judder at 60 or at 30). `G.stop(ms)` holds the world
   still for a moment (hit-stop) while the picture goes on; `G.shake(k)` shakes it (Options: off, gentle, full; off to

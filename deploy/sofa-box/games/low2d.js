@@ -97,9 +97,13 @@ Governor.prototype.judge = function (now, iv) {
   let p90 = 0;
   if (this.rn) { const s = this.sorted.subarray(0, this.rn); s.set(this.ring.subarray(0, this.rn)); s.sort(); p90 = s[Math.min(this.rn - 1, Math.floor(this.rn * 0.9))]; }
   this.p90 = p90; this.win = now; this.n = 0; this.late = 0; this.workSum = 0; this.rn = 0;
+  const busy = p90 > iv * 0.7, late = lateK > 0.06;
+  // the letters' sharpness goes before the look: when frames are late and the game's own work isn't why (unless the look has
+  // just been made richer: then that was why), or when there's no lighter look left. Calm for 20 s: a step of it back.
+  this.easy = lateK === 0 && p90 < iv * 0.35 ? (this.easy || 0) + 1 : 0;
+  if ((late && !busy && !this.quiet || (late || busy) && this.rung === 0) && this.ease && this.ease()) { this.calm = 0; this.hold(500); return; }
+  if (this.easy >= 10 && this.uneased && this.uneased()) { this.easy = 0; this.hold(500); return; }
   if (this.lock) return;
-  const busy = p90 > iv * 0.7;
-  if (lateK > 0.06 && !busy && this.ease && this.ease()) { this.calm = 0; this.hold(500); return; }   // (late, and not from the game's own work: the letters' sharpness goes before the look)
   if ((lateK > 0.06 || busy) && this.rung > 0) {
     this.fails[this.rung]++;
     if (this.fails[this.rung] >= 2 || this.quiet) this.top = Math.min(this.top, this.rung - 1);   // (not up there again)
@@ -164,10 +168,20 @@ function game(o) {
   };
   // how many pixels the letters may have: none on a Pi 3 or a small board (till one has been measured with them), nor
   // where the browser draws everything itself; fewer for a box that starts light
-  G.lettering = () => {
+  G.lettering = (rung, eased) => {
     const p = G.probe, small = p.family === "pi3" || p.software || p.family === "none" || (p.memory && p.memory <= 1 && /arm/.test(p.arch || ""));
-    const light = G.ladder[G.plan.rung].name === "light" || small;
-    G.most = G.letters === "pixel" || (small && G.letters !== "smooth") ? 0 : light ? 1.2e6 : 2.1e6; G.resharp = true;
+    const light = G.ladder[rung].name === "light" || small || (G.bench && G.bench.cpu * G.slow > 60);
+    G.sharp = G.letters === "pixel" || (small && G.letters !== "smooth") ? [0] : light ? [1.2e6, 0.6e6, 0] : [3.4e6, 0.6e6, 0];
+    G.eased = Math.min(eased, G.sharp.length - 1); G.most = G.sharp[G.eased]; G.resharp = true;
+  };
+  // a step less sharp (one that shows), and a step back: tried twice at the most
+  let backs = 0;
+  const step = d => {
+    if (!G.sharp || G.force || G.forcePace) return false;
+    let i = G.eased; const k = m => inkFor(G.scale || 1, W, HH, m), was = k(G.sharp[i]);
+    do i += d; while (G.sharp[i] != null && k(G.sharp[i]) === was);
+    if (G.sharp[i] == null) return false;
+    G.eased = i; G.most = G.sharp[i]; G.resharp = true; G.remember(); return true;
   };
   // the box's tuning: what the browser is (Low3D's probe) and the processor test, once per box and browser for every game
   // on the engine (kept as "sofa:box"); each game keeps where its own governor settled
@@ -179,7 +193,7 @@ function game(o) {
   G.pace = () => G.forcePace || G.opts.pace || "auto";
   // (a rung kept for a box is a number on the ladder as it was: sig says which, and it's used on no other)
   const sig = () => G.ladder.map(t => t.name + t.fps).join(" ");
-  G.remember = () => { if (G.demo || G.force || G.forcePace) return; tune = { key: G.probe.key, ladder: G.look() + "/" + G.pace(), sig: sig(), rung: G.gov.rung, top: G.gov.top }; keep(KEY, tune); };
+  G.remember = () => { if (G.demo || G.force || G.forcePace) return; tune = { key: G.probe.key, ladder: G.look() + "/" + G.pace(), sig: sig(), rung: G.gov.rung, top: G.gov.top, eased: G.eased || 0 }; keep(KEY, tune); };
   G.setTier = (r, why) => {
     G.rung = r; G.tier = G.ladder[r];
     if (o.tier) o.tier(G, G.tier);
@@ -188,12 +202,12 @@ function game(o) {
   G.governor = () => {                                // the ladder from Options (or #tier, #pace), where to start, how high
     const look = G.look(), pace = G.pace();
     G.ladder = L3.withForty(ladder(look, pace), G.bench && G.bench.hz); G.plan = plan(G.probe, G.bench, G.slow, G.ladder);   // (a rung at 40 where the screen shows 40 evenly: see Low3D's withForty)
-    let start = G.plan.rung, top = G.plan.top;
-    if (tune && tune.key === G.probe.key && tune.ladder === look + "/" + pace && tune.sig === sig() && tune.rung != null) { start = clamp(tune.rung, 0, G.ladder.length - 1); top = clamp(tune.top, start, G.ladder.length - 1); }
+    let start = G.plan.rung, top = G.plan.top, eased = 0;
+    if (tune && tune.key === G.probe.key && tune.ladder === look + "/" + pace && tune.sig === sig() && tune.rung != null) { start = clamp(tune.rung, 0, G.ladder.length - 1); top = clamp(tune.top, start, G.ladder.length - 1); eased = tune.eased | 0; }
     G.gov = new Governor(G.ladder, start, top, (r, why) => G.setTier(r, why));
     if (G.bench && G.bench.hz) G.gov.ref = 1000 / G.bench.hz;
     if (G.ladder.length === 1) G.gov.lock = true;
-    G.lettering(); G.gov.ease = () => { if (!G.ink.k) return false; G.most = G.most > 1.3e6 ? 0.6e6 : 0; G.resharp = true; return true; };
+    G.lettering(start, eased); G.gov.ease = () => step(1); G.gov.uneased = () => backs < 2 && G.eased > 0 && step(-1) && !!++backs;
     G.setTier(start, null);
     G.gov.hold(1500);
   };
@@ -835,7 +849,7 @@ Font.prototype = {
     return this.pixels(g, s, x, y, col, sc);
   },
   pixels(g, s, x, y, col, sc) {
-    const at = this.atlas[col || 0];
+    sc = sc || 1; const at = this.atlas[col || 0];
     for (let i = 0; i < s.length; i++) {
       const c = this.code(s, i);
       if (c === 32) { x += 4 * sc; continue; }
@@ -964,10 +978,10 @@ function strokes(g, d) {
   for (const a of dots) { g.beginPath(); g.arc(a[0], a[1], a[2], 0, Math.PI * 2); g.fill(); }
 }
 // How many of the canvas's pixels one of the picture's gets, for letters (0: too few to be smooth, so pixels). S: the
-// screen's pixels to one of the picture's. A whole number of the screen's go to each of the canvas's, so the art is as
-// crisp as it was; most: the canvas's pixels at most.
+// screen's pixels to one of the picture's. A whole number of the screen's go to each of the canvas's, and of the canvas's
+// to each of the picture's where the screen's are whole, so the art is as even as it was; most: the canvas's pixels at most.
 function inkFor(S, W, H, most) {
-  for (let n = 1; n < 9; n++) { const k = S / n; if (k < 1.9) return 0; if (W * H * k * k <= most) return k; }
+  for (let n = 1; n < 9; n++) { const k = S / n; if (k < 1.9) return 0; if (S === Math.round(S) && k !== Math.round(k)) continue; if (W * H * k * k <= most) return k; }
   return 0;
 }
 const font = new Font();
@@ -1093,7 +1107,8 @@ Menu.prototype = {
     this.box = { x, y, w, h };
     // (its canvas: the panel's size, at the letters' sharpness)
     const K = (G.ink && G.ink.k) || 1, X = Math.floor(x * K), Y = Math.floor(y * K), cx = Math.ceil((x + w) * K) - X, ch = Math.ceil((y + h) * K) - Y;
-    this.at0 = [X / K, Y / K, cx / K, ch / K]; this.c.width = cx; this.c.height = ch; g.imageSmoothingEnabled = false; g.ink = K > 1 ? G.ink : null;
+    this.at0 = [X / K, Y / K, cx / K, ch / K]; g.ink = K > 1 ? G.ink : null; if (this.K !== K) { this.K = K; whole(g, K); }
+    if (this.c.width !== cx || this.c.height !== ch) { this.c.width = cx; this.c.height = ch; g.imageSmoothingEnabled = false; } else { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cx, ch); }
     g.setTransform(K, 0, 0, K, -X, -Y);
     g.fillStyle = "rgba(12,8,18,0.93)"; g.fillRect(x + 2, y, w - 4, h); g.fillRect(x, y + 2, w, h - 4); g.fillRect(x + 1, y + 1, w - 2, h - 2);
     g.fillStyle = "#3a2c44"; g.fillRect(x + 2, y, w - 4, 1); g.fillRect(x + 2, y + h - 1, w - 4, 1); g.fillRect(x, y + 2, 1, h - 4); g.fillRect(x + w - 1, y + 2, 1, h - 4);
