@@ -2933,32 +2933,37 @@ let LETTERS = null;
 // it does for the pixels (capitals 7 k high, now any k, not only whole ones), so a game's sums stay the same.
 // (Under 480 lines a small letter is a smudge however it's drawn: there the pixels write, as they do without it.) Small
 // letters are small, and figures are all as wide as each other, so a number that counts doesn't shiver.
-const SOFT_W = 512, SOFT_H = 256, SOFT_EM = 30, SOFT_LINE = 38, SOFT_BASE = 28;
+const SOFT_W = 512, SOFT_H = 256, SOFT_EM = 30;
 const SOFT_SIGN = { 16: "x", 17: "o", 18: "q", 19: "t", 20: "l", 21: "r", 22: "h", 23: "s", 24: ".", 25: "u", 26: "d", 27: "p", 28: "o" };   // (the pixel font's own signs, drawn as shapes)
 function SoftLetters(o) {
   this.face = o.face || "system-ui, sans-serif"; this.weight = o.weight || 700;
-  this.font = this.weight + " " + SOFT_EM + "px " + this.face; this.at = new Int16Array(256).fill(-1); this.list = [];
-  const g = document.createElement("canvas").getContext("2d"); g.font = this.font;
-  const cap = g.measureText("H").actualBoundingBoxAscent || SOFT_EM * 0.7; this.unit = cap / 7;   // (the sheet's pixels to a k)
-  const chars = []; for (let c = 33; c < 127; c++) chars.push(c); for (const c in SOFT_SIGN) chars.push(+c);
-  let digit = 0; for (let c = 48; c < 58; c++) digit = Math.max(digit, g.measureText(String.fromCharCode(c)).width);
-  let x = 258, y = 0;                                // (the right half of the top, then the whole width under the shapes)
-  for (const c of chars) {
-    const sign = c < 32, adv = sign ? cap * (c === 24 ? 0.45 : 1.12) : c > 47 && c < 58 ? digit : g.measureText(String.fromCharCode(c)).width, w = Math.ceil(adv) + 4;
-    if (x + w > SOFT_W) { y += SOFT_LINE; x = y >= 128 ? 2 : 258; if (y > 113 && y < 128) { y = 130; x = 2; } }
-    if (y > 90 && y < 130 && x === 258) { y = 130; x = 2; }
-    this.at[c] = this.list.length; this.list.push({ c, u: x, v: y, w, adv: adv / this.unit, pad: !sign && c > 47 && c < 58 ? (digit - g.measureText(String.fromCharCode(c)).width) / 2 : 0 }); x += w + 1;
-  }
-  this.space = g.measureText(" ").width / this.unit; this.cap = cap;
+  const g = document.createElement("canvas").getContext("2d");
+  for (let em = SOFT_EM; !this.lay(g, em) && em > 12; em--) { /* a wide face, a little smaller, till every letter has its place */ }
 }
 SoftLetters.prototype = {
+  lay(g, em) {                                       // every letter's place on the sheet at this size; false if they don't all fit
+    this.font = this.weight + " " + em + "px " + this.face; g.font = this.font; this.line = Math.ceil(em * 38 / 30); this.base = Math.round(em * 28 / 30);
+    this.at = new Int16Array(256).fill(-1); this.list = [];
+    const cap = g.measureText("H").actualBoundingBoxAscent || em * 0.7; this.unit = cap / 7; this.cap = cap;   // (the sheet's pixels to a k)
+    this.space = g.measureText(" ").width / this.unit;
+    const chars = []; for (let c = 33; c < 127; c++) chars.push(c); for (const c in SOFT_SIGN) chars.push(+c);
+    let digit = 0; for (let c = 48; c < 58; c++) digit = Math.max(digit, g.measureText(String.fromCharCode(c)).width);
+    let x = 258, y = 0;                              // (the right half of the top, then the whole width under the shapes)
+    for (const c of chars) {
+      const sign = c < 32, adv = sign ? cap * (c === 24 ? 0.45 : 1.12) : c > 47 && c < 58 ? digit : g.measureText(String.fromCharCode(c)).width, w = Math.ceil(adv) + 4;
+      if (x + w > SOFT_W) { y += this.line; if (y < 130 && y + this.line > 129) y = 130; x = y < 130 ? 258 : 2; }
+      if (y + this.line > SOFT_H) return false;
+      this.at[c] = this.list.length; this.list.push({ c, u: x, v: y, w, adv: adv / this.unit, pad: !sign && c > 47 && c < 58 ? (digit - g.measureText(String.fromCharCode(c)).width) / 2 : 0 }); x += w + 1;
+    }
+    return true;
+  },
   code(s, i) { const c = s.charCodeAt(i); return SPECIAL[c] || c < 256 && c || (c === 0x2019 ? 39 : c === 0x2013 || c === 0x2014 ? 45 : 63); },
   width(s, k) { let w = 0; for (let i = 0; i < s.length; i++) { const n = this.at[this.code(s, i)]; w += n < 0 ? this.space : this.list[n].adv; } return w * (k || 1); },
   ink(g) {
     g.font = this.font; g.textBaseline = "alphabetic"; g.fillStyle = g.strokeStyle = "#fff"; g.lineCap = g.lineJoin = "round";
     for (const q of this.list) {
-      if (q.c > 31) { g.fillText(String.fromCharCode(q.c), q.u + 2 + q.pad, q.v + SOFT_BASE); continue; }
-      const h = this.cap, r = h * 0.42, x = q.u + q.w / 2, y = q.v + SOFT_BASE - h / 2, sg = SOFT_SIGN[q.c]; g.lineWidth = h * 0.15; g.beginPath();
+      if (q.c > 31) { g.fillText(String.fromCharCode(q.c), q.u + 2 + q.pad, q.v + this.base); continue; }
+      const h = this.cap, r = h * 0.42, x = q.u + q.w / 2, y = q.v + this.base - h / 2, sg = SOFT_SIGN[q.c]; g.lineWidth = h * 0.15; g.beginPath();
       if (sg === "x") { g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x + r, y - r); g.lineTo(x - r, y + r); g.stroke(); }
       else if (sg === "o") { g.arc(x, y, r, 0, TAU); g.stroke(); } else if (sg === "p") { g.arc(x, y, r, 0, TAU); g.fill(); } else if (sg === ".") { g.arc(x, y, h * 0.1, 0, TAU); g.fill(); }
       else if (sg === "q") g.strokeRect(x - r, y - r, r * 2, r * 2);
@@ -3068,14 +3073,14 @@ UI.prototype = {
     return x;
   },
   write(s, x, y, k, col, a, align, shade) {          // (text(), in smooth letters)
-    const L = this.letters(), u = k / L.unit, top = (SOFT_BASE - L.cap) * u, tall = (SOFT_LINE - 1) * u; if (align) x -= L.width(s, k) * align;
+    const L = this.letters(), u = k / L.unit, top = (L.base - L.cap) * u, tall = (L.line - 1) * u; if (align) x -= L.width(s, k) * align;
     x = Math.round(x); y = Math.round(y);
     if (shade != null) this.write(s, x + Math.max(1, Math.round(k * 0.45)), y + Math.max(1, Math.round(k * 0.55)), k, shade, a * 0.8);
     for (let i = 0; i < s.length; i++) {
       const n = L.at[L.code(s, i)]; if (n < 0) { x += L.space * k; continue; }
       const g = L.list[n], x0 = x - 2 * u, x1 = x0 + g.w * u, y0 = y - top, y1 = y0 + tall; this.room(); const q = this.q, o = this.n++ * 16;
       q[o] = x0; q[o + 1] = y0; q[o + 2] = x1; q[o + 3] = y0; q[o + 4] = x1; q[o + 5] = y1; q[o + 6] = x0; q[o + 7] = y1;
-      q[o + 8] = g.u; q[o + 9] = g.v; q[o + 10] = g.u + g.w; q[o + 11] = g.v + SOFT_LINE - 1; q[o + 12] = col; q[o + 13] = a; q[o + 14] = 0; q[o + 15] = 0;
+      q[o + 8] = g.u; q[o + 9] = g.v; q[o + 10] = g.u + g.w; q[o + 11] = g.v + L.line - 1; q[o + 12] = col; q[o + 13] = a; q[o + 14] = 0; q[o + 15] = 0;
       x += g.adv * k;
     }
     return x;

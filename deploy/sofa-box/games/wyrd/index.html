@@ -3795,7 +3795,7 @@ function drawHUD(now) {
   let ty = thumbs ? y0 + lr + 12 * u : h - M - 50 * u;  // (on a touch screen, down the left, clear of the buttons)
   for (let i = G.toasts.length - 1; i >= 0; i--) { const q = G.toasts[i], a = clamp(q.t * 2, 0, 1), sl = clamp((3.2 - q.t) * 6, 0, 1), k = 0.78 * u, tw = ui.width(q.text, k), iw = q.em ? 11 * u : 0, off = (1 - sl) * (1 - sl) * 30 * u, x = thumbs ? M - off : w - M - tw - iw - 12 * u + off;
     ui.panel(x, ty, tw + iw + 12 * u, 13 * u, 6.5 * u, GLASS, 0.62 * a); if (q.em) q.em.draw(ui, x + 9 * u, ty + 6.5 * u, 4 * u, q.col, a); ui.text(q.text, x + 6 * u + iw, ty + 3.8 * u, k, q.col, a); ty += (thumbs ? 1 : -1) * 15.5 * u; }
-  if (G.sayT > 0 && !POPS.busy) { const cut = G.say.indexOf(" \u00b7 "), head = cut > 0 ? G.say.slice(0, cut) : G.say, sub = cut > 0 ? G.say.slice(cut + 3) : HS.titleT < 4 && G.say === G.title ? G.sub : "";
+  if (G.sayT > 0 && !POPS.busy) { const cut = G.say.search(/ [\x18\u00b7] /), head = cut > 0 ? G.say.slice(0, cut) : G.say, sub = cut > 0 ? G.say.slice(cut + 3) : HS.titleT < 4 && G.say === G.title ? G.sub : "";
     const a = clamp(G.sayT * 1.5, 0, 1), k = ui.fit(head, (thumbs ? 1.25 : 1.7) * u, w * (thumbs ? 0.6 : 0.8)), y = Math.round(h * (thumbs ? 0.31 : 0.2)), lw = ui.width(head, k), ln = Math.min(1, ((G.sayN || 3) - G.sayT) * 3) * Math.max(lw * 0.5, 30 * u);
     ui.halo(w / 2, y + 3.5 * k, lw * 0.8, GLASS, 0.5 * a); ui.text(head, w / 2, y, k, BONE, a, 0.5, INK); if (sub) { ui.rect(w / 2 - ln, y + 11 * k, ln * 2, Math.max(1, u * 0.6), COIN, a * 0.8); ui.text(sub, w / 2, y + 13.5 * k, 0.85 * u, BONE, a * 0.9, 0.5, INK); } }
   if (E.demo) ui.text(NAME + " \x18 playing itself", w / 2, M + 24 * u, 0.8 * u, GREEN, 0.8, 0.5, INK);

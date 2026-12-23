@@ -145,6 +145,20 @@ class WyrdMenus(unittest.TestCase):
     KEYS = """window.K = (k, d) => window.dispatchEvent(new KeyboardEvent(d ? "keydown" : "keyup", { key: k, bubbles: true, cancelable: true }));
       window.tap = k => { K(k, 1); K(k, 0); }; window.still = () => { const H = WY.H; H.x = 0; H.z = 9; H.act = null; H.want = ""; H.cdB = H.cdX = H.cdY = 0; H.focus = 100; H.comboT = 0; WY.sim(0.5); return H; }; 1"""
 
+    def test_every_smooth_letter_and_sign_is_on_the_sheet(self):
+        """the last signs (a dot between two names, the arrows) once fell off the foot of the sheet and weren't drawn"""
+        self.open("tv")
+        r = self.p.value("""(() => { const E = WY.E, out = [];
+          for (const face of [E.ui.look.face, "Courier New, monospace", "Arial Black, Verdana, sans-serif"]) { const ui = new window.Low3D.UI({ face, weight: 700 }), L = ui.letters(), line = L.line || 38, c = ui.sheet(), g = c.getContext("2d"), fine = c.width / ui.sw, bad = [];
+            for (const q of L.list) { const d = g.getImageData(q.u * fine, q.v * fine, q.w * fine, line * fine).data; let ink = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 60) ink++;
+              if (!ink || q.v + line > ui.sh || q.u + q.w > ui.sw || L.list.some(p => p !== q && p.u < q.u + q.w && q.u < p.u + p.w && p.v < q.v + line && q.v < p.v + line) || q.u < 256 && q.v < 128) bad.push(q.c); }
+            out.push({ face, n: L.list.length, bad }); }
+          return out; })()""")
+        self.assertEqual(3, len(r))
+        for f in r:
+            self.assertEqual(107, f["n"], f)
+            self.assertEqual([], f["bad"], f)
+
     def test_the_space_bar_dodges_in_play_and_chooses_in_a_menu(self):
         self.open("tv")
         self.p.value(self.KEYS)
