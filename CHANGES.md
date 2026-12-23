@@ -6,6 +6,23 @@ has its own numbers and list: [deploy/sofa-box/CHANGES.md](deploy/sofa-box/CHANG
 A change to Sofa's code (`sofa/`, `client/`, `sofa.py`) gets a new version: raise `__version__`, add a section
 here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
+## 1.5.68 (2026-12-23)
+
+- **Sofa starts when the library's drive isn't connected.** It used to stop at once, again at every start, so nobody could
+  open it: not the Server page, not what's on another drive. Now it starts without that drive, Server → Overview and
+  Storage and the log say that it isn't connected and where Sofa looks for it, what's on other drives plays, and the
+  library comes back by itself within a minute of the drive. The same when the drive goes while Sofa runs.
+- **Nothing is made at an empty mount point.** On Linux, where a drive's folder can stay when the drive is gone, Sofa made a
+  second, empty library there, on the system's disk. It notes where the library's folders are (`data/library-folders.json`)
+  and tells a drive that's away from a folder that was deleted, which it makes again, as before.
+  A drive that isn't coming back: Server → Storage, Go on without that drive (or other folders in `data/config.json`).
+- **Nothing is forgotten meanwhile.** The library's saved lists, seek-bar pictures, hover previews, details of files,
+  copies made ahead and the conversion queue are kept however long the drive is away. The Inbox, uploads and downloads
+  wait for it, and a recording that ends meanwhile is kept and filed when it's back.
+- **A recording that can't be moved to the Inbox** (a full disk) is kept and tried again, and Recordings says why.
+- **Sofa for Windows says it too**, in one notification: that Sofa runs without the library, or a part of it, until its drive
+  is connected.
+
 ## 1.5.67 (2026-12-22)
 
 Sofa for Windows, the icon by the clock and the installer:

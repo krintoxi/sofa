@@ -4,6 +4,24 @@ The Mac app in this folder. Each build on `main` replaces the zip on the
 [`sofa-box-imager` release](https://github.com/krintoxi/sofa/releases/tag/sofa-box-imager). Its version is `VERSION`
 here. Until 0.3.0 its changes were written up with Sofa Box OS's, in `deploy/sofa-box/CHANGES.md`.
 
+## 0.8.1
+
+**The Mac app's window: nothing off the edge, and everything can be seen.** The look is the same.
+
+- **More disks than the window holds now scroll.** The Windows 11 screen with both switches ticked already filled it: a
+  second stick, or opening "Not shown", pushed the heading off the top. The button that writes stays where it is.
+- **A DVD burner that can't be used says why in words that can be read.** They were faded almost into the background.
+- **Controls have an outline you can find them by**, and light up under the pointer. The outlines of the choices, menus,
+  quiet buttons and the name field were 1.7:1 against the background at best; they're over 3:1 now. A test works the
+  contrast of every colour out, words (4.5:1) and controls.
+- **VoiceOver** reads the progress as a percentage, says when a write ends and how, says which version or system a menu
+  has chosen, and reads tick boxes as ticked or not.
+- **The keyboard's place has a ring round it**, on every button, choice, menu and disk (with Keyboard navigation on in
+  System Settings). Not yet seen working: the tests can't press Tab in a window that isn't in front.
+- **Reduce Motion** is followed: the waiting bar stands still, and nothing slides or shrinks.
+- **The window left open holds on to nothing**: 2,400 looks at the disks and as many at the DVD burners (two hours of
+  On a DVD) added no memory. The check is `WindowTests/testLeftOpen`, run when asked.
+
 ## 0.8.0
 
 **EdgeFlash writes disks on Linux, and the Mac app leaves nothing behind.**

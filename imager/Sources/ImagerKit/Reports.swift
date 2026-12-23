@@ -6,7 +6,7 @@ import FoundationNetworking
 /// EdgeFlash's version, the same as `imager/VERSION` (a test checks they agree). The Mac app reads its own from its
 /// bundle; the program for Windows and Linux has only this.
 public enum EdgeFlashInfo {
-    public static let version = "0.8.0"
+    public static let version = "0.8.1"
     public static var userAgent: String { "EdgeFlash/\(version)" }
 }
 

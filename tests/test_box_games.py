@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 import tests  # noqa: F401  (sets Sofa up for the tests)
 
@@ -484,6 +485,85 @@ console.log(JSON.stringify(out)); })();
         self.assertEqual((out["down"], out["music"]), (4, 5))
         self.assertEqual(out["at"], "title")
         self.assertEqual(out["got"], ["choose opts", "game 240 135"])
+
+    MENU2D = r"""
+const L2 = window.Low2D, wait = ms => new Promise(r => setTimeout(r, ms)), got = [];
+// a picture that takes drawing and says nothing, over the phone's page: 693 x 390 of its pixels for 480 x 270
+const g2 = new Proxy({}, { get: (o, k) => k in o ? o[k] : () => ({ addColorStop() {} }), set: (o, k, v) => { o[k] = v; return true; } });
+document.createElement = () => Object.assign(node(), { width: 0, height: 0, getContext: () => g2 });
+const cv = { width: 0, height: 0, style: {}, getContext: () => g2, getBoundingClientRect: () => ({ left: 75, top: 0, width: 693, height: 390 }) };
+const G = L2.game({ id: "menu-test", canvas: cv, update() {}, draw() {}, tap: (x, y) => { got.push("game " + Math.round(x) + " " + Math.round(y)); return true; } });
+const many = Array.from({ length: 12 }, (_, i) => ({ t: "BOARD " + (i + 1), act: "b" + i }));
+const menu = new L2.Menu(G, { top: "title", screens: { title: { y: 108, items: [{ t: "PLAY", act: "play" }, { t: "OPTIONS", act: "opts" }, { t: "SHUT", act: "shut", off: true }] },
+  options: { title: "OPTIONS", back: "title", items: L2.optionItems() }, boards: { title: "BOARDS", back: "title", items: many } }, choose: it => got.push("choose " + it.act) });
+const page = (x, y) => [75 + x * 693 / 480, y * 390 / 270], css = G => G.scale / devicePixelRatio;
+const mouse = (type, x, y, more) => { const [X, Y] = page(x, y); (on[type] || []).forEach(f => f(Object.assign({ type, pointerType: "mouse", pointerId: 1, button: 0, clientX: X, clientY: Y, movementX: 1, movementY: 0, target: {} }, more))); };
+const click = (x, y) => { mouse("pointerdown", x, y); mouse("pointerup", x, y); };
+const see = name => { menu.show(name); menu.render(); return { lh: menu.lh, row: menu.lh * css(G), top: menu.box.y, foot: menu.box.y + menu.box.h, back: menu.backAt && menu.backAt.h * css(G) }; };
+"""
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_menu_on_a_phone_has_rows_for_a_finger(self):
+        """Low2D's menus on a touch screen: rows 44 of the page's pixels high where the picture has room for them, never
+        less than they were, Back as high; the panel stays on the picture, and without a touch screen nothing moves."""
+        out = self.node(self.MENU2D + r"""
+(async () => {
+T.layout({ stick: "stick", buttons: [["a", "GO"]], tilt: false });
+G.start(); G.menu = menu; await wait(40); frames(4, 1000 / 60);
+out.tv = see("options").lh;
+T.show(); out.title = see("title"); out.options = see("options"); out.boards = see("boards");
+const b = menu.box; click(b.x + 20, menu.itemsY + menu.lh * 2 + 4); click(b.x + b.w - 20, menu.itemsY + menu.lh * 5 + 4); out.got = got;
+console.log(JSON.stringify(out)); })();
+""", "pad.js", "low3d.js", "low2d.js")
+        self.assertEqual(out["tv"], 12)
+        self.assertGreaterEqual(out["title"]["row"], 43)
+        self.assertGreaterEqual(out["title"]["top"], 100)                  # (under the game's name still)
+        self.assertGreaterEqual(out["options"]["row"], 43)
+        self.assertGreaterEqual(out["options"]["back"], 43)
+        self.assertGreaterEqual(out["boards"]["row"], 43)                   # (twelve: two columns of six)
+        self.assertEqual(out["got"], ["choose b2", "choose b11"])
+        for k in ("title", "options", "boards"):
+            self.assertGreaterEqual(out[k]["top"], 4, k)
+            self.assertLessEqual(out[k]["foot"], 266, k)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_mouse_works_the_menus_and_the_game(self):
+        """A computer's mouse: moved over a menu's rows it chooses, a click is a tap (on a row, on Back, on the game),
+        a click isn't one when it was dragged, and a finger isn't taken for a mouse."""
+        out = self.node(self.MENU2D + r"""
+(async () => {
+T.layout({ stick: "stick", buttons: [["a", "GO"]], tilt: false });
+G.start(); G.menu = menu; await wait(40); frames(4, 1000 / 60); see("title");
+const row = k => menu.itemsY + menu.lh * k + 4;
+mouse("pointermove", 240, row(1)); out.over = [menu.i, cv.style.cursor];
+mouse("pointermove", 240, row(0), { movementX: 0 }); out.still = menu.i;       // (a list made again under a still mouse)
+mouse("pointermove", 240, row(2)); out.off = cv.style.cursor;
+mouse("pointermove", 20, 20); out.away = cv.style.cursor;
+click(240, row(1)); mouse("pointerdown", 240, row(0)); mouse("pointerup", 300, row(0));   // (dragged off: nothing)
+mouse("pointerdown", 240, row(0), { button: 2 }); mouse("pointerup", 240, row(0), { button: 2 });
+see("options"); click(menu.backAt.x + 4, menu.backAt.y + 4); out.back = menu.at; out.touch = T.on;
+menu.hide(); click(100, 50); mouse("pointermove", 100, 50); out.play = cv.style.cursor; out.got = got;
+console.log(JSON.stringify(out)); })();
+""", "pad.js", "low3d.js", "low2d.js")
+        self.assertEqual(out["over"], [1, "pointer"])
+        self.assertEqual(out["still"], 1)
+        self.assertEqual((out["off"], out["away"], out["play"]), ("default", "default", ""))
+        self.assertEqual(out["got"], ["choose opts", "game 100 50"])
+        self.assertEqual((out["back"], out["touch"]), ("title", False))
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_less_motion_starts_with_the_shake_off(self):
+        """A device set to reduce motion: a new save has the screen's shake off, a choice already made is kept; and every
+        game that shakes the picture asks the device."""
+        ask = 'stored["had"] = JSON.stringify({ opts: { shake: 1 } }); const L2 = window.Low2D, S = id => new L2.Store(id, () => ({ opts: { shake: 2 } })).data.opts.shake;' \
+              ' out.new = S("new"); out.had = S("had"); console.log(JSON.stringify(out));'
+        self.assertEqual(self.node(ask, "pad.js", "low3d.js", "low2d.js"), {"new": 2, "had": 1})
+        with mock.patch.dict(globals(), TOUCH_JS=TOUCH_JS.replace(": false }));", ": /reduced-motion/.test(q) }));")):
+            self.assertEqual(self.node(ask, "pad.js", "low3d.js", "low2d.js"), {"new": 0, "had": 1})
+        for g in CATALOG["games"]:
+            html = self.read(g["id"], "index.html")
+            if g["id"] != "wyrd" and re.search(r"\bshake\b", html) and "low2d.js" not in html:
+                self.assertTrue("prefers-reduced-motion: reduce" in html, g["id"])
 
     def layouts(self):
         """Each page on the box's list: the layout it gives SofaPad.touch.layout(), read by running that block in node."""
@@ -2089,6 +2169,148 @@ out.font = [L2.font.width("A"), L2.font.code("✕", 0), L2.font.code("△", 0), 
         self.assertEqual(out["demo"], [False, None, 1])                       # #demo: nothing written, nothing read
         self.assertEqual(out["font"], [5, 16, 19, 3])
 
+    # canvases that write down what's drawn on them, by name: [canvas, call, ...]
+    INK = r"""
+const said = [], pen = name => { const o = { globalAlpha: 1, canvas: null }, st = []; let tx = 0;
+  const g = new Proxy(o, { get: (t, k) => k in t ? t[k] : k === "drawImage" ? (c, ...a) => { said.push([name, "copy", c.name, t.globalAlpha, a.length > 4 ? [a[4], a[5], a[6], a[7]] : a]); }
+    : k === "fillRect" ? (...a) => { said.push([name, "rect", t.fillStyle, t.globalAlpha, a]); } : k === "save" ? () => { said.push([name, "save"]); } : k === "restore" ? () => { said.push([name, "restore"]); }
+    : k === "createLinearGradient" || k === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => {}, set: (t, k, v) => { t[k] = v; return true; } }); return g; };
+let made = 0; const board = name => { const c = { name, width: 0, height: 0, style: {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1920, height: 1080 }) }; const g = pen(name); g.canvas = c; c.getContext = () => g; return c; };
+document.createElement = () => Object.assign(board("c" + (++made)));
+"""
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_smooth_letters_are_as_wide_as_the_pixel_ones(self):
+        """Every sign has strokes, inside the box its pixels fill; a line written smooth ends where it did in pixels."""
+        out = self.node(self.INK + r"""
+const F = new L2.Font(), I = new L2.Ink(); I.size(2);
+out.signs = F.rows.length; out.outside = []; out.bare = []; out.lost = [];
+const path = []; const g = new Proxy({}, { get: (t, k) => k in t ? t[k] : (...a) => { path.push([k, a]); }, set: (t, k, v) => { t[k] = v; return true; } });
+I.room = () => ({ c: {}, g, x: 0, y: 0, w: 1, h: 1, m: 0 });
+for (let i = 0; i < F.rows.length; i++) {
+  path.length = 0; I.at.clear(); I.letter(i, 0, 1);
+  const pts = [], pen = g.lineWidth / 2; let last = null, first = null; const full = path.some(q => q[0] === "fill") && !path.some(q => q[0] === "arc");
+  const to = a => { for (let t = 0; t <= 1; t += 0.05) pts.push([last[0] + (a[0] - last[0]) * t, last[1] + (a[1] - last[1]) * t, pen]); last = a; };
+  for (const [k, a] of path) {
+    if (k === "moveTo") { pts.push([a[0], a[1], pen]); last = first = a; }
+    if (k === "lineTo") to(a);
+    if (k === "closePath") to(first);
+    if (k === "bezierCurveTo") { for (let t = 0; t <= 1; t += 0.05) { const u = 1 - t, at = n => u * u * u * last[n] + 3 * u * u * t * a[n] + 3 * u * t * t * a[2 + n] + t * t * t * a[4 + n]; pts.push([at(0), at(1), pen]); } last = [a[4], a[5]]; }
+    if (k === "arc") pts.push([a[0], a[1], a[2]]);
+  }
+  if (!pts.length) out.bare.push(F.codes[i]);
+  // (a stroke left out: a pixel of the old letter with none near it; A, V and 7 are pointed where the pixels were square)
+  if (!full && !"AV7".includes(String.fromCharCode(F.codes[i]))) for (let y = 0; y < 7; y++) for (let b = 0; b < 5; b++) if ((F.rows[i][y] >> (4 - b)) & 1 && !pts.some(([X, Y, r]) => Math.hypot(X - b, Y - y) < r + 0.55)) out.lost.push(String.fromCharCode(F.codes[i]) + " " + b + " " + y);
+  const lo = F.GX[i] - 0.5, hi = lo + F.GW[i];
+  if (pts.some(([x, y, r]) => x - r < lo - 0.3 || x + r > hi + 0.3 || y - r < -0.8 || y + r > 6.8)) out.outside.push(String.fromCharCode(F.codes[i]) + F.codes[i]);
+}
+const lines = ["THE HEARTH THAT WARMED THE REACH", "SCORE 10,480  1:02.45", "A·B × C – D ✓ → $5 ★♥◀▶", "lower case, too", "", "é?"];
+const flat = L2.ctx(board("flat")), sharp = L2.ctx(board("sharp")), J = new L2.Ink(), low = L2.ctx(board("low")); J.size(8 / 3); sharp.ink = J; low.ink = J; J.low = low;
+out.ends = []; for (const l of lines) for (const z of [1, 2, 5]) { const a = L2.font.text(flat, l, 7, 3, 0, z), b = L2.font.text(sharp, l, 7, 3, 0, z), c = L2.font.text(low, l, 7, 3, 0, z); if (a !== b || a !== c) out.ends.push([l, z, a, b, c]); }
+out.widths = ["·", "×", "$", "–", "→", "✓", "?"].map(c => L2.font.width(c));
+""")
+        self.assertGreater(out["signs"], 75)
+        self.assertEqual((out["bare"], out["outside"], out["lost"], out["ends"]), ([], [], [], []))
+        self.assertEqual(out["widths"], [3, 3, 3, 5, 5, 5, 5])               # (as wide as the blank or the "?" they were)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_how_sharp_the_letters_are(self):
+        out = self.node(self.INK + r"""
+const k = (s, most) => Math.round(L2.inkFor(s, 480, 270, most) * 100) / 100, light = 1.2e6, full = 3.4e6;
+out.k = { tvLight: k(4, light), tv: k(4, full), hd: k(8 / 3, light), uhdLight: k(8, light), uhd: k(8, full), wide: k(5, 3.4e6), wideLight: k(5, light), small: k(1.8, full), none: k(4, 0) };
+const run = async (hash, id) => { location.hash = hash; def("innerWidth", 1920); def("innerHeight", 1080); const cv = board(id), G = L2.game({ id, canvas: cv, update() {}, draw() {} }); G.start(); await wait(40); frames(3, 1000 / 60); return [cv, G]; };
+let [cv, G] = await run("", "a"); out.asIs = [cv.width, cv.height, G.ink.k];                    // (no graphics chip here: pixels)
+[cv, G] = await run("#letters=smooth", "b"); out.asked = [cv.width, cv.height, G.scale, cv.style.width];    // (asked for on such a box: a quarter of the TV's pixels)
+Object.assign(G.probe, { family: "desktop", software: false }); G.letters = null; G.governor(); frames(1, 1000 / 60); out.chip = [cv.width, cv.height, G.ladder[G.plan.rung].name];
+def("innerWidth", 1280); def("innerHeight", 720); G.fit(); out.before = [cv.width, cv.style.width]; frames(1, 1000 / 60); out.hd = [cv.width, cv.height, cv.style.width];
+def("innerWidth", 700); def("innerHeight", 400); G.fit(); frames(1, 1000 / 60); out.tiny = [cv.width, cv.height, G.ink.k];
+def("innerWidth", 1920); def("innerHeight", 1080); G.fit(); frames(1, 1000 / 60); out.back = cv.width;
+const gave = G.gov.ease(); frames(1, 1000 / 60); out.eased = [gave, cv.width]; G.gov.ease(); frames(1, 1000 / 60); out.eased.push(cv.width, G.gov.ease());   // (late frames: the letters give way before the look does)
+out.ran = G.ran().split("; ").pop(); out.rows = G.rows().some(r => r[0] === "Letters");
+// the pages of letters: never more than their share, whatever is written
+const I = new L2.Ink(); I.size(4); const g = L2.ctx(board("many")); for (let i = 0; i < 400; i++) I.write(g, "MANY COLOURS", 0, 0, L2.font.colour("#" + (0x100000 + i * 37).toString(16)), 1 + i % 5); out.pages = [I.pages.length <= I.max, I.at.size > 0];
+""")
+        self.assertEqual(out["k"], {"tvLight": 2, "tv": 4, "hd": 2.67, "uhdLight": 2, "uhd": 4, "wide": 5, "wideLight": 0, "small": 0, "none": 0})
+        self.assertEqual(out["asIs"], [480, 270, 0])
+        self.assertEqual(out["asked"], [960, 540, 4, "1920px"])
+        self.assertEqual(out["chip"][:2], [1920, 1080] if out["chip"][2] != "light" else [960, 540])
+        self.assertEqual(out["before"][0], 1920)                              # (the canvas is only wiped as a frame starts)
+        self.assertEqual(out["hd"], [1280, 720, "1280px"])
+        self.assertEqual(out["tiny"], [480, 270, 0])
+        self.assertEqual(out["back"], 1920)
+        self.assertEqual(out["eased"], [True, 960, 480, False])                # (a quarter of the pixels, then pixel letters, then it's the look's turn)
+        self.assertEqual(out["ran"], "letters pixels")
+        self.assertTrue(out["rows"])
+        self.assertEqual(out["pages"], [True, True])
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_late_frames_cost_the_letters_before_the_look(self):
+        """Late frames the game's own work doesn't explain: less sharp letters, then pixel ones, then the look; calm brings them back."""
+        out = self.node(self.INK + r"""
+const run = async (id, hash, keep) => { location.hash = hash || ""; if (keep) localStorage.setItem(id + ":tune2d", JSON.stringify(keep)); const cv = board(id); let ms = 0;
+  const G = L2.game({ id, canvas: cv, update() {}, draw() { now += ms; } }); G.start(); await wait(40);
+  Object.assign(G.probe, { family: "desktop", software: false, webgl1: true }); G.bench = { cpu: 30 }; G.governor(); frames(3, 1000 / 60);
+  // (60 a second, every eighth frame gap ms after the last, each with work ms of the game's own, till the canvas or the rung changes, or secs are up)
+  const till = (gap, work, secs) => { const w = cv.width, r = G.rung; ms = work; let t = 0, n = 0; while (t < secs * 1000 && cv.width === w && G.rung === r) { const g = ++n % 8 ? 1000 / 60 : gap; frame(g - work); t += g; } ms = 0; frames(1, 1000 / 60); return [cv.width, G.ladder[G.rung].name + G.ladder[G.rung].fps]; };
+  return { G, till, cv }; };
+let a = await run("late"); out.start = [a.cv.width, a.G.ladder[a.G.rung].name + a.G.ladder[a.G.rung].fps];
+a.G.gov.top = a.G.rung;                                                 // (nothing richer to climb to)
+out.late = [a.till(50, 1, 20), a.till(50, 1, 20), a.till(50, 1, 20)];
+out.kept = JSON.parse(localStorage.getItem("late:tune2d")).eased;
+a = await run("calm"); a.G.gov.top = a.G.rung; a.till(50, 1, 20); out.calm = a.till(1000 / 60, 1, 60);
+a = await run("busy"); a.G.gov.top = a.G.rung; out.busy = a.till(1000 / 60, 14, 20);
+a = await run("climb"); out.up = a.till(1000 / 60, 1, 60); out.down = a.till(50, 1, 20);      // (richer, and late at once: that's the look's doing)
+a = await run("held"); a.G.options({ fx: "full", pace: "60" }); frames(3, 1000 / 60); out.held = [a.G.gov.lock, a.till(50, 1, 20)[0]];
+a = await run("asked", "#tier=full&pace=60"); out.asked = a.till(50, 1, 20)[0];
+a = await run("light"); const T = JSON.parse(localStorage.getItem("light:tune2d") || "null") || {}; a.G.gov.rung = 2; a.G.remember(); const L = JSON.parse(localStorage.getItem("light:tune2d")); a = await run("light", "", L); out.light = [a.G.ladder[a.G.rung].name, a.cv.width];
+""")
+        self.assertEqual(out["start"], [1920, "full60"])
+        self.assertEqual(out["late"][:2], [[960, "full60"], [480, "full60"]])
+        self.assertEqual(out["late"][2][0], 480)
+        self.assertNotEqual(out["late"][2][1], "full60")                      # (nothing left of the letters: the look)
+        self.assertEqual(out["kept"], 2)
+        self.assertEqual(out["calm"], [1920, "full60"])
+        self.assertEqual(out["busy"][0], 1920)                                # the game's own work: the look, not the letters
+        self.assertNotEqual(out["busy"][1], "full60")
+        self.assertEqual((out["up"], out["down"]), ([1920, "rich60"], [1920, "full60"]))
+        self.assertEqual(out["held"], [True, 960])
+        self.assertEqual(out["asked"], 1920)                                  # (a run asked for as it is stays as it is)
+        self.assertEqual(out["light"], ["light", 960])
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_words_in_the_world_and_over_it(self):
+        """A word written in the world goes up with it, at the strength it was written; the HUD, a menu and the fade come after."""
+        out = self.node(self.INK + r"""
+location.hash = "#letters=smooth"; const cv = board("tv"), font = L2.font;
+const G = L2.game({ id: "o", canvas: cv, update() {}, draw(g) { g.fillStyle = "world"; g.fillRect(0, 0, 480, 270); g.globalAlpha = 0.4; font.text(g, "W", 10, 10, 0, 1); g.globalAlpha = 1; },
+  hud(g) { g.fillStyle = "panel"; g.fillRect(5, 5, 9, 9); font.text(g, "H", 20, 20, 0, 1); } });
+G.start(); await wait(40); frames(3, 1000 / 60);
+const one = () => { said.length = 0; frames(1, 1000 / 60); return said.filter(x => x[0] === "tv").map(x => x[1] === "copy" ? "copy " + x[3] : x[1] === "rect" ? x[2] : x[1]); };
+out.plain = one(); out.world = said.filter(x => x[0] === G.off.name).map(x => x[2]);
+G.tilt = 0.1; out.lean = one(); G.tilt = 0; G.tiltV = 0;
+G.fadeK = 0.5; out.fade = one().slice(-1); G.fadeK = 0;
+// at 720p a bar on the HUD lands on whole pixels
+def("innerWidth", 1280); def("innerHeight", 720); G.fit(); frames(2, 1000 / 60); one(); const r = said.find(x => x[2] === "panel")[4].map(v => v * 8 / 3); out.whole = r.every(v => Math.abs(v - Math.round(v)) < 1e-6);
+// more words in the world than there's room for: written in pixels, nothing lost
+for (let i = 0; i < 200; i++) font.text(G.offG, "A", 0, 0, 0, 1); out.kept = G.ink.n; G.ink.n = 0;
+// a canvas of a game's own keeps the pixels
+const own = L2.ctx(board("own")); said.length = 0; font.text(own, "A", 0, 0, 0, 1); out.own = said[0][4];
+""")
+        self.assertEqual(out["plain"], ["copy 1", "copy 0.4", "panel", "copy 1"])
+        self.assertEqual(out["world"], ["world"])
+        self.assertEqual(out["lean"], ["save", "#000", "copy 1", "copy 0.4", "restore", "panel", "copy 1"])
+        self.assertEqual(out["fade"], ["#000"])
+        self.assertTrue(out["whole"])
+        self.assertEqual(out["kept"], 128)
+        self.assertEqual(out["own"], [0, 0, 5, 7])
+
+    def test_the_forge_dims_the_roads_words(self):
+        html = self.read_game("cinder-knight")
+        draw = html[html.index("\nfunction draw(g) {"):]; draw = draw[:draw.index("\n}")]
+        hud = html[html.index("function drawHudLayer(g) {"):]; hud = hud[:hud.index("\n}")]
+        self.assertNotIn("rgba(5,3,8,0.6)", draw)
+        self.assertIn('if (mode === "forge") { g.fillStyle = "rgba(5,3,8,0.6)"', hud)
+
 
 # the knight in node: the game's own rules (its first script) played from every place it can stand
 REACH_JS = r"""
@@ -2567,11 +2789,11 @@ ui.begin(640, 360); b.push({ title: "wide enough to read", text: "x" }); b.step(
         self.assertTrue(2 < out["seconds"] < 8, out["seconds"])
         self.assertEqual(out["after"], 0)
         self.assertTrue(out["busy"])
-        self.assertEqual(out["said"], ["0:MINING 75", "1:A MANTLE", "2:A WEAPON"])
+        self.assertEqual(out["said"], ["0:Mining 75", "1:A mantle", "2:A weapon"])
         self.assertEqual(out["seen"], [1, 2, 3])                            # one, then two, then all three stacked
         self.assertFalse(out["done"])
         self.assertGreater(out["wide"], 200)
-        self.assertEqual(out["upper"], "WIDE ENOUGH TO READ")
+        self.assertEqual(out["upper"], "wide enough to read")                # (kept as it was given: the pixel letters are capitals as they're drawn, smooth ones aren't)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_what_is_laid_on_the_ground(self):
@@ -3067,6 +3289,41 @@ out.clips = L3.Rig.clips({ a10: {}, a2: {}, a0: {}, roar: {}, b1: {} });
         self.assertEqual(out["clips"], {"a": ["a0", "a2", "a10"], "roar": ["roar"], "b": ["b1"]})
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_body_in_motion_has_no_jump_in_it(self):
+        """Moves: a timed movement stands in its poses at their times, and a change of what's done sets out from what showed."""
+        out = self.node(r"""
+const M = new L3.Moves(), P = { a: { armR: [0, 0, 0] }, b: { armR: [1, 0, 0] }, c: { armR: [3, 0, 0], y: 1 } }, x = q => +q.armR[0].toFixed(3), K = [[0, "a"], [0.4, "b", 1], [0.8, "c", 2], [1, "c"]];
+out.clip = [0, 0.4, 0.8, 1].map(p => x(M.clip(K, P, p))); out.thrown = x(M.clip(K, P, 0.2)); out.gathered = x(M.clip(K, P, 0.6));
+out.first = x(M.to(P.b, "stand", 1, 0.1)); out.change = [2, 2.05, 2.1, 2.5].map(t => x(M.to(P.c, "run", t, 0.1)));
+let last = 3, most = 0; for (let t = 2.5; t < 3; t += 1 / 60) { const v = x(M.to(t < 2.6 ? P.a : P.c, t < 2.6 ? "hit" : "run", t, 0.12)); most = Math.max(most, Math.abs(v - last)); last = v; } out.most = most;
+M.reset(); out.reset = x(M.to(P.a, "new", 9, 0.1));
+""")
+        self.assertEqual(out["clip"], [0, 1, 3, 3])
+        self.assertEqual([out["thrown"], out["gathered"]], [0.875, 1.5])       # thrown: most of the way by half time; gathered: a quarter
+        self.assertEqual(out["first"], 1)
+        self.assertEqual(out["change"], [1, 2, 3, 3])
+        self.assertLess(out["most"], 0.7)                                      # (3 from end to end; turned round half way too)
+        self.assertEqual(out["reset"], 0)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_wyrds_rings_on_the_ground_face_the_eye(self):
+        """A flat ring or arc (a warning, a target) is wound to face up: the other way it's culled, and WYRD's were, unseen, to 1.1.125."""
+        with open(os.path.join(BOX, "games", "wyrd", "index.html"), encoding="utf-8") as f:
+            page = f.read()
+        fns = "".join(re.search(r"\nfunction %s\(.*?\n}" % n, page, re.S).group(0) for n in ("fxDisc", "fxRing", "fxGround"))
+        out = self.node(r"""
+const F0 = new Function("TAU", "W", B.fx.text + "; return { fxDisc, fxRing, fxGround };");
+const up = draw => { const v = [], m = { s: [0, 0, 0], n: 0, cap: 999, v() { v.push(this.s.slice()); this.n++; } }; draw(m); let n = 0;
+  for (let i = 0; i < v.length; i += 3) { const [a, b, c] = [v[i], v[i + 1], v[i + 2]]; if ((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0) n++; } return [n, v.length / 3]; };
+const F = F0(Math.PI * 2, { h: (x, z) => x * 0.3 });
+out.laid = up(m => F.fxGround(m, 0, 0, 0, 3.2, 1, 1, 1, 1, 0, 8)); { const m = { s: [0, 0, 0], n: 0, cap: 999, off: 0, v() { this.off = Math.max(this.off, Math.abs(this.s[1] - this.s[0] * 0.3 - 0.09)); this.n++; } }; F.fxGround(m, 2, 1, 0.4, 4, 1, 1, 1, 1, 0, 6, 1, 2); out.off = m.off; }
+out.disc = up(m => F.fxDisc(m, 0, 0, 0, 1, 1, 1, 1, 1, 0, 8)); out.ring = up(m => F.fxRing(m, 0, 0, 0, 1, 2, 1, 1, 1, 1, 0, 8)); out.arc = up(m => F.fxRing(m, 3, 0, 1, 0.5, 2, 1, 1, 1, 1, 0, 6, 2, 3.5));
+""", {"fx": {"text": fns, "attrs": {}}})
+        self.assertEqual([out["disc"], out["ring"], out["arc"]], [[8, 8], [16, 16], [12, 12]])
+        self.assertEqual(out["laid"], [40, 40])                                # (three steps out, the first of one triangle each)
+        self.assertLess(out["off"], 1e-9)                                      # laid along the slope, not cut by it
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_wyrds_bodies_from_its_marked_blocks(self):
         """What WYRD marks for the maker runs on its own (only Low3D and the blocks before it): its walk is one step and
         its mirror, every look bakes every pose, and the rig is Low3D's."""
@@ -3224,7 +3481,7 @@ out.far = far; out.counts = counts; out.checked = looks.length;
         out = self.node(r"""
 const g3 = { made: 0, live: 0, upload() { this.made++; this.live++; return { live: true }; }, free(h) { if (!h.live) throw new Error("freed twice"); h.live = false; this.live--; }, update() {} };
 const E = { mode: "gl", g3 }, D = { style: null }, G = { t: 1 };
-const W = new Function("L3", "E", "D", "G", "let PLAYED = 0; const PI = Math.PI, clamp = (v, a, b) => v < a ? a : v > b ? b : v, delverStyle = (d, tool) => Object.assign({}, d.style, { tool: tool || null }), workTool = () => D.tool || null, W = { folk: null }, BODIES = new Map(), H = { walkT: 0.3 }, WALK = ['walk0', 'walk1', 'walk2', 'walk3'];\n" +
+const W = new Function("L3", "E", "D", "G", "let PLAYED = 0; const PI = Math.PI, clamp = (v, a, b) => v < a ? a : v > b ? b : v, delverStyle = (d, tool) => Object.assign({}, d.style, { tool: tool || null }), workTool = () => D.tool || null, W = { folk: null }, BODIES = new Map(), H = { walkT: 0.3 }, S = { kind: 'blade' }, SHOW = null, workOf = () => D.tool || null, rich = () => true, WALK = ['walk0', 'walk1', 'walk2', 'walk3'];\n" +
   B.models.text + B.poses.text + B.bodies.text + B.bake.text + B.flat.text + "\nfunction bake8(m) { return [m.n]; }\n" +
   "return { FOLK, BODIES, BAKES, MOVE, heroBody, heroMoves, bodyOf, poseOf, bakeStep, bodiesFrame, FOE_POSES, POSES, put: putBodiesBy, key: () => heroKey, keep: KEPT, played: n => { PLAYED = n; }, near: f => { W.folk = f; }, now: bodyNow, stale: () => { heroStale = true; } };")(L3, E, D, G);
 const base = W.FOLK[Object.keys(W.FOLK)[0]], look = i => Object.assign({}, base, { bulk: 1 + i / 100 });
@@ -3379,7 +3636,7 @@ out.slot = slot.includes('<svg class="emblem"') && slot.includes("#b06cff");
             page = f.read()
         self.assertIn("mark: g.mantle.m", page)                               # the mantle worn is built with its skill's emblem
         self.assertIn("emblem: EMBLEMS[k]", page)                             # …and the level-75 banner shows it
-        self.assertIn("${EMBLEMS[k].svg(sk.col)}<b>", page)                   # …and each line of the Skills screen
+        self.assertIn("${EMBLEMS[k].svg(sk.col)}</span><b>${L}</b>", page)                   # …and each line of the Skills screen
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_a_ball_is_round_and_faces_out(self):

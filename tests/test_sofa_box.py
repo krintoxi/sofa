@@ -1505,7 +1505,7 @@ class BoxBrowser(unittest.TestCase):
             return JSON.stringify({ over: !!w.over, size: w.size, title: WY.G.title, kinds, regs: [...regs].sort(), open: st.list.filter(c => !c.blank).length,
               nodes: w.nodes.length, stations: ["smith", "furnace", "kin", "well", "portal", "maw", "stash"].filter(k => !!WY.near(k)) });""")
         self.assertTrue(o["over"])
-        self.assertEqual((o["size"], o["title"]), (780, "HEARTHRIM"))
+        self.assertEqual((o["size"], o["title"]), (780, "Hearthrim"))
         self.assertEqual((o["kinds"]["well"], o["kinds"]["portal"], o["kinds"]["hollow"]), (11, 6, 1))
         self.assertEqual(o["regs"], [0, 1, 2, 3, 4, 5])
         self.assertEqual(o["open"], 25)                                    # five chunks by five: the neighbourhood
@@ -1594,7 +1594,7 @@ class BoxBrowser(unittest.TestCase):
         self.assertEqual((o["before"], o["gates"]), ([0], [0, 2, 4]))
         self.assertEqual(o["alone"], ["Hearthrim"])
         self.assertEqual(o["list"], ["Hearthrim", "Cinderreach: its gate"])
-        self.assertEqual((o["at"], o["title"]), (True, "CINDERREACH"))
+        self.assertEqual((o["at"], o["title"]), (True, "Cinderreach"))
         # the Thornhollow: two halls, an inner door that wants Firemaking 30, and its king
         o = run("""const out = {}, h = WY.W.feats.find(q => q.kind === "hollow"); WY.toWorld("town", 0, { x: h.x, z: h.z + 5 }); WY.sim(1.5); WY.interact(h); WY.sim(1.5);
             out.hall1 = [WY.G.title, WY.W.kind, WY.W.nodes.filter(n => n.kind === "tree").length > 3, WY.W.exit.sealed];
@@ -1604,12 +1604,12 @@ class BoxBrowser(unittest.TestCase):
             const best = WY.D.best && WY.D.best.p; WY.kill(WY.G.boss); WY.sim(1); out.king = [WY.D.hollow, WY.G.drops.filter(d => d.kind === "item" && d.item.k === "weapon" && d.item.r === 4).length > 0, WY.D.best.p > (best || 0)];
             g = WY.W.exit; WY.goto(g.x, g.z + 2); WY.interact(g); WY.sim(1.5); out.outside = [WY.W.kind, WY.G.title];
             return JSON.stringify(out);""")
-        self.assertEqual(o["hall1"], ["THE THORNHOLLOW", "wild", True, True])
+        self.assertEqual(o["hall1"], ["The Thornhollow", "wild", True, True])
         self.assertTrue(o["open"])
         self.assertEqual((o["hall2"], o["cold"]), (2, 2))                  # its braziers are cold: the door stays shut
         self.assertEqual(o["hall3"], [3, "lair", "The Thorn King"])
         self.assertEqual(o["king"], [1, True, True])
-        self.assertEqual(o["outside"], ["town", "FENMOOR"])
+        self.assertEqual(o["outside"], ["town", "Fenmoor"])
         # level 75: a mantle and a weapon in the bag, never bought, the moment marked; a better find and the weapon grows
         o = run("""const D = WY.D, bag0 = D.bag.length; WY.gainSkill("mine", 3e5, WY.H.x, 2, WY.H.z); WY.sim(0.6);
             const got = D.bag.slice(bag0).map(i => [i.n, i.k, i.kind, i.m]), w = D.bag.find(i => i.m === "mine" && i.k === "weapon"), best = D.best.p, p0 = w.p;
@@ -1635,7 +1635,7 @@ class BoxBrowser(unittest.TestCase):
         blows ends in a launch, a grabbed foe is thrown, a riot's shield turns a jab but not a jump kick, a full meter's
         special hits what's ahead, a pipe is picked up and thrown; the first boss comes once, and beating it clears the
         stage and starts the next; two fight together; the demo fights by itself and keeps nothing."""
-        self.post("/box/api/open", {"url": self.base + "/box/games/neon-brawler/#test"})
+        self.post("/box/api/open", {"url": self.base + "/box/games/neon-brawler/#test&letters=smooth"})   # (this browser has no graphics chip: asked for)
         js = lambda e: self.page_value("/box/games/neon-brawler", e)
 
         def until(expr, secs=30):
@@ -1658,6 +1658,8 @@ class BoxBrowser(unittest.TestCase):
             self.assertEqual(need, [], i)
         js("NB.start(0, [0]); 1")
         self.assertTrue(until("NB.mode === 'play'", 10))
+        w, h = json.loads(js("JSON.stringify([document.querySelector('canvas').width, document.querySelector('canvas').height])"))
+        self.assertTrue(w >= 960 and w * 270 == h * 480, (w, h))          # smooth letters, on a sharper canvas
         # a chain: jab, jab, cross, then the finisher launches
         js("""(() => { const p = NB.P[0]; p.x = 200; p.y = 220; p.face = 1; window.f1 = NB.spawn('punk', 222, 220); f1.inside = true; f1.cd = 99; f1.hp = 60; window.acts = [];
                let n = 0; window.topCombo = 0; const iv = setInterval(() => { if (p.act === 'attack' && p.t > 0.08) p.queued = true; if (p.act === 'idle' && n < 4) { n++; NB.attack(p); } acts.push(f1.act); topCombo = Math.max(topCombo, p.combo); }, 30);

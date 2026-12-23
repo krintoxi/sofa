@@ -25,13 +25,16 @@ def stamp(t):
 
 
 def xmltv(now):
-    """A guide for the stand-in's channels: the half hour now, then the evening. 11.3 is listed with no programmes."""
-    t0 = now - now % 1800
-    shows = [("kstn", t0, t0 + 1800, "Evening News", ""),
+    """A guide for the stand-in's channels: the half hour now, then the evening. 11.3 is listed with no programmes.
+    With under five minutes of it left, what's on now goes on through the next one: the tests take a minute, and what
+    was on when they began has to be on when they end."""
+    first = now - now % 1800
+    t0 = first if now + 300 < first + 1800 else first + 1800
+    shows = [("kstn", first, t0 + 1800, "Evening News", ""),
              ("kstn", t0 + 1800, t0 + 5400, "Harbor Patrol", '<sub-title>Low Tide</sub-title><episode-num system="xmltv_ns">1.3.0/1</episode-num><new/>'),
              ("kstn", t0 + 5400, t0 + 12600, "The Long Night", "<category>Movie</category><date>1958</date>"),
              ("kstn", t0 + 12600, t0 + 16200, "Harbor Patrol", '<sub-title>The Reef</sub-title><episode-num system="xmltv_ns">1.4.0/1</episode-num><new/>'),
-             ("two", t0, t0 + 3600, "Two at Noon", ""), ("two", t0 + 3600, t0 + 5400, "Quiz Bowl", "")]
+             ("two", first, t0 + 3600, "Two at Noon", ""), ("two", t0 + 3600, t0 + 5400, "Quiz Bowl", "")]
     return ('<?xml version="1.0" encoding="UTF-8"?><tv>'
             '<channel id="kstn"><display-name>5.1 KSTN</display-name></channel>'
             '<channel id="two"><display-name>2.1 Channel Two</display-name></channel>'

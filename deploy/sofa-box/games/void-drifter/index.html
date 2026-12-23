@@ -603,7 +603,7 @@ function draw(g) {
     drawSheet(g, p.sheet, p.a, p.x - cx, p.y - cy);
     if (p.shield > 1) { g.strokeStyle = "rgba(120,220,255," + (0.25 + p.shield / p.smax * 0.4) + ")"; g.beginPath(); g.arc(p.x - cx, p.y - cy, 13, 0, TAU); g.stroke(); }
     if (has("drone")) px(g, Math.round(p.x - cx + Math.cos(p.droneA) * 18) - 1, Math.round(p.y - cy + Math.sin(p.droneA) * 18) - 1, 3, 3, "#9aff7a");
-    if (PL.length > 1) font.text(g, "P" + (p.n + 1), Math.round(p.x - cx) - 5, Math.round(p.y - cy) - 20, p.n ? 6 : 4);
+    if (PL.length > 1) font.pixels(g, "P" + (p.n + 1), Math.round(p.x - cx) - 5, Math.round(p.y - cy) - 20, p.n ? 6 : 4);
   }
   // beams
   for (const p of PL) if (p.beam) { const b = p.beam; g.strokeStyle = "#ff4af0"; g.lineWidth = 3; g.globalAlpha = 0.5; g.beginPath(); g.moveTo(b.x0 - cx, b.y0 - cy); g.lineTo(b.x1 - cx, b.y1 - cy); g.stroke(); g.globalAlpha = 1; g.strokeStyle = "#ffd0ff"; g.lineWidth = 1; g.stroke(); }

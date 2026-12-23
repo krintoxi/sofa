@@ -628,6 +628,19 @@ const skin = rig.bind(m => build(m, look, "idle0")), h = gl.upload(skin.mesh, tr
 rig.pose(L3.Rig.mix(POSES.walk1, POSES.walk2, 0.25, P), 1, look.bulk); skin.pose(); gl.update(h, skin.mesh); gl.moved(h, M);
 ```
 
+**A body in motion (`Moves`).** One for each body that moves (`new L3.Moves()`). `clip(keys, poses, p)` is a timed movement
+p of the way through (0 to 1): `[[when, pose, how], …]`, how it's come to being 0 (eased), 1 (thrown: fast, then slowing: a
+blow) or 2 (gathered: slow, then fast). `to(pose, what, now, ease)` is what to show: the pose, or on the way to it from
+whatever showed before, when `what` (a word) has just changed. Nothing is made a frame.
+
+```js
+const BLOW = [[0, "back"], [0.3, "back"], [0.47, "through", 1], [1, "after"]], M_ = new L3.Moves();
+rig.pose(M_.to(hitting ? M_.clip(BLOW, POSES, t / dur) : POSES.idle0, hitting ? "blow" : "idle", now, 0.1)); skin.pose();
+```
+
+One built body (`bind`) does for every foe of a look: pose it for each in turn and send it to a buffer of that foe's own
+(`upload(skin.mesh, true)` once each, kept in a pool). WYRD moves 14 a frame on the fuller look and 6 on the plain one.
+
 The maths is WYRD's, moved into the engine unchanged: its 25 poses of 21 looks, at two sizes, bake to the same bytes as
 they did before (1,050 meshes compared).
 
@@ -766,6 +779,14 @@ and `SofaPad.rumble(strong, weak, ms)`. These follow whichever controller was us
 `SofaPad.player(n)`'s (Several players, below). On a phone or a tablet the controller is drawn on the picture (Touch,
 below).
 
+**Smooth letters.** `L3.game({ lettering: { face: '"My Face", system-ui, sans-serif', weight: 700 } })` writes everything on
+the picture in that font instead of the 5×7 pixels: each letter is drawn once onto the UI's own sheet (512×256, twice as fine
+with WebGL), so it's still one draw call. `k` means the same (capitals 7 k high) and needn't be whole; small letters stay small;
+figures are all as wide as each other. Under 480 lines the pixels write instead: a small letter there
+is a smudge however it's drawn. The sheet is made again when the page's font has loaded. Shapes, with either lettering:
+`panel(x, y, w, h, r, col, a)` round corners, `ring`, `dial(x, y, r0, r1, from, to, col, a)` part of a ring (0 is straight up,
+clockwise: a cooldown, a level), `fade(x, y, w, h, col, a, way)` and `halo(x, y, r, col, a)`. WYRD's HUD uses them all.
+
 **What's written on the picture (`UI`, as `E.ui`).** A list of quads in the picture's own pixels, drawn after the
 game's `draw()` with one call (through the 2D context where there's no WebGL): `begin(w, h)`, then `rect`, `frame`,
 `line`, `disc`, `arrow`, `quad` and `text(s, x, y, k, colour, alpha, align, shade)` (the 5×7 pixel font Low2D
@@ -806,7 +827,8 @@ call for what's written on it, and a frame of either makes no garbage.
   colour, a mark) and its menu's `choose()` what choosing one does; `render()` after anything changes. WYRD's bag.
   `show()` may also give `pips`: small dots in the slot's lower left corner (the gems set in a thing), each a colour
   (0xrrggbb, or a CSS word or #hex; anything else is the slot's own colour) or `{col, hollow}` (hollow: a ring, an
-  empty setting). They're `<span class="pips">` with their place and size in their own style, in em so they go with
+  empty setting). `icon` (an `Emblem`) puts a picture in the slot instead of the words, which it keeps as its label.
+  Pips are `<span class="pips">` with their place and size in their own style, in em so they go with
   the slot's lettering, and the slot is `position: relative` for them: a page needs no CSS. A slot without pips is
   the markup it always was, byte for byte.
 - `Synth`: `play(name)` plays effects, `play(name, pan, gain)` from a place (left -1 to right 1, and how loud), and
@@ -872,6 +894,8 @@ under the button names it already reads. Nothing in a game's rules changes for i
 - **When it shows.** On a coarse pointer (a phone's or a tablet's screen) from the start, otherwise at the first touch
   (a laptop's touch screen); a mouse is no touch. A controller picked up or a key pressed hides it again, the next
   touch brings it back. Never in `#demo`, never on a page with no layout (the graphics check).
+  While it's in use the page's `<html>` has the class `sofa-fingers`, for a menu's own CSS (rows a finger can hit,
+  no line of a controller's buttons).
 - **What it is.** A standard gamepad of pad.js's own (`id` "Sofa touch"), joined as a player at the first touch:
   `SofaPad.on`, `held`, `button`, `stick`, `stick2`, `trigger`, `rumble`, `label` and `player(n)` all work for it,
   and Low3D's `Input` and Low2D's `Control` with them. It's no source of the box's echo keys (`SofaPad.real()`: a
@@ -932,7 +956,8 @@ A Low2D game's own screen worked by tapping alone says so with `covered()` (Cosm
 **A game's own gestures**, where they help: `touch.onTap(fn)` hears a tap or a swipe that missed the controls (page
 pixels; true when taken). `touch.onTap(fn, {hold: true})` also hears a hold, `{kind: "hold", x, y}`, a touch still
 for half a second, even where the stick or the look would start: taken, that touch steers nothing more and is no
-tap when it lifts. Low2D passes them on in the picture's pixels: `tap(x, y, G)` and `swipe(dx, dy, x, y, G)`
+tap when it lifts. `touch.onTap(fn, {mouse: true})` hears a mouse's click as a tap too (Low2D asks for that; Low3D's
+menus and pointer have a mouse of their own). Low2D passes them on in the picture's pixels: `tap(x, y, G)` and `swipe(dx, dy, x, y, G)`
 in `game({...})`, and `G.press(b)` presses a button for the fixed steps' `take()`. Rune Tactics: a tile tapped takes
 the cursor there, tapped again it's A (choices and the map's places too). Cosmic Cascade: tap a column, swipe to
 move, down to slam, up to hold. Neon Dodge: a tap or a swipe to either side changes lane.
@@ -988,9 +1013,21 @@ all have the same menus, pause, options and saves, the same controller handling,
   number doesn't fill enough of the screen (a 720p TV: 2.67) it's as big as fits, still without smoothing. The
   screen is measured with the picture folded away (a canvas still 480 pixels wide made a phone held upright lay its
   page out wider than the phone, and the picture ran off its side).
+- **Smooth letters**, at the canvas's own sharpness. The world is drawn at 480×270 on a canvas of its own and copied up
+  once; the HUD, the touch controls, menus and the fade are drawn straight onto the game's canvas, which has `k` of its
+  pixels to one of the picture's (`G.ink.k`; 4 on a 1080p TV, 2 on a box that starts light, a whole number wherever the screen's is). A game changes nothing: it still
+  draws in 480×270, and every line is as wide as it was in the pixel letters. A word written in `draw()` is kept and
+  written just after the world is copied up, through the camera's zoom and tilt, so it lies over everything `draw()`
+  drew: what has to dim or cover words belongs in `hud()`. A canvas of a game's own keeps the pixel letters, and
+  `reflect` works in `draw()` only. Pixel letters stay on a picture under about 900 of the screen's pixels wide, where the
+  browser draws everything itself, and on a Pi 3 or a board with 1 GB, where nobody has measured them yet: `#letters=smooth` (or
+  `game({letters: "smooth"})`) asks for them there, `#letters=pixel` for the others. When frames come late and the
+  game's own work isn't why, the letters lose sharpness before the look goes down a rung; after 20 calm seconds a step
+  comes back (twice at most), and what they settled at is kept with the box's tuning.
 - **A fixed-step loop**: the game's rules run 60 steps a second whatever is drawn. A frame that comes a whole
   number of steps after the last takes exactly that many (no judder at 60 or at 30). `G.stop(ms)` holds the world
-  still for a moment (hit-stop) while the picture goes on; `G.shake(k)` shakes it (Options: off, gentle, full).
+  still for a moment (hit-stop) while the picture goes on; `G.shake(k)` shakes it (Options: off, gentle, full; off to
+  start with on a device set to reduce motion, and a game with its own shake asks the same).
 - **Three looks and two paces, held steady.** A game reads `G.tier` and decides what each means for it:
   - *light*: the light map at a quarter of the screen's size, smoothed; a few coloured glows; fewer particles; two
     background layers;
@@ -1073,16 +1110,18 @@ the game's, so the tests can play every stage in node with the game's own physic
 - `reflect(g, x, y, w, h, alpha, t)`: still water, mirroring what's over it in slices that sway.
 - `font` (5×7, with ✕ ○ □ △ ◀ ▶ ♥ ★ in it): `text`, `shadow`, `center`, `width`, `fit(s, sc, room)` (as `UI.fit`),
   `wrap`, `colour(css)`;
-  `Label(w)`: a line drawn once and copied after; `badge(g, G, b, x, y)`: a button in a little box.
+  `Label(w)`: a line kept, and drawn once and copied after where letters are pixels; `badge(g, G, b, x, y)`: a button in a little box.
+  A new sign needs its rows of pixels and its strokes (`STROKES`); a test holds the strokes inside the pixels' box.
 - `Menu(G, {top, screens, choose, changed})`: title, pause, options and the rest in one look, worked with the
-  controller (◀ ▶ change an option), the keys, and taps on a touch screen; Back on the top screen is the box's (it
-  leaves the game). `optionItems(extra)` are the engine's options (and Tilt, on a touch screen with a sensor).
+  controller (◀ ▶ change an option), the keys, a mouse (over a row, a click), and taps on a touch screen, where its
+  rows are 44 of the page's pixels high or as near as the picture has room for (a long list in two columns, where its
+  words fit); Back on the top screen is the box's (it leaves the game). `optionItems(extra)` are the engine's options (and Tilt, on a touch screen with a sensor).
 - `Store(id, fresh)`: what's kept on the box (`data`, `save()`), never written in `#demo`.
 
 ### Checking a 2D game
 
 Every game on Low2D says how it ran, as the 3D games do: `cinder-knight ran: 2D light rung 2 of 4 480x270, 60 fps
-over 212 s (wanted 60, lowest second 57), 3 of 12720 frames late, worst 41 ms, work 4.2 ms (most 19); …`. On the box
+over 212 s (wanted 60, lowest second 57), 3 of 12720 frames late, worst 41 ms, work 4.2 ms (most 19); …; letters pixels`. On the box
 a page's console errors are what "Send a report" keeps of a page, and that line is the only measure there is of a
 real Pi: every five minutes of play and when the game is left, never off the box, never the demo. Gloamwell, which
 has an engine of its own, says the same (`gloamwell ran: FX 1 480x270, …`).

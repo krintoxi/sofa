@@ -97,8 +97,13 @@ Governor.prototype.judge = function (now, iv) {
   let p90 = 0;
   if (this.rn) { const s = this.sorted.subarray(0, this.rn); s.set(this.ring.subarray(0, this.rn)); s.sort(); p90 = s[Math.min(this.rn - 1, Math.floor(this.rn * 0.9))]; }
   this.p90 = p90; this.win = now; this.n = 0; this.late = 0; this.workSum = 0; this.rn = 0;
+  const busy = p90 > iv * 0.7, late = lateK > 0.06;
+  // the letters' sharpness goes before the look: when frames are late and the game's own work isn't why (unless the look has
+  // just been made richer: then that was why), or when there's no lighter look left. Calm for 20 s: a step of it back.
+  this.easy = lateK === 0 && p90 < iv * 0.35 ? (this.easy || 0) + 1 : 0;
+  if ((late && !busy && !this.quiet || (late || busy) && this.rung === 0) && this.ease && this.ease()) { this.calm = 0; this.hold(500); return; }
+  if (this.easy >= 10 && this.uneased && this.uneased()) { this.easy = 0; this.hold(500); return; }
   if (this.lock) return;
-  const busy = p90 > iv * 0.7;
   if ((lateK > 0.06 || busy) && this.rung > 0) {
     this.fails[this.rung]++;
     if (this.fails[this.rung] >= 2 || this.quiet) this.top = Math.min(this.top, this.rung - 1);   // (not up there again)
@@ -116,7 +121,9 @@ Governor.prototype.judge = function (now, iv) {
 // names: a b x y lb rb lt rt start select up down left right, and back (a remote's Back, Escape, Backspace).
 const BASEKEYS = { Enter: "a", NumpadEnter: "a", Escape: "back", Backspace: "back", BrowserBack: "back", GoBack: "back",
   ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
-const DEFAULTS = { music: 6, sound: 8, rumble: 1, shake: 2, fx: "auto", pace: "auto" };
+// (a device set to show less motion: a game nobody has set up yet starts with the shake off; Options turns it on)
+const CALM = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+const DEFAULTS = { music: 6, sound: 8, rumble: 1, shake: CALM ? 0 : 2, fx: "auto", pace: "auto" };
 const BOX = "sofa:box";                              // (what the box is and its test, shared by every game on the engine)
 function game(o) {
   const H = location.hash || "", W = o.w || 480, HH = o.h || 270;
@@ -127,12 +134,13 @@ function game(o) {
     force: (H.match(/tier=(light|full|rich)/) || [])[1] || null, forcePace: (H.match(/pace=(30|60)/) || [])[1] || null,
     ox: 0, oy: 0, trauma: 0, stopT: 0, fadeK: 0, fadeV: 0, fadeFn: null, zoom: 1, zoomTo: 1, zoomK: 4, tilt: 0, tiltV: 0, zx: W / 2, zy: HH / 2, off: null,
     opts: Object.assign({}, DEFAULTS), probe: null, bench: null, plan: null, gov: null, ladder: TIERS, tier: TIERS[3], rung: 3,
-    canvas: o.canvas, g: null, synth: new L3.Synth(), menu: null
+    canvas: o.canvas, g: null, synth: new L3.Synth(), menu: null,
+    ink: new Ink(), letters: (H.match(/letters=(smooth|pixel)/) || [])[1] || o.letters || null, most: 0   // (smooth letters: how sharp, asked for or not, the most pixels they may have)
   };
   const cv = o.canvas;
   cv.width = W; cv.height = HH;
   G.g = cv.getContext ? cv.getContext("2d", { alpha: false }) : null;
-  if (G.g) G.g.imageSmoothingEnabled = false;
+  if (G.g) { G.g.imageSmoothingEnabled = false; G.g.ink = G.ink; }
   // the TV: a whole-number scale when it fills enough of the screen (crisp, every pixel the same size); otherwise
   // (a 720p TV: 2.67) as big as fits, still drawn without smoothing
   // (the screen measured with the picture folded away first: a canvas still at its 480 pixels made a phone held upright
@@ -144,7 +152,36 @@ function game(o) {
     let s = Math.floor(fit); if (s < 1 || s * HH < sh * 0.8 && s * W < sw * 0.8) s = fit;
     const w = W * s / d, h = HH * s / d;
     Object.assign(cv.style, { width: w + "px", height: h + "px", left: Math.round((iw - w) / 2) + "px", top: Math.round((innerHeight - h) / 2) + "px" });
-    G.scale = s;
+    G.scale = s; G.resharp = true; if (G.menu) G.menu.dirty = true;
+  };
+  // the canvas's own size, for the letters: 480×270 with pixel letters, k times that with smooth ones. Set as a frame
+  // starts (it wipes the canvas) and only when it changes.
+  G.sharpen = () => {
+    G.resharp = false; if (!G.g) return;
+    const k = inkFor(G.scale || 1, W, HH, G.most), K = k || 1, w = Math.round(W * K), h = Math.round(HH * K), g = G.g;
+    if (k) { const n = G.scale / k / (devicePixelRatio || 1); Object.assign(cv.style, { width: w * n + "px", height: h * n + "px" }); }   // (whole pixels of the screen to each of the canvas's)
+    if (k === G.ink.k) return;
+    G.ink.size(k); G.ink.n = 0; cv.width = w; cv.height = h;
+    if (k && !G.off) { G.off = mk(W, HH); G.offG = ctx(G.off); }
+    if (G.offG) { G.offG.ink = G.ink; G.ink.low = G.offG; }
+    g.imageSmoothingEnabled = false; whole(g, K); if (G.menu) G.menu.dirty = true;
+  };
+  // how many pixels the letters may have: none on a Pi 3 or a small board (till one has been measured with them), nor
+  // where the browser draws everything itself; fewer for a box that starts light
+  G.lettering = (rung, eased) => {
+    const p = G.probe, small = p.family === "pi3" || p.software || p.family === "none" || (p.memory && p.memory <= 1 && /arm/.test(p.arch || ""));
+    const light = G.ladder[rung].name === "light" || small || (G.bench && G.bench.cpu * G.slow > 60);
+    G.sharp = G.letters === "pixel" || (small && G.letters !== "smooth") ? [0] : light ? [1.2e6, 0.6e6, 0] : [3.4e6, 0.6e6, 0];
+    G.eased = Math.min(eased, G.sharp.length - 1); G.most = G.sharp[G.eased]; G.resharp = true;
+  };
+  // a step less sharp (one that shows), and a step back: tried twice at the most
+  let backs = 0;
+  const step = d => {
+    if (!G.sharp || G.force || G.forcePace) return false;
+    let i = G.eased; const k = m => inkFor(G.scale || 1, W, HH, m), was = k(G.sharp[i]);
+    do i += d; while (G.sharp[i] != null && k(G.sharp[i]) === was);
+    if (G.sharp[i] == null) return false;
+    G.eased = i; G.most = G.sharp[i]; G.resharp = true; G.remember(); return true;
   };
   // the box's tuning: what the browser is (Low3D's probe) and the processor test, once per box and browser for every game
   // on the engine (kept as "sofa:box"); each game keeps where its own governor settled
@@ -156,7 +193,7 @@ function game(o) {
   G.pace = () => G.forcePace || G.opts.pace || "auto";
   // (a rung kept for a box is a number on the ladder as it was: sig says which, and it's used on no other)
   const sig = () => G.ladder.map(t => t.name + t.fps).join(" ");
-  G.remember = () => { if (G.demo || G.force || G.forcePace) return; tune = { key: G.probe.key, ladder: G.look() + "/" + G.pace(), sig: sig(), rung: G.gov.rung, top: G.gov.top }; keep(KEY, tune); };
+  G.remember = () => { if (G.demo || G.force || G.forcePace) return; tune = { key: G.probe.key, ladder: G.look() + "/" + G.pace(), sig: sig(), rung: G.gov.rung, top: G.gov.top, eased: G.eased || 0 }; keep(KEY, tune); };
   G.setTier = (r, why) => {
     G.rung = r; G.tier = G.ladder[r];
     if (o.tier) o.tier(G, G.tier);
@@ -165,17 +202,19 @@ function game(o) {
   G.governor = () => {                                // the ladder from Options (or #tier, #pace), where to start, how high
     const look = G.look(), pace = G.pace();
     G.ladder = L3.withForty(ladder(look, pace), G.bench && G.bench.hz); G.plan = plan(G.probe, G.bench, G.slow, G.ladder);   // (a rung at 40 where the screen shows 40 evenly: see Low3D's withForty)
-    let start = G.plan.rung, top = G.plan.top;
-    if (tune && tune.key === G.probe.key && tune.ladder === look + "/" + pace && tune.sig === sig() && tune.rung != null) { start = clamp(tune.rung, 0, G.ladder.length - 1); top = clamp(tune.top, start, G.ladder.length - 1); }
+    let start = G.plan.rung, top = G.plan.top, eased = 0;
+    if (tune && tune.key === G.probe.key && tune.ladder === look + "/" + pace && tune.sig === sig() && tune.rung != null) { start = clamp(tune.rung, 0, G.ladder.length - 1); top = clamp(tune.top, start, G.ladder.length - 1); eased = tune.eased | 0; }
     G.gov = new Governor(G.ladder, start, top, (r, why) => G.setTier(r, why));
     if (G.bench && G.bench.hz) G.gov.ref = 1000 / G.bench.hz;
     if (G.ladder.length === 1) G.gov.lock = true;
+    G.lettering(start, eased); G.gov.ease = () => step(1); G.gov.uneased = () => backs < 2 && G.eased > 0 && step(-1) && !!++backs;
     G.setTier(start, null);
     G.gov.hold(1500);
   };
   G.rows = () => [["What it is", G.probe ? G.probe.name : "–"], ["Test", G.bench ? "script " + G.bench.cpu + " ms" : "–"],
     ["Chose", G.plan ? G.ladder[G.plan.rung].name + " at " + G.ladder[G.plan.rung].fps + ": " + G.plan.why : "–"],
     ["Now", G.tier.name + ", " + G.tier.fps + " a second wanted, " + (G.gov ? G.gov.fps : 0) + " drawn"],
+    ["Letters", G.ink.k ? "smooth, " + cv.width + " by " + cv.height : "pixels"],
     ["Changes", G.gov && G.gov.log.length ? G.gov.log.slice(-3).join(" · ") : "none yet"]];
   // #demo, for the games check: the game sets SofaStats.demo when it plays itself
   window.SofaStats = {
@@ -250,8 +289,16 @@ function game(o) {
     } else { G.ox = 0; G.oy = 0; }
     if (G.zoom !== G.zoomTo) { G.zoom += (G.zoomTo - G.zoom) * Math.min(1, dt * G.zoomK); if (Math.abs(G.zoom - G.zoomTo) < 0.002) G.zoom = G.zoomTo; }
     if (G.tilt || G.tiltV) { G.tiltV -= G.tilt * 90 * dt; G.tiltV *= Math.max(0, 1 - 9 * dt); G.tilt += G.tiltV * dt; if (Math.abs(G.tilt) < 0.0005 && Math.abs(G.tiltV) < 0.002) { G.tilt = 0; G.tiltV = 0; } }
+    if (G.g && G.resharp) G.sharpen();
     if (G.g) {
-      if (G.zoom !== 1 || G.tilt) {                  // the world into its own picture, then through the camera's turn and lean
+      const I = G.ink;
+      if (I.k) {                                     // smooth letters: the world on its own canvas, copied up, then what was written in it
+        const g = G.g, lean = G.zoom !== 1 || G.tilt;
+        o.draw(G.offG, G);
+        g.setTransform(I.k, 0, 0, I.k, 0, 0);
+        if (lean) { g.save(); g.fillStyle = "#000"; g.fillRect(0, 0, W, HH); g.translate(G.zx, G.zy); g.rotate(G.tilt); g.scale(G.zoom, G.zoom); g.translate(-G.zx, -G.zy); g.drawImage(G.off, 0, 0); g.imageSmoothingEnabled = true; I.flush(g); g.restore(); }
+        else { g.drawImage(G.off, 0, 0, cv.width / I.k, cv.height / I.k); I.flush(g); }
+      } else if (G.zoom !== 1 || G.tilt) {                  // the world into its own picture, then through the camera's turn and lean
         if (!G.off) { G.off = mk(W, HH); G.offG = ctx(G.off); }
         o.draw(G.offG, G);
         const g = G.g; g.save(); g.fillStyle = "#000"; g.fillRect(0, 0, W, HH);
@@ -287,7 +334,7 @@ function game(o) {
     return (o.id || "game") + " ran: 2D " + G.tier.name + " rung " + G.rung + " of " + (G.ladder.length - 1) + " " + W + "x" + HH + ", " +
       (R.secs ? Math.round(R.frames / R.secs) : 0) + " fps over " + Math.round(R.secs) + " s (wanted " + G.tier.fps + ", lowest second " + (R.low > 1e8 ? "-" : R.low) + "), " +
       R.late + " of " + R.frames + " frames late, worst " + Math.round(R.worst) + " ms, work " + G.gov.workMs.toFixed(1) + " ms (most " + R.work.toFixed(0) + ")" +
-      (G.gov.log.length ? "; " + G.gov.log.slice(-5).join(", ") : "") + "; " + ((G.probe && G.probe.renderer) || "no WebGL").slice(0, 60);
+      (G.gov.log.length ? "; " + G.gov.log.slice(-5).join(", ") : "") + "; " + ((G.probe && G.probe.renderer) || "no WebGL").slice(0, 60) + "; letters " + (G.ink.k ? cv.width + "x" + cv.height : "pixels");
   };
   G.tell = () => {
     if (!G.ready || !G.gov || G.demo || G.gov.ran.secs < 20 || !/^\/box\//.test(location.pathname)) return;
@@ -314,9 +361,18 @@ function game(o) {
     if (t.kind === "swipe" && o.swipe) return o.swipe(t.dx * kx, t.dy * ky, x, y, G) !== false;
     return false;
   };
+  // a mouse, on a computer: moved over a menu it chooses (its click is a tap, from pad.js: on a menu, or for the game's own tap)
+  G.mouse = () => {
+    const mine = e => e.pointerType === "mouse" && G.ready && !G.demo;
+    addEventListener("pointermove", e => {
+      if (!mine(e) || !(e.movementX || e.movementY)) return;
+      const r = cv.getBoundingClientRect(), menu = G.menu && G.menu.at;
+      cv.style.cursor = menu ? G.menu.hover((e.clientX - r.left) * W / r.width, (e.clientY - r.top) * HH / r.height) ? "pointer" : "default" : "";
+    });
+  };
   G.start = () => {
     G.fit(); addEventListener("resize", G.fit);
-    if (TOUCH()) { TOUCH().attach(cv); TOUCH().onTap(G.tapped); }
+    if (TOUCH()) { TOUCH().attach(cv); TOUCH().onTap(G.tapped, { mouse: true }); }
     G.probe = L3.probe();
     const go = () => {
       G.governor();
@@ -329,10 +385,24 @@ function game(o) {
     else L3.bench(null, r => { G.bench = r; if (!G.demo) keep(BOX, { key: G.probe.key, bench: r }); go(); });
     document.addEventListener("visibilitychange", () => { if (document.hidden && o.hidden) o.hidden(); });
     addEventListener("pointerdown", () => G.synth.start());
+    G.mouse();
     requestAnimationFrame(frame);
     return G;
   };
   return G;
+}
+
+// where a pixel of the picture isn't a whole number of the canvas's (a 720p TV: 2.67), what's drawn straight onto it (a
+// bar, an icon, a panel) goes on whole ones, as the screen used to do it: no soft edge, no line between two that touch
+function whole(g, k) {
+  delete g.fillRect; delete g.drawImage; if (k === Math.round(k)) return;
+  const fill = g.fillRect, draw = g.drawImage, R = v => Math.round(v * k) / k;
+  g.fillRect = function (x, y, w, h) { const a = R(x), b = R(y); fill.call(g, a, b, R(x + w) - a, R(y + h) - b); };
+  g.drawImage = function (c, x, y, w, h, X, Y, W, H) {
+    if (arguments.length > 5) { const a = R(X), b = R(Y); draw.call(g, c, x, y, w, h, a, b, R(X + W) - a, R(Y + H) - b); return; }
+    if (w == null) { w = c.width; h = c.height; }
+    const a = R(x), b = R(y); draw.call(g, c, a, b, R(x + w) - a, R(y + h) - b);
+  };
 }
 
 // one player's controller and (for player 1 and "anyone", 0) the keys: what a game reads in its fixed steps.
@@ -746,14 +816,20 @@ Light.prototype = {
 
 // ---------------------------------------------------------------- the pixel font (5×7), the controller's buttons in it
 const GLYPHS = L3.GLYPHS, SPECIAL = L3.SPECIAL;   // (the letters are Low3D's: its own UI writes with them too)
+// signs the letters lack, each as wide as the blank or the "?" written for it before, so no line moves: · × $ in a
+// blank's three, – — ✓ → in a "?"'s five
+const OWN = { 0xb7: 129, 0xd7: 130, 0x24: 131, 0x2013: 132, 0x2014: 132, 0x2713: 133, 0x2192: 134 };
+const OWNROWS = { 129: [0, 0, 0, 4, 0, 0, 0], 130: [0, 0, 10, 4, 10, 0, 0], 131: [4, 14, 8, 14, 2, 14, 4], 132: [0, 0, 0, 31, 0, 0, 0], 133: [0, 1, 1, 2, 18, 12, 0], 134: [0, 4, 2, 31, 2, 4, 0] };
 function Font() {
-  this.GI = new Int16Array(256).fill(-1); this.rows = [];
-  for (const k in GLYPHS) { this.GI[k.charCodeAt(0)] = this.rows.length; this.rows.push(GLYPHS[k]); }
+  this.GI = new Int16Array(256).fill(-1); this.rows = []; this.codes = []; this.css = [];
+  for (const k in GLYPHS) { this.GI[k.charCodeAt(0)] = this.rows.length; this.rows.push(GLYPHS[k]); this.codes.push(k.charCodeAt(0)); }
+  for (const c in OWNROWS) { this.GI[c] = this.rows.length; this.rows.push(OWNROWS[c]); this.codes.push(+c); }
   const n = this.rows.length; this.GX = new Uint8Array(n); this.GW = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     let lo = 5, hi = -1;
     for (let y = 0; y < 7; y++) for (let b = 0; b < 5; b++) if ((this.rows[i][y] >> (4 - b)) & 1) { lo = Math.min(lo, b); hi = Math.max(hi, b); }
-    if (hi < 0) { this.GX[i] = 0; this.GW[i] = 3; } else { this.GX[i] = lo; this.GW[i] = hi - lo + 1; }
+    if (this.codes[i] > 128) { this.GX[i] = this.codes[i] < 132 ? 1 : 0; this.GW[i] = this.codes[i] < 132 ? 3 : 5; }
+    else if (hi < 0) { this.GX[i] = 0; this.GW[i] = 3; } else { this.GX[i] = lo; this.GW[i] = hi - lo + 1; }
   }
   this.atlas = []; this.names = {};
   for (const c of ["#ece8f4", "#8c879c", "#ffd27a", "#e8463c", "#7ad8f0", "#8ed66a", "#ff9a3c", "#08060e"]) this.colour(c);
@@ -764,10 +840,15 @@ Font.prototype = {
     if (this.names[css] != null) return this.names[css];
     const n = this.rows.length, a = mk(n * 6, 7), g = ctx(a);
     if (g) { g.fillStyle = css; for (let i = 0; i < n; i++) for (let y = 0; y < 7; y++) for (let b = 0; b < 5; b++) if ((this.rows[i][y] >> (4 - b)) & 1) g.fillRect(i * 6 + b, y, 1, 1); }
-    this.atlas.push(a); return (this.names[css] = this.atlas.length - 1);
+    this.atlas.push(a); this.css.push(css); return (this.names[css] = this.atlas.length - 1);
   },
-  code(s, i) { let c = s.charCodeAt(i); if (c > 255) c = SPECIAL[c] || 63; if (c >= 97 && c <= 122) c -= 32; return c; },
+  code(s, i) { let c = s.charCodeAt(i); if (OWN[c]) return OWN[c]; if (c > 255) c = SPECIAL[c] || 63; if (c >= 97 && c <= 122) c -= 32; return c; },
+  // (on the game's own picture the letters are smooth where there's room for them: see Ink. On any other canvas, pixels)
   text(g, s, x, y, col, sc) {
+    sc = sc || 1; const I = g.ink; if (I instanceof Ink && I.k) return g === I.low ? I.note(s, x, y, col || 0, sc) : I.write(g, s, x, y, col || 0, sc);
+    return this.pixels(g, s, x, y, col, sc);
+  },
+  pixels(g, s, x, y, col, sc) {
     sc = sc || 1; const at = this.atlas[col || 0];
     for (let i = 0; i < s.length; i++) {
       const c = this.code(s, i);
@@ -794,6 +875,115 @@ Font.prototype = {
     if (line) out.push(line); return out;
   }
 };
+
+// Smooth letters. The world is drawn at 480×270 as ever; what's written goes on the game's canvas at k of its pixels to
+// one of the picture's, so a letter has k × k the detail. Each is drawn from strokes on the pixel font's own 5 × 7 grid,
+// inside the box its pixels fill, and every width is still the pixel font's: a line is as long as it was. A letter is
+// drawn once for each colour and size, onto a page, and copied after (the same number of copies as the pixel letters).
+// Points are the middles of the font's pixels: 0..4 across, 0..6 down. "@x y r" is a dot; "#…" a shape filled.
+const O_ = "M2 0C3.4 0 4 1.1 4 3C4 4.9 3.4 6 2 6C.6 6 0 4.9 0 3C0 1.1 .6 0 2 0Z";
+const SIX = "M3.3 0C1.4 .5 0 2.1 0 4C0 5.2 .8 6 2 6C3.2 6 4 5.2 4 4.2C4 3.1 3.2 2.5 2.1 2.5C1 2.5 .2 3.1 0 4";
+const NINE = "M.7 6C2.6 5.5 4 3.9 4 2C4 .8 3.2 0 2 0C.8 0 0 .8 0 1.8C0 2.9 .8 3.5 1.9 3.5C3 3.5 3.8 2.9 4 2";
+const STROKES = {
+  A: "M0 6L2 0L4 6M.75 4L3.25 4", B: "M0 0L2.2 0C3.3 0 3.8 .6 3.8 1.5C3.8 2.4 3.3 2.9 2.2 2.9L0 2.9M2.2 2.9C3.4 2.9 4 3.5 4 4.4C4 5.4 3.4 6 2.2 6L0 6L0 0",
+  C: "M4 1.4C3.6 .5 2.9 0 2.1 0C.7 0 0 1.2 0 3C0 4.8 .7 6 2.1 6C2.9 6 3.6 5.5 4 4.6", D: "M0 0L1.5 0C3.2 0 4 1.2 4 3C4 4.8 3.2 6 1.5 6L0 6Z",
+  E: "M4 0L0 0L0 6L4 6M0 3L3.2 3", F: "M4 0L0 0L0 6M0 3L3.2 3", G: "M3.9 1.3C3.5 .5 2.9 0 2.1 0C.7 0 0 1.2 0 3C0 4.8 .7 6 2.1 6C3.3 6 4 5.3 4 4.2L4 3.2L2.5 3.2",
+  H: "M0 0L0 6M4 0L4 6M0 3L4 3", I: "M1 0L3 0M2 0L2 6M1 6L3 6", J: "M2 0L4 0M3 0L3 4.4C3 5.5 2.4 6 1.6 6C.7 6 .1 5.5 0 4.6",
+  K: "M0 0L0 6M4 0L0 3.6M1.5 2.3L4 6", L: "M0 0L0 6L4 6", M: "M0 6L0 0L2 3.4L4 0L4 6", N: "M0 6L0 0L4 6L4 0", O: O_,
+  P: "M0 6L0 0L2.3 0C3.5 0 4 .7 4 1.6C4 2.6 3.5 3.2 2.3 3.2L0 3.2", Q: O_ + "M2.5 4.2L4 6", R: "M0 6L0 0L2.3 0C3.5 0 4 .7 4 1.6C4 2.6 3.5 3.2 2.3 3.2L0 3.2M2.1 3.2L4 6",
+  S: "M3.8 1C3.5 .3 2.9 0 2 0C.8 0 .1 .6 .1 1.5C.1 2.5 .9 2.8 2 3C3.2 3.2 4 3.5 4 4.5C4 5.4 3.2 6 2 6C1 6 .3 5.6 0 4.9", T: "M0 0L4 0M2 0L2 6",
+  U: "M0 0L0 3.9C0 5.3 .7 6 2 6C3.3 6 4 5.3 4 3.9L4 0", V: "M0 0L2 6L4 0", W: "M0 0L.9 6L2 2.2L3.1 6L4 0", X: "M0 0L4 6M4 0L0 6", Y: "M0 0L2 3L4 0M2 3L2 6", Z: "M0 0L4 0L0 6L4 6",
+  0: "M2 0C3.3 0 3.8 1.2 3.8 3C3.8 4.8 3.3 6 2 6C.7 6 .2 4.8 .2 3C.2 1.2 .7 0 2 0ZM1.5 3.8L2.5 2.2", 1: "M1 1L2 0L2 6M1 6L3 6",
+  2: "M0 1.5C.1 .5 .9 0 2 0C3.2 0 4 .6 4 1.6C4 2.6 3.2 3.3 2.2 4.1L0 6L4 6", 3: "M0 0L4 0L2 2.4C3.3 2.4 4 3.1 4 4.2C4 5.4 3.2 6 2 6C.9 6 .2 5.6 0 4.7",
+  4: "M3 6L3 0L0 4L4 4", 5: "M4 0L.3 0L.1 2.7C.7 2.2 1.3 2.1 2 2.1C3.3 2.1 4 2.9 4 4C4 5.3 3.2 6 1.9 6C.9 6 .2 5.6 0 4.8", 6: SIX, 7: "M0 0L4 0L1.6 6",
+  8: "M2 2.9C1 2.9 .3 2.4 .3 1.5C.3 .6 1 0 2 0C3 0 3.7 .6 3.7 1.5C3.7 2.4 3 2.9 2 2.9C.8 2.9 0 3.5 0 4.5C0 5.4 .8 6 2 6C3.2 6 4 5.4 4 4.5C4 3.5 3.2 2.9 2 2.9Z", 9: NINE,
+  ".": "@1.5 5.6 .8", ",": "@1.5 4.7 .75M2 4.9L1.2 6", ":": "@1.5 1.5 .8@1.5 4.5 .8", ";": "@1.5 1.5 .8@1.5 4.5 .75M2 4.7L1.2 6",
+  "!": "M2 0L2 3.9@2 5.9 .55", "?": "M0 1.5C.1 .5 .9 0 2 0C3.2 0 4 .6 4 1.5C4 2.6 2 2.8 2 4.1@2 5.9 .6", "-": "M1 3L3 3", "+": "M2 1L2 5M0 3L4 3",
+  "/": "M4 0L0 6", "(": "M3 0C1.7 1 1 2 1 3C1 4 1.7 5 3 6", ")": "M1 0C2.3 1 3 2 3 3C3 4 2.3 5 1 6", "'": "M2 0L1.3 1.9", '"': "M1 0L1 1M3 0L3 1",
+  "%": "M4 0L0 6@.6 .6 .95@3.4 5.4 .95", "=": "M0 2L4 2M0 4L4 4", "<": "M3 0L0 3L3 6", ">": "M1 0L4 3L1 6", _: "M0 6L4 6", "*": "M2 1L2 5M0 2L4 4M4 2L0 4",
+  "#": "M1 0L1 6M3 0L3 6M0 2L4 2M0 4L4 4", "&": "M4 6L.9 2.1C.2 1.2 .8 0 1.8 0C2.9 0 3.1 1.3 2.1 2L.9 2.9C-.1 3.8 0 6 1.7 6C2.9 6 3.7 5.1 4 3.8", "[": "M3 0L1 0L1 6L3 6", "]": "M1 0L3 0L3 6L1 6",
+  "\x10": "M0 1L4 5M4 1L0 5", "\x11": "M2 1C3.3 1 4 1.8 4 3C4 4.2 3.3 5 2 5C.7 5 0 4.2 0 3C0 1.8 .7 1 2 1Z", "\x12": "M0 1L4 1L4 5L0 5Z", "\x13": "M2 1L4 5L0 5Z",
+  "\x14": "#M3 0L0 3L3 6Z", "\x15": "#M1 0L4 3L1 6Z", "\x16": "#M2 5C.6 4 0 3 0 2.1C0 .9 1.5 .7 2 1.9C2.5 .7 4 .9 4 2.1C4 3 3.4 4 2 5Z",
+  "\x17": "#M2 0L2.6 1.9L4 2L3 3.3L3.5 5L2 4.1L.5 5L1 3.3L0 2L1.4 1.9Z", "\x18": "@2 3 .5", "\x19": "M2 5L2 0M.2 2L2 0L3.8 2", "\x1a": "M2 1L2 6M.2 4L2 6L3.8 4",
+  "\x1b": "#M1 1L3 1L3 5L1 5Z", "\x1c": "M1 1L3 1L3 5L1 5Z",
+  "\x81": "@2 3 .6", "\x82": "M1 2L3 4M3 2L1 4", "\x83": "M3 1.6C2.7 1.1 1.1 .8 1.1 2C1.1 3.2 3 2.8 3 4C3 5.2 1.3 4.9 1 4.4M2 0L2 6", "\x84": "M0 3L4 3", "\x85": "M0 3.6L1.5 5L4 1", "\x86": "M0 3L4 3M2.2 1L4 3L2.2 5"
+};
+const THICK = 1.1, PAGE = 512, LINES = 128;          // (a stroke's width, in the font's pixels; a page of letters, a side; lines a frame inside the world)
+function Ink() {
+  this.k = 0; this.low = null;                       // (k 0: pixel letters; low: the world's own context, whose lines are written after it's been copied up)
+  this.at = new Map(); this.pages = []; this.shelves = []; this.max = 3; this.used = 0; this.y = PAGE;
+  this.n = 0; this.S = new Array(LINES).fill(""); this.N = new Float64Array(LINES * 5);
+}
+Ink.prototype = {
+  size(k) { this.k = k; this.max = k > 2.7 ? 8 : 3; this.clear(); this.pages.length = 0; },
+  clear() { this.at.clear(); this.shelves.length = 0; this.used = 0; this.y = PAGE; },
+  // room for a letter w by h: along a shelf as high as it is, on a new shelf, on a new page; when they're all full, from the start
+  room(w, h) {
+    let f = this.shelves.find(q => q.h === h && q.x + w <= PAGE);
+    if (!f) {
+      if (this.y + h > PAGE) {
+        if (this.used === this.max) this.clear();
+        let p = this.pages[this.used]; if (!p) { const c = mk(PAGE, PAGE); p = { c, g: ctx(c) }; this.pages.push(p); } else if (p.g) p.g.clearRect(0, 0, PAGE, PAGE);
+        this.used++; this.y = 0;
+      }
+      f = { p: this.pages[this.used - 1], x: 0, y: this.y, h }; this.y += h; this.shelves.push(f);
+    }
+    const r = { c: f.p.c, g: f.p.g, x: f.x, y: f.y, w, h, m: 0 }; f.x += w; return r;
+  },
+  letter(i, col, sc) {
+    const key = i + 256 * (sc + 32 * col); let r = this.at.get(key); if (r) return r;
+    const u = this.k * sc, m = Math.ceil(u * 0.15) + 1, w = Math.ceil(font.GW[i] * u) + 2 * m, h = Math.ceil(7 * u) + 2 * m;
+    if (w > PAGE || h > PAGE) return null;
+    r = this.room(w, h); r.m = m; this.at.set(key, r);
+    const g = r.g; if (!g) return r;
+    g.save(); g.translate(r.x + m, r.y + m); g.scale(u, u); g.translate(0.5 - font.GX[i], 0.5);
+    g.strokeStyle = g.fillStyle = font.css[col]; g.lineCap = g.lineJoin = "round"; g.lineWidth = THICK;
+    strokes(g, STROKES[String.fromCharCode(font.codes[i])]); g.restore();
+    return r;
+  },
+  write(g, s, x, y, col, sc) {
+    const k = this.k, Y = Math.round(y * k);
+    for (let i = 0; i < s.length; i++) {
+      const c = font.code(s, i), n = c === 32 ? -1 : font.GI[c]; if (n < 0) { x += 4 * sc; continue; }
+      const r = this.letter(n, col, sc);
+      if (r) g.drawImage(r.c, r.x, r.y, r.w, r.h, (Math.round(x * k) - r.m) / k, (Y - r.m) / k, r.w / k, r.h / k);
+      else font.pixels(g, s[i], x, y, col, sc);
+      x += (font.GW[n] + 1) * sc;
+    }
+    return x;
+  },
+  // a line written inside the world: kept till the world is up (more in a frame than there's room for: pixels)
+  note(s, x, y, col, sc) {
+    const n = this.n * 5; if (this.n >= LINES) return font.pixels(this.low, s, x, y, col, sc);
+    this.S[this.n++] = s; this.N[n] = x; this.N[n + 1] = y; this.N[n + 2] = col; this.N[n + 3] = sc; this.N[n + 4] = this.low.globalAlpha;
+    for (let i = 0; i < s.length; i++) { const c = font.code(s, i), q = c === 32 ? -1 : font.GI[c]; x += (q < 0 ? 4 : font.GW[q] + 1) * sc; }
+    return x;
+  },
+  flush(g) {
+    if (!this.n) return;
+    const N = this.N; for (let i = 0; i < this.n; i++) { const n = i * 5; g.globalAlpha = N[n + 4]; this.write(g, this.S[i], N[n], N[n + 1], N[n + 2], N[n + 3]); }
+    g.globalAlpha = 1; this.n = 0;
+  }
+};
+// a letter's strokes, drawn with the context's pen
+function strokes(g, d) {
+  if (!d) return;
+  const full = d[0] === "#"; g.beginPath(); let any = false; const dots = [];
+  d.replace(/([MLCZ@])([^MLCZ@#]*)/g, (all, c, v) => {
+    const a = v.trim().split(/\s+/).map(Number);
+    if (c === "@") dots.push(a); else any = true;
+    if (c === "M") g.moveTo(a[0], a[1]); else if (c === "L") g.lineTo(a[0], a[1]); else if (c === "C") g.bezierCurveTo(a[0], a[1], a[2], a[3], a[4], a[5]); else if (c === "Z") g.closePath();
+  });
+  if (any) { if (full) { g.fill(); g.lineWidth = 0.9; } g.stroke(); }
+  for (const a of dots) { g.beginPath(); g.arc(a[0], a[1], a[2], 0, Math.PI * 2); g.fill(); }
+}
+// How many of the canvas's pixels one of the picture's gets, for letters (0: too few to be smooth, so pixels). S: the
+// screen's pixels to one of the picture's. A whole number of the screen's go to each of the canvas's, and of the canvas's
+// to each of the picture's where the screen's are whole, so the art is as even as it was; most: the canvas's pixels at most.
+function inkFor(S, W, H, most) {
+  for (let n = 1; n < 9; n++) { const k = S / n; if (k < 1.9) return 0; if (S === Math.round(S) && k !== Math.round(k)) continue; if (W * H * k * k <= most) return k; }
+  return 0;
+}
 const font = new Font();
 // a line of text drawn once into its own small canvas, and copied after (the HUD's numbers: drawn again only when
 // they change)
@@ -801,11 +991,19 @@ function Label(w, h, sc) { this.sc = sc || 1; this.c = mk(w, h || 9 * this.sc); 
 Label.prototype = {
   set(s, col, shadow) {
     s = String(s); const key = s + "|" + col + "|" + shadow; if (key === this.s || !this.g) return; this.s = key;
-    this.g.clearRect(0, 0, this.c.width, this.c.height);
-    if (shadow === false) font.text(this.g, s, 0, 0, col || 0, this.sc); else font.shadow(this.g, s, 0, 0, col || 0, this.sc);
+    this.t = s; this.col = col || 0; this.flat = shadow === false; this.old = true;
     this.w = Math.min(this.c.width, font.width(s, this.sc) + this.sc);
   },
-  draw(g, x, y) { if (this.w) g.drawImage(this.c, 0, 0, this.w, this.h, Math.round(x), Math.round(y), this.w, this.h); }
+  draw(g, x, y) {
+    if (!this.w) return;
+    x = Math.round(x); y = Math.round(y);
+    if (g.ink instanceof Ink && g.ink.k && font.width(this.t, this.sc) + this.sc <= this.c.width) { if (this.flat) font.text(g, this.t, x, y, this.col, this.sc); else font.shadow(g, this.t, x, y, this.col, this.sc); return; }
+    if (this.old) {
+      this.old = false; this.g.clearRect(0, 0, this.c.width, this.c.height);
+      if (this.flat) font.text(this.g, this.t, 0, 0, this.col, this.sc); else font.shadow(this.g, this.t, 0, 0, this.col, this.sc);
+    }
+    g.drawImage(this.c, 0, 0, this.w, this.h, x, y, this.w, this.h);
+  }
 };
 // a button as the player knows it (A, or ✕ on a PlayStation controller; the key's name with a keyboard), in a badge
 function badge(g, G, b, x, y, col) {
@@ -888,17 +1086,30 @@ Menu.prototype = {
   // the panel: drawn into its own canvas when something on it changes, copied after
   render() {
     const g = this.g, G = this.G, S = this.o.screens[this.at]; if (!g) return;
-    g.clearRect(0, 0, G.w, G.h);
     const T = TOUCH(), touch = !!(T && T.on);
-    const w = S.w || 236, items = this.list, extra = S.lines ? S.lines.length * 10 + 6 : 0;
+    let w = S.w || 236; const items = this.list, extra = S.lines ? S.lines.length * 10 + 6 : 0;
     const title = S.title || "", sub = S.sub || "", hint = typeof S.hint === "function" ? S.hint() : S.hint;
     const subLines = sub ? font.wrap(sub, w - 24) : [];
-    const h0 = 14 + (title ? 20 : 0) + subLines.length * 10 + (subLines.length ? 4 : 0) + extra + 22;
-    // (rows a finger can hit on a touch screen, where they fit)
-    const lh = touch && h0 + items.length * 17 <= G.h - 8 ? 17 : 12, h = h0 + items.length * lh;
+    // (on a touch screen: rows 44 of the page's pixels high, a finger's size, or as near as the picture has room for; a
+    // foot for a Back button of 30)
+    const k = (G.scale || 1) / (window.devicePixelRatio || 1), finger = touch ? 44 / k : 0, foot = !touch ? 22 : S.back ? Math.round(clamp(30 / k, 22, 34)) : 6;
+    const h0 = 14 + (title ? 20 : 0) + subLines.length * 10 + (subLines.length ? 4 : 0) + extra + foot;
+    const high = n => Math.floor(clamp((G.h - 4 - (S.y != null ? S.y : 4) - h0) / Math.max(1, n), 12, Math.max(12, Math.ceil(finger))));
+    // (too many for that one under another: two columns, where what they say fits)
+    let rows = items.length, lh = high(rows); this.cols = 1;
+    if (touch && lh * k < 36 && rows > 4 && items.every(it => !it.k && !it.gap)) {
+      const two = 2 * (30 + Math.max(...items.map(it => font.width(it.t) + (it.sub != null ? 12 + font.width(String(it.sub)) : 0))));
+      if (two <= G.w - 12) { w = Math.max(w, two); this.cols = 2; rows = Math.ceil(rows / 2); lh = high(rows); }
+    }
+    this.rows = rows; const h = h0 + rows * lh, cw = w / this.cols;
     this.lh = lh; this.touch = touch; this.backAt = null;
-    const x = (G.w - w) >> 1, y = S.y != null ? S.y : Math.max(6, (G.h - h) >> 1);
+    const x = (G.w - w) >> 1, y = S.y != null ? Math.max(4, Math.min(S.y, G.h - 4 - h)) : Math.max(4, (G.h - h) >> 1);
     this.box = { x, y, w, h };
+    // (its canvas: the panel's size, at the letters' sharpness)
+    const K = (G.ink && G.ink.k) || 1, X = Math.floor(x * K), Y = Math.floor(y * K), cx = Math.ceil((x + w) * K) - X, ch = Math.ceil((y + h) * K) - Y;
+    this.at0 = [X / K, Y / K, cx / K, ch / K]; g.ink = K > 1 ? G.ink : null; if (this.K !== K) { this.K = K; whole(g, K); }
+    if (this.c.width !== cx || this.c.height !== ch) { this.c.width = cx; this.c.height = ch; g.imageSmoothingEnabled = false; } else { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cx, ch); }
+    g.setTransform(K, 0, 0, K, -X, -Y);
     g.fillStyle = "rgba(12,8,18,0.93)"; g.fillRect(x + 2, y, w - 4, h); g.fillRect(x, y + 2, w, h - 4); g.fillRect(x + 1, y + 1, w - 2, h - 2);
     g.fillStyle = "#3a2c44"; g.fillRect(x + 2, y, w - 4, 1); g.fillRect(x + 2, y + h - 1, w - 4, 1); g.fillRect(x, y + 2, 1, h - 4); g.fillRect(x + w - 1, y + 2, 1, h - 4);
     g.fillStyle = this.accent; g.fillRect(x + 2, y, 10, 1); g.fillRect(x, y + 2, 1, 8); g.fillRect(x + w - 12, y + h - 1, 10, 1); g.fillRect(x + w - 1, y + h - 10, 1, 8);
@@ -908,25 +1119,27 @@ Menu.prototype = {
     if (subLines.length) cy += 4;
     if (S.lines) { for (const l of S.lines) { font.text(g, l[0], x + 14, cy, 1); if (l[1] != null) font.text(g, String(l[1]), x + w - 14 - font.width(String(l[1])), cy, l[2] == null ? 0 : l[2]); cy += 10; } cy += 6; }
     this.itemsY = cy;
+    const left = x;
     items.forEach((it, k) => {
-      const on = k === this.i && !it.gap, ty = cy + k * lh;
-      if (it.gap) { if (it.t) font.text(g, it.t, x + 14, ty + 2, 1); return; }
+      const x = left + Math.floor(k / rows) * cw, w = cw;     // (its column's)
+      const on = k === this.i && !it.gap, ty = cy + (k % rows) * lh;
       const dy = (lh - 12) >> 1;
+      if (it.gap) { if (it.t) font.text(g, it.t, x + 14, ty + dy + 2, 1); return; }
       if (on) { g.fillStyle = "rgba(255,154,60,0.16)"; g.fillRect(x + 6, ty - 2, w - 12, lh - 1); g.fillStyle = this.accent; g.fillRect(x + 6, ty - 2, 2, lh - 1); }
       const col = it.off ? 1 : on ? 2 : 0;
       font.text(g, it.t, x + 14, ty + dy, col);
       if (it.k) { const v = "◀ " + this.valueText(it) + " ▶"; font.text(g, v, x + w - 14 - font.width(v), ty + dy, on ? 2 : 1); }
-      else if (it.sub != null) { const s = String(it.sub); font.text(g, s, x + w - 14 - font.width(s), ty + dy, it.subCol != null ? it.subCol : 1); }
+      else if (it.sub != null) { const s = String(it.sub); font.text(g, s, x + w - 14 - font.width(s), ty + dy, it.subCol != null ? it.subCol : on ? 0 : 1); }
     });
     // what the buttons do here
     let hx = x + 12; const hy = y + h - 14;
     const cur = items[this.i];
     if (touch) {                                     // (a touch screen: tap a row; ◀ BACK, or a tap outside, goes back)
-      font.text(g, cur && cur.k ? "TAP ◀ ▶ TO CHANGE" : "TAP TO CHOOSE", hx, hy + 1, 1);
-      if (S.back) { const bw = font.width("◀ BACK") + 10, bx = x + w - 8 - bw; g.fillStyle = "#2a2236"; g.fillRect(bx, hy - 3, bw, 13); font.text(g, "◀ BACK", bx + 5, hy, 2); this.backAt = { x: bx - 4, y: hy - 8, w: bw + 8, h: 22 }; }
+      if (S.back) font.text(g, cur && cur.k ? "TAP ◀ ▶ TO CHANGE" : "TAP TO CHOOSE", hx, hy + 1, 1);
+      if (S.back) { const bw = font.width("◀ BACK") + 14, bx = x + w - 6 - bw, bh = foot - 6, by = y + h - 4 - bh; g.fillStyle = "#2a2236"; g.fillRect(bx, by, bw, bh); font.text(g, "◀ BACK", bx + 7, by + ((bh - 7) >> 1), 2); this.backAt = { x: bx - 6, y: by - 2, w: bw + 14, h: Math.max(foot, Math.ceil(finger)) }; }
     } else if (cur && cur.k) { font.text(g, "◀ ▶", hx, hy + 1, 1); hx += font.width("◀ ▶") + 4; font.text(g, "CHANGE", hx, hy + 1, 1); hx += font.width("CHANGE") + 10; }
     else { hx = badge(g, G, "a", hx, hy, 2); font.text(g, "CHOOSE", hx, hy + 1, 1); hx += font.width("CHOOSE") + 10; }
-    if (!touch && S.back) { hx = badge(g, G, "b", hx, hy, 2); font.text(g, "BACK", hx, hy + 1, 1); hx += font.width("BACK") + 10; }
+    if (!touch && S.back) { const bx = hx; hx = badge(g, G, "b", hx, hy, 2); font.text(g, "BACK", hx, hy + 1, 1); hx += font.width("BACK") + 10; this.backAt = { x: bx - 4, y: hy - 5, w: hx - bx - 2, h: 18 }; }
     if (hint && !touch) font.text(g, hint, hx, hy + 1, 1);
     this.dirty = false; this.pad = G.input.pad();
   },
@@ -934,10 +1147,24 @@ Menu.prototype = {
     if (!this.at) return;
     const T = TOUCH();
     if (this.dirty || this.pad !== this.G.input.pad() || this.touch !== !!(T && T.on)) this.render();
-    g.drawImage(this.c, 0, 0);
+    const A = this.at0; g.drawImage(this.c, A[0], A[1], A[2], A[3]);
     // the marker: an ember that flickers beside the chosen item
     const it = this.list[this.i];
-    if (it && !it.gap) { const f = (this.G.frame >> 3) & 1, lh = this.lh || 12, ty = this.itemsY + this.i * lh + ((lh - 12) >> 1); g.fillStyle = f ? "#ffd27a" : "#ff9a3c"; g.fillRect(this.box.x + 9, ty + 2, 2, 3); }
+    if (it && !it.gap) { const f = !CALM && (this.G.frame >> 3) & 1, lh = this.lh || 12, two = this.cols > 1, ty = this.itemsY + (two ? this.i % this.rows : this.i) * lh + ((lh - 12) >> 1); g.fillStyle = f ? "#ffd27a" : "#ff9a3c"; g.fillRect(this.box.x + 9 + (two && this.i >= this.rows ? this.box.w / 2 : 0), ty + 2, 2, 3); }
+  },
+  // the row at x y (-1: none)
+  rowAt(x, y) {
+    const r = Math.floor((y - this.itemsY + 2) / (this.lh || 12)); if (!(this.cols > 1)) return r;
+    return r < 0 || r >= this.rows ? -1 : r + (x > this.box.x + this.box.w / 2 ? this.rows : 0);
+  },
+  // a mouse at x y: the row under it is the one chosen; true over anything a click works
+  hover(x, y) {
+    if (!this.at) return false;
+    const b = this.box, B = this.backAt; if (B && x >= B.x && x <= B.x + B.w && y >= B.y && y <= B.y + B.h) return true;
+    if (x < b.x || x > b.x + b.w) return false;
+    const k = this.rowAt(x, y), it = this.list[k]; if (!it || it.gap) return false;
+    if (this.i !== k) { this.i = k; this.dirty = true; }
+    return !it.off;
   },
   // a tap at x y (the picture's pixels): a row is chosen (the left half of an option's value goes back one, the rest on); ◀ BACK,
   // or a tap outside the panel, goes back
@@ -946,7 +1173,7 @@ Menu.prototype = {
     const S = this.o.screens[this.at], b = this.box, B = this.backAt;
     if (B && x >= B.x && x <= B.x + B.w && y >= B.y && y <= B.y + B.h) { this.back(); return true; }
     if (x < b.x || x > b.x + b.w || y < b.y || y > b.y + b.h) { if (S.back) this.back(); return true; }
-    const lh = this.lh || 12, k = Math.floor((y - this.itemsY + 2) / lh), it = this.list[k];
+    const k = this.rowAt(x, y), it = this.list[k];
     if (!it || it.gap) return true;
     if (this.i !== k) { this.i = k; this.dirty = true; }
     if (it.k && !it.act) { const v = "◀ " + this.valueText(it) + " ▶", r = b.x + b.w - 14, vx = r - font.width(v); this.change(it, x >= vx - 6 && x < (vx + r) / 2 ? -1 : 1, true); return true; }
@@ -976,10 +1203,10 @@ function tiltItems() {
 // Store(id, fresh): data (fresh() with what was saved laid over it, a level deep), save() (nothing in #demo), and
 // wipe(). A game's own fields are its own; opts holds the engine's options.
 function Store(id, fresh) {
-  this.id = id; this.fresh = fresh; this.demo = /(^|[#&-])demo\b/.test(location.hash || "");
+  this.id = id; this.fresh = () => { const d = fresh(); if (CALM && d.opts && d.opts.shake) d.opts.shake = 0; return d; }; this.demo = /(^|[#&-])demo\b/.test(location.hash || "");
   let saved = null;
   if (!this.demo) { try { saved = JSON.parse(localStorage.getItem(id) || "null"); } catch (e) { saved = null; } }
-  this.data = fresh();
+  this.data = this.fresh();
   if (saved && typeof saved === "object") for (const k in saved) {
     const a = this.data[k], b = saved[k];
     this.data[k] = a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a) ? Object.assign(a, b) : b;
@@ -999,6 +1226,6 @@ function follow(cam, x, y, dt, o) {
 }
 
 window.Low2D = { game, plan, ladder, rungFor, LOOKS, TIERS, Governor, Control, TileMap, SOLID, ONEWAY, HURT, LEFT, RIGHT, UP, DOWN, art, flip, turn, silhouette, outline,
-  sheet, put, Layer, gradient, reflect, dots, Particles, Light, holeOf, glowOf, font, Font, Label, badge, Menu, optionItems, Store, follow, mk, ctx,
+  sheet, put, Layer, gradient, reflect, dots, Particles, Light, holeOf, glowOf, font, Font, Ink, inkFor, Label, badge, Menu, optionItems, Store, follow, mk, ctx,
   U, version: 1 };
 })();
