@@ -938,7 +938,7 @@ which is tapped instead), then `touch.draw(paint, w, h)` draws through `paint.di
 picture `w × h` laid over the element given to `touch.attach(el)`. Low3D adds them to `E.ui` after the game's own
 writing on the frames they show and takes them off after, so a game's held list is as it left it (`touchPaint(ui)`;
 the UI's sheet has a big disc and a ring for them); Low2D draws them after `hud()` in its letters. A game of its own
-calls `touch.draw2d(ctx, w, h, text)` at the end of its frame (Gloamwell, Neon Dodge, Sky Hop).
+calls `touch.draw2d(ctx, w, h, text)` at the end of its frame (Gloamwell, Neon Dodge).
 
 **Menus take a mouse too.** The `.item` under it is the one chosen, a click takes it as a tap does, and a finger drawn
 along a list that scrolls (`overflow-y: auto`) scrolls it; nothing for a game to do but give its long lists that.
@@ -1159,7 +1159,7 @@ itself for 10 s, its work made 20 times as long). None lays anything of the page
 | Shadow Heist | 58.1 | 3 of 581 | 4.1 / 10 | 3.38 (67) |
 | Void Drifter | 59.9 | 0 of 600 | 0.1 / 2.2 | 4 (4) |
 | Neon Dodge (no engine) | 59.9 | 0 of 602 | 0.3 / 0.8 | 2.22 (229) |
-| Sky Hop (no engine) | 60 | 0 of 601 | 0.2 / 0.6 | 1.56 (127) |
+| Sky Hop (before it was made again) | 60 | 0 of 601 | 0.2 / 0.6 | 1.56 (127) |
 | Gloamwell (its own) | 4 to 20 | nearly all | 38 to 80 / 132 to 1245 | 2.26 (124) |
 | Pair Up | 58.3 to 59 | 4 to 7 of 590 | 2.1 / 4.2 to 6.1 | 1.5 (30 to 38) |
 

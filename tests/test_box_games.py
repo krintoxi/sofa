@@ -1391,7 +1391,7 @@ console.log(JSON.stringify(out));
         with open(play, encoding="utf-8") as f:
             src = f.read()
         enter = src[src.index("const ENTER = {"):src.index("};", src.index("const ENTER = {"))]
-        small = {"neon-dodge", "sky-hop"}                                   # (played from their titles: Enter starts them)
+        small = {"neon-dodge"}                                              # (played from its title: Enter starts it)
         for g in CATALOG["games"]:
             if g["id"] not in small:
                 self.assertTrue(('"%s":' % g["id"]) in enter or ("%s:" % g["id"]) in enter, g["id"])

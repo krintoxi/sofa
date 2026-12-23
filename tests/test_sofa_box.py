@@ -1767,6 +1767,11 @@ class BoxBrowser(unittest.TestCase):
         self.assertEqual(kept, ["98765", 98765, True])
         self.assertTrue(until("HOP.menu.at === 'over'", 8))
         self.assertEqual(js("errs.length"), 0)
+        saved = js("localStorage.getItem('sky-hop')")
+        js("setTimeout(() => { location.hash = '#demo&test'; location.reload(); }, 50); 1")
+        self.assertTrue(until("HOP.G.demo && HOP.mode === 'play'"))
+        js("HOP.R.h = 123456; HOP.die(); 1")
+        self.assertEqual(js("[localStorage.getItem('skyHopHi'), localStorage.getItem('sky-hop')]"), ["98765", saved])
 
     def test_micro_drifters_plays(self):
         """Micro Drifters in the box's browser: twelve tracks in four settings, four cars, five cups. The bots get round
