@@ -36,6 +36,17 @@ def sofa_py():
     return main
 
 
+class Clock:
+    """`time` for one module of Sofa's, whose sleep() is the test's own. (Not time.sleep itself: every thread an earlier
+    test left running would take the test's steps too.)"""
+
+    def __init__(self, sleep):
+        self.sleep = sleep
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+
 class OnADrive(unittest.TestCase):
     """The library on a drive at <mnt>/MEDIA, and another place on <mnt>/OTHER that stays."""
 
@@ -55,6 +66,9 @@ class OnADrive(unittest.TestCase):
         mock.patch.object(places, "_is_drive", lambda p: p in (os.sep, os.path.join(self.mnt, "OTHER")) or
                           (self.plugged and p == self.drive)).start()
         mock.patch.object(places, "_own_disk", lambda p: not (self.plugged and places._within(real(p), self.drive))).start()
+        # (a home folder of its own: on Windows the temporary folder, and so the drive, would be inside the real one)
+        self.home = os.path.join(self.mnt, "home")
+        mock.patch.dict(os.environ, {"HOME": self.home, "USERPROFILE": self.home}).start()
         self.said = io.StringIO()
         mock.patch("builtins.print", side_effect=lambda *a, **k: self.said.write(" ".join(map(str, a)) + "\n")).start()
         store.ex("DELETE FROM activity")
@@ -203,7 +217,7 @@ class Starting(OnADrive):
             if not rounds:
                 raise Enough
             rounds.pop(0)()
-        with mock.patch.object(watcher.time, "sleep", sleep), mock.patch.object(watcher, "_first_read"), \
+        with mock.patch.object(watcher, "time", Clock(sleep)), mock.patch.object(watcher, "_first_read"), \
                 mock.patch.object(watcher, "_after_scan"), mock.patch.object(watcher, "_warm"), self.assertRaises(Enough):
             watcher._watch()
         whole = {"Heat", "Ronin", "Severance"}
@@ -237,6 +251,14 @@ class Starting(OnADrive):
         self.forget()
         self.assertEqual(set(places.make_main()), set(places.MADE))
         self.assertEqual(self.left_there(), [])
+
+    def test_updated_after_a_library_in_the_home_folder_was_deleted(self):
+        """The same, but in the home folder: somebody deleted it, and it's made again."""
+        own = os.path.join(self.home, "Entertainment")
+        config.update(dict({k: os.path.join(own, v) for k, v in KEYS.items()}, drive_folders=[os.path.join(self.mnt, "none")]))
+        store.ex("INSERT OR REPLACE INTO probes (path, size, mtime, info) VALUES (?,1,1,'{}')", os.path.join(own, "Movies", "Ronin.mp4"))
+        self.assertEqual(places.make_main(), {})
+        self.assertTrue(os.path.isdir(os.path.join(own, "Shows")))
 
     def test_a_library_on_the_computers_own_disk_is_made_as_before(self):
         own = os.path.join(self.mnt, "home", "Entertainment")
@@ -413,7 +435,7 @@ class NothingForgotten(OnADrive):
         with mock.patch.object(fetch, "tool", lambda: "yt-dlp"), mock.patch.object(fetch, "version", lambda: "1"), \
                 mock.patch.object(fetch, "_self_update"), mock.patch.object(fetch._wake, "wait"), mock.patch.object(media, "should_wait", lambda: False), \
                 mock.patch.object(fetch, "_run_one", side_effect=AssertionError("began a download")), \
-                mock.patch.object(fetch.time, "sleep", sleep), self.assertRaises(Enough):
+                mock.patch.object(fetch, "time", Clock(sleep)), self.assertRaises(Enough):
             fetch._loop()
         fetch._current.clear()
         self.assertEqual(waits, [True])
