@@ -836,7 +836,7 @@ call for what's written on it, and a frame of either makes no garbage.
   writes a tune from a seed and plays it. `drone("saw" | "noise")` is a sound that goes on (an engine, the wind),
   changed with `set(pitch, brightness, volume)`. When the page is hidden (another tab, a phone locked) the sound
   stops with the game's loop, and comes back with it: a game does nothing for that. A game with a sound context of its
-  own has to do the same (Neon Dodge's one line), or its music plays on in a pocket.
+  own has to do the same (Gloamwell's one line), or its music plays on in a pocket.
 - `U` has small tools: `clamp`, `lerp`, `wrap`, `rand(seed)`, colors (`hex`, `shade`, `mix`), `time` and `ord`.
 
 ## No garbage
@@ -924,7 +924,7 @@ SofaPad.touch.layout({ stick: "stick", buttons: [["a", "JUMP"], ["x", "STRIKE"],
   (spread so a thumb finds each), three more on a ring outside those. A thumb rolled from one to the next presses
   that one. `top`: small ones beside the pause button, for what's seldom pressed (Gloamwell's GEAR, WYRD's BAG), clear
   of the corners where games keep their maps.
-- `pause`: the button at the top middle presses Start (`false`: none; the small games have no pause).
+- `pause`: the button at the top middle presses Start (`false`: none, for a game that has no pause).
 - `tilt`: what tilting moves when the player turns it on: `"x"` (steering), `"xy"`, or `false` (no tilt option).
 - `none: true`: nothing drawn (Pair Up's cards are tapped, and the II it draws at the top right pauses).
 - `sets` and `touch.use(name)`: other layouts a game switches to.
@@ -938,7 +938,7 @@ which is tapped instead), then `touch.draw(paint, w, h)` draws through `paint.di
 picture `w × h` laid over the element given to `touch.attach(el)`. Low3D adds them to `E.ui` after the game's own
 writing on the frames they show and takes them off after, so a game's held list is as it left it (`touchPaint(ui)`;
 the UI's sheet has a big disc and a ring for them); Low2D draws them after `hud()` in its letters. A game of its own
-calls `touch.draw2d(ctx, w, h, text)` at the end of its frame (Gloamwell, Neon Dodge).
+calls `touch.draw2d(ctx, w, h, text)` at the end of its frame (Gloamwell).
 
 **Menus take a mouse too.** The `.item` under it is the one chosen, a click takes it as a tap does, and a finger drawn
 along a list that scrolls (`overflow-y: auto`) scrolls it; nothing for a game to do but give its long lists that.
@@ -960,11 +960,12 @@ tap when it lifts. `touch.onTap(fn, {mouse: true})` hears a mouse's click as a t
 menus and pointer have a mouse of their own). Low2D passes them on in the picture's pixels: `tap(x, y, G)` and `swipe(dx, dy, x, y, G)`
 in `game({...})`, and `G.press(b)` presses a button for the fixed steps' `take()`. Rune Tactics: a tile tapped takes
 the cursor there, tapped again it's A (choices and the map's places too). Cosmic Cascade: tap a column, swipe to
-move, down to slam, up to hold. Neon Dodge: a tap or a swipe to either side changes lane.
+move, down to slam, up to hold. Neon Dodge: a tap goes towards the finger, and a swipe
+changes lane as soon as it's plainly one, before the finger lifts.
 
 **Tilt** is off until the player turns it on: **Tilt** in a Low2D game's options (`optionItems()` adds it on a touch
-screen with a sensor), a Low3D options screen with `tilt: "Tilt to steer"`, Gloamwell's options, and a line under
-the small games' titles. `touch.tilt(on)` asks for the sensor where the browser asks (iPhone and iPad: from a tap, so
+screen with a sensor), a Low3D options screen with `tilt: "Tilt to steer"`, and Gloamwell's options.
+`touch.tilt(on)` asks for the sensor where the browser asks (iPhone and iPad: from a tap, so
 the option asks as it's tapped; a choice kept from before asks at the next tap) and keeps the choice for that game.
 Down, from the device's angles, turned into the screen's own (held either way up, or upright); left and right are
 against level, forward and back against how it was held when tilt came on. A thumb on the stick wins over it.
@@ -1158,7 +1159,7 @@ itself for 10 s, its work made 20 times as long). None lays anything of the page
 | Rune Tactics | 60 | 0 of 600 | 4 / 8 | 1.59 (107) |
 | Shadow Heist | 58.1 | 3 of 581 | 4.1 / 10 | 3.38 (67) |
 | Void Drifter | 59.9 | 0 of 600 | 0.1 / 2.2 | 4 (4) |
-| Neon Dodge (no engine) | 59.9 | 0 of 602 | 0.3 / 0.8 | 2.22 (229) |
+| Neon Dodge (before it was made again) | 59.9 | 0 of 602 | 0.3 / 0.8 | 2.22 (229) |
 | Sky Hop (before it was made again) | 60 | 0 of 601 | 0.2 / 0.6 | 1.56 (127) |
 | Gloamwell (its own) | 4 to 20 | nearly all | 38 to 80 / 132 to 1245 | 2.26 (124) |
 | Pair Up | 58.3 to 59 | 4 to 7 of 590 | 2.1 / 4.2 to 6.1 | 1.5 (30 to 38) |

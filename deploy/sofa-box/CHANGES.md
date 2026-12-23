@@ -9,6 +9,23 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.137
+
+**Neon Dodge, made again.** The seventh game of the round: still three lanes, the pink jet and the yellow blocks, on a road
+that now runs away to the horizon, in time with the music. Best scores are kept, and count the same.
+
+- **On the beat.** Blocks come on the beats and half beats of a tune that follows the road, so what goes by, or bursts, does
+  it on the drum. A press moves you in the same frame. At the last instant the world holds for a blink, and a press made in it
+  still gets you out.
+- **Cut it fine.** Leave a block's lane late and the road's rails light up, a little more each time. When they're full, OK (A on
+  a controller) smashes everything in your way for eight beats. Or keep them full, and they save you once.
+- **Always a way through.** Whichever free lane you're in as a row goes by, you can get on from it. There are trains now, too.
+- **Five worlds**, each faster than the last, each reached through a door that shows it: the Grid under its sliced sun, Downtown in
+  the rain, the Tunnel, the Coast at sundown, the Core.
+- **In pictures.** Your best is a gold line across the road. A red arrow on the road warns you of the next block in your lane.
+- It has a menu, how to play, records, options and a pause like the other games. A swipe on a phone answers before the finger
+  lifts, and a stick held near its middle no longer jumps two lanes.
+
 ## 1.1.136
 
 **Neon Brawler: blows that flow, and a city with its lights on.** The sixth game of the round.

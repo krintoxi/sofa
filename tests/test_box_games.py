@@ -272,7 +272,7 @@ setTimeout(() => console.log(JSON.stringify(out)), 5);
             if "AudioContext" in html:
                 own.append(g["id"])
                 self.assertRegex(html, r'"visibilitychange".*document\.hidden \? AC\.suspend\(\) : AC\.resume\(\)', g["id"])
-        self.assertEqual(sorted(own), ["gloamwell", "neon-dodge"])
+        self.assertEqual(sorted(own), ["gloamwell"])
 
 
 # a phone or a tablet for pad.js's touch controls: the page's size, its media queries, saved settings, a tilt sensor,
@@ -1391,10 +1391,8 @@ console.log(JSON.stringify(out));
         with open(play, encoding="utf-8") as f:
             src = f.read()
         enter = src[src.index("const ENTER = {"):src.index("};", src.index("const ENTER = {"))]
-        small = {"neon-dodge"}                                              # (played from its title: Enter starts it)
         for g in CATALOG["games"]:
-            if g["id"] not in small:
-                self.assertTrue(('"%s":' % g["id"]) in enter or ("%s:" % g["id"]) in enter, g["id"])
+            self.assertTrue(('"%s":' % g["id"]) in enter or ("%s:" % g["id"]) in enter, g["id"])
 
     def test_the_bench_is_there(self):
         """tools/games-bench.mjs, the measure of the page games: it parses, says what it is, and what it can't be."""
@@ -2497,6 +2495,54 @@ out.stages = R.STAGES.map((s, i) => {
 });
 out.moves = R.STAGES.map((s, i) => Object.entries(R.movesAt(i)).filter(e => e[1]).map(e => e[0]).join("+"));
 """
+
+
+class TheNeonDodge(unittest.TestCase):
+    """The road of Neon Dodge, by its rules alone (the page's own `rules` block, run in node): there's always a way through."""
+    CHECK = r"""
+const R = globalThis.NeonRules;
+const rand = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+// a search of its own, that knows only the list of blocks: from every free lane as each row goes by, are the next rows
+// reached? (a move: one lane over, two cells, both lanes clear, never begun as a row goes by)
+function check(road, bars) {
+  const B = [], bad = []; let k = 0, late = 0;
+  for (let b = 0; b < bars; b++) { road.lay(b * 4); for (; k < road.n1; k++) { const i = k % R.MAXB; B.push([road.b[i], road.lane[i], road.len[i]]); if (road.b[i] - b * 4 < 8 && b) late++; } }
+  const shut = new Map(), rows = new Set(), S = c => shut.get(c) || 0;
+  for (const [b, l, n] of B) { rows.add(b * 4); for (let c = b * 4; c < b * 4 + n; c++) shut.set(c, S(c) | 1 << l); }
+  const list = [...rows].sort((a, b) => a - b); for (const r of list) if (S(r) === 7) bad.push("all shut at " + r / 4);
+  for (let q = 0; q < list.length - 6; q++) for (let l = 0; l < 3; l++) {
+    if (S(list[q]) >> l & 1) continue; let now = 1 << l, a1 = 0, a2 = 0;                  // the lanes you may be in; those arriving next, and after
+    for (let c = list[q]; c < list[q + 6]; c++) {
+      now &= ~S(c); let go = 0; if (!rows.has(c)) for (const [x, y] of [[0, 1], [1, 0], [1, 2], [2, 1]]) if (now >> x & 1 && !((S(c) | S(c + 1)) & (1 << x | 1 << y))) go |= 1 << y;
+      if (!now && !a1) { bad.push("no way on from lane " + l + " at " + list[q] / 4); break; } now |= a1; a1 = go; } }
+  return { bad, late, first: list[0] / 4, empty: road.empty };
+}
+"""
+
+    def node(self, script):
+        with open(os.path.join(BOX, "games", "neon-dodge", "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        rules = html[html.index('<script id="rules">') + len('<script id="rules">'):]
+        r = subprocess.run(["node", "-e", rules[:rules.index("</script>")] + self.CHECK + script], capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stderr[-1500:])
+        return json.loads(r.stdout)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_there_is_always_a_way_through(self):
+        out = self.node("""let bad = [], late = 0, empty = 0, first = new Set(); for (let s = 1; s <= 200; s++) { const q = check(new R.Road(rand(s), 0), 400); bad.push(...q.bad); late += q.late; empty += q.empty; first.add(q.first); }
+let loose = 0; for (let s = 1; s <= 20; s++) loose += check(new R.Road(rand(s), 0, true), 200).bad.length;
+console.log(JSON.stringify({ bad: bad.slice(0, 5), late, empty: empty / 80000, first: [...first], loose: loose > 100 }));""")
+        self.assertEqual((out["bad"], out["late"], out["first"]), ([], 0, [4]), out)     # (each block's laid eight beats ahead at least)
+        self.assertLess(out["empty"], 0.01)
+        self.assertTrue(out["loose"], "the search finds no fault in a road laid without its rule: it can't tell")
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_every_phrase_can_be_flown(self):
+        """A phrase that can't be would only be passed over by the game: it fails here, by name. And it's never faster than 200."""
+        out = self.node("""const bad = []; for (const l of R.OF) for (const p of l) for (const m of [0, 1]) { const r = new R.Road(() => 0.5, 0), to = r.write(p, m, 4); r.back(16, to); if (!r.fair(16, to)) bad.push(p.name + "/" + m); }
+let top = 0; for (let b = 0; b < 6000; b++) top = Math.max(top, R.tempoAt(b)); console.log(JSON.stringify([bad, top, R.OF.flat().length]));""")
+        self.assertEqual(out[:2], [[], 200])
+        self.assertGreater(out[2], 25)
 
 
 class TheCinderKnight(unittest.TestCase):

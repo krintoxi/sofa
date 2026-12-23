@@ -1800,6 +1800,88 @@ class BoxBrowser(unittest.TestCase):
         js("HOP.R.h = 123456; HOP.die(); 1")
         self.assertEqual(js("[localStorage.getItem('skyHopHi'), localStorage.getItem('sky-hop')]"), ["98765", saved])
 
+    def test_neon_dodge_plays(self):
+        """Neon Dodge in the box's browser: slow hands get through every world with no smash and no save; a press moves the
+        ship in its step, out of the old lane at once and into the new one two steps on; a block left late pays, once; the last
+        chance; full rails smash for eight beats or save once, and never leave you with no way on; the score is time alone, kept
+        where it always was; the arrows and OK reach everything; nothing's made in the middle of a run; the demo keeps nothing."""
+        self.post("/box/api/open", {"url": self.base + "/box/games/neon-dodge/#test&letters=pixel"})
+        js = lambda e: self.page_value("/box/games/neon-dodge", e)
+
+        def until(expr, secs=30):
+            end = time.time() + secs
+            while time.time() < end:
+                try:
+                    if js(expr):
+                        return True
+                except (StopIteration, OSError, KeyError):
+                    pass
+                time.sleep(0.3)
+            return False
+        self.assertTrue(until("typeof ND === 'object' && ND.mode === 'title'"))
+        js("window.errs = []; addEventListener('error', e => errs.push(String(e.message))); 1")
+        # someone who moves early, decides a fifth of a second before the ship does it, and never presses twice in 180 ms
+        slow = json.loads(js("""(() => { ND.menu.hide(); const out = [], dt = 1 / 60; for (let s = 1; s <= 20; s++) { ND.newRun(s); const R = ND.R, rd = R.road; if (s > 14) R.hold = 200; let due = -1, d = 0, last = -99, n = 0;
+               for (; n < 7200 && ND.mode === 'play'; n++) { R.got = 0; R.full = false; if (n === due) { ND.turn(d); last = n; due = -1; }
+                 if (due < 0 && n - last > 11) { const b = R.beat + (R.hold || ND.RULES.tempoAt(R.beat)) / 3600 * 12, c = rd.cell(b), i = rd.next(b, R.lane); if (rd.last > c + 3 && i >= 0 && rd.b[i] - b < 2.2) { rd.back(c, rd.last); const O = q => rd.occ[(c + q) & 255], ok = l => l >= 0 && l < 3 && !((O(0) | O(1) | O(2)) >> l & 1) && !((O(0) | O(1) | O(2)) >> R.lane & 1) && rd.V[(c + 2) & 255] >> l & 1;
+                   const L = [-1, 1].filter(q => ok(R.lane + q) && (rd.next(b, R.lane + q) < 0 || rd.b[rd.next(b, R.lane + q)] > rd.b[i])); d = L[0] || 0; if (!d) d = rd.way(b, R.lane); if (d) due = n + 12; } }
+                 ND.step(dt); }
+               out.push([s, n, R.world, R.lap, R.saves + R.smashed]); } return JSON.stringify(out); })()"""))
+        self.assertEqual([q for q in slow if q[1] < 7200 or q[4]], [], slow)
+        self.assertEqual({q[2] for q in slow}, {4}, slow)
+        feel = json.loads(js("""(() => { const out = {}, dt = 1 / 60, B = ND.RULES.MAXB; let R, rd;
+               // a road with only these blocks on it: [beats from now, lane]
+               const only = (...L) => { ND.newRun(1); R = ND.R; rd = R.road; rd.occ.fill(0); rd.n0 = rd.n1 = R.by = 0; rd.laid = 1e9; rd.last = -1; R.beat = 40; R.hold = 120; for (const [b, l] of L) { rd.block(40 + b, l, 1, 0); const c = rd.cell(40 + b); rd.occ[c & 255] |= 1 << l | 8; rd.last = c; } };
+               const go = n => { for (let i = 0; i < n && ND.mode === 'play'; i++) ND.step(dt); };
+               only(); ND.turn(1); out.old = ND.inLane(); ND.step(dt); out.first = Math.round(R.x - 240); out.gap = ND.inLane(); ND.step(dt); out.in = ND.inLane(); go(5); out.there = R.x;
+               only(); ND.turn(-1); ND.turn(1); ND.turn(1); go(8); out.cross = R.x; ND.turn(1); out.wall = R.lane;
+               out.late = [0.6, 0.4, 0.1].map(d => { only([d + 0.05, 1]); ND.turn(1); go(40); const a = R.got; ND.turn(-1); go(60); return [a, R.got]; });
+               only([1, 1]); go(10); ND.turn(1); go(1); ND.turn(-1); go(3); ND.turn(1); go(60); out.once = [R.got, R.shaves];
+               only([0.2, 1]); while (R.pend < 0) ND.step(dt); const x = R.x; ND.turn(1); ND.step(dt); go(40); out.chance = [ND.mode, R.got, R.shaves];
+               only([0.2, 1]); go(60); out.crash = ND.mode;
+               only([0.2, 1], [2, 0], [3.5, 1]); R.full = true; R.got = 8; go(30); out.save = [ND.mode, R.saves, R.got, R.safe]; go(240); out.after = [ND.mode, R.safe];
+               only([0.5, 1], [1, 1], [4, 1], [9.2, 0]); R.got = 7.9; ND.drive(); out.notyet = R.drive; R.got = 8; R.full = true; ND.drive(); go(60 * 4 - 3); out.on = R.drive > 0; go(6); out.off = [R.drive, R.smashed, R.got, R.safe];
+               only(); go(3600); out.minute = ND.score(); return JSON.stringify(out); })()"""))
+        self.assertEqual((feel["old"], feel["first"], feel["gap"], feel["in"], feel["there"]), (-1, 38, -1, 2, 344), feel)
+        self.assertEqual((feel["cross"], feel["wall"]), (344, 2), feel)
+        self.assertEqual(feel["late"], [[0, 0], [1, 1], [2, 2]], feel)
+        self.assertEqual(feel["once"][1], 1, feel)
+        self.assertEqual((feel["chance"], feel["crash"]), (["play", 2, 1], "crash"), feel)
+        self.assertEqual((feel["save"], feel["after"]), (["play", 1, 0, True], ["play", False]), feel)
+        self.assertEqual((feel["notyet"], feel["on"], feel["off"]), (0, True, [0, 3, 0, True]), feel)
+        self.assertEqual(feel["minute"], 600, feel)
+        # smashing at any moment, on any road, ends in a lane with a way on from it: someone who knows the road is never lost
+        self.assertEqual(json.loads(js("""(() => { const bad = []; for (let s = 1; s <= 60; s++) { ND.newRun(s, [0, 80, 208][s % 3]); const R = ND.R; R.auto = 1; for (let n = 0; n < 5400 && ND.mode === 'play'; n++) { if (n % 700 === 300) { R.got = 8; R.full = true; R.fullB = R.beat - 2; } if (n % 700 === 650 && !R.drive) { R.got = 0; R.full = false; } ND.step(1 / 60); } if (ND.mode !== 'play') bad.push([s, R.n, R.beat]); } return JSON.stringify(bad); })()""")), [])
+        # nothing's made in the middle of a run, in any world, at any look
+        made = json.loads(js("""(() => { const out = [], was = document.createElement; for (const tier of ['light', 'full', 'rich']) { const t = window.Low2D.LOOKS[tier]; let n = 0; const keep = ND.G.tier; if (t) { ND.G.tier = Object.assign({}, keep, t); }
+               for (const b of ND.RULES.START.concat(268)) { ND.newRun(3, b); ND.R.auto = 1; ND.R.nameT = 1.8; document.createElement = function (k) { if (String(k) === 'canvas') n++; return was.apply(document, arguments); };
+                 for (let i = 0; i < 420; i++) { ND.step(1 / 60); if (i % 7 === 0) { ND.draw(ND.G.g); ND.hud(ND.G.g); } } document.createElement = was; } ND.G.tier = keep; out.push([tier, !!t, n]); } return JSON.stringify(out); })()"""))
+        self.assertEqual([q[1:] for q in made], [[True, 0]] * 3, made)
+        # the best: a tie isn't a new one; a run left from the pause is kept, once
+        kept = json.loads(js("""(() => { const out = [], at = () => localStorage.getItem('neonDodgeHi'), was = ND.hi; for (const d of [-1, 0, 1]) { ND.newRun(2); ND.R.n = (was + d) * 6; ND.crash(); out.push([ND.hi - was, ND.R.best]); }
+               ND.newRun(2); ND.R.n = (ND.hi + 7) * 6; const runs = ND.SAVE.runs; ND.pause(); const p = ND.mode; ND.resume(); const c = ND.mode; ND.pause(); ND.menu.o.choose({ act: 'quit' }); return JSON.stringify([out, p, c, ND.SAVE.runs - runs, +at() === ND.hi, ND.hi - was, ND.mode]); })()"""))
+        self.assertEqual(kept, [[[0, False], [0, False], [1, True]], "pause", "count", 1, True, 8, "title"])
+        # a remote's arrows and OK: play, a lane, the pause (down), options and back out
+        key = lambda k: js("(() => { const o = { key: '%s', code: '%s', bubbles: true }; dispatchEvent(new KeyboardEvent('keydown', o)); setTimeout(() => dispatchEvent(new KeyboardEvent('keyup', o)), 40); return 1; })()" % (k, k))
+        key("Enter")
+        self.assertTrue(until("ND.mode === 'play'", 8))
+        key("ArrowRight")
+        self.assertTrue(until("ND.R.lane === 2", 5))
+        time.sleep(0.3)
+        key("ArrowDown")
+        self.assertTrue(until("ND.menu.at === 'pause'", 5))
+        for k in ("ArrowDown", "ArrowDown", "Enter"):
+            key(k)
+            time.sleep(0.2)
+        self.assertTrue(until("ND.menu.at === 'options'", 5))
+        self.assertEqual(js("errs.length ? errs[0] : 0"), 0)
+        js("ND.menu.hide(); ND.toTitle(); 1")
+        saved = js("[localStorage.getItem('neonDodgeHi'), localStorage.getItem('neon-dodge')]")
+        js("setTimeout(() => { location.hash = '#demo&test'; location.reload(); }, 50); 1")
+        self.assertTrue(until("ND.G.demo && ND.mode === 'play'"))
+        js("ND.R.n = 9e6; ND.crash(); 1")
+        self.assertEqual(js("[localStorage.getItem('neonDodgeHi'), localStorage.getItem('neon-dodge')]"), saved)
+
     def test_micro_drifters_plays(self):
         """Micro Drifters in the box's browser: twelve tracks in four settings, four cars, five cups. The bots get round
         every track (and over every gap); a held drift lets go as a boost; a wall keeps a car on the road; skid marks stay
