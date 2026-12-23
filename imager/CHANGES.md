@@ -4,6 +4,31 @@ The Mac app in this folder. Each build on `main` replaces the zip on the
 [`sofa-box-imager` release](https://github.com/krintoxi/sofa/releases/tag/sofa-box-imager). Its version is `VERSION`
 here. Until 0.3.0 its changes were written up with Sofa Box OS's, in `deploy/sofa-box/CHANGES.md`.
 
+## 0.8.0
+
+**EdgeFlash writes disks on Linux, and the Mac app leaves nothing behind.**
+
+- **`edgeflash --disks` on Linux** lists the USB sticks and SD cards it would write, and says why not for every other
+  disk: inside the computer, a hard drive on USB, over 520 GB, read-only, in use by the system, and so on. What the
+  kernel doesn't say about a disk counts against it.
+- **`sudo edgeflash --write WHAT --to /dev/sdX`** writes a file from the computer, Sofa Box OS from our list, or a system
+  from the Linux list, with the Mac app's own engine: the first megabyte last, every byte read back from the disk itself,
+  left blank when it fails or is stopped. It shows the disk and asks for its name to be typed first, checks again that
+  it's still the same disk, unmounts it (never by force), opens it so that nothing else can use it meanwhile, and ejects
+  it. Windows ISOs become sticks there too, with the app's two Windows 11 switches as options. Ctrl-C stops it and leaves
+  the disk blank. README, "On Windows and Linux", has the rules and the exit codes.
+- **The Mac app no longer keeps finished downloads in memory.** Each one stayed until the app was closed. It was little:
+  measured over hundreds of downloads, about 19 KB each before and 6 KB now. Writing holds under 20 MB whatever the
+  image's size, and thirty writes in a row added nothing.
+- **DVDs no longer fill the disk.** A stopped or failed DVD download left its part (up to 1.5 GB) in
+  `~/Library/Caches/SofaBoxImager`, and a burned disc's file stayed there for good. Now a part goes at once, and a disc's
+  file is kept a week, for burning another. Old ones are cleared when the app opens.
+- **A long-run check**, for a Mac and for Linux: `SOFA_IMAGER_LONG_RUN=30 swift test --filter LongRunTests` writes 256 MB
+  thirty times and downloads 300 files, and fails if memory grows.
+@@PROVEN@@
+- **What hasn't run**: a real stick or card on Linux. On Windows `edgeflash` still only reads. The Linux and Windows
+  programs aren't published yet.
+
 ## 0.7.0
 
 **A read-back that says where it went wrong, and EdgeFlash's first program for Windows and Linux.**

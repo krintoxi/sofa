@@ -6,7 +6,7 @@ import FoundationNetworking
 /// EdgeFlash's version, the same as `imager/VERSION` (a test checks they agree). The Mac app reads its own from its
 /// bundle; the program for Windows and Linux has only this.
 public enum EdgeFlashInfo {
-    public static let version = "0.7.0"
+    public static let version = "0.8.0"
     public static var userAgent: String { "EdgeFlash/\(version)" }
 }
 
@@ -78,6 +78,10 @@ public enum ErrorWords {
         case let e as ReadError: return e.description
         case let e as TestBuildError: return e.description
         case let e as EdgeVentureOSError: return e.description
+        #if !os(Windows)
+        case let e as LinuxDiskError: return e.description
+        case let e as WriteRequest.Problem: return e.description
+        #endif
         default: return nil
         }
     }
@@ -226,4 +230,29 @@ public enum Reports {
         found.forEach(out)
         return failed ? 1 : 0
     }
+
+    #if !os(Windows)
+    /// `--disks` on Linux: the disks it would write, and the others with why not. Loop devices and the like, and card
+    /// readers with nothing in them, only as a count.
+    public static func linuxDisks(_ disks: [LinuxDisk], needs: Int64 = 1, out: (String) -> Void) -> Int32 {
+        out(needs > 1 ? "Disks (it must hold \(ByteSize.text(needs))):" : "Disks (the size needed is checked when something is written):")
+        var offered = 0, virtual = 0, empty = 0
+        func say(_ mark: String, _ d: LinuxDisk) {
+            out("  \(mark)  \(d.devicePath)  \(d.displayName)  \(ByteSize.text(d.sizeBytes))  \(d.connectionName)"
+                + (d.contents.isEmpty ? "" : "  \(d.contents)"))
+        }
+        let judged = disks.map { ($0, LinuxDiskPolicy.refusals(for: $0, needs: needs)) }
+        for (d, why) in judged where why.isEmpty { say("OFFERED", d); offered += 1 }
+        for (d, why) in judged where !why.isEmpty {
+            if d.connection == .virtual { virtual += 1; continue }
+            if d.sizeBytes <= 0 { empty += 1; continue }
+            say("refused", d)
+            for w in why { out("             \(w.text)") }
+        }
+        if empty > 0 { out("  \(empty) with no card in \(empty == 1 ? "it" : "them").") }
+        if virtual > 0 { out("  \(virtual) left out that \(virtual == 1 ? "isn't a disk of its own" : "aren't disks of their own") (loop devices and the like).") }
+        if offered == 0 { out("  Nothing to write: put an SD card or a USB stick in.") }
+        return 0
+    }
+    #endif
 }

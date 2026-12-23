@@ -13,12 +13,11 @@ universal imager: **other Linux systems** from their projects' own sites ([below
 **EdgeFlash was called Sofa Box Imager until 0.6.0.** Same app, new name, because it writes much more than Sofa Box
 cards now ([what kept the old name, and why](#the-name)).
 
-**Where it stands (version 0.7.0, 2026-12-11):**
+**Where it stands (version 0.8.0, 2026-12-22):**
 
-- The app is macOS only, 13 or newer, Apple silicon and Intel. On Windows and Linux there is a program, `edgeflash`,
-  that so far only reads (what our systems are, our list, what an image file is, the other systems' newest releases):
-  it's built and tried on GitHub's machines, and not published yet. Writing disks there comes next
-  (see [On Windows and Linux](#on-windows-and-linux)).
+- The app is macOS only, 13 or newer, Apple silicon and Intel. **On Linux** there is a program, `edgeflash`, that lists
+  the sticks and cards it may write and writes them, tried in a virtual PC only. **On Windows** the same program so far
+  only reads. Neither is published yet (see [On Windows and Linux](#on-windows-and-linux)).
 - **One real USB stick so far, and it worked.** On 2026-11-15 the owner wrote Microsoft's Windows 11 ISO to a 62 GB
   USB stick with it, on a Mac with an Intel Core i5-2400S on macOS 13.7.8 (the password prompt, the write, the
   read-back and the eject all on real hardware), and installed Windows from that stick on a laptop: "it worked, tested
@@ -592,9 +591,8 @@ the Mac. Asked how (2026-11-15), the owner chose:
 - **An unsigned beta first on Windows** (SmartScreen asks: More info, then Run anyway), signing once the owner has a
   certificate.
 
-**Where it stands (0.7.0): a program, `edgeflash`, runs the reading commands on Windows and Linux.** The reports
-that were inside the Mac app are part of the shared core now (`Reports` in `Sources/ImagerKit/Reports.swift`), and
-`edgeflash` (`Sources/CommandLine`) is a small program built from it:
+**Where it stands (0.8.0): `edgeflash` lists disks and writes them on Linux; on Windows it only reads.** It's a small
+program (`Sources/CommandLine`) built from the shared core:
 
 ```
 edgeflash --ours                    our systems, and what each is written to
@@ -604,7 +602,35 @@ edgeflash --systems                 the other Linux systems' newest releases, fr
 edgeflash --version, --help
 ```
 
-It opens no disk and writes nothing; `--disks` and `--write` say they aren't in this version. GitHub builds it on
+and on Linux:
+
+```
+edgeflash --disks                   the USB sticks and SD cards it would write, and why not the others
+sudo edgeflash --write WHAT --to /dev/sdX
+```
+
+`WHAT` is a file (an `.img`, an `.img.xz`, a Linux or Windows ISO) or something fetched as it's written: `sofa-box`
+(`--for pc` for a PC, `sofa-box:1.1.107` for one version), or a system from the Linux list by its short name
+(`debian`, `ubuntu`…; `--help` has them). It shows the disk and what's on it and asks for the disk's name to be typed;
+`--yes` doesn't ask, for scripts. `--windows11-skip-checks` and `--windows11-account NAME` are the app's two Windows 11
+switches. It ends with 0 when the disk was written and read back right, 1 when not, 2 when it didn't understand the
+line (a word it doesn't know stops it, instead of being passed over), 130 when stopped.
+
+**Which disks it may write on Linux** (`LinuxDiskPolicy`, in `Sources/ImagerKit/LinuxDisks.swift`): a removable disk on
+USB, or an SD card in a card slot, that isn't in use. Read from the kernel's own files (`/sys/block`,
+`/proc/self/mountinfo`, `/proc/swaps`), never from a name alone, and what the kernel doesn't say counts against the disk.
+Refused, each with its reason: a disk inside the computer, eMMC, a hard drive or SSD on USB (it doesn't say it's
+removable), anything over 520 GB, read-only, one with a volume mounted anywhere but `/media`, `/run/media` or `/mnt`
+(so the stick a live system runs from), swap, a disk LVM, LUKS or RAID is built on, and the disk that holds the image.
+
+**How it writes there.** The facts are read again right before, and the disk must be the one shown (the kernel's own
+count of disks, `diskseq`, tells a swapped stick with the same name). Its volumes are unmounted, never by force. It's
+opened alone (`O_EXCL`: the kernel refuses a disk in use, and nobody can mount it while it's written) and past the cache
+(`O_DIRECT`), so the read-back comes from the disk and not from memory. The rest is the Mac's own engine: the first
+megabyte last, every byte read back, left blank when it fails or is stopped. Then it's ejected; a card slot that can't
+eject is said so. It needs root, by `sudo`; it installs nothing and leaves no file behind.
+
+GitHub builds it on
 every change for Linux (Intel and Arm, in the Swift project's image, with Swift's own libraries linked into the
 program, `--static-swift-stdlib`; from the system it needs only glibc, libstdc++ and curl, which Foundation downloads
 with: on Ubuntu and Debian the `libcurl4t64` package) and Windows (Intel and Arm, with the Swift runtime's DLLs put beside it), and then
