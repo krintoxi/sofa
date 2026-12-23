@@ -384,7 +384,7 @@ from anywhere the list says, because it's checked against the list's SHA-256.
 
 ## What's tested, and where
 
-`swift test` runs 214 tests on a Mac; nine more run only when asked. None writes a disk it didn't attach itself: the
+`swift test` runs 217 tests on a Mac; ten more run only when asked. None writes a disk it didn't attach itself: the
 tests that write attach a RAM disk, check with DiskArbitration that the device they got is a disk image of
 exactly the size they asked for, and only then touch it. On Linux and on Windows `swift test` runs the shared core's tests
 (`ImagerKitTests`), all but the check that makes the test disks afresh with macOS's own tools (it needs macOS, and runs
