@@ -1,3 +1,7 @@
 {
-  "spider": {"src": "spider.json"}
+  "spider": {"src": "spider.json"},
+  "bat": {"src": "bat.json"},
+  "shroom": {"src": "shroom.json"},
+  "eel": {"src": "eel.json"},
+  "jelly": {"src": "jelly.json"}
 }
