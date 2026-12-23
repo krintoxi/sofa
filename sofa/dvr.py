@@ -31,6 +31,7 @@ process, so the copy keeps running and the new start takes it over (hand_over, t
 can't (Windows starts a new process), the recording carries on in a new part as soon as Sofa is back, and says how
 many seconds that missed. Only a full stop, Sofa not running at all, makes one fail.
 """
+import errno
 import json
 import os
 import re
@@ -40,7 +41,7 @@ import subprocess
 import threading
 import time
 
-from . import config, fileops, guide, loops, naming, store, tuners
+from . import config, fileops, guide, loops, naming, places, store, tuners
 
 TICK = 15
 EXPAND_EVERY = 600
@@ -48,6 +49,8 @@ RESTARTS = 3                     # a stream that breaks off is opened again this
 HANDOVER_FOR = 600               # a hand-over older than this (Sofa didn't start again soon after) isn't taken
 _lock = threading.Lock()
 _procs = {}                      # recording id -> {"proc", "part", "parts", "restarts"}
+_held = {}                       # recording id -> {"next", "wait", "why"}: it couldn't be moved to the Inbox
+_leave = set()                   # copies already in the Inbox that couldn't be removed here yet
 _state = {"expanded": 0}
 _recorded = {"version": -1, "paths": set()}
 _version = [0]
@@ -306,7 +309,7 @@ def file_name(r, at_time=False):
     """What the Inbox will read: "Show S03E07 Title", "Show 2026-11-13" (and the guide's title for that day, if it gave
     one: "Show 2026-11-13 Storm Watch"), "Film (1942)", "Film". The Inbox files a dated one as that day's episode
     (season 2026, episode 1113). `at_time`: a second showing recorded that day, told apart by its time ("6.00 PM")."""
-    title = naming.safe_filename(r["title"]) or "Recording"
+    title = _short(naming.safe_filename(r["title"]), 150) or "Recording"
     if r["movie"]:
         return "%s (%d)" % (title, r["year"]) if r["year"] else title
     sub = naming.safe_filename(r.get("sub") or "")
@@ -315,6 +318,11 @@ def file_name(r, at_time=False):
     day = time.localtime(r["start"])
     when = (" " + time.strftime("%I.%M %p", day).lstrip("0")) if at_time else ""
     return ("%s %s%s %s" % (title, time.strftime("%Y-%m-%d", day), when, sub)).strip()
+
+
+def _short(name, most):
+    """At most this many bytes of a name: a disk takes 255 for a file's, and a letter can be four of them."""
+    return name.encode("utf-8")[:most].decode("utf-8", "ignore").strip()
 
 
 def _again_that_day(r):
@@ -430,7 +438,7 @@ def _join(parts, out):
 
 
 def _finish(r, p):
-    """The copy is done: the parts joined, the file into the Inbox under the name the Inbox reads."""
+    """The copy is done: the parts joined, the file into the Inbox under the name the Inbox reads (_deliver)."""
     made = [x for x in p["parts"] if os.path.exists(x) and os.path.getsize(x) > 0]
     if not made:
         for x in p["parts"]:
@@ -442,27 +450,110 @@ def _finish(r, p):
     for x in p["parts"]:
         if os.path.exists(x) and x != joined:
             os.remove(x)
-    inbox = config.path("inbox")
-    os.makedirs(inbox, exist_ok=True)
-    base = file_name(r, at_time=_again_that_day(r))
-    dest = os.path.join(inbox, base + ".ts")
-    n = 2
-    while os.path.exists(dest):
-        dest = os.path.join(inbox, "%s (%d).ts" % (base, n))
-        n += 1
-    size = os.path.getsize(joined)
-    fileops.move(joined, dest)
     notes = []
     if p["restarts"]:
         notes.append("The stream broke off and was opened again %d time%s." % (p["restarts"], "" if p["restarts"] == 1 else "s"))
     if p.get("cuts"):
         missed = max(1, int(round(p.get("missed", 0))))
         notes.append("Sofa started again while it was recording, which missed about %d second%s." % (missed, "" if missed == 1 else "s"))
-    store.ex("UPDATE recordings SET state = 'done', inbox = ?, size = ?, why = ? WHERE id = ?", os.path.basename(dest), size,
+    # recorded, and not in the Inbox yet: said before it moves, so whatever stops Sofa now leaves it to be moved later
+    store.ex("UPDATE recordings SET state = 'done', inbox = NULL, size = ?, why = ? WHERE id = ?", os.path.getsize(joined),
              " ".join(notes) or None, r["id"])
+    if places.blocked(config.path("inbox")):
+        store.log("live", "Recorded %s: it goes to the Inbox when the library's drive is connected again" % r["title"])
+        _changed()
+        return True
+    return _try_to_deliver(r, joined)
+
+
+def _deliver_kept(now=None):
+    """A recording made while the library's drive was away, or that couldn't be moved: into the Inbox. One each time
+    this is asked, so what's due to be recorded isn't kept waiting by a week of them being copied."""
+    if places.blocked(config.path("inbox")):
+        return
+    now = now or time.time()
+    for r in [dict(x) for x in store.q("SELECT * FROM recordings WHERE state = 'done' AND inbox IS NULL ORDER BY start")]:
+        if _held.get(r["id"], {}).get("next", 0) > now:
+            continue
+        joined = os.path.join(folder(), "%d.ts" % r["id"])
+        if os.path.isfile(joined):
+            _try_to_deliver(r, joined, now)
+            return
+        store.ex("UPDATE recordings SET inbox = '' WHERE id = ?", r["id"])      # (Sofa stopped just after moving it)
+        _held.pop(r["id"], None)
+
+
+def _try_to_deliver(r, joined, now=None):
+    """_deliver, and when it can't be moved (the disk is full, or can't be written to) it's kept and tried again later:
+    after a minute, then two, four, up to an hour. Said once, not each time."""
+    try:
+        _deliver(r, joined)
+        _held.pop(r["id"], None)
+    except OSError as exc:
+        if places.blocked(config.path("inbox")):         # (its drive went just now: _deliver_kept)
+            _changed()
+            return True
+        before = _held.get(r["id"])
+        wait = min(3600, before["wait"] * 2) if before else 60
+        why = (exc.strerror or str(exc))[:200]
+        _held[r["id"]] = {"next": (now or time.time()) + wait, "wait": wait, "why": why}
+        if not before:
+            store.log("error", "Recorded %s, but it can't be moved to the Inbox (%s). It's kept, and Sofa tries again." % (r["title"], why))
+        _changed()
+    return True
+
+
+def _deliver(r, joined):
+    inbox = config.path("inbox")
+    places.make(inbox)
+    base = _short(file_name(r, at_time=_again_that_day(r)), 220)
+    dest = os.path.join(inbox, base + ".ts")
+    size = os.path.getsize(joined)
+    n = 2
+    while os.path.exists(dest) and not _same(joined, dest):
+        dest = os.path.join(inbox, "%s (%d).ts" % (base, n))
+        n += 1
+    if not os.path.exists(dest):                         # (else it was copied before, and Sofa stopped or couldn't remove this one)
+        try:
+            os.remove(fileops._partial(dest))            # (half of it, from a copy that was cut short: its room counts)
+        except OSError:
+            pass
+        if os.stat(joined).st_dev != os.stat(inbox).st_dev and shutil.disk_usage(inbox).free <= size:
+            raise OSError(errno.ENOSPC, "there isn't enough room")      # (before gigabytes are copied to find out)
+        try:
+            fileops.move(joined, dest)
+        except OSError:
+            if not (os.path.isfile(dest) and _same(joined, dest)):
+                raise
+    _left(joined)
+    store.ex("UPDATE recordings SET state = 'done', inbox = ? WHERE id = ?", os.path.basename(dest), r["id"])
     store.log("live", "Recorded %s (%.1f GB): in the Inbox to be filed" % (r["title"], size / 1e9))
     _changed()
     return True
+
+
+def _same(a, b):
+    """The same recording twice: as long, and the same at its start and end."""
+    def ends(path, size):
+        with open(path, "rb") as f:
+            start = f.read(65536)
+            f.seek(max(0, size - 65536))
+            return start, f.read(65536)
+    try:
+        size = os.path.getsize(a)
+        return os.path.isfile(b) and os.path.getsize(b) == size and ends(a, size) == ends(b, size)
+    except OSError:
+        return False
+
+
+def _left(joined):
+    """A recording that's in the Inbox leaves its copy here (Windows: while an antivirus still reads it, later)."""
+    try:
+        if os.path.exists(joined):
+            os.remove(joined)
+        _leave.discard(joined)
+    except OSError:
+        _leave.add(joined)
 
 
 def tick(now=None):
@@ -483,6 +574,9 @@ def tick(now=None):
         elif a <= now:
             _begin(r, now)
     keep_last()
+    for joined in list(_leave):
+        _left(joined)
+    _deliver_kept(now)                               # (last: a copy between drives takes minutes)
 
 
 def _follow(now):
@@ -521,6 +615,8 @@ def keep_last():
         old = store.q("SELECT * FROM recordings WHERE rule = ? AND state = 'filed' ORDER BY start DESC LIMIT -1 OFFSET ?",
                       rule["id"], rule["keep"])
         for r in old:
+            if r["path"] and places.blocked(r["path"]):
+                continue                             # (its drive isn't there: when it is)
             if r["path"] and os.path.exists(r["path"]):
                 organizer._put_aside(r["path"])
             store.ex("UPDATE recordings SET state = 'deleted' WHERE id = ?", r["id"])
@@ -573,6 +669,15 @@ def listing(item_of=None):
     recording in the library has its item there (`item_of`: a file's place -> its item's id), so it plays from here."""
     _table()
     rows = [dict(r) for r in store.q("SELECT * FROM recordings WHERE state != 'cancelled' ORDER BY start DESC LIMIT 400")]
+    kept = [r for r in rows if r["state"] == "done" and r["inbox"] is None]     # (recorded, not in the Inbox yet)
+    away = bool(kept) and places.blocked(config.path("inbox"))
+    for r in kept:
+        if away:
+            r["waiting"] = True                      # (the library's drive isn't there to file it on)
+        elif r["id"] in _held:
+            r["held"] = _held[r["id"]]["why"]        # (it couldn't be moved: tried again)
+        else:
+            r["moving"] = True
     for r in rows:
         path = r.pop("path", None)                   # (where it is in the library is the library's business)
         if r["state"] == "filed" and path and item_of:
@@ -586,7 +691,8 @@ def listing(item_of=None):
 def _loop():
     while True:
         try:
-            if config.get("tuners") or store.q1("SELECT 1 FROM recordings WHERE state IN ('scheduled', 'recording') LIMIT 1"):
+            if _leave or config.get("tuners") or store.q1("SELECT 1 FROM recordings WHERE state IN ('scheduled', 'recording') "
+                                                "OR (state = 'done' AND inbox IS NULL) LIMIT 1"):
                 tick()
         except Exception as exc:
             store.log("error", "Recording: %s" % exc)
@@ -771,6 +877,10 @@ def take_over():
             ours = r["id"] in _procs
         if not ours:
             store.ex("UPDATE recordings SET state = 'failed', why = ? WHERE id = ?", "Sofa stopped while it was recording.", r["id"])
+    for r in store.q("SELECT id FROM recordings WHERE state IN ('done', 'filed', 'deleted') AND inbox IS NOT NULL"):
+        joined = os.path.join(folder(), "%d.ts" % r["id"])
+        if os.path.exists(joined):
+            _leave.add(joined)                                # (in the Inbox already: tick)
     return taken
 
 

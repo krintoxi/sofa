@@ -463,6 +463,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({"ok": True, "name": config.get("name"), "version": __version__})
             return self.json({"ok": True, "name": config.get("name"), "version": __version__,
                               "uptime": int(time.time() - STARTED), "library": LIBRARY.counts(),
+                              **({"library_away": True} if places.last_status() else {}),    # (Sofa for Windows says it: winapp.py)
                               **({"came_back": back} if (back := loops.times()) else {}),    # loops that ended with an error
                               **({"stuck": stuck} if (stuck := loops.stuck()) else {})})     # ...and ones past their time
         m = re.match(r"^/s/([\w-]{6,64})/?$", path)
@@ -1023,9 +1024,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({"same": True})              # the once-a-minute check: nothing new, nothing to send
             out = slim_library(u)
             out["reading"] = not LIBRARY.generated          # just started: the first read isn't done yet
+            gone = places.last_status()
+            if not u.get("visitor") and gone:               # the main library's drive isn't connected
+                out["away"] = "folder" if gone["why"] else True             # ("folder": it can't be made or opened)
             if u.get("admin"):
                 out["shared"], out["share"] = sorted(sharing.shared_ids()), {"on": sharing.on(), "all": bool(config.get("share_all"))}
-                out["places"] = [{"id": "", "name": "This computer", "connected": True}] + \
+                out["places"] = [{"id": "", "name": "This computer", "connected": "shows" not in places._last["gone"]}] + \
                     [{"id": p["id"], "name": p["name"], "connected": places.connected(p)} for p in places.extra()]
             out["likes"] = [r["item"] for r in store.q("SELECT item FROM likes WHERE user_id = ? ORDER BY at DESC", u["id"])
                             if u.get("adult") or not r["item"].startswith(("am:", "as:", "ae:", "ax:", "perf:"))]
@@ -1338,7 +1342,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/admin/internet":
             return self.json(internet_status())
         if path == "/api/admin/storage":
-            return self.json(places.status(LIBRARY))
+            return self.json(places.status(LIBRARY, bool(u.get("adult"))))
         if path == "/api/admin/report":            # a text file to send when asking for help
             private = bool(u.get("adult")) and (qs.get("adult") or [""])[0] == "1"
             text = report.build(u["name"], include_private=private)
@@ -1572,6 +1576,10 @@ class Handler(BaseHTTPRequestHandler):
                 if data.get("remove"):
                     places.remove(data["remove"])
                     threading.Thread(target=LIBRARY.scan, args=("a drive was removed",), daemon=True).start()
+                if data.get("start_here") in places.MADE + (("adult",) if u.get("adult") else ()):     # its drive isn't coming back
+                    places.start_here(data["start_here"])
+                    slow.forget("disk", "deleted", "inbox")
+                    threading.Thread(target=LIBRARY.scan, args=("the library starts again",), daemon=True).start()
                 if "new_to" in data:
                     places.set_target(data.get("new_to") or "")
                 if data.get("move"):
@@ -1586,7 +1594,7 @@ class Handler(BaseHTTPRequestHandler):
                     places.move(folder, key, m.get("to") or "", entry.get("name") or entry.get("title"), private=bool(entry.get("adult")))
             except ValueError as exc:
                 return self.error(400, str(exc))
-            return self.json(dict(places.status(LIBRARY), ok=True))
+            return self.json(dict(places.status(LIBRARY, bool(u.get("adult"))), ok=True))
         if path == "/api/admin/sharing":             # the public library: on/off, what's in it, the link
             changes = {k: bool(data[k]) for k in ("share_on", "share_all", "share_live", "share_games", "share_cinema", "public_open")
                        if k in data}
@@ -2392,6 +2400,8 @@ def _disc_status():
 
 
 def _disk():
+    if "shows" in places.away():
+        return None                  # (the disk its empty mount point is on isn't the library's)
     du = shutil.disk_usage(config.path("shows"))
     return {"free": du.free, "total": du.total}
 
@@ -2406,7 +2416,7 @@ def _admin_status():
                    "port": config.get("port"), "lan": lan, "tailscale": slow.cached("tailscale", 30, dlna.tailscale_addresses, default=[]),
                    "remote": config.get("remote"), "dlna": config.get("dlna")},
         "library": dict(LIBRARY.counts(), generated=LIBRARY.generated, scanning=LIBRARY.scanning,
-                        scan_seconds=LIBRARY.last_scan_seconds, disk=slow.cached("disk", 30, _disk),
+                        scan_seconds=LIBRARY.last_scan_seconds, disk=slow.cached("disk", 30, _disk), away=places.last_status(),
                         missing=len(missing), missing_adult=sum(1 for m in missing if m.get("adult")),
                         folders={k: config.path(k).replace(os.path.expanduser("~"), "~", 1)
                                  for k in ("shows", "movies", "music", "musicvideos", "adult", "inbox", "review",
