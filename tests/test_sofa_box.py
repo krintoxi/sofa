@@ -1820,12 +1820,14 @@ class BoxBrowser(unittest.TestCase):
             return False
         self.assertTrue(until("typeof ND === 'object' && ND.mode === 'title'"))
         js("window.errs = []; addEventListener('error', e => errs.push(String(e.message))); 1")
-        # someone who moves early, decides a fifth of a second before the ship does it, and never presses twice in 180 ms
+        # someone who decides a fifth of a second before the ship does it, never presses twice in 180 ms, and looks six beats ahead
         slow = json.loads(js("""(() => { ND.menu.hide(); const out = [], dt = 1 / 60; for (let s = 1; s <= 20; s++) { ND.newRun(s); const R = ND.R, rd = R.road; if (s > 14) R.hold = 200; let due = -1, d = 0, last = -99, n = 0;
-               for (; n < 7200 && ND.mode === 'play'; n++) { R.got = 0; R.full = false; if (n === due) { ND.turn(d); last = n; due = -1; }
-                 if (due < 0 && n - last > 11) { const b = R.beat + (R.hold || ND.RULES.tempoAt(R.beat)) / 3600 * 12, c = rd.cell(b), i = rd.next(b, R.lane); if (rd.last > c + 3 && i >= 0 && rd.b[i] - b < 2.2) { rd.back(c, rd.last); const O = q => rd.occ[(c + q) & 255], ok = l => l >= 0 && l < 3 && !((O(0) | O(1) | O(2)) >> l & 1) && !((O(0) | O(1) | O(2)) >> R.lane & 1) && rd.V[(c + 2) & 255] >> l & 1;
-                   const L = [-1, 1].filter(q => ok(R.lane + q) && (rd.next(b, R.lane + q) < 0 || rd.b[rd.next(b, R.lane + q)] > rd.b[i])); d = L[0] || 0; if (!d) d = rd.way(b, R.lane); if (d) due = n + 12; } }
-                 ND.step(dt); }
+               const plan = () => { const db = (R.hold || ND.RULES.tempoAt(R.beat)) / 3600, w = Math.max(12, last + 11 - n), b = R.beat + db * w, c0 = rd.cell(b), end = Math.min(rd.last, c0 + 24), M = Math.max(2, Math.ceil(11 * db * 4)), memo = new Map(), O = c => rd.occ[c & 255], i = rd.next(b - 0.3, R.lane);
+                 if (i < 0 || rd.b[i] - b > 2.2 || (b + 0.05) * 4 - c0 >= 0.6) return;
+                 const cost = (c, l, r) => { if (O(c) >> l & 1) return 99; if (c >= end) return 0; const k = c * 48 + l * 12 + r; if (memo.has(k)) return memo.get(k); let v = cost(c + 1, l, Math.max(0, r - 1)); if (!r) v = Math.min(v, go(c, l, -1), go(c, l, 1)); memo.set(k, v); return v; };
+                 const go = (c, l, q) => { const t = l + q; if (t < 0 || t > 2 || O(c) & 8 || (O(c) | O(c + 1)) & (1 << l | 1 << t)) return 99; return 1 + cost(c + 2, t, M - 2); };
+                 const stay = cost(c0, R.lane, 0); for (const q of [-1, 1]) { const v = go(c0, R.lane, q); if (v < 99 && v <= stay) { d = q; due = n + w; return; } } };
+               for (; n < 7200 && ND.mode === 'play'; n++) { R.got = 0; R.full = false; if (n === due) { ND.turn(d); last = n; due = -1; } if (due < 0) plan(); ND.step(dt); }
                out.push([s, n, R.world, R.lap, R.saves + R.smashed]); } return JSON.stringify(out); })()"""))
         self.assertEqual([q for q in slow if q[1] < 7200 or q[4]], [], slow)
         self.assertEqual({q[2] for q in slow}, {4}, slow)
