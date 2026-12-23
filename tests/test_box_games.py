@@ -2184,18 +2184,23 @@ document.createElement = () => Object.assign(board("c" + (++made)));
         """Every sign has strokes, inside the box its pixels fill; a line written smooth ends where it did in pixels."""
         out = self.node(self.INK + r"""
 const F = new L2.Font(), I = new L2.Ink(); I.size(2);
-out.signs = F.rows.length; out.outside = []; out.bare = [];
+out.signs = F.rows.length; out.outside = []; out.bare = []; out.lost = [];
 const path = []; const g = new Proxy({}, { get: (t, k) => k in t ? t[k] : (...a) => { path.push([k, a]); }, set: (t, k, v) => { t[k] = v; return true; } });
 I.room = () => ({ c: {}, g, x: 0, y: 0, w: 1, h: 1, m: 0 });
 for (let i = 0; i < F.rows.length; i++) {
   path.length = 0; I.at.clear(); I.letter(i, 0, 1);
-  const pts = [], pen = g.lineWidth / 2; let last = null;
+  const pts = [], pen = g.lineWidth / 2; let last = null, first = null; const full = path.some(q => q[0] === "fill") && !path.some(q => q[0] === "arc");
+  const to = a => { for (let t = 0; t <= 1; t += 0.05) pts.push([last[0] + (a[0] - last[0]) * t, last[1] + (a[1] - last[1]) * t, pen]); last = a; };
   for (const [k, a] of path) {
-    if (k === "moveTo" || k === "lineTo") { pts.push([a[0], a[1], pen]); last = a; }
+    if (k === "moveTo") { pts.push([a[0], a[1], pen]); last = first = a; }
+    if (k === "lineTo") to(a);
+    if (k === "closePath") to(first);
     if (k === "bezierCurveTo") { for (let t = 0; t <= 1; t += 0.05) { const u = 1 - t, at = n => u * u * u * last[n] + 3 * u * u * t * a[n] + 3 * u * t * t * a[2 + n] + t * t * t * a[4 + n]; pts.push([at(0), at(1), pen]); } last = [a[4], a[5]]; }
     if (k === "arc") pts.push([a[0], a[1], a[2]]);
   }
   if (!pts.length) out.bare.push(F.codes[i]);
+  // (a stroke left out: a pixel of the old letter with none near it; A, V and 7 are pointed where the pixels were square)
+  if (!full && !"AV7".includes(String.fromCharCode(F.codes[i]))) for (let y = 0; y < 7; y++) for (let b = 0; b < 5; b++) if ((F.rows[i][y] >> (4 - b)) & 1 && !pts.some(([X, Y, r]) => Math.hypot(X - b, Y - y) < r + 0.55)) out.lost.push(String.fromCharCode(F.codes[i]) + " " + b + " " + y);
   const lo = F.GX[i] - 0.5, hi = lo + F.GW[i];
   if (pts.some(([x, y, r]) => x - r < lo - 0.3 || x + r > hi + 0.3 || y - r < -0.8 || y + r > 6.8)) out.outside.push(String.fromCharCode(F.codes[i]) + F.codes[i]);
 }
@@ -2205,7 +2210,7 @@ out.ends = []; for (const l of lines) for (const z of [1, 2, 5]) { const a = L2.
 out.widths = ["·", "×", "$", "–", "→", "✓", "?"].map(c => L2.font.width(c));
 """)
         self.assertGreater(out["signs"], 75)
-        self.assertEqual((out["bare"], out["outside"], out["ends"]), ([], [], []))
+        self.assertEqual((out["bare"], out["outside"], out["lost"], out["ends"]), ([], [], [], []))
         self.assertEqual(out["widths"], [3, 3, 3, 5, 5, 5, 5])               # (as wide as the blank or the "?" they were)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
