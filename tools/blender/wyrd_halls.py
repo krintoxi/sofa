@@ -50,10 +50,10 @@ def rock(seed):
     pts = []
     for k in range(9):                                                   # a foot broader than its shoulders, and a crown pushed to one side
         a = 2 * math.pi * (k + r.uniform(-0.25, 0.25)) / 9; pts.append((math.cos(a) * r.uniform(0.86, 1.04), 0.0, math.sin(a) * r.uniform(0.86, 1.04)))
-        pts.append((math.cos(a + 0.2) * r.uniform(0.74, 0.98), r.uniform(0.35, 0.62), math.sin(a + 0.2) * r.uniform(0.74, 0.98)))
+        pts.append((math.cos(a + 0.2) * r.uniform(0.6, 0.8), r.uniform(0.34, 0.58), math.sin(a + 0.2) * r.uniform(0.6, 0.8)))
     ox, oz = r.uniform(-0.2, 0.2), r.uniform(-0.2, 0.2)
     for k in range(5):
-        a = 2 * math.pi * (k + r.uniform(-0.3, 0.3)) / 5; pts.append((ox + math.cos(a) * r.uniform(0.32, 0.52), r.uniform(0.84, 1.02), oz + math.sin(a) * r.uniform(0.32, 0.52)))
+        a = 2 * math.pi * (k + r.uniform(-0.3, 0.3)) / 5; pts.append((ox + math.cos(a) * r.uniform(0.18, 0.34), r.uniform(0.84, 1.02), oz + math.sin(a) * r.uniform(0.18, 0.34)))
     chisel(m, pts, 0.04, pick)
     a = r.uniform(0, 6.28); cx, cz = math.cos(a) * 0.95, math.sin(a) * 0.95; pts = []
     for k in range(6):
