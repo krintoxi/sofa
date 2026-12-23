@@ -413,7 +413,8 @@ def sweep(library, now=None):
         if row["item"] == making:
             continue
         item = library.item(row["item"]) if hasattr(library, "item") else library.items.get(row["item"])
-        stale = row["state"] == "ready" and not places.blocked(row["path"]) and now - max(row["used"] or 0, row["finished"] or 0) > UNUSED_DAYS * 86400
+        read = getattr(library, "whole", True) or places.place_of(row["path"])       # (its drive is there, and came_back() was)
+        stale = row["state"] == "ready" and read and not places.blocked(row["path"]) and now - max(row["used"] or 0, row["finished"] or 0) > UNUSED_DAYS * 86400
         if _gone(row, item, now, getattr(library, "whole", True)) or watched(row["item"]) or stale:
             _drop(row["item"])
             gone += row["state"] == "ready"

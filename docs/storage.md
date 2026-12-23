@@ -69,7 +69,8 @@ recordings wait. It's back by itself within a minute of the drive. Sofa makes no
 there's never a second, empty library on this computer's own disk.
 
 If that drive isn't coming back, or the library is in the same place without it now: Server → Storage, **Go on without that
-drive**. Sofa uses the folders there as they are and makes the ones that are missing. On a new, empty drive in the old one's
+drive**. Sofa uses the folders there as they are and makes the ones that are missing. Where it can't make them (a Mac's
+`/Volumes`, a drive letter that's gone), change the library's folders in `data/config.json` and start Sofa again. On a new, empty drive in the old one's
 place, making a folder called **Shows** where the old one was does the same.
 
 **Stop using** (Server → Storage) takes a drive out of the library for good. Nothing on the

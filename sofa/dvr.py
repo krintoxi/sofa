@@ -514,6 +514,10 @@ def _deliver(r, joined):
         dest = os.path.join(inbox, "%s (%d).ts" % (base, n))
         n += 1
     if not os.path.exists(dest):                         # (else it was copied before, and Sofa stopped or couldn't remove this one)
+        try:
+            os.remove(fileops._partial(dest))            # (half of it, from a copy that was cut short: its room counts)
+        except OSError:
+            pass
         if os.stat(joined).st_dev != os.stat(inbox).st_dev and shutil.disk_usage(inbox).free <= size:
             raise OSError(errno.ENOSPC, "there isn't enough room")      # (before gigabytes are copied to find out)
         try:
@@ -687,7 +691,7 @@ def listing(item_of=None):
 def _loop():
     while True:
         try:
-            if config.get("tuners") or store.q1("SELECT 1 FROM recordings WHERE state IN ('scheduled', 'recording') "
+            if _leave or config.get("tuners") or store.q1("SELECT 1 FROM recordings WHERE state IN ('scheduled', 'recording') "
                                                 "OR (state = 'done' AND inbox IS NULL) LIMIT 1"):
                 tick()
         except Exception as exc:

@@ -320,7 +320,12 @@ def process_inbox():
             _seen[entry] = (size, newest)
             continue
         _seen.pop(entry, None)
-        filed += _handle(entry, hint)
+        try:
+            filed += _handle(entry, hint)
+        except places.Away:                  # (it goes where the drive isn't there: when it is)
+            if places.main_away():
+                return filed
+            _for_adult.add(entry)
     return filed
 
 

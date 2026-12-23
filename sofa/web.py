@@ -1342,7 +1342,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/admin/internet":
             return self.json(internet_status())
         if path == "/api/admin/storage":
-            return self.json(places.status(LIBRARY))
+            return self.json(places.status(LIBRARY, bool(u.get("adult"))))
         if path == "/api/admin/report":            # a text file to send when asking for help
             private = bool(u.get("adult")) and (qs.get("adult") or [""])[0] == "1"
             text = report.build(u["name"], include_private=private)
@@ -1576,8 +1576,8 @@ class Handler(BaseHTTPRequestHandler):
                 if data.get("remove"):
                     places.remove(data["remove"])
                     threading.Thread(target=LIBRARY.scan, args=("a drive was removed",), daemon=True).start()
-                if data.get("start_here"):                  # the main library's drive isn't coming back
-                    places.start_here()
+                if data.get("start_here") in places.MADE + (("adult",) if u.get("adult") else ()):     # its drive isn't coming back
+                    places.start_here(data["start_here"])
                     slow.forget("disk", "deleted", "inbox")
                     threading.Thread(target=LIBRARY.scan, args=("the library starts again",), daemon=True).start()
                 if "new_to" in data:
@@ -1594,7 +1594,7 @@ class Handler(BaseHTTPRequestHandler):
                     places.move(folder, key, m.get("to") or "", entry.get("name") or entry.get("title"), private=bool(entry.get("adult")))
             except ValueError as exc:
                 return self.error(400, str(exc))
-            return self.json(dict(places.status(LIBRARY), ok=True))
+            return self.json(dict(places.status(LIBRARY, bool(u.get("adult"))), ok=True))
         if path == "/api/admin/sharing":             # the public library: on/off, what's in it, the link
             changes = {k: bool(data[k]) for k in ("share_on", "share_all", "share_live", "share_games", "share_cinema", "public_open")
                        if k in data}
