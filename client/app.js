@@ -1073,6 +1073,9 @@ function viewEmptyLibrary() {
   setGlow("");
   if (LIB.reading) return `<section class="empty"><i class="reading-spin" aria-hidden="true"></i><h1>Sofa is reading your library</h1>
     <p>It just started. Your shows and movies appear here in a moment, by themselves.</p></section>`;
+  if (LIB.away) return `<section class="empty"><h1>${LIB.away === "folder" ? "Sofa can't get to the library's folder" : "The library's drive isn't connected"}</h1>
+    <p>${LIB.away === "folder" ? "The shows and movies in it come back by themselves when it can. Nothing you've watched is forgotten." : "The shows and movies on it come back by themselves when it is. Nothing you've watched is forgotten."}</p>
+    ${session.user.admin ? `<p><a class="btn" href="#/server">Open the Server page</a></p>` : ""}</section>`;
   if (visitorMode()) return `<section class="empty"><h1>Nothing shared yet</h1>
     <p>${esc((session.share || {}).title || "This Sofa")} hasn't shared any shows or movies yet. Come back later.</p>${(session.share || {}).live || gamesOn() ? `<p class="row-actions">${(session.share || {}).live ? `<a class="btn primary" href="#/live">${icon("i-live")} Watch Live TV</a>` : ""}${gamesOn() ? `<a class="btn" href="#/games">${icon("i-games")} Play a game</a>` : ""}</p>` : ""}</section>`;
   if (!session.user.admin && session.retro_tv)          // a guest or a viewer: something on now, not the server's chores
@@ -3545,7 +3548,7 @@ function recRow(r) {
   const now = Date.now() / 1000, live = r.state === "recording", act = DVR_ON.has(r.state) && dvrMay();
   const what = [epText(r), r.channel_name].filter(Boolean).join(" · ");
   const it = recItem(r), pr = it && prog(it.id), part = pr && !pr.done && pr.t > 30 && pr.d ? pr.t / pr.d : 0;
-  const why = r.state === "conflict" || r.state === "failed" ? r.why : r.state === "done" ? "In the Inbox: it's filed in a minute."
+  const why = r.state === "conflict" || r.state === "failed" ? r.why : r.state === "done" ? r.waiting ? "Kept until the library's drive is connected again." : r.held ? `It can't be moved to the Inbox (${r.held}). It's kept, and Sofa tries again.` : r.moving ? "Being moved to the Inbox." : "In the Inbox: it's filed in a minute."
     : r.state === "filed" && pr && pr.done ? "Watched" : r.state === "filed" && part ? mins(pr.d - pr.t) + " left" : r.state === "filed" && r.size ? bytes(r.size) : "";
   return `<li class="rec-row s-${esc(r.state)}"${act || it ? "" : ` tabindex="0"`}${TV && (act || it) ? ` tabindex="0" data-rec-more="${r.id}"` : ""}><div class="rec-when"><b>${hhmm(r.start)}</b><span>${esc(dayWord(r.start) || "Today")}</span></div>
     <div class="rec-what"><b>${esc(r.title)}</b>${what ? `<span>${esc(what)}</span>` : ""}${why ? `<span class="rec-why">${esc(why)}</span>` : ""}
@@ -3907,7 +3910,9 @@ function loadAdmin(changed) {           // changed: after a change made here, dr
       const sent = adminChanged ? adminSent : "";      // (the form just sent isn't filled in again: it was saved)
       adminChanged = false; adminSent = "";
       const active = document.activeElement, keep = active && active.id, typed = adminForms().filter(t => t[0] !== sent), field = adminField(active);
-      const y = scrollY; view.innerHTML = viewServer(adminTab); scrollTo(0, y); drawGuestQr();
+      const y = scrollY, sideways = () => [...view.querySelectorAll(".srv-tabs, .chips")], at = sideways().map(e => e.scrollLeft);
+      view.innerHTML = viewServer(adminTab); scrollTo(0, y); drawGuestQr();
+      sideways().forEach((e, i) => { if (at[i]) e.scrollLeft = at[i]; });      // (the tabs, Activity's kinds: where a finger left them)
       adminFormsBack(typed);
       const back = keep && $("#" + keep) ? $("#" + keep) : field && adminField.find(field);
       if (back) back.focus({ preventScroll: true });
@@ -4024,9 +4029,10 @@ function srvOverview(d) {
   const streams = d.streams.length ? d.streams.map(x => `<li><span><b>${esc(x.who)}</b> is watching ${esc(x.title || x.item)}</span><span class="when" title="${x.speed ? "Converting " + x.speed + "× as fast as it plays" + (x.speed < 1.1 ? ": too slow, it will stop now and then" : "") : ""}">${esc([STREAM_MODE[x.mode] || x.mode, x.height ? x.height + "p" : "", x.speed ? x.speed + "× speed" : ""].filter(Boolean).join(" · "))}</span></li>`).join("")
     : `<li class="empty-row">Nobody is watching right now.</li>`;
   const inbox = d.inbox.length ? d.inbox.map(x => `<li><span>${esc(x.name)}</span><span class="when">${x.state === "copying" ? "Still copying" : "Sorting soon"}</span></li>`).join("")
-    : `<li class="empty-row">Empty. Drop shows and movies here and they're filed within a minute.</li>`;
+    : `<li class="empty-row">${L.away ? "Waiting for the library: what you drop here is filed when all of it is there." : "Empty. Drop shows and movies here and they're filed within a minute."}</li>`;
   const c = d.convert || { counts: {} };
   const alerts = [];
+  if (L.away) alerts.push(`<div class="alert"><b>${L.away.why ? "Sofa can't find or make the library's folder" : "The library's drive isn't connected"}.</b><span>Sofa looks for it at <code>${esc(L.away.folder)}</code>${L.away.why ? ` (${esc(L.away.why)})` : ""}. Everything else goes on, and its titles come back by themselves when the drive does. Nothing is forgotten; the Inbox, downloads and recordings wait for it.</span><button class="btn" data-srv-tab="storage">Storage</button></div>`);
   if (d.update && d.update.available) alerts.push(`<div class="alert"><b>A new version of Sofa is ready${d.update.latest ? " (" + esc(d.update.latest) + ")" : ""}.</b><span>Your media and settings stay as they are.</span><button class="btn primary" data-srv-tab="update">See the update</button></div>`);
   if (L.adult && !session.user.adult) alerts.push(`<div class="alert"><b>There ${L.adult === 1 ? "is 1 title" : "are " + L.adult + " titles"} in the Adult section.</b><span>Nobody sees it until it's switched on for them, admins included. Switch it on for yourself here, and for others under People.</span><button class="btn primary" data-enable-adult="1">Show me the Adult section</button></div>`);
   if (L.missing) alerts.push(`<div class="alert soft"><b>${plural(L.missing, "title")} without details or artwork.</b><span>Pick the right match in a couple of clicks.</span><button class="btn" data-srv-tab="library">Fix them</button></div>`);
@@ -4174,11 +4180,11 @@ function srvStorage(d) {
     const what = [c.shows ? plural(c.shows, "show") : "", c.movies ? plural(c.movies, "movie") : "", c.adult && session.user.adult ? c.adult + " adult" : "",
       c.bytes ? bytes(c.bytes) : ""].filter(Boolean).join(" · ") || "Nothing yet";
     return `<li class="place${p.connected ? "" : " gone"}"><div class="place-main">
-        <span class="place-name"><b>${esc(p.name)}</b>${p.main ? `<span class="tag">Main</span>` : ""}${p.usb ? `<span class="tag" title="Sorted here with links: nothing on the drive is moved, renamed or deleted">USB drive</span>` : ""}${p.connected ? "" : `<span class="tag bad">Not plugged in</span>`}</span>
+        <span class="place-name"><b>${esc(p.name)}</b>${p.main ? `<span class="tag">Main</span>` : ""}${p.usb ? `<span class="tag" title="Sorted here with links: nothing on the drive is moved, renamed or deleted">USB drive</span>` : ""}${p.connected ? "" : `<span class="tag bad">${p.why ? "Not available" : "Not plugged in"}</span>`}</span>
         <span class="when"><code>${esc(p.path)}</code></span>
-        <span class="when">${esc(what)}</span>${p.connected ? spaceBar(p) : `<span class="when">Its shows and movies come back when it's plugged in again.</span>`}</div>
+        ${p.connected ? `<span class="when">${esc(what)}</span>` : ""}${p.connected ? spaceBar(p) : `<span class="when">${p.why ? `Sofa can't find or make this folder (${esc(p.why)}).` : "Its shows and movies come back when it's plugged in again."}</span>`}${(p.gone || []).map(g => `<span class="when">On a drive that isn't connected: ${g.folders.map(f => `<code>${esc(f)}</code>`).join(", ")} <button class="mini danger" data-start-here="${esc(g.key)}">Go on without that drive</button></span>`).join("")}</div>
       <div class="place-actions">${p.usb ? "" : `<label class="check"><input type="radio" name="newTo" data-new-to="${esc(p.id)}"${st.new_to === p.id ? " checked" : ""}${p.connected ? "" : " disabled"}> New things go here</label>`}
-        ${p.main ? "" : `<button class="mini danger" data-place-remove="${esc(p.id)}">Stop using</button>`}</div></li>`;
+        ${p.main ? !p.connected && !p.why ? `<button class="mini danger" data-start-here="shows">Go on without that drive</button>` : "" : `<button class="mini danger" data-place-remove="${esc(p.id)}">Stop using</button>`}</div></li>`;
   };
   const warn = dr => dr.problem === "no-permission" ? `<span class="form-error">macOS isn't letting Sofa open it yet. Press "Use this drive" for the steps.</span>`
     : dr.problem === "read-only" ? `<span class="form-error">Read-only${dr.fs === "ntfs" ? " (NTFS: a Mac can't write to it; reformat as exFAT or APFS)" : ""}. Sofa can play from it but can't put new things on it.</span>`
@@ -4301,7 +4307,7 @@ function srvDownloads(d) {
       <div class="actions"><button class="btn primary" data-add-link="normal">+ Add a link</button>${session.user.adult ? `<button class="btn" data-add-link="adult">+ Add a link to Adult</button>` : ""}
         <button class="btn" data-send-files="normal">Send files from this device</button>
         ${x.rows.some(r => r.state === "done" || r.state === "failed") ? `<button class="btn ghost" data-dl-clear="1">Clear finished</button>` : ""}</div>
-      ${x.waiting ? `<p class="hint">Waiting while someone watches a video Sofa is converting.</p>` : ""}
+      ${x.away ? `<p class="hint">Waiting for the library's drive: it isn't connected.</p>` : x.waiting ? `<p class="hint">Waiting while someone watches a video Sofa is converting.</p>` : ""}
       <ul class="list" style="margin-top:14px">${rows || `<li class="empty-row">Nothing yet.</li>`}</ul></div>
     <div class="panel wide"><h2>Send to Sofa from your browser</h2>
       <p class="hint">Drag a button to your bookmarks bar. On any video page, click it and Sofa's "Save a video" box opens with the link filled in.</p>
@@ -4892,8 +4898,8 @@ function rerender() { const y = scrollY; route(false); scrollTo(0, y); }
 function focusShown(sel) { const b = [...document.querySelectorAll(sel)].find(x => x.getClientRects().length); if (b) b.focus({ preventScroll: true }); }
 /* A row of chips that scrolls sideways keeps the chosen one in sight (a genre far along the row was off the edge). */
 function chipsInSight(root) {
-  root.querySelectorAll(".genre-chips, .lang-filter").forEach(row => {
-    const on = row.querySelector('[aria-current="true"], [aria-pressed="true"]');
+  root.querySelectorAll(".genre-chips, .lang-filter, .srv-tabs, .admin .chips").forEach(row => {
+    const on = row.querySelector('[aria-current="true"], [aria-current="page"], [aria-pressed="true"]');
     if (!on || row.scrollWidth <= row.clientWidth) return;
     const r = on.getBoundingClientRect(), box = row.getBoundingClientRect();
     if (r.left < box.left || r.right > box.right) row.scrollLeft += r.left - box.left - (box.width - r.width) / 2;
@@ -4924,7 +4930,7 @@ window.sofaRouteNow = () => route();      // the box sets the address and draws 
 
 /* ---------- interactions ---------- */
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-tools],[data-clear-filters],[data-lang-filter],[data-live-peek],[data-ep-details],[data-slide],[data-intros-recheck],[data-manage],[data-machine-test],[data-drive-use],[data-place-remove],[data-new-pictures],[data-empty-deleted],[data-free-space],[data-retry-details],[data-adult-nav],[data-adult-age],[data-keep-tab],[data-keep-save],[data-preview-sound],[data-keep],[data-atop],[data-top-site],[data-asort],[data-afilter],[data-aview],[data-adult-play],[data-like],[data-download],[data-surprise],[data-pair-profile],[data-session-end],[data-forget],[data-seen],[data-wipe-logs],[data-trailer-sound],[data-trailer-replay],[data-redo-damaged],[data-add-link],[data-send-files],[data-dl-retry],[data-dl-cancel],[data-dl-clear],[data-dl-install],[data-enable-adult],[data-conv-retry],[data-conv-cancel],[data-conv-all],[data-conv-clear],[data-update],[data-user-adult],[data-user-kids],[data-dupes],[data-kids-title],[data-act-kind],[data-key-clear],[data-fix],[data-msort],[data-adult-tab],[data-play-start],[data-srv-tab],[data-mlike],[data-mplay],[data-mplay-one],[data-mplay-list],[data-mshuffle-list],[data-station],[data-mtab],[data-play-mv],[data-guest-clear],[data-play],[data-watched],[data-season],[data-sort],[data-nudge],[data-season-watched],[data-dismiss],[data-admin],[data-setting],[data-user-pass],[data-user-del],[data-live],[data-live-look],[data-rec-now],[data-fav],[data-group],[data-era],[data-preset],[data-live-remove],[data-live-down],[data-live-check],[data-share-setting],[data-share-new],[data-copy],[data-share-title]");
+  const t = e.target.closest("[data-tools],[data-clear-filters],[data-lang-filter],[data-live-peek],[data-ep-details],[data-slide],[data-intros-recheck],[data-manage],[data-machine-test],[data-drive-use],[data-place-remove],[data-start-here],[data-new-pictures],[data-empty-deleted],[data-free-space],[data-retry-details],[data-adult-nav],[data-adult-age],[data-keep-tab],[data-keep-save],[data-preview-sound],[data-keep],[data-atop],[data-top-site],[data-asort],[data-afilter],[data-aview],[data-adult-play],[data-like],[data-download],[data-surprise],[data-pair-profile],[data-session-end],[data-forget],[data-seen],[data-wipe-logs],[data-trailer-sound],[data-trailer-replay],[data-redo-damaged],[data-add-link],[data-send-files],[data-dl-retry],[data-dl-cancel],[data-dl-clear],[data-dl-install],[data-enable-adult],[data-conv-retry],[data-conv-cancel],[data-conv-all],[data-conv-clear],[data-update],[data-user-adult],[data-user-kids],[data-dupes],[data-kids-title],[data-act-kind],[data-key-clear],[data-fix],[data-msort],[data-adult-tab],[data-play-start],[data-srv-tab],[data-mlike],[data-mplay],[data-mplay-one],[data-mplay-list],[data-mshuffle-list],[data-station],[data-mtab],[data-play-mv],[data-guest-clear],[data-play],[data-watched],[data-season],[data-sort],[data-nudge],[data-season-watched],[data-dismiss],[data-admin],[data-setting],[data-user-pass],[data-user-del],[data-live],[data-live-look],[data-rec-now],[data-fav],[data-group],[data-era],[data-preset],[data-live-remove],[data-live-down],[data-live-check],[data-share-setting],[data-share-new],[data-copy],[data-share-title]");
   if (!t) return;
   if (t.dataset.fix) { fixDialog(t.dataset.fix); return; }
   if (t.dataset.shareTitle) {                   // Share on a title's page (or Stop sharing in Server → Sharing)
@@ -4939,6 +4945,7 @@ document.addEventListener("click", e => {
   if (t.dataset.manage) { manageDialog(t.dataset.manage); return; }
   if (t.dataset.newPictures) { if (confirm("Take new pictures from the videos for the whole library? Only pictures Sofa took itself are replaced; covers stay. It runs in the background.")) adminAction(async () => { await api("/api/admin/pictures", {}); toast("Taking new pictures in the background. They appear as they're ready."); }); return; }
   if (t.dataset.driveUse !== undefined) { useDriveDialog(t.dataset.driveUse, t.dataset.driveName, t.dataset.driveExisting); return; }
+  if (t.dataset.startHere) { if (confirm("Only if that drive isn't coming back, or the library is in the same place without it now. Sofa uses the folders there as they are, makes the ones that are missing, and lets go of what it kept for titles that aren't in them.")) adminAction(() => api("/api/admin/storage", { start_here: t.dataset.startHere })); return; }
   if (t.dataset.placeRemove) { if (confirm("Stop using this drive for the library? Nothing on it is deleted; its shows and movies just leave the library.")) adminAction(() => api("/api/admin/storage", { remove: t.dataset.placeRemove })); return; }
   if (t.dataset.machineTest) { adminAction(async () => { await api("/api/admin/machine", {}); toast("Testing… it takes about half a minute; this page shows the result."); }); return; }
   if (t.dataset.freeSpace) { if (confirm("Delete Sofa's own resized pictures, scrubbing previews and hover clips? Your media isn't touched; they're made again as needed.")) adminAction(async () => { await api("/api/admin/cache", { free: true }); toast("Space freed."); }); return; }

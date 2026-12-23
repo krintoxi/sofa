@@ -63,6 +63,16 @@ complete, then removes the original. Watch progress and My List stay as they wer
 A drive that's unplugged simply drops out: its shows and movies leave the library until it's
 plugged in again, then they're back, with everyone's progress. Nothing is lost.
 
+The main library can be on a drive too. When that one isn't connected, Sofa starts and runs without it: **Server →
+Overview** says so and where it looks for it, titles on other drives play, and the Inbox, uploads, downloads and finished
+recordings wait. It's back by itself within a minute of the drive. Sofa makes nothing where the drive was, so
+there's never a second, empty library on this computer's own disk.
+
+If that drive isn't coming back, or the library is in the same place without it now: Server → Storage, **Go on without that
+drive**. Sofa uses the folders there as they are and makes the ones that are missing. Where it can't make them (a Mac's
+`/Volumes`, a drive letter that's gone), change the library's folders in `data/config.json` and start Sofa again. On a new, empty drive in the old one's
+place, making a folder called **Shows** where the old one was does the same.
+
 **Stop using** (Server → Storage) takes a drive out of the library for good. Nothing on the
 drive is deleted.
 

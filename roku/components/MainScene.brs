@@ -44,6 +44,8 @@ sub init()
     m.showTitle = m.top.findNode("showTitle")
     m.episodes = m.top.findNode("episodes")
     m.video = m.top.findNode("video")
+    m.pairCode.font.size = 160
+    m.top.palette = dialogColours()
     m.spinner = m.top.findNode("spinner")
     m.spinner.poster.uri = "pkg:/images/spinner.png"
     m.pollTimer = m.top.findNode("pollTimer")
@@ -136,14 +138,16 @@ sub failed(r as object)
     else if r.code = 0 then
         showFind("Sofa didn't answer at " + m.base + ". Is the Sofa computer on?")
     else if r.json <> invalid and strOf(r.json.error) <> "" then
-        say(r.json.error)
+        say(r.json.error, true)
     else
-        say("Sofa said no (" + r.code.ToStr() + ").")
+        say("Sofa said no (" + r.code.ToStr() + ").", true)
     end if
 end sub
 
-sub say(text as string)
+' The line at the top. A problem is in the colour of titles, so it isn't taken for the usual grey hint.
+sub say(text as string, problem = false as boolean)
     m.status.text = text
+    if problem then m.status.color = "0xF6F6F8FF" else m.status.color = "0x9C9CA8FF"
     if text <> "" then print "[sofa] "; text
 end sub
 
@@ -172,6 +176,24 @@ sub showOnly(view as string)
     if view = "home" then m.refreshTimer.control = "start" else m.refreshTimer.control = "stop"
     say("")
 end sub
+
+' Roku's own dialogs (the menu, the address keyboard) in the channel's colours.
+function dialogColours() as object
+    p = CreateObject("roSGNode", "RSGPalette")
+    p.colors = {
+        DialogBackgroundColor: "0x18181EFF",
+        DialogTextColor: "0xF6F6F8FF",
+        DialogItemColor: "0xF6F6F8FF",
+        DialogSecondaryTextColor: "0xBFBFC9FF",
+        DialogSecondaryItemColor: "0xBFBFC966",
+        DialogFocusColor: "0xDE1A72FF",
+        DialogFocusItemColor: "0xFFFFFFFF",
+        DialogInputFieldColor: "0x0D0D10FF",
+        DialogKeyboardColor: "0x0D0D10FF",
+        DialogFootprintColor: "0x9C9CA866"
+    }
+    return p
+end function
 
 ' What this Roku plays itself, so Sofa only converts what it has to. A Roku that decodes H.264 at level 5.1 is a 4K one.
 function deviceCaps() as string
@@ -489,8 +511,8 @@ sub showHome()
         for each id in going
             addPoster(row, m.byId[id])
         end for
-        sizes.Push([240, 420])
-        heights.Push(480)
+        sizes.Push([240, 442])
+        heights.Push(500)
     end if
     shows = m.library.shows
     shows.SortBy("name", "i")
@@ -500,8 +522,8 @@ sub showHome()
         for each s in shows
             addPoster(row, s)
         end for
-        sizes.Push([240, 420])
-        heights.Push(480)
+        sizes.Push([240, 442])
+        heights.Push(500)
     end if
     movies = m.library.movies
     movies.SortBy("title", "i")
@@ -511,8 +533,8 @@ sub showHome()
         for each mv in movies
             addPoster(row, mv)
         end for
-        sizes.Push([240, 420])
-        heights.Push(480)
+        sizes.Push([240, 442])
+        heights.Push(500)
     end if
     if m.live.Count() > 0 then
         row = root.CreateChild("ContentNode")
@@ -520,8 +542,8 @@ sub showHome()
         for each c in m.live
             addChannel(row, c)
         end for
-        sizes.Push([320, 240])
-        heights.Push(300)
+        sizes.Push([320, 232])
+        heights.Push(290)
     end if
     if sizes.Count() > 0 then
         m.rows.rowItemSize = sizes
@@ -555,7 +577,8 @@ sub addPoster(row as object, x as object)
     it.addFields({ sofaId: x.id })
     if x.kind = "episode" then
         s = m.byId[x.showId]
-        it.title = s.name + "  S" + x.s.ToStr() + " E" + x.e.ToStr()
+        it.title = s.name
+        it.ShortDescriptionLine1 = "S" + x.s.ToStr() + " E" + x.e.ToStr()   ' (a line of its own: a long name would push it off)
         it.HDPosterUrl = artUrl(s.poster, 360)
     else if x.seasons <> invalid then
         it.title = x.name
@@ -573,7 +596,7 @@ sub addChannel(row as object, c as object)
     it.addFields({ sofaId: "live:" + c.id, wide: true })
     it.title = strOf(c.name)
     it.HDPosterUrl = logoUrl(m.base, c.logo)
-    it.ShortDescriptionLine1 = colorOf(c.color, "0x1B2030FF")
+    it.ShortDescriptionLine1 = colorOf(c.color, "0x18181EFF")
     under = strOf(c.name)
     if it.HDPosterUrl = "" then                      ' (the name is on the tile already: what's on, or its group, under it)
         under = strOf(c.now)
@@ -657,7 +680,7 @@ sub followLink()
     m.pendingLink = invalid
     x = m.byId[link.id]
     if x = invalid then
-        say("That isn't in this Sofa's library.")
+        say("That isn't in this Sofa's library.", true)
         return
     end if
     if m.view = "video" then stopPlaying()
@@ -692,7 +715,7 @@ sub onPlan(r as object)
     if p.mode = "unsupported" then
         busy(false)
         m.waiting = false
-        say(strOf(p.message))
+        say(strOf(p.message), true)
         return
     end if
     m.plan = p
@@ -831,7 +854,7 @@ sub onNow(r as object)
         else
             busy(false)
             m.waiting = false
-            say(strOf(m.channel.name) + " isn't on just now.")
+            say(strOf(m.channel.name) + " isn't on just now.", true)
         end if
         return
     end if
@@ -949,7 +972,7 @@ sub leaveVideo(message = "" as string)
     m.item = invalid
     m.channel = invalid
     if m.back = "show" then showShow(m.show) else showHome()
-    if message <> "" then say(message)               ' (after: going back clears the line)
+    if message <> "" then say(message, true)         ' (after: going back clears the line)
 end sub
 
 ' ---------------------------------------------------------------- the remote

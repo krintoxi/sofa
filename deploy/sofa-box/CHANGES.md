@@ -30,6 +30,21 @@ GitHub builds the card and makes the release by itself.
 - For makers, Low3D has `Model` (models made elsewhere, with their movements), `Lamps`, `GL.deep` and `Kit.relief`; `ENGINE.md`
   tells how, and `tools/blender/` has everything WYRD's models are made with.
 
+## 1.1.128
+
+**Smooth letters in the Arcade's 2D games.** Cinder Knight, Cosmic Cascade, Micro Drifters, Neon Brawler, Pair Up, Rune
+Tactics, Shadow Heist and Void Drifter write their words, numbers and menus in smooth letters at up to the TV's own
+sharpness, where they were blocks four pixels wide. The games' pictures are as they were, and no line has moved: each
+letter is as wide as its pixel one.
+
+- **Not on a Pi 3 yet.** It keeps the pixel letters until one has been measured with the smooth ones, and so does any
+  board with 1 GB, a box with no graphics chip, and a very small window. When frames come late and the
+  game's own work isn't why, the letters give way before the game's look does, and come back when it's calm.
+- **Signs that were missing are there**: the dot between two words in seven of the games, the dash in Cinder Knight, the
+  tick in Neon Brawler, the arrow and the × in Rune Tactics, and Shadow Heist's $. They were blank, or a "?".
+- "Send a report" says how sharp a game's letters were.
+
+
 ## 1.1.127
 
 **WYRD: a fight you can read, moves worth learning, and the bag beside the play.**
@@ -56,6 +71,34 @@ GitHub builds the card and makes the release by itself.
 - For games made with Low3D: `Moves` takes a body from pose to pose with no jump in it, and plays a timed movement from a few
   named poses.
 
+
+## 1.1.126
+
+**The Arcade's menus, measured: words you can read from the sofa, rows a finger can hit, and a mouse that works.**
+Fourteen games (WYRD has its own round), every menu and the picture in play, at a 1080p TV's size, a laptop's and a
+phone's both ways round. Each line of text was measured against the pixels behind it. The games' own looks are as
+they were.
+
+- **Nothing in Halogen, Tidewing and Ironmaw is written smaller than 23 px on a 1080p TV.** A race's card, the cars'
+  figures, "This box" and the notes under a level were 16 to 22 px. On a phone on its side the smallest was about
+  6 px and is 12.
+- **Menus on a phone have rows for a finger.** They were 17 to 25 px high; most are now 42 to 44. A long title menu
+  stands in two columns, and so do the options in the 3D games. What can't fit stays smaller: Pair Up's twelve boards
+  are 22 px a row.
+- **A mouse works.** On a computer, moving over a menu chooses and a click picks, in the eight games on Low2D; a click
+  also turns Pair Up's cards, works Gloamwell's main menus and starts Neon Dodge and Sky Hop.
+- **Gloamwell: the faint words can be read** (2.1:1 against their background, now 4.6:1 or more), the first task and
+  the button names in the village have a shadow behind them, the numbers on the health and wick bars a dark edge (white on
+  the wick's amber was 2.0:1), and the screen where you choose a class no longer writes
+  one line over another. It now shows the level the third skill comes at, which used to be cut off.
+- **Less motion where it's asked for.** On a device set to reduce motion, the screen's shake is off to start with (and
+  Ironmaw's head bob). A choice already made is kept. Halogen and Tidewing have a Camera shake option, which they
+  lacked.
+- **On a touch screen the 3D games' menus no longer list a controller's buttons**, and the pause button no longer
+  covers a tab of Gloamwell's gear.
+
+Measured in Chrome on a Mac, not on a TV across a room, a Pi or a real phone. Held upright, a phone still shows the
+menus very small, and the line under the picture still asks for it to be turned.
 
 ## 1.1.125
 
@@ -114,6 +157,33 @@ Hearthrim's square; and a round spent on what the game keeps in memory when it's
   delver left standing for five is given the pause menu, and the sound stops ten minutes into a rest. Any button wakes
   it. Asked for less movement by the computer's own setting, the picture no longer shakes.
 - For whoever works on it: `tools/wyrd-soak.mjs` plays WYRD round after round and says what still grows.
+
+## 1.1.123
+
+**Sofa Shield's own page, worked with the remote: it says what is so, and the remote stays where you left it.** The
+same kind of pass as 1.1.122, over Shield's switch, its page in Settings, its place in the top bar and on the Sofa bar.
+
+- **The remote keeps its place.** Pressing the switch, **Let through** or **Keep out again** sent the remote back to
+  the list on the left. It stays on the switch now; a site kept out again takes you to the next one, and an app let
+  through to its own **Keep out again**.
+- **"On" is said once it is on.** Switched on, the box first gets its list; meanwhile the page said "Off", the switch
+  showed on, and the message said ads were being kept out. Now: "Switching on…", then "On" with how many sites, and
+  the message comes then. "Switching off…" shows at the press too, and an impatient second press no longer switches it
+  back. (Off while its list is still on its way works at once, as before.)
+- **What you type stays.** While the list was on its way the page was drawn again every few seconds, and a site's name
+  being typed was lost. Only the lines that change are written now.
+- **What's wrong is said beside the field**, in place of a message that was gone in three seconds, and the name stays
+  there to put right. A switch that didn't work shows how it really is and says so.
+- **Down at the end of a Settings page shows the rest of it.** It went out to the list on the left and on through the
+  other settings, so the last card here ("Its list") could not be reached with a remote.
+- **The top bar and the Browser page follow the switch.** The number of sites kept out stayed in the top bar after
+  Shield was switched off, until the box's next start. The Sofa bar over a page that was open already said "Shield on"
+  as well; now it says how it is each time it opens, in the size of the words beside it, and says where to let a site
+  through when one doesn't work.
+- **A switch that is off can be seen.** Its shape was 1.3:1 to 1.6:1 against the card in the four themes; with an
+  outline it is 5.7:1 to 7.3:1 (the weekly update's switch too). A field's example text went from the browser's grey
+  to the page's own.
+
 
 ## 1.1.122
 

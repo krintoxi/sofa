@@ -6,7 +6,52 @@ has its own numbers and list: [deploy/sofa-box/CHANGES.md](deploy/sofa-box/CHANG
 A change to Sofa's code (`sofa/`, `client/`, `sofa.py`) gets a new version: raise `__version__`, add a section
 here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
+## 1.5.68 (2026-12-23)
 
+- **Sofa starts when the library's drive isn't connected.** It used to stop at once, again at every start, so nobody could
+  open it: not the Server page, not what's on another drive. Now it starts without that drive, Server → Overview and
+  Storage and the log say that it isn't connected and where Sofa looks for it, what's on other drives plays, and the
+  library comes back by itself within a minute of the drive. The same when the drive goes while Sofa runs.
+- **Nothing is made at an empty mount point.** On Linux, where a drive's folder can stay when the drive is gone, Sofa made a
+  second, empty library there, on the system's disk. It notes where the library's folders are (`data/library-folders.json`)
+  and tells a drive that's away from a folder that was deleted, which it makes again, as before.
+  A drive that isn't coming back: Server → Storage, Go on without that drive (or other folders in `data/config.json`).
+- **Nothing is forgotten meanwhile.** The library's saved lists, seek-bar pictures, hover previews, details of files,
+  copies made ahead and the conversion queue are kept however long the drive is away. The Inbox, uploads and downloads
+  wait for it, and a recording that ends meanwhile is kept and filed when it's back.
+- **A recording that can't be moved to the Inbox** (a full disk) is kept and tried again, and Recordings says why.
+- **Sofa for Windows says it too**, in one notification: that Sofa runs without the library, or a part of it, until its drive
+  is connected.
+
+## 1.5.67 (2026-12-22)
+
+Sofa for Windows, the icon by the clock and the installer:
+
+- **Open Sofa works while Sofa is stopped or still starting.** A click opened a page that couldn't load. Now Sofa is
+  started if need be, a notification says so, and the page opens as soon as it's there.
+- **The address for phones and TVs can be copied**: click it in the menu. It was grey and only to be read.
+- **What can't be opened is said.** The Inbox on a drive that isn't connected, a browser or the log that Windows
+  doesn't open, a start Windows refused: nothing happened before, now a notification says what and what to do. With Keep
+  no logs on, the menu says that no log is kept.
+- **Sharp on a laptop's screen.** Windows drew the icon and its menu for a 100% screen and stretched them on the 125%
+  to 200% most laptops use. The menu and the installer are dark when Windows' apps are dark.
+- The icon says **Sofa is stopping** while it does, and every line of the menu has its own key.
+- **The installer says less.** Shorter pages, and the library's box has a name for a screen reader.
+- **A library folder that can't be used is said on the page where it's chosen**, so another can be. The installer took
+  it, and Sofa then never started: it stops when it can't make the library's folders.
+- **A library drive that isn't connected is named.** Sofa can't start without it, and only said that it keeps stopping.
+
+## 1.5.66 (2026-12-22)
+
+- **The Server page fits a phone.** On a 375 px screen a drive's folder, or what's in a channel list, stayed on one
+  line and pushed the row past the edge, its buttons with it: On and Visitors on Live TV and "New things go here" on
+  Storage couldn't be reached, and "New password" on People was cut off. Long names go onto more lines now, and a
+  row's buttons go under its words when there's no room beside them.
+- **The open tab stays in sight.** On a phone, Server's row of tabs went back to its start every time the page was
+  drawn again (every 10 seconds), with the tab that's open out of sight. It stays where it was left, and so do the kinds to choose from on Activity.
+- **A wrong address has a page,** with a button to open Sofa; it was two bare words on white. "Guest access is
+  switched off" has a button to sign in instead, and these pages, a finished share link's too, are in Sofa's own
+  colours. Apps still get the plain answer.
 
 ## 1.5.65 (2026-12-22)
 

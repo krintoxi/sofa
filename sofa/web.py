@@ -383,11 +383,20 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def private_page(self, msg, status=403):
-        page = ('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sofa</title>'
-                '<body style="background:#0A0E1A;color:#EDEFF6;font:17px/1.5 system-ui;display:grid;place-items:center;'
-                'min-height:90vh;margin:0;padding:24px;text-align:center"><div><h1 style="margin:0 0 8px">%s</h1>'
-                '<p>%s</p></div>' % (html.escape(config.get("name")), html.escape(msg)))
-        return self.send_body(page, "text/html; charset=utf-8", status)
+        return self.plain_page(config.get("name"), msg, status)
+
+    def plain_page(self, title, msg, status, button=None):
+        """A page of a few words, for someone the app isn't opened for. `button`: the words of a link to the app."""
+        page = ('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+                '<meta name="color-scheme" content="dark"><title>%s</title><link rel="icon" href="/client/icons/favicon-32.png">'
+                '<style>body{background:#0D0D10;color:#F6F6F8;font:17px/1.5 system-ui,sans-serif;display:grid;place-items:center;'
+                'min-height:100vh;min-height:100svh;margin:0;padding:24px;box-sizing:border-box;text-align:center}'
+                'main{max-width:34rem;min-width:0;overflow-wrap:anywhere}h1{margin:0 0 8px;line-height:1.15}p{margin:0}'
+                'a{display:inline-block;margin-top:24px;padding:12px 24px;border-radius:999px;background:#DE1A72;color:#fff;font-weight:700;text-decoration:none}'
+                'a:hover{background:#C71463}a:focus-visible{outline:3px solid #F6F6F8;outline-offset:3px}</style>'
+                '<main><h1>%s</h1><p>%s</p>%s</main></html>' % (
+                    html.escape(title), html.escape(title), html.escape(msg), '<a href="/">%s</a>' % html.escape(button) if button else ""))
+        return self.send_body(page, "text/html; charset=utf-8", status, headers={"Cache-Control": "no-store"})
 
     def need_user(self, admin=False):
         u = self.user()
@@ -454,6 +463,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({"ok": True, "name": config.get("name"), "version": __version__})
             return self.json({"ok": True, "name": config.get("name"), "version": __version__,
                               "uptime": int(time.time() - STARTED), "library": LIBRARY.counts(),
+                              **({"library_away": True} if places.last_status() else {}),    # (Sofa for Windows says it: winapp.py)
                               **({"came_back": back} if (back := loops.times()) else {}),    # loops that ended with an error
                               **({"stuck": stuck} if (stuck := loops.stuck()) else {})})     # ...and ones past their time
         m = re.match(r"^/s/([\w-]{6,64})/?$", path)
@@ -490,6 +500,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.live_get(path)
         if path.startswith("/api/"):
             return self.api_get(path, qs)
+        if "text/html" in (self.headers.get("Accept") or ""):          # someone's browser, not an app
+            return self.plain_page("Nothing here", "This address isn't one of Sofa's pages.", 404, button="Open Sofa")
         self.send_body("Not found", status=404)
 
     def do_POST(self):
@@ -569,11 +581,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.guest_ok():
             msg = ("Guest access is switched off." if not config.get("guest_access")
                    else "Guest access works on the home Wi-Fi. Connect to it and scan the code again.")
-            page = ('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sofa</title>'
-                    '<body style="background:#0A0E1A;color:#EDEFF6;font:17px/1.5 system-ui;display:grid;place-items:center;'
-                    'min-height:90vh;margin:0;padding:24px;text-align:center"><div><h1 style="margin:0 0 8px">Sofa</h1>'
-                    '<p>%s</p></div>' % msg)
-            return self.send_body(page, "text/html; charset=utf-8", 403)
+            return self.plain_page("Sofa", msg, 403, button="Sign in instead")
         user = auth.guest_user()
         token = auth.start_session(user["id"], self.client_ip(), self.headers.get("User-Agent"))
         store.log("login", "A guest joined from %s" % self.client_ip())
@@ -1016,9 +1024,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({"same": True})              # the once-a-minute check: nothing new, nothing to send
             out = slim_library(u)
             out["reading"] = not LIBRARY.generated          # just started: the first read isn't done yet
+            gone = places.last_status()
+            if not u.get("visitor") and gone:               # the main library's drive isn't connected
+                out["away"] = "folder" if gone["why"] else True             # ("folder": it can't be made or opened)
             if u.get("admin"):
                 out["shared"], out["share"] = sorted(sharing.shared_ids()), {"on": sharing.on(), "all": bool(config.get("share_all"))}
-                out["places"] = [{"id": "", "name": "This computer", "connected": True}] + \
+                out["places"] = [{"id": "", "name": "This computer", "connected": "shows" not in places._last["gone"]}] + \
                     [{"id": p["id"], "name": p["name"], "connected": places.connected(p)} for p in places.extra()]
             out["likes"] = [r["item"] for r in store.q("SELECT item FROM likes WHERE user_id = ? ORDER BY at DESC", u["id"])
                             if u.get("adult") or not r["item"].startswith(("am:", "as:", "ae:", "ax:", "perf:"))]
@@ -1331,7 +1342,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/admin/internet":
             return self.json(internet_status())
         if path == "/api/admin/storage":
-            return self.json(places.status(LIBRARY))
+            return self.json(places.status(LIBRARY, bool(u.get("adult"))))
         if path == "/api/admin/report":            # a text file to send when asking for help
             private = bool(u.get("adult")) and (qs.get("adult") or [""])[0] == "1"
             text = report.build(u["name"], include_private=private)
@@ -1565,6 +1576,10 @@ class Handler(BaseHTTPRequestHandler):
                 if data.get("remove"):
                     places.remove(data["remove"])
                     threading.Thread(target=LIBRARY.scan, args=("a drive was removed",), daemon=True).start()
+                if data.get("start_here") in places.MADE + (("adult",) if u.get("adult") else ()):     # its drive isn't coming back
+                    places.start_here(data["start_here"])
+                    slow.forget("disk", "deleted", "inbox")
+                    threading.Thread(target=LIBRARY.scan, args=("the library starts again",), daemon=True).start()
                 if "new_to" in data:
                     places.set_target(data.get("new_to") or "")
                 if data.get("move"):
@@ -1579,7 +1594,7 @@ class Handler(BaseHTTPRequestHandler):
                     places.move(folder, key, m.get("to") or "", entry.get("name") or entry.get("title"), private=bool(entry.get("adult")))
             except ValueError as exc:
                 return self.error(400, str(exc))
-            return self.json(dict(places.status(LIBRARY), ok=True))
+            return self.json(dict(places.status(LIBRARY, bool(u.get("adult"))), ok=True))
         if path == "/api/admin/sharing":             # the public library: on/off, what's in it, the link
             changes = {k: bool(data[k]) for k in ("share_on", "share_all", "share_live", "share_games", "share_cinema", "public_open")
                        if k in data}
@@ -2385,6 +2400,8 @@ def _disc_status():
 
 
 def _disk():
+    if "shows" in places.away():
+        return None                  # (the disk its empty mount point is on isn't the library's)
     du = shutil.disk_usage(config.path("shows"))
     return {"free": du.free, "total": du.total}
 
@@ -2399,7 +2416,7 @@ def _admin_status():
                    "port": config.get("port"), "lan": lan, "tailscale": slow.cached("tailscale", 30, dlna.tailscale_addresses, default=[]),
                    "remote": config.get("remote"), "dlna": config.get("dlna")},
         "library": dict(LIBRARY.counts(), generated=LIBRARY.generated, scanning=LIBRARY.scanning,
-                        scan_seconds=LIBRARY.last_scan_seconds, disk=slow.cached("disk", 30, _disk),
+                        scan_seconds=LIBRARY.last_scan_seconds, disk=slow.cached("disk", 30, _disk), away=places.last_status(),
                         missing=len(missing), missing_adult=sum(1 for m in missing if m.get("adult")),
                         folders={k: config.path(k).replace(os.path.expanduser("~"), "~", 1)
                                  for k in ("shows", "movies", "music", "musicvideos", "adult", "inbox", "review",

@@ -23,6 +23,115 @@ extension Color {
     static let sofaGreen = Color(sofa: SofaTheme.green)
     static let alert = Color(sofa: SofaTheme.alert)
     static let line = Color.paper.opacity(SofaTheme.lineOpacity)
+    /// Round something to press or type in: `line` is for panels, and too faint to find a control by (1.7:1 on the room,
+    /// where 3:1 is wanted). This is 3.3:1 or more on every colour the app puts it on.
+    static let controlLine = Color.mist.opacity(SofaTheme.controlLineOpacity)
+}
+
+/// What Tab is on: a ring round it, a little way off, in the shape of the thing itself.
+private struct FocusRing<S: InsettableShape>: ViewModifier {
+    let shape: S
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        content.overlay(shape.inset(by: -4).strokeBorder(on ? Color.paper : .clear, lineWidth: 2).allowsHitTesting(false))
+    }
+}
+
+extension View {
+    func focusRing<S: InsettableShape>(_ shape: S, on: Bool) -> some View { modifier(FocusRing(shape: shape, on: on)) }
+}
+
+/// Buttons drawn whole by their label (a disk's row, a tick box, "Not shown"): the ring for the keyboard, and nothing else.
+struct BareButtonStyle: ButtonStyle {
+    var corner: CGFloat = 8
+
+    func makeBody(configuration: Configuration) -> some View { Bare(corner: corner, configuration: configuration) }
+
+    private struct Bare: View {
+        let corner: CGFloat
+        let configuration: Configuration
+        @Environment(\.isFocused) private var focused
+
+        var body: some View {
+            configuration.label
+                .opacity(configuration.isPressed ? 0.8 : 1)
+                .focusRing(RoundedRectangle(cornerRadius: corner, style: .continuous), on: focused)
+        }
+    }
+}
+
+/// One of a row of choices. `strong`: filled with amber when chosen (what to write); otherwise a step below it, only
+/// outlined in amber (what to write it for, or on).
+struct ChoiceStyle: ButtonStyle {
+    let on: Bool
+    var strong = false
+
+    func makeBody(configuration: Configuration) -> some View { Choice(on: on, strong: strong, configuration: configuration) }
+
+    private struct Choice: View {
+        let on: Bool
+        let strong: Bool
+        let configuration: Configuration
+        @State private var hover = false
+        @Environment(\.isFocused) private var focused
+        @Environment(\.isEnabled) private var enabled
+
+        var body: some View {
+            configuration.label
+                .font(SofaFonts.text(13, .semibold))
+                .padding(.horizontal, strong ? 10 : 12)
+                .padding(.vertical, strong ? 8 : 6)
+                .foregroundStyle(on ? (strong ? Color.amberInk : Color.amber) : (hover && enabled ? Color.paper : Color.soft))
+                .background(Capsule(style: .circular).fill(fill))
+                .overlay(Capsule(style: .circular).strokeBorder(on ? (strong ? Color.clear : Color.amber) : Color.controlLine))
+                .contentShape(Capsule(style: .circular))
+                .onHover { hover = $0 }
+                .focusRing(Capsule(style: .circular), on: focused)
+        }
+
+        private var fill: Color {
+            if on { return strong ? .amber : .slate3 }
+            return hover && enabled ? .slate3 : .slate2
+        }
+    }
+}
+
+/// A menu that looks like the rest: the pill is drawn here, and the menu itself lies over it unseen, so none of its stock
+/// frame shows. The ring and the pointer's glow are the pill's; what it says and what's chosen are told to VoiceOver.
+struct MenuPill<Label: View, Items: View>: View {
+    let name: String
+    let value: String
+    @ViewBuilder let label: Label
+    @ViewBuilder let items: Items
+    @State private var hover = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            label
+            Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.mist)
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 14)
+        .padding(.vertical, 9)
+        .background(Capsule(style: .circular).fill(hover ? Color.slate3 : Color.slate2))
+        .overlay(Capsule(style: .circular).strokeBorder(Color.controlLine))
+        .accessibilityHidden(true)
+        .overlay {
+            Menu { items } label: { Color.clear }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .opacity(0.02)
+                .focused($focused)
+                .accessibilityLabel(name)
+                .accessibilityValue(value)
+        }
+        .onHover { hover = $0 }
+        .focusRing(Capsule(style: .circular), on: focused)
+        .fixedSize()
+    }
 }
 
 /// Sofa's two typefaces, loaded from the app (or, in a build run straight from the source, from Sofa's own folder).
@@ -82,6 +191,8 @@ struct SofaButtonStyle: ButtonStyle {
         let enabled: Bool
         let configuration: Configuration
         @State private var hover = false
+        @Environment(\.isFocused) private var focused
+        @Environment(\.accessibilityReduceMotion) private var still
 
         var body: some View {
             configuration.label
@@ -89,13 +200,15 @@ struct SofaButtonStyle: ButtonStyle {
                 .foregroundStyle(kind == .primary ? Color.amberInk : (kind == .danger ? Color.ink : Color.paper))
                 .padding(.horizontal, 22)
                 .padding(.vertical, 10)
-                .background(Capsule().fill(fill))
-                .overlay(Capsule().stroke(kind == .quiet ? Color.line : .clear))
+                .background(Capsule(style: .circular).fill(fill))
+                .overlay(Capsule(style: .circular).strokeBorder(kind == .quiet ? Color.controlLine : .clear))
+                .brightness(kind == .danger && hover && enabled ? 0.06 : 0)
                 .opacity(enabled ? 1 : 0.38)
-                .scaleEffect(configuration.isPressed ? 0.97 : 1)
-                .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+                .scaleEffect(configuration.isPressed && !still ? 0.97 : 1)
+                .animation(still ? nil : .easeOut(duration: 0.15), value: configuration.isPressed)
                 .onHover { hover = $0 }
-                .contentShape(Capsule())
+                .contentShape(Capsule(style: .circular))
+                .focusRing(Capsule(style: .circular), on: focused)
         }
 
         private var fill: Color {
@@ -116,31 +229,41 @@ struct Panel<Content: View>: View {
     var body: some View {
         content
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.slate))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(ring ?? .line, lineWidth: ring == nil ? 1 : 2))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(ring ?? .line, lineWidth: ring == nil ? 1 : 2))
     }
 }
 
-/// Sofa's progress bar: thin, amber on a pale track. `nil` slides back and forth.
+/// Sofa's progress bar: thin, amber on a pale track. `nil` slides back and forth, or stands still and pale over the
+/// whole track where the Mac is set to reduce motion. VoiceOver reads it as a percentage, or "in progress".
 struct SofaProgress: View {
     let fraction: Double?
     @State private var slide = false
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.paper.opacity(0.16))
+                Capsule(style: .circular).fill(Color.paper.opacity(0.16))
                 if let f = fraction {
-                    Capsule().fill(Color.amber).frame(width: max(8, g.size.width * min(1, max(0, f))))
-                        .animation(.easeOut(duration: 0.25), value: f)
+                    Capsule(style: .circular).fill(Color.amber).frame(width: max(8, g.size.width * min(1, max(0, f))))
+                        .animation(still ? nil : .easeOut(duration: 0.25), value: f)
+                } else if still {
+                    Capsule(style: .circular).fill(Color.amber.opacity(0.5))
                 } else {
-                    Capsule().fill(Color.amber).frame(width: g.size.width * 0.3)
+                    Capsule(style: .circular).fill(Color.amber).frame(width: g.size.width * 0.3)
                         .offset(x: slide ? g.size.width * 0.7 : 0)
                         .onAppear { withAnimation(.easeInOut(duration: 1.1).repeatForever()) { slide = true } }
                 }
             }
         }
         .frame(height: 8)
+        .accessibilityElement()
+        .accessibilityLabel("Progress")
+        .accessibilityValue(Self.spoken(fraction))
+        .accessibilityAddTraits(.updatesFrequently)
     }
+
+    static func spoken(_ f: Double?) -> String { f.map { "\(Int(min(1, max(0, $0)) * 100))%" } ?? "in progress" }
 }
 
 /// A tick box in amber.
@@ -153,7 +276,7 @@ struct SofaCheck: View {
             HStack(spacing: 10) {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(isOn ? Color.amber : Color.slate2)
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(isOn ? .clear : Color.mist.opacity(0.6)))
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(isOn ? .clear : Color.mist))
                     .overlay(Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy))
                         .foregroundStyle(Color.amberInk).opacity(isOn ? 1 : 0))
                     .frame(width: 20, height: 20)
@@ -161,8 +284,12 @@ struct SofaCheck: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .buttonStyle(BareButtonStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(isOn ? "ticked" : "not ticked")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { isOn.toggle() }
     }
 }
 
@@ -178,7 +305,7 @@ struct SofaPill: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
-        .background(Capsule().fill(color.opacity(0.14)))
+        .background(Capsule(style: .circular).fill(color.opacity(0.14)))
     }
 }
 

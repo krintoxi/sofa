@@ -69,7 +69,7 @@ Windows 10 (version 1809 or newer) or Windows 11, 64-bit.
 
 Sofa then lives in the **notification area** (the icons by the clock; in the `^` overflow at first: drag it out to keep
 it in view). Its icon is grey while Sofa starts and in Sofa's colours once it runs. **Click it** to open Sofa; its
-menu has the address for phones and TVs (`http://<this PC>:8090`), **Restart Sofa**, **Stop Sofa**, **Start with
+menu has the address for phones and TVs (`http://<this PC>:8090`; a click copies it), **Restart Sofa**, **Stop Sofa**, **Start with
 Windows**, **Open the log**, **Open the Inbox folder** and **Quit Sofa**. Opening **Sofa** from the Start menu starts
 it (or, when it runs, opens it).
 

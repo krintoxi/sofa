@@ -21,6 +21,7 @@ import urllib.error
 import urllib.request
 
 import tests  # noqa: F401  (sets Sofa up for the tests)
+from tests import test_box_ui_pass as ui
 from tests import test_sofa_box as box_tests
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -501,6 +502,17 @@ class Agent(unittest.TestCase):
         s.close()
         return p
 
+    def test_the_sofa_bar_is_told_how_it_is_when_it_opens(self):
+        a, told = self.agent, []
+        was = a.browser, a.now_card, a.now_playing
+        self.addCleanup(lambda: [setattr(a, k, v) for k, v in zip(("browser", "now_card", "now_playing"), was)])
+        a.browser = type("Front", (), {"front": "t"})()
+        a.now_card, a.now_playing = (lambda v, **how: told.append(how)), (lambda fresh=False: None)
+        a.page_message({"a": "now"}, "t", {})
+        write(self.hosts, "127.0.0.1 localhost\n# >>> Sofa Shield (1 sites)\n0.0.0.0 ads.example\n# <<< Sofa Shield\n")
+        a.page_message({"a": "now"}, "t", {})
+        self.assertEqual(told, [{"quiet": True, "shield": False}, {"quiet": True, "shield": True}])
+
     def ask(self, body=None, status=200):
         req = urllib.request.Request("http://127.0.0.1:%d/box/api/shield" % self.port, method="POST" if body is not None else "GET",
                                      data=json.dumps(body).encode() if body is not None else None,
@@ -635,6 +647,155 @@ class SettingsPage(unittest.TestCase):
                 sites.append(site)
         offered = self.page_value("/box/home", "[...document.querySelectorAll('#shieldAllow [data-allow]')].map(b => b.dataset.allow).join(' ')")
         self.assertEqual(offered.split(), sites[:40])
+
+
+# Settings → Sofa Shield before a box that answers as told: S is how Shield is, P what was asked, D how long an answer
+# takes, ERR what goes wrong. (The page is the real one; only the answers of /box/api/shield are stood in for.)
+STAND_IN = """(() => { const real = window.fetch.bind(window); window.P = []; window.D = 0; window.ERR = "";
+window.S = { on: true, sites: 18963, day: new Date().toISOString().slice(0, 10), wanted: true, busy: false, allowed: ["one.example", "two.example"],
+  apps: [{ name: "Netflix", site: "netflix.com" }, { name: "YouTube", site: "youtube.com" }], sources: [{ name: "AdAway", licence: "CC BY 3.0" }] };
+window.fetch = async (u, o) => { if (!String(u).includes("/box/api/shield")) return real(u, o);
+  if (o && o.body) { const b = JSON.parse(o.body); P.push(b); if (D) await new Promise(r => setTimeout(r, D));
+    if (ERR) return new Response(JSON.stringify({ error: ERR }), { status: 400 });
+    if ("on" in b) Object.assign(S, { wanted: b.on, on: false, busy: b.on, sites: 0 });
+    if (b.allow) { S.allowed = [b.allow, ...S.allowed]; S.apps = S.apps.filter(a => a.site !== b.allow); }
+    if (b.unallow) S.allowed = S.allowed.filter(x => x !== b.unallow); }
+  return new Response(JSON.stringify(S), { status: 200 }); }; })()"""
+
+
+class OnTheTV(unittest.TestCase):
+    """Settings → Sofa Shield worked with the remote: what it says is so, and the remote keeps its place."""
+    setUpClass = ui.OnTheScreen.__dict__["setUpClass"]
+    tearDownClass = ui.OnTheScreen.__dict__["tearDownClass"]
+    until, tv = ui.OnTheScreen.until, ui.OnTheScreen.tv
+    ON = ("(e => e ? e.dataset.setTab ? 'the list' : e.dataset.shield ? 'the switch' : e.dataset.unallow || e.dataset.allow || e.id || e.textContent.trim() : '')"
+          "(document.querySelector('.f'))")
+    SAYS = "document.querySelector('#shieldState h3').textContent"
+
+    def setUp(self):
+        got = self.page.call("Page.addScriptToEvaluateOnNewDocument", {"source": STAND_IN})
+        self.addCleanup(self.page.call, "Page.removeScriptToEvaluateOnNewDocument", got)
+        self.open()
+
+    def open(self):
+        p = self.tv("#/settings/shield")
+        self.until("!!document.querySelector('#shieldAllow')")
+        p.press("Enter", 13)                                                  # from the list into the page
+        self.assertEqual(p.value(self.ON), "the switch")
+
+    def test_the_switch_says_what_is_so_and_keeps_the_remote(self):
+        p = self.page
+        self.assertEqual(p.value("document.querySelector('#shield').getAttribute('aria-label')"), "Sofa Shield is on: 18,963 sites kept out")
+        p.value("D = 1200; 0")
+        p.press("Enter", 13)
+        self.assertEqual(p.value(self.SAYS), "Switching off…")
+        p.press("Enter", 13)                                                  # (an impatient second press)
+        self.until(self.SAYS + " === 'Off'")
+        self.assertEqual(json.loads(p.value("JSON.stringify(P)")), [{"on": False}])
+        self.assertEqual(p.value(self.ON), "the switch")                      # (it went to the list on the left)
+        self.assertTrue(p.value("document.querySelector('#shield').hidden"))  # (the top bar went on saying 19k)
+        p.value("D = 0; 0")
+        p.press("Enter", 13)
+        self.until(self.SAYS + " === 'Switching on…'")
+        self.assertNotIn("is on", p.value("document.querySelector('#toast.on') ? document.querySelector('#toast').textContent : ''"))
+        p.press("Enter", 13)                                                  # off again while its list is on its way: at once
+        self.until(self.SAYS + " === 'Off'")
+        p.press("Enter", 13)
+        self.until(self.SAYS + " === 'Switching on…'")
+        p.value("Object.assign(S, { on: true, busy: false, sites: 18963 }); 0")
+        self.until(self.SAYS + " === 'On'")
+        self.assertIn("Sofa Shield is on: 18,963 sites", p.value("document.querySelector('#toast').textContent"))
+        self.assertFalse(p.value("document.querySelector('#shield').hidden"))
+        self.assertEqual(p.value(self.ON), "the switch")
+
+    def test_a_press_that_failed_shows_how_it_really_is(self):
+        p = self.page
+        p.value("ERR = 'no'; 0")
+        p.press("Enter", 13)
+        self.until("document.querySelector('#shieldState p').textContent.startsWith(\"That didn't work\")")
+        self.assertEqual(p.value(self.SAYS), "On")
+        self.assertEqual(p.value("document.querySelector('[data-shield]').getAttribute('aria-checked')"), "true")
+
+    def test_typing_with_the_remote_outlives_the_page_looking_again(self):
+        p = self.page
+        p.press("Enter", 13)
+        self.until(self.SAYS + " === 'Off'")
+        p.press("Enter", 13)                                                  # switched on: the page looks again and again
+        self.until(self.SAYS + " === 'Switching on…'")
+        p.value("document.querySelector('#shieldSite').dataset.mark = 'same'; 0")
+        for _ in range(3):                                                    # past the two sites, to Let through, and beside it
+            p.press("ArrowDown", 40)
+        p.press("ArrowLeft", 37)
+        self.assertEqual(p.value(self.ON), "shieldSite")
+        p.press("Enter", 13)                                                  # the TV's keyboard
+        self.until("!!document.querySelector('.sheet .kb-target')")
+        p.value("document.querySelector('#kbText').value = 'bank.example'; 0")
+        time.sleep(3.5)                                                       # (two looks or more meanwhile)
+        self.assertEqual(p.value("document.querySelector('#shieldSite').dataset.mark"), "same")
+        p.value("document.querySelector('.sheet [data-kb=ok], .sheet [data-sheet=ok]').click(); 0")
+        self.until("S.allowed[0] === 'bank.example'")
+
+    def test_letting_through_and_keeping_out_keep_the_remote_in_the_card(self):
+        p = self.page
+        p.press("ArrowDown", 40)
+        self.assertEqual(p.value(self.ON), "one.example")
+        p.press("Enter", 13)
+        self.until("S.allowed.length === 1")
+        self.until(self.ON + " === 'two.example'")                            # the next one's
+        p.press("Enter", 13)
+        self.until("S.allowed.length === 0")
+        self.until(self.ON + " === 'netflix.com'")                            # none left: the first app
+        p.press("Enter", 13)
+        self.until("S.allowed[0] === 'netflix.com'")
+        self.until("document.querySelector('.f').dataset.unallow === 'netflix.com'")   # where it can be taken back
+
+    def test_down_at_the_end_shows_the_rest_of_the_page(self):
+        p = self.page
+        for _ in range(7):
+            p.press("ArrowDown", 40)
+        self.assertEqual(p.value("location.hash"), "#/settings/shield")       # (it went to the list, and on to the other settings)
+        self.assertEqual(p.value(self.ON), "Let through")
+        self.until("scrollY + innerHeight >= document.documentElement.scrollHeight - 2")
+        p.press("Escape", 27)
+        self.assertEqual(p.value(self.ON), "the list")                        # Back goes there
+
+    def test_a_wrong_name_is_said_by_the_field(self):
+        p = self.page
+        p.value("ERR = \"That isn't a site's name (like example.com).\"; document.querySelector('#shieldSite').value = 'nope';"
+                " document.querySelector('[data-allow-typed]').click(); 0")
+        self.until("document.querySelector('#shieldSaid').textContent.startsWith(\"That isn't\")")
+        self.assertEqual(p.value("document.querySelector('#shieldSite').value"), "nope")
+        self.assertEqual(p.value("document.querySelector('#shieldSite').getAttribute('aria-invalid')"), "true")
+        gap = p.value("document.querySelector('#shieldSaid').getBoundingClientRect().top - document.querySelector('.add-site').getBoundingClientRect().bottom")
+        self.assertTrue(0 <= gap < 40, gap)
+        look = json.loads(p.value("(c => JSON.stringify([c.color, c.fontSize]))(getComputedStyle(document.querySelector('#shieldSaid')))"))
+        self.assertGreaterEqual(ui.contrast(ui.colour(look[0]), (28, 28, 34)), 4.5)
+        self.assertGreaterEqual(float(look[1][:-2]), 23)
+        p.value("document.querySelector('#shieldSite').value = ' '; P.length = 0; document.querySelector('[data-allow-typed]').click(); 0")
+        self.until("document.querySelector('#shieldSaid').textContent.startsWith('Type a site')")
+        self.assertEqual(p.value("P.length"), 0)
+
+    def test_the_switch_can_be_seen_when_it_is_off(self):
+        css = ui.read("home", "home.css")
+        self.assertIn("outline: .12rem solid var(--mist)", ui.rule(css, '.switch[aria-checked="false"]'))
+        for theme in (":root", '[data-theme="terminal"]', '[data-theme="pirate"]', '[data-theme="sofa"]'):
+            body = ui.rule(css, theme)
+            mist, card = (ui.colour(re.search(r"%s:\s*(#[0-9A-Fa-f]{6})" % n, body).group(1)) for n in ("--mist", "--bg2"))
+            self.assertGreaterEqual(ui.contrast(mist, card), 3, theme)
+
+    def test_the_bar_on_a_page_that_was_open_already(self):
+        p = self.page
+        p.value("(f => { Element.prototype.attachShadow = function (o) { const r = f.call(this, { mode: 'open' }); return r; }; })(Element.prototype.attachShadow);"
+                "window.__sofaBoxVars = { shield: true };" + ui.read("home", "inject.js") + "; 0")
+        p.press("ContextMenu", 93)
+        b = "document.querySelector('sofa-box-bar').shadowRoot.querySelector('button.shield')"
+        self.until("!!document.querySelector('sofa-box-bar')")
+        self.assertEqual(p.value(b + ".textContent"), "Shield on")
+        p.value("window.__sofaBoxNow(null, { quiet: true, shield: false }); 0")
+        self.assertEqual(p.value(b + ".textContent"), "Shield off")
+        self.assertTrue(p.value(b + ".classList.contains('off')"))
+        p.value("window.__sofaBoxNow(null, { quiet: true }); 0")              # (an answer that doesn't say leaves it)
+        self.assertEqual(p.value(b + ".textContent"), "Shield off")
 
 
 if __name__ == "__main__":
