@@ -104,6 +104,25 @@ public final class BurnJob: @unchecked Sendable {     // its state is behind `lo
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("SofaBoxImager")   // the name before EdgeFlash: kept, so a download already made is used
     }
 
+    /// How long a burned disc's file is kept, for burning another: a week.
+    public static let keepFor: TimeInterval = 7 * 24 * 3600
+
+    /// Clears the cache of what EdgeFlash put there: half-made downloads (`.part`) and disc files (`.iso`) last used
+    /// more than `olderThan` seconds ago. Anything else in the folder is left alone. The app does it each time it opens,
+    /// so a disc burned once doesn't take 1.5 GB for good.
+    public static func tidy(_ cache: URL = BurnJob.defaultCache, keeping name: String? = nil,
+                            olderThan age: TimeInterval = BurnJob.keepFor, now: Date = Date()) {
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey]
+        for f in (try? FileManager.default.contentsOfDirectory(at: cache, includingPropertiesForKeys: keys)) ?? [] {
+            let kind = f.pathExtension.lowercased()
+            guard kind == "part" || kind == "iso", f.lastPathComponent != name,
+                  let v = try? f.resourceValues(forKeys: Set(keys)), v.isRegularFile == true else { continue }
+            if kind == "part" || now.timeIntervalSince(v.contentModificationDate ?? .distantPast) >= age {
+                try? FileManager.default.removeItem(at: f)
+            }
+        }
+    }
+
     public func cancel() {
         lock.lock()
         cancelled = true
@@ -147,21 +166,25 @@ public final class BurnJob: @unchecked Sendable {     // its state is behind `lo
         try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
         let name = card.url.lastPathComponent
         let file = cache.appendingPathComponent(name)
-        // only the disc being burned is kept (they're 1.5 GB each)
-        for old in (try? FileManager.default.contentsOfDirectory(at: cache, includingPropertiesForKeys: nil)) ?? []
-        where old.lastPathComponent != name && old.pathExtension.lowercased() == "iso" {
-            try? FileManager.default.removeItem(at: old)
-        }
+        // Only the disc being burned is kept (they're 1.5 GB each).
+        Self.tidy(cache, keeping: name, olderThan: 0)
         if let size = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? Int64, size == card.extractSize {
             stage(.checkingDownload)
-            if try Self.sha256(of: file, cancelled: { self.isCancelled }) == card.extractSHA256.lowercased() { return file }
+            if try Self.sha256(of: file, cancelled: { self.isCancelled }) == card.extractSHA256.lowercased() {
+                try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)   // used today
+                return file
+            }
         }
         try? FileManager.default.removeItem(at: file)
         let partial = file.appendingPathExtension("part")
         try? FileManager.default.removeItem(at: partial)
         FileManager.default.createFile(atPath: partial.path, contents: nil)
         let out = try FileHandle(forWritingTo: partial)
-        defer { try? out.close() }
+        // Stopped, failed or not the list's: what came so far goes. (Once it's right it has been moved, and isn't there.)
+        defer {
+            try? out.close()
+            try? FileManager.default.removeItem(at: partial)
+        }
         let src: PackedSource
         do { src = try makeSource() } catch { throw BurnError.download(plainWords(error)) }
         lock.lock()
@@ -191,7 +214,6 @@ public final class BurnJob: @unchecked Sendable {     // its state is behind `lo
         stage(.checkingDownload)
         let sha = hasher.finalize().map { String(format: "%02x", $0) }.joined()
         guard got == card.extractSize, sha == card.extractSHA256.lowercased() else {
-            try? FileManager.default.removeItem(at: partial)
             throw BurnError.wrongDownload
         }
         try out.close()

@@ -164,45 +164,27 @@ public func plainWords(_ error: Error) -> String {
 }
 
 extension WriteJob {
-    /// A Windows stick from the owner's ISO: laid out for the disk once it's looked at again, every file read from the
-    /// ISO as it's written, the stick read back against what was written.
+    /// A Windows stick from the owner's ISO (`WritePlan.windows`), laid out for the disk once it's looked at again.
     public static func windows(iso url: URL, media: WindowsMedia, options: WindowsOptions, disk: DiskDescription,
                                opener: DiskOpener = AuthOpener()) -> WriteJob {
         WriteJob(title: media.title, needs: media.stickBytesNeeded, disk: disk, opener: opener) { d in
-            let iso = try FileRandomAccess(url: url)
-            let (stick, built) = try WindowsStick.build(iso: iso, diskBytes: d.sizeBytes, sectorBytes: d.blockSize,
-                                                        options: options)
-            let layout = stick.layout
-            return WritePlan(name: built.title, size: layout.length, sha256: nil, packed: false, downloads: false) {
-                LayoutSource(layout)
-            }
+            try .windows(iso: url, options: options, diskBytes: d.sizeBytes, sectorBytes: d.blockSize)
         }
     }
 
-    /// An image of the owner's own, written whole (or unpacked, for `.xz`), read back against what was read.
+    /// An image of the owner's own (`WritePlan.image`).
     public static func image(_ url: URL, kind: ImageKind, bytes: Int64, disk: DiskDescription,
                              opener: DiskOpener = AuthOpener()) -> WriteJob {
-        var packed = false
-        if case .packedImage = kind { packed = true }
-        return WriteJob(title: url.lastPathComponent, needs: bytes, disk: disk, opener: opener) { _ in
-            // The last gate: a test build is never written, however it was chosen.
-            try TestBuild.refuse(url.lastPathComponent)
-            return WritePlan(name: url.lastPathComponent, size: bytes, sha256: nil, packed: packed, downloads: false) {
-                packed ? try FileSource(url: url) as PackedSource : RandomAccessSource(try FileRandomAccess(url: url))
-            }
+        WriteJob(title: url.lastPathComponent, needs: bytes, disk: disk, opener: opener) { _ in
+            try .image(url, kind: kind, bytes: bytes)
         }
     }
 
-    /// An EdgeVenture OS image from this Mac, written whole (or unpacked, for `.xz`) and read back against what was
-    /// read. The file is read again here, so what's written is what was shown: ours, for the chip shown, no test build.
+    /// An EdgeVenture OS image from this Mac (`WritePlan.edgeVentureOS`).
     public static func edgeVentureOS(_ url: URL, image: EdgeVentureOSImage, disk: DiskDescription,
                                      opener: DiskOpener = AuthOpener()) -> WriteJob {
         WriteJob(title: image.title, needs: image.bytes, disk: disk, opener: opener) { _ in
-            let now = try EdgeVentureOS.read(try FileRandomAccess(url: url), name: url.lastPathComponent)
-            guard now == image else { throw EdgeVentureOSError.changed }
-            return WritePlan(name: image.title, size: image.bytes, sha256: nil, packed: image.packed, downloads: false) {
-                image.packed ? try FileSource(url: url) as PackedSource : RandomAccessSource(try FileRandomAccess(url: url))
-            }
+            try .edgeVentureOS(url, image: image)
         }
     }
 }

@@ -414,6 +414,7 @@ class TheIconsMenu(unittest.TestCase):
         app.hwnd, app.seen, app.shown_state, app.icon_added, app.started = None, None, None, True, time.time()
         app.open_when_ready = app.welcome = False
         app.answered, app.unanswered, app.looked_after, app.look_now = None, 0, None, threading.Event()
+        app.library_away = app.library_told = False
         app.network, app.network_told, app.addresses = None, set(), ["192.168.1.20"]
         app.balloon = lambda title, text, warning=False: self.said.append((title, text))
         app.shown = []
@@ -477,17 +478,31 @@ class TheIconsMenu(unittest.TestCase):
         self.assertEqual([title for title, _text in self.said], ["Sofa couldn't start"] * 2)
 
     def test_a_library_on_a_drive_that_isnt_there_is_named(self):
-        self.app.keeper.state, self.app.keeper.stops = "failing", [1, 2, 3, 4, 5]
-        with mock.patch.object(winapp, "missing_drive", lambda: "E:\\Media"):
+        """Sofa runs without it (sofa/places.py): said once each time it goes, not at every restart meanwhile."""
+        self.app.start_server()
+        self.answers()
+        self.assertEqual(self.said, [])
+        self.app.library_away = self.app.welcome = True
+        self.app.network = None
+        self.app.tick()
+        self.assertEqual(self.said, [])                                              # (after the welcome, not over it)
+        self.app.welcome = False
+        for _ in range(3):
             self.app.tick()
-        self.assertEqual(self.said[-1][0], "Sofa can't find your library")
-        self.assertIn("E:\\Media", self.said[-1][1])
-        with mock.patch.object(winapp, "settings", lambda: {"shows": "E:\\Media\\Shows"}), \
-                mock.patch.object(os.path, "splitdrive", ntpath.splitdrive), \
-                mock.patch.object(os.path, "dirname", ntpath.dirname):
-            for there, says in ((False, "E:\\Media"), (True, None)):
-                with mock.patch.object(os.path, "isdir", lambda _path: there):
-                    self.assertEqual(winapp.missing_drive(), says)
+        self.app.start_server()                                                      # (Restart, with it still away)
+        self.app.tick()
+        self.answers()
+        self.assertEqual([title for title, _text in self.said], ["Sofa can't find your library"])
+        self.assertIn("Sofa runs without it", self.said[0][1])
+        for away in (False, True):                                                   # back, and gone again
+            self.app.library_away = away
+            self.app.tick()
+        self.assertEqual(len(self.said), 2)
+
+    def test_a_sofa_that_keeps_stopping_isnt_blamed_on_the_drive(self):
+        self.app.keeper.state, self.app.keeper.stops, self.app.library_away = "failing", [1, 2, 3, 4, 5], True
+        self.app.tick()
+        self.assertEqual([title for title, _text in self.said], ["Sofa keeps stopping"])
 
     def test_an_inbox_on_a_drive_that_isnt_there(self):
         self.fail = True
@@ -535,15 +550,26 @@ class WhetherItAnswers(unittest.TestCase):
 
     def setUp(self):
         self.app = SimpleNamespace(keeper=SimpleNamespace(wanted=True, server=object(), state="starting", port=8090),
-                                   answered=None, unanswered=0)
-        self.ok, self.asked = False, []
+                                   answered=None, unanswered=0, library_away=False)
+        self.ok, self.asked, self.away = False, [], {}
 
     def look(self):
-        def answering(timeout=2, on=None):
+        def health(timeout=2, on=None):
             self.asked.append((timeout, on))
-            return self.ok
-        with mock.patch.object(winapp, "answering", answering):
+            return dict(self.away, ok=True) if self.ok else None
+        with mock.patch.object(winapp, "health", health):
             return winapp.TrayApp.look_at_health(self.app)
+
+    def test_it_hears_that_the_librarys_drive_is_away(self):
+        self.ok, self.away = True, {"library_away": True}
+        self.look()
+        self.assertTrue(self.app.library_away)
+        self.ok = False
+        self.look()
+        self.assertTrue(self.app.library_away)                            # (no answer says nothing about the drive)
+        self.ok, self.away = True, {}
+        self.look()
+        self.assertFalse(self.app.library_away)
 
     def test_often_then_seldom(self):
         often, seldom = winapp.ASK_EVERY

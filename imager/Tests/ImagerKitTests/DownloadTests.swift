@@ -60,7 +60,7 @@ final class ScriptedServer: URLProtocol {
             // A moment later, as a real connection would: by then the session has handed the bytes over, so it
             // reports the drop instead of quietly asking again from the start (which it does for a GET that
             // fails before anything arrived).
-            DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) {
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.25) {
                 self.client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
             }
         } else {
@@ -101,6 +101,29 @@ final class DownloadTests: XCTestCase {
         XCTAssertEqual(ScriptedServer.requests.count, 1)
         XCTAssertNil(ScriptedServer.requests[0].value(forHTTPHeaderField: "Range"))
         XCTAssertEqual(ScriptedServer.requests[0].value(forHTTPHeaderField: "User-Agent"), "EdgeFlash")
+    }
+
+    /// A download that's over, right or wrong, is let go: a session holds on to its download until it's told to finish,
+    /// so a hundred cards written in one sitting would otherwise leave a hundred behind.
+    func testAFinishedDownloadLeavesNothingInMemory() throws {
+        let p = payload
+        for good in [true, false] {
+            ScriptedServer.serve { _, _ in good ? .init(status: 200, headers: self.whole(p.count), body: p)
+                                                : .init(status: 404, headers: [:], body: Data()) }
+            weak var left: HTTPSource?
+            // On a thread of its own, as a write is: what that thread borrowed is given back when it ends.
+            let ended = expectation(description: "read to the end")
+            Thread.detachNewThread { [self] in
+                let s = source()
+                left = s
+                if good { XCTAssertEqual(try? drain(s), p) } else { XCTAssertNil(try? drain(s)) }
+                ended.fulfill()
+            }
+            wait(for: [ended], timeout: 60)
+            let until = Date().addingTimeInterval(20)
+            while left != nil, Date() < until { Thread.sleep(forTimeInterval: 0.02) }
+            XCTAssertNil(left, good ? "after a whole download" : "after one that failed")
+        }
     }
 
     func testCarriesOnWhereTheConnectionDropped() throws {

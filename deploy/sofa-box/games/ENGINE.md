@@ -628,6 +628,19 @@ const skin = rig.bind(m => build(m, look, "idle0")), h = gl.upload(skin.mesh, tr
 rig.pose(L3.Rig.mix(POSES.walk1, POSES.walk2, 0.25, P), 1, look.bulk); skin.pose(); gl.update(h, skin.mesh); gl.moved(h, M);
 ```
 
+**A body in motion (`Moves`).** One for each body that moves (`new L3.Moves()`). `clip(keys, poses, p)` is a timed movement
+p of the way through (0 to 1): `[[when, pose, how], …]`, how it's come to being 0 (eased), 1 (thrown: fast, then slowing: a
+blow) or 2 (gathered: slow, then fast). `to(pose, what, now, ease)` is what to show: the pose, or on the way to it from
+whatever showed before, when `what` (a word) has just changed. Nothing is made a frame.
+
+```js
+const BLOW = [[0, "back"], [0.3, "back"], [0.47, "through", 1], [1, "after"]], M_ = new L3.Moves();
+rig.pose(M_.to(hitting ? M_.clip(BLOW, POSES, t / dur) : POSES.idle0, hitting ? "blow" : "idle", now, 0.1)); skin.pose();
+```
+
+One built body (`bind`) does for every foe of a look: pose it for each in turn and send it to a buffer of that foe's own
+(`upload(skin.mesh, true)` once each, kept in a pool). WYRD moves 14 a frame on the fuller look and 6 on the plain one.
+
 The maths is WYRD's, moved into the engine unchanged: its 25 poses of 21 looks, at two sizes, bake to the same bytes as
 they did before (1,050 meshes compared).
 
@@ -766,6 +779,14 @@ and `SofaPad.rumble(strong, weak, ms)`. These follow whichever controller was us
 `SofaPad.player(n)`'s (Several players, below). On a phone or a tablet the controller is drawn on the picture (Touch,
 below).
 
+**Smooth letters.** `L3.game({ lettering: { face: '"My Face", system-ui, sans-serif', weight: 700 } })` writes everything on
+the picture in that font instead of the 5×7 pixels: each letter is drawn once onto the UI's own sheet (512×256, twice as fine
+with WebGL), so it's still one draw call. `k` means the same (capitals 7 k high) and needn't be whole; small letters stay small;
+figures are all as wide as each other. Under 480 lines the pixels write instead: a small letter there
+is a smudge however it's drawn. The sheet is made again when the page's font has loaded. Shapes, with either lettering:
+`panel(x, y, w, h, r, col, a)` round corners, `ring`, `dial(x, y, r0, r1, from, to, col, a)` part of a ring (0 is straight up,
+clockwise: a cooldown, a level), `fade(x, y, w, h, col, a, way)` and `halo(x, y, r, col, a)`. WYRD's HUD uses them all.
+
 **What's written on the picture (`UI`, as `E.ui`).** A list of quads in the picture's own pixels, drawn after the
 game's `draw()` with one call (through the 2D context where there's no WebGL): `begin(w, h)`, then `rect`, `frame`,
 `line`, `disc`, `arrow`, `quad` and `text(s, x, y, k, colour, alpha, align, shade)` (the 5×7 pixel font Low2D
@@ -806,7 +827,8 @@ call for what's written on it, and a frame of either makes no garbage.
   colour, a mark) and its menu's `choose()` what choosing one does; `render()` after anything changes. WYRD's bag.
   `show()` may also give `pips`: small dots in the slot's lower left corner (the gems set in a thing), each a colour
   (0xrrggbb, or a CSS word or #hex; anything else is the slot's own colour) or `{col, hollow}` (hollow: a ring, an
-  empty setting). They're `<span class="pips">` with their place and size in their own style, in em so they go with
+  empty setting). `icon` (an `Emblem`) puts a picture in the slot instead of the words, which it keeps as its label.
+  Pips are `<span class="pips">` with their place and size in their own style, in em so they go with
   the slot's lettering, and the slot is `position: relative` for them: a page needs no CSS. A slot without pips is
   the markup it always was, byte for byte.
 - `Synth`: `play(name)` plays effects, `play(name, pan, gain)` from a place (left -1 to right 1, and how loud), and

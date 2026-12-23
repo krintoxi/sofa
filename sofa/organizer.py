@@ -196,7 +196,7 @@ def _link(src, dest):
         return True
     if os.path.lexists(dest):
         dest = _free_path(dest)
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    places.make(os.path.dirname(dest))
     os.symlink(src, dest)
     _linking.done[src] = dest
     stem_src, stem_dest = os.path.splitext(src)[0], os.path.splitext(dest)[0]
@@ -277,14 +277,25 @@ def pending():
     return out
 
 
+_for_adult = set()                           # what's in the Inbox for the Adult folder while that one's drive is away
+
+
 def process_inbox():
     """Handle every settled inbox entry. Returns how many videos were filed."""
     if config.demo_on():                     # the public demo has no Inbox: its library comes from the seed tool alone
         return 0
+    gone = places.away()
+    if set(gone) - {"adult"}:                # what's in it waits until all of the library is there to file it into
+        return 0
+    if not gone:
+        _for_adult.clear()
     inbox = config.path("inbox")
-    os.makedirs(inbox, exist_ok=True)
-    for folder in ("Music", "Music Videos", "XXX"):
-        os.makedirs(os.path.join(inbox, folder), exist_ok=True)
+    try:
+        places.make(inbox)
+        for folder in ("Music", "Music Videos", "XXX"):
+            places.make(os.path.join(inbox, folder))
+    except OSError:                          # (it can't be made: places.make_main said so)
+        return 0
     entries = []
     for name in sorted(os.listdir(inbox)):
         if name.startswith("."):
@@ -297,6 +308,8 @@ def process_inbox():
             entries.append((os.path.join(inbox, name), None))
     filed = 0
     for entry, hint in entries:
+        if gone and (hint == "adult" or entry in _for_adult):
+            continue                         # (the Adult folder's drive isn't there: when it is)
         if _still_arriving(entry):
             _seen.pop(entry, None)
             continue
@@ -307,7 +320,12 @@ def process_inbox():
             _seen[entry] = (size, newest)
             continue
         _seen.pop(entry, None)
-        filed += _handle(entry, hint)
+        try:
+            filed += _handle(entry, hint)
+        except places.Away:                  # (it goes where the drive isn't there: when it is)
+            if places.main_away():
+                return filed
+            _for_adult.add(entry)
     return filed
 
 
@@ -460,6 +478,10 @@ def _handle(entry, hint=None):
                 filed += 1 if _file_music_video(v, entry) else 0
             elif not is_audio:
                 filed += 1 if _file_video(v, entry, adult=hint == "adult", collection=collection) else 0
+        except places.Away:                                # (for the Adult folder, whose drive isn't there: process_inbox)
+            if not places.main_away():
+                _for_adult.add(entry)
+            return filed
         except OSError as exc:
             if hint == "adult":
                 store.log_private("review", "Couldn't move a private file (%s)" % exc.strerror, {"file": v, "error": str(exc)})
@@ -467,7 +489,7 @@ def _handle(entry, hint=None):
                 store.log("review", "Couldn't move %s: %s" % (os.path.basename(v), exc), {"file": v})
     if extras and _filed_now:                              # a ripped disc's other titles: the film's extras
         home = os.path.join(os.path.dirname(_filed_now[-1][1]), "Extras")
-        os.makedirs(home, exist_ok=True)
+        places.make(home)
         film = os.path.splitext(os.path.basename(_filed_now[-1][1]))[0]
         for n, v in enumerate(sorted(extras), 1):
             dest = _free_path(os.path.join(home, "%s - Extra %d%s" % (film, n, os.path.splitext(v)[1].lower())))
@@ -506,7 +528,7 @@ def _has_video(d):
 
 def _merge_into(src, dest):
     """Move everything in folder `src` into `dest`, keeping sub-folders; nothing is overwritten."""
-    os.makedirs(dest, exist_ok=True)
+    places.make(dest)
     for name in os.listdir(src):
         s, d = os.path.join(src, name), os.path.join(dest, name)
         if os.path.isdir(s) and os.path.isdir(d):
@@ -748,7 +770,7 @@ def _move(src, dest, message, private=False, why=None):
             return _to_review(src, "Already in the library: %s" % os.path.relpath(dest, os.path.dirname(config.path("shows"))),
                               sub="Duplicates", private=private)
         return _to_review(src, "A different file already has this name: %s" % os.path.basename(dest), private=private)
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    places.make(os.path.dirname(dest))
     stem_src = os.path.splitext(src)[0]
     stem_dest = os.path.splitext(dest)[0]
     fileops.move(src, dest)
@@ -765,7 +787,7 @@ def _move(src, dest, message, private=False, why=None):
                 target = stem_dest + suffix + ext.lower()
                 if ext.lower() in (".jpg", ".png"):
                     target = os.path.join(os.path.dirname(dest), "metadata", os.path.basename(stem_dest) + ext.lower())
-                    os.makedirs(os.path.dirname(target), exist_ok=True)
+                    places.make(os.path.dirname(target))
                 if not os.path.exists(target):
                     fileops.move(p, target)
     detail = {"from": src, "to": dest}
@@ -793,7 +815,7 @@ def _to_review(path, why, sub="From Inbox", private=False):
         root = os.path.join(_link_tree(), "Adult", "Movies") if private else os.path.join(_link_tree(), "Movies")
         return _link(path, os.path.join(root, name, name + os.path.splitext(path)[1].lower()))
     dest_dir = os.path.join(config.path("review"), "XXX", sub) if private else os.path.join(config.path("review"), sub)
-    os.makedirs(dest_dir, exist_ok=True)
+    places.make(dest_dir)
     dest = os.path.join(dest_dir, os.path.basename(path))
     n = 2
     while os.path.exists(dest):
@@ -927,7 +949,7 @@ def _sweep_leftovers(entry, private=False, filed=()):
             shutil.rmtree(entry, ignore_errors=True)   # nothing left but empty folders
             return
     dest = os.path.join(config.path("review"), *(["XXX"] if private else []), "Inbox leftovers", os.path.basename(entry))
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    places.make(os.path.dirname(dest))
     if not os.path.exists(dest):
         fileops.move(entry, dest)
         if private:
@@ -949,11 +971,13 @@ def tidy_library():
     * Show folders named like downloads ("The.Sopranos.S01-S06.1080p") become "The Sopranos".
     Nothing is deleted, and watch progress stays (it isn't tied to file names).
     """
-    if not config.get("tidy_library"):
+    gone = places.away()
+    if not config.get("tidy_library") or set(gone) - {"adult"}:
         return 0
     done = 0
     try:
-        done += _adopt_adult_folders()
+        if not gone:
+            done += _adopt_adult_folders()
         for _ak, root in places.roots("movies"):
             done += _tidy_movies(root)
         for _ak, root in places.roots("shows"):
@@ -1010,7 +1034,7 @@ def _move_with_sidecars(video, dest_dir, new_stem):
     """Move a video (and its subtitles/thumbnail) into dest_dir, renamed to new_stem."""
     src_dir, name = os.path.split(video)
     stem, ext = os.path.splitext(name)
-    os.makedirs(dest_dir, exist_ok=True)
+    places.make(dest_dir)
     target = os.path.join(dest_dir, new_stem + ext.lower())
     if os.path.exists(target):
         return False
@@ -1179,7 +1203,7 @@ def _put_aside(path):
             rel = os.path.join("XXX" if key == "adult" else os.path.basename(root), os.path.relpath(path, root))
             break
     dest = _free_path(os.path.join(_deleted_for(path), rel))
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    places.make(os.path.dirname(dest))
     fileops.move(path, dest)
     return dest
 
@@ -1273,7 +1297,7 @@ def relocate(path, target, private=False):
     if os.path.isfile(old_still):                  # its picture, if Sofa took one, goes along
         new_still = os.path.join(os.path.dirname(dest), "metadata", os.path.splitext(os.path.basename(dest))[0] + ".jpg")
         if not os.path.exists(new_still):
-            os.makedirs(os.path.dirname(new_still), exist_ok=True)
+            places.make(os.path.dirname(new_still))
             fileops.move(old_still, new_still)
     _tidy_after(src_dir)
     return "Moved to %s." % ("the Adult section" if kind == "adult" else where)
@@ -1302,7 +1326,7 @@ def relocate_show(folder, target, private=False):
         return "It's already there."
     if os.path.exists(dest):
         raise ValueError("There's already a folder called %s there." % name)
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    places.make(os.path.dirname(dest))
     fileops.move(folder, dest)
     if private:
         store.log_private("library", "Moved a series to %s" % where)

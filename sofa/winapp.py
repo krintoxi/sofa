@@ -104,13 +104,20 @@ def home_addresses():
 _direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))      # (never through a proxy Windows has set)
 
 
-def answering(timeout=2, on=None):
-    """Whether Sofa answers on its port (`on`: the one it was started with; settings may name the next one already)."""
+def health(timeout=2, on=None):
+    """What Sofa says of itself on its port (`on`: the one it was started with; settings may name the next one
+    already), or None when it doesn't answer."""
     try:
         with _direct.open("http://127.0.0.1:%d/healthz" % (on or port()), timeout=timeout) as r:
-            return r.status == 200
+            said = json.loads(r.read().decode("utf-8")) if r.status == 200 else None
+            return said if isinstance(said, dict) else None
     except Exception:
-        return False
+        return None
+
+
+def answering(timeout=2, on=None):
+    """Whether Sofa answers on its port."""
+    return health(timeout, on) is not None
 
 
 def log(message):
@@ -148,8 +155,8 @@ def open_append(path):
 def set_library(folder):
     """Right after the first install: the library's folders under `folder` (Shows, Movies, Music, ...), unless
     Sofa has settings already (an update, or a reinstall that kept data\\). True if they were set. Folders that can't be
-    made (a drive that's gone or full, a place Windows keeps closed) aren't written down: Sofa can't start without its
-    library's folders, so it keeps to its usual one, Entertainment in the person's own folder."""
+    made (a drive that's gone or full, a place Windows keeps closed) aren't written down: a new Sofa
+    would have no library, so it keeps to its usual one, Entertainment in the person's own folder."""
     if os.path.exists(os.path.join(DATA, "config.json")) or not folder:
         return False
     from . import config
@@ -165,14 +172,6 @@ def set_library(folder):
     config.load()
     config.update({k: os.path.join(folder, v) for k, v in names.items()})
     return True
-
-
-def missing_drive():
-    """The library's folder when the drive it's on isn't there (unplugged, or a network folder that's away), else None:
-    the server doesn't start without it."""
-    folder = os.path.expanduser(settings().get("shows") or "")
-    drive = os.path.splitdrive(folder)[0]
-    return os.path.dirname(folder) if drive and not os.path.isdir(drive + os.sep) else None
 
 
 def inbox_folder():
@@ -693,6 +692,7 @@ class TrayApp:
         self.seen = None                                       # the state at the last tick
         self.answered, self.unanswered = None, 0               # the server that answered last; looks in a row without one
         self.looked_after, self.look_now = None, threading.Event()       # a server just started is looked at straight away
+        self.library_away = self.library_told = False          # its drive isn't there (the server says so); said already
         self.network, self.network_told = None, set()          # home_network(), and the networks already told about
         self.addresses = home_addresses()                      # (looked at again with the network)
         self.started = time.time()
@@ -814,7 +814,10 @@ class TrayApp:
             self.answered, self.unanswered = None, 0
             return ASK_EVERY[0]
         settled = state in ("running", "silent")
-        ok = answering(timeout=10 if settled else 2, on=self.keeper.port)
+        said = health(timeout=10 if settled else 2, on=self.keeper.port)
+        ok = said is not None
+        if ok:
+            self.library_away = bool(said.get("library_away"))
         self.unanswered = 0 if ok or not settled else self.unanswered + 1
         self.answered = server if ok else None                # (that server: not one started again since)
         return ASK_EVERY[1] if settled else ASK_EVERY[0]
@@ -879,16 +882,18 @@ class TrayApp:
             self.network_told.clear()
             self.balloon("Phones and TVs can reach Sofa now", "On this network, open http://%s:%d on them."
                          % (self.addresses[0], self.port()))
+        if state == "running" and not self.welcome and self.library_away != self.library_told:
+            self.library_told = self.library_away              # (once each time it goes, not at every restart)
+            if self.library_away:
+                self.balloon("Sofa can't find your library", "All or part of it is somewhere Sofa can't get to: a drive that "
+                             "isn't connected, most likely. Sofa runs without it, and it comes back by itself. "
+                             "Which folder it is: Server, Overview.", warning=True)
         if state == "silent" and before != "silent":
             self.balloon("Sofa isn't answering", "It's still running, but hasn't answered for a few minutes. If it stays "
                          "that way, right-click the Sofa icon: Restart Sofa.", warning=True)
         if state == "failing" and before != "failing":
             self.open_when_ready = False
-            gone = missing_drive()
-            if gone:
-                self.balloon("Sofa can't find your library", "Its drive isn't connected, so Sofa can't start. Connect it, "
-                             "then right-click the Sofa icon: Start Sofa. The library: %s" % gone, warning=True)
-            elif len(self.keeper.stops) >= self.keeper.give_up[0]:
+            if len(self.keeper.stops) >= self.keeper.give_up[0]:
                 self.balloon("Sofa keeps stopping", "It stopped five times in two minutes, so it's left stopped. "
                              "Right-click the Sofa icon: Open the log, or Start Sofa.", warning=True)
             else:
