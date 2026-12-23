@@ -26,6 +26,7 @@ bouncing, and your best height is still there.
 - **Your best is a flag in the sky**, with your climb down the right side. A menu, how to play, records, options and a
   pause, as the other games have.
 - The Arcade's page shows the best height as the game does (it showed ten times as much).
+- **New card pictures** for Sky Hop, Shadow Heist, Micro Drifters and Ironmaw, as they look now.
 
 
 ## 1.1.134
