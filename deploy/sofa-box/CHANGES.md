@@ -28,6 +28,8 @@ GitHub builds the card and makes the release by itself.
 
 Stages, foes, records and how hard each blow hits are as they were.
 
+Our tests and game tools clean up after the browser they open: on a Mac, Chrome left an empty folder behind every time.
+
 
 ## 1.1.135
 
