@@ -4,18 +4,20 @@ built about it, so the game puts the parts together, colours them from what's wo
     blender -b --factory-startup -P tools/blender/wyrd_people.py -- OUT_DIR [name …]
     python3 tools/low3d-models.py OUT_DIR tools/blender/wyrd_people.json --into deploy/sofa-box/games/wyrd/index.html
 
-A part's colours are roles, not colours: the red says which (see ROLE; the game has the same list, BROLE).
+A part's colours are roles, not colours: the red says which (see ROLE; the game has the same list, in the same order: `wear` in buildBody).
 """
 import math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from model_kit import Model, Vector
 
-ROLE = ["cloth", "clothdark", "clothlight", "skin", "legs", "boots", "boottop", "belt", "metal", "bone", "bonedark"]
+ROLE = ["cloth", "clothdark", "clothlight", "skin", "legs", "boots", "boottop", "belt", "metal", "bone", "bonedark",
+        "lit", "hair", "hairdark", "white", "iris", "lip", "skindark", "helm", "helmdark", "trim", "plate", "platedark", "platelight"]
+LIT = {"lit": 127}                                                    # (its own light, whatever colour it's given)
 U = (0, 0, 1)
 
 
 def part(crease=52):
-    m = Model(crease=crease); m.joint("j", None, (0, 0, 0)); m.role = {r: m.colour(i << 16) for i, r in enumerate(ROLE)}; return m
+    m = Model(crease=crease); m.joint("j", None, (0, 0, 0)); m.role = {r: m.colour(i << 16, LIT.get(r, 0)) for i, r in enumerate(ROLE)}; return m
 
 
 def rings(m, rows, sides, col, turn=0.0, paint=None, tip=False, tail=False):
