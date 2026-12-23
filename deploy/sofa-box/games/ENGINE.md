@@ -346,7 +346,8 @@ for a "This box" screen. `Governor(ladder, rung, top, onChange)` keeps the frame
   vertices by their height (none at `y0`, most at `y1`), before it's stamped into the world; `mesh.facing(nx, ny, nz)`
   lights every face as if it faced one way, so a blade isn't bright on one side and black on the other. It's a second
   shader, used only while there's wind; the first is as cheap as it was. For the upper rungs. A still mesh's vertex
-  alpha says what each vertex is: 255 stands still, 254 is its own light (until `mesh.light`), 253 is kept for later,
+  alpha says what each vertex is: 255 stands still, 254 is its own light (until `mesh.light`),
+  253 (`Mesh.STONE`) is dressed stone to the deep look (paving over grass wears the sides' relief, not the turf's),
   252 (`Mesh.LAID`) is a shadow laid on the ground by `Kit.cast` and stands still, 251 and less give way. A renderer
   of ours that throws the shadows of what moves reads 252 as ground already in shadow.
 - `shadows(o)`, `caster(h, m)`, `shadowsDone()`: the shadows of what moves, thrown on the still world by the sun (the
@@ -564,7 +565,8 @@ car.step(dt, { steer, gas, brake, hand, nitro }, { ground: (x, z) => land.on(x, 
   where asked (edges collapsed where that changes the shape least: quadric error, the edges between colours and open
   edges held). Lit flat. WYRD's props and weapons come in this way.
 - *From our Blender scripts* (`tools/blender`: `model_kit.py` is what they share, `wyrd_creatures.py` makes WYRD's
-  creatures): bodies made of tubes and plates on joints, at their final size, with three things worked out while they
+  creatures, `wyrd_people.py` the parts its people are put together from, a part a joint, `wyrd_halls.py` the rocks and
+  growth its halls are furnished with; the last two carry roles for colours, which the page's `tint` fills in): bodies made of tubes and plates on joints, at their final size, with three things worked out while they
   are made so that they cost nothing to draw. A **shade** for each point (how much of the sky it sees past the rest of
   the body), an **angle** past which an edge stays sharp (gentler than that, the faces shade as one round surface), and
   **shapes**: the same points stood otherwise, by name (`idle0`, `walk0` … `walk3`, `wind`, `strike`, `hurt`, `dead`).
