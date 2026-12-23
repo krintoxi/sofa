@@ -19,7 +19,7 @@ GitHub builds the card and makes the release by itself.
   shakes at last (it was asked to before, and never did; Options turns it off).
 - **Back on the road sooner** after a fall, by about half a second, for everyone in the race.
 - **Your place jumps** when it changes, with an arrow for which way and a sound for one gained.
-- **Light on the road**, on boxes that can (a Pi 3 keeps the plain look; the box picks by how fast it draws). At night each
+- **Light on the road**, on boxes that can (the box picks by how fast it draws; a Pi 3 starts on the plain look). At night each
   car carries its own headlights, neon colours the ground under it, and brakes glow red. Rain dims the day and the wet
   road gives the lights back. At sundown the lamps are on. By day clouds drift over, and water and ice catch the light.
 - **Smoke and dust** are soft clouds now: grey from the tyres, gold from sand, white from snow.
