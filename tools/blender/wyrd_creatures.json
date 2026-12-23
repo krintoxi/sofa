@@ -3,5 +3,11 @@
   "bat": {"src": "bat.json"},
   "shroom": {"src": "shroom.json"},
   "eel": {"src": "eel.json"},
-  "jelly": {"src": "jelly.json"}
+  "jelly": {"src": "jelly.json"},
+  "eye": {"src": "eye.json"},
+  "orb": {"src": "orb.json"},
+  "drone": {"src": "drone.json"},
+  "salamander": {"src": "salamander.json"},
+  "grub": {"src": "grub.json"},
+  "worm": {"src": "worm.json"}
 }

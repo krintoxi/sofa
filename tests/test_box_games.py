@@ -3195,7 +3195,7 @@ for (const k in B) { const M = new L3.Model(B[k]), m = new L3.Mesh(8), f = new L
             self.assertLessEqual(m["tris"], 460, k)
             self.assertEqual([m["fine"], m["odd"]], [m["tris"] * 4, 0], k)
             self.assertLess(m["far"], 3.0, k)
-            self.assertGreaterEqual(m["low"], -0.05, k)
+            self.assertGreaterEqual(m["low"], -0.2 if k == "worm" else -0.05, k)   # (the worm comes up out of the ground)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_wyrds_rings_on_the_ground_face_the_eye(self):
