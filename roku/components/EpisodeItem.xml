@@ -7,10 +7,14 @@
   </interface>
   <script type="text/brightscript" uri="pkg:/components/EpisodeItem.brs" />
   <children>
-    <Rectangle width="400" height="225" color="0x1B2030FF" />
+    <Rectangle width="400" height="225" color="0x18181EFF" />
     <Poster id="thumb" width="400" height="225" loadDisplayMode="scaleToZoom" />
-    <Rectangle id="bar" translation="[0,219]" width="0" height="6" color="0xF4B740FF" visible="false" />
-    <Label id="seen" text="Watched" translation="[12,12]" font="font:SmallestSystemFont" color="0xF4B740FF" visible="false" />
-    <Label id="label" translation="[0,236]" width="400" height="60" wrap="true" maxLines="2" font="font:SmallestSystemFont" color="0xF5F1E8FF" />
+    <Rectangle id="track" translation="[0,215]" width="400" height="10" color="0x0D0D10FF" visible="false" />
+    <Rectangle id="bar" translation="[0,217]" width="0" height="8" color="0xFF2E88FF" visible="false" />
+    <!-- (on the background's colour: over a pale picture the word alone can't be read) -->
+    <Rectangle id="seen" width="148" height="46" color="0x0D0D10FF" visible="false">
+      <Label text="Watched" width="148" height="46" horizAlign="center" vertAlign="center" font="font:SmallestSystemFont" color="0xFF2E88FF" />
+    </Rectangle>
+    <Label id="label" translation="[0,234]" width="400" height="80" wrap="true" maxLines="2" font="font:SmallestSystemFont" color="0xF6F6F8FF" />
   </children>
 </component>

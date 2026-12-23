@@ -11,44 +11,45 @@
   <script type="text/brightscript" uri="pkg:/components/Logic.brs" />
   <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
   <children>
-    <Rectangle id="bg" width="1920" height="1080" color="0x0A0E1AFF" />
-    <Label id="brand" text="Sofa" translation="[96,44]" color="0xF4B740FF">
-      <Font role="font" uri="font:BoldSystemFontFile" size="56" />
-    </Label>
-    <Label id="status" translation="[96,1000]" width="1728" font="font:SmallSystemFont" color="0x9AA3B8FF" />
+    <Rectangle id="bg" width="1920" height="1080" color="0x0D0D10FF" />
+    <!-- Street, Sofa's own look: hot pink on near-black, and a deeper pink (DE1A72) under white words. Its word is a picture:
+         a Label can't slant. -->
+    <Poster id="brand" translation="[84,36]" width="260" height="84" uri="pkg:/images/word.png" />
 
     <Group id="findView" visible="false">
-      <Label text="Which Sofa?" translation="[96,170]" font="font:LargeSystemFont" color="0xF5F1E8FF" />
-      <Label id="findHint" translation="[96,240]" width="1500" wrap="true" font="font:MediumSystemFont" color="0x9AA3B8FF" />
-      <LabelList id="serverList" translation="[96,340]" itemSize="[1000,76]" numRows="7" color="0xF5F1E8FF"
-                 focusedColor="0x1A1405FF" focusBitmapBlendColor="0xF4B740FF" font="font:MediumSystemFont" focusedFont="font:MediumBoldSystemFont" />
+      <Label text="Which Sofa?" translation="[96,170]" font="font:LargeSystemFont" color="0xF6F6F8FF" />
+      <Label id="findHint" translation="[96,240]" width="1500" wrap="true" font="font:MediumSystemFont" color="0x9C9CA8FF" />
+      <LabelList id="serverList" translation="[96,340]" itemSize="[1000,76]" numRows="7" color="0xF6F6F8FF"
+                 focusedColor="0xFFFFFFFF" focusBitmapBlendColor="0xDE1A72FF" font="font:MediumSystemFont" focusedFont="font:MediumBoldSystemFont" />
     </Group>
 
     <Group id="pairView" visible="false">
-      <Label text="Sign in with your phone" translation="[96,170]" font="font:LargeSystemFont" color="0xF5F1E8FF" />
-      <Label id="pairCode" translation="[96,290]" color="0xF4B740FF">
-        <Font role="font" uri="font:BoldSystemFontFile" size="160" />
-      </Label>
-      <Label id="pairHint" translation="[96,520]" width="1500" wrap="true" font="font:MediumSystemFont" color="0xF5F1E8FF" />
+      <Label text="Sign in with your phone" translation="[96,170]" font="font:LargeSystemFont" color="0xF6F6F8FF" />
+      <!-- (its size is set in init(): a Font node's uri takes only a font file of the channel's own) -->
+      <Label id="pairCode" translation="[96,290]" font="font:LargeBoldSystemFont" color="0xFF2E88FF" />
+      <Label id="pairHint" translation="[96,520]" width="1500" wrap="true" font="font:MediumSystemFont" color="0xF6F6F8FF" />
       <Poster id="pairQr" translation="[1404,200]" width="420" height="420" loadDisplayMode="scaleToFit" visible="false" />
     </Group>
 
     <Group id="homeView" visible="false">
-      <RowList id="rows" translation="[96,140]" itemComponentName="PosterItem" numRows="2" itemSize="[1728,480]"
-               rowItemSize="[[240,420]]" rowItemSpacing="[[28,0]]" itemSpacing="[0,40]" showRowLabel="[true]"
-               rowLabelColor="0xF5F1E8FF" rowLabelFont="font:MediumBoldSystemFont" rowFocusAnimationStyle="floatingFocus"
-               focusBitmapBlendColor="0xF4B740FF" />
+      <RowList id="rows" translation="[96,140]" itemComponentName="PosterItem" numRows="2" itemSize="[1728,500]"
+               rowItemSize="[[240,442]]" rowItemSpacing="[[28,0]]" itemSpacing="[0,30]" showRowLabel="[true]" rowLabelOffset="[[0,14]]"
+               rowLabelColor="0xF6F6F8FF" rowLabelFont="font:MediumBoldSystemFont" rowFocusAnimationStyle="floatingFocus"
+               focusBitmapBlendColor="0xFF2E88FF" />
     </Group>
 
     <Group id="showView" visible="false">
-      <Label id="showTitle" translation="[96,140]" width="1728" font="font:LargeSystemFont" color="0xF5F1E8FF" />
-      <RowList id="episodes" translation="[96,230]" itemComponentName="EpisodeItem" numRows="2" itemSize="[1728,360]"
-               rowItemSize="[[400,300]]" rowItemSpacing="[[28,0]]" itemSpacing="[0,40]" showRowLabel="[true]"
-               rowLabelColor="0xF5F1E8FF" rowLabelFont="font:MediumBoldSystemFont" rowFocusAnimationStyle="floatingFocus"
-               focusBitmapBlendColor="0xF4B740FF" />
+      <Label id="showTitle" translation="[96,140]" width="1728" font="font:LargeSystemFont" color="0xF6F6F8FF" />
+      <RowList id="episodes" translation="[96,230]" itemComponentName="EpisodeItem" numRows="2" itemSize="[1728,372]"
+               rowItemSize="[[400,314]]" rowItemSpacing="[[28,0]]" itemSpacing="[0,30]" showRowLabel="[true]" rowLabelOffset="[[0,14]]"
+               rowLabelColor="0xF6F6F8FF" rowLabelFont="font:MediumBoldSystemFont" rowFocusAnimationStyle="floatingFocus"
+               focusBitmapBlendColor="0xFF2E88FF" />
     </Group>
 
     <Video id="video" width="1920" height="1080" visible="false" />
+    <!-- What Sofa says, at the top: the rows reach the bottom of the screen, and the player covers what's under it. -->
+    <Label id="status" translation="[420,36]" width="1404" height="88" horizAlign="right" vertAlign="center" wrap="true" maxLines="2"
+           font="font:SmallSystemFont" color="0x9C9CA8FF" />
     <!-- Waiting on Sofa: shown over everything, so a wait never looks like nothing happening. -->
     <BusySpinner id="spinner" translation="[912,492]" visible="false" />
     <Timer id="pollTimer" repeat="true" duration="2" />

@@ -56,6 +56,16 @@ class Roku:
                 return e.code, None
 
 
+class Fonts(unittest.TestCase):
+    def test_a_font_node_names_a_file(self):
+        """A Font node's uri takes a font file in the channel. Given one of Roku's own fonts by name, the words aren't drawn."""
+        for name in sorted(os.listdir(os.path.join(ROKU, "components"))):
+            if name.endswith(".xml"):
+                with open(os.path.join(ROKU, "components", name), encoding="utf-8") as f:
+                    for uri in re.findall(r'<Font\b[^>]*\buri="([^"]*)"', f.read()):
+                        self.assertTrue(uri.startswith("pkg:/"), "%s: %s" % (name, uri))
+
+
 def esc(text):
     """roUrlTransfer.Escape: everything but letters, digits and -_.~ escaped."""
     return urllib.parse.quote(text, safe="-_.~")
