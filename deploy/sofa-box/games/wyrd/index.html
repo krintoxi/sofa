@@ -1898,7 +1898,8 @@ const xpNeed = L => Math.round(40 * Math.pow(L, 1.55));
 let G = null, H = null;
 function hero() {
   return { x: 0, z: 0, y: 0, yaw: PI, r: 0.45, hp: S.hpMax, focus: 60, act: null, at: 0, dur: 0, cdX: 0, cdY: 0, cdB: 0, cdD: 0, inv: 0, hurtT: 0, heal: 0,
-    buff: { might: 0, haste: 0, guard: 0, focus: 0, cry: 0 }, swing: 0, walkT: 0, moving: 0, aimX: 0, aimZ: 0, target: null, hit: false, dead: false, gather: null, vx: 0, vz: 0, flash: 0 };
+    buff: { might: 0, haste: 0, guard: 0, focus: 0, cry: 0 }, swing: 0, walkT: 0, moving: 0, aimX: 0, aimZ: 0, target: null, hit: false, dead: false, gather: null, vx: 0, vz: 0, flash: 0,
+    want: "", wantT: 0, combo: 0, comboT: 0, stop: 0, pace: 0, dir: 0, back: false, lunge: 0 };
 }
 function spawnFoe(key, x, z, lvl, elite, boss) {
   const B = boss ? BOSSES[key] : null, def = B || FOES[key], k = elite ? 2.8 : 1, L = lvl;
@@ -1980,6 +1981,17 @@ function nearNode() {                                // what A would work, in re
   for (let i = 0; i < nodes.length; i++) { const nd = nodes[i]; if (!nd.on || nd.hidden) continue; const dx = nd.x - hx, dz = nd.z - hz, d = dx * dx + dz * dz; if (d < bd) { best = nd; bd = d; } }
   return best;
 }
+const HEAVY = 1.35, ASK = 0.3;                       // (the third blow's time and weight; how long a press asked for too soon is kept, seconds)
+function ask(b) { H.want = b; H.wantT = ASK; }
+// past its blow, a swing or a skill can be broken into something else
+function breaks() { return !H.dead && H.act && H.act !== "walk" && H.act !== "roll" && H.hit && H.at > H.dur * 0.62; }
+// what was asked for while the delver was busy, the moment it can be done
+function asked(dt) {
+  if (!H.want) return; H.wantT -= dt;
+  const b = H.want; if (H.wantT <= 0) { H.want = ""; return; }
+  if (b === "b") { if (dodge()) H.want = ""; }
+  else if (canAct() || (b !== "a" && breaks())) { H.want = ""; if (b === "a") startAttack(); else skill(b); }
+}
 function canAct() { return !H.dead && (!H.act || H.act === "walk") && !H.gather; }
 function toggleRide() {
   const c = D.kin.ride && kinOf(D.kin.ride);
@@ -1995,7 +2007,11 @@ function startAttack() {
   H.target = t;
   if (t) { H.yaw = Math.atan2(t.x - H.x, t.z - H.z); H.aimX = t.x; H.aimZ = t.z; }
   else { H.aimX = H.x + Math.sin(H.yaw) * 10; H.aimZ = H.z + Math.cos(H.yaw) * 10; }
-  H.act = "atk"; H.at = 0; H.dur = K.t / haste; H.hit = false; H.swing = (H.swing + 1) % 2;
+  // three in a row: one way, back the other, and a heavy one down (each as much for its time as the others)
+  const melee = !ranged; H.combo = melee && H.comboT > 0 ? (H.combo + 1) % 3 : 0; H.comboT = 0;
+  H.act = "atk"; H.at = 0; H.dur = K.t / haste * (H.combo === 2 ? HEAVY : 1); H.hit = false; H.swing = (H.swing + 1) % 2; H.stop = 0;
+  // a step in, to what's just out of reach
+  H.lunge = 0; if (melee && t) { const gap = Math.sqrt(dist2(t.x, t.z, H.x, H.z)) - t.r - K.reach * 0.62; if (gap > 0) H.lunge = Math.min(gap, 2.2) / (H.dur * 0.45); }
   sfx(S.kind === "bow" ? "draw" : S.kind === "staff" ? "cast" : "swing");
 }
 function heroDamage(mult, crit) {
@@ -2004,7 +2020,7 @@ function heroDamage(mult, crit) {
   if (c) d *= 1.75;
   return [Math.max(1, Math.round(d)), c];
 }
-const HIT = [0, false];
+const HIT = [0, false], BLOW = { knock: 4, stagger: 0.32 };
 function hitFoe(f, mult, kx, kz, o) {
   if (f.st === "dead") return;
   const [d, c] = heroDamage(mult);
@@ -2017,10 +2033,16 @@ function hitFoe(f, mult, kx, kz, o) {
   H.focus = Math.min(100, H.focus + (c ? 7 : 5));
   const lch = stat("leech"); if (lch) H.hp = Math.min(S.hpMax, H.hp + d * lch / 100);
   if (f.st === "idle" || f.st === "home") { f.st = "chase"; f.t = 0; }
-  sfx(c ? "crit" : "hit"); G.shake = Math.max(G.shake, c ? 0.18 : 0.08);
+  // it lands: the blow and what it hits hang a moment, the eye is knocked along with it, and a heavy one breaks a stride
+  const melee = H.act === "atk" ? S.kind === "blade" || S.kind === "axe" : H.act !== null && H.act !== "roll" && H.act !== "walk", hang = !melee ? 0 : c || o && o.stagger ? 0.085 : 0.045;
+  if (hang) { H.stop = Math.max(H.stop, hang); f.stop = hang; kick(f.x - H.x, f.z - H.z, c ? 0.16 : 0.08); }
+  f.jolt = 0.16; if (o && o.stagger && !f.boss && !f.elite) f.stun = Math.max(f.stun, o.stagger);
+  sfx(c ? "crit" : "hit"); G.shake = Math.max(G.shake, c ? 0.14 : 0.04);
   burst(f.x, f.y + 0.9 * f.size + (f.fly || 0), f.z, c ? 14 : 8, c ? 0xff8ab8 : 0xfff0d8, 4);
   if (f.hp <= 0) killFoe(f);
 }
+const KICK = [0, 0];                                 // (the eye, knocked along by a blow: springs back in update)
+function kick(dx, dz, k) { if (CALM) return; const l = Math.sqrt(dx * dx + dz * dz) || 1; KICK[0] += dx / l * k; KICK[1] += dz / l * k; }
 // a melee swing's reach: every foe within r and the arc either side of where it faces
 function swingHits(r, arc, mult, o) {
   let n = 0;
@@ -2039,7 +2061,7 @@ function shoot(x, z, yaw, o) {                       // something flying: an arr
 }
 function skill(which) {
   const K = KINDS[S.kind], sk = K[which], cd = which === "x" ? H.cdX : H.cdY;
-  if (!canAct() || cd > 0) { if (cd > 0) sfx("no"); return; }
+  if (!canAct() && !breaks() || cd > 0) { if (cd > 0) sfx("no"); return; }
   H.ride = false;
   if (H.focus < sk.cost) { toast("Not enough focus", PINK); sfx("no"); return; }
   H.focus -= sk.cost; if (which === "x") H.cdX = sk.cd; else H.cdY = sk.cd;
@@ -2062,12 +2084,14 @@ function skill(which) {
   }
 }
 function dodge() {
-  if (H.dead || H.cdB > 0 || H.act === "roll") return;
-  if (H.act && H.act !== "walk" && H.at < H.dur * 0.35) { /* a roll cancels the start of a swing */ }
-  else if (H.act && H.act !== "walk") return;
-  const mv = moveInput(); if (mv[0] || mv[1]) H.yaw = Math.atan2(mv[0], mv[1]);
-  H.act = "roll"; H.at = 0; H.dur = 0.4; H.inv = 0.42; H.cdB = 0.55; H.gather = null; H.ride = false; sfx("roll");
+  if (H.dead || H.cdB > 0 || H.act === "roll") return false;
+  if (H.act && H.act !== "walk" && H.act !== "atk" && !breaks()) return false;   // (out of any swing, at any moment; out of a skill once it has struck)
+  // the way the stick or the keys say: a roll. Standing still, a quick hop back from what's faced, eyes on it
+  const mv = moveInput(), go = mv[0] || mv[1]; H.back = !go; H.dir = go ? Math.atan2(mv[0], mv[1]) : H.yaw + PI; if (go) H.yaw = H.dir;
+  H.act = "roll"; H.at = 0; H.dur = go ? 0.42 : 0.3; H.inv = 0.42; H.cdB = 0.55; H.stop = 0; H.combo = 0; H.comboT = 0; H.gather = null; H.ride = false; sfx("roll"); puff(H.x, H.z);
+  return true;
 }
+function puff(x, z) { burst(x, W.h(x, z) + 0.15, z, 6, W.kind === "town" ? 0xc8b890 : 0x8a8078, 1.6); }
 function drink() {
   if (H.dead || H.cdD > 0) return;
   if (D.draughts <= 0) { toast("No draughts left: the herbalist brews them", PINK); sfx("no"); return; }
@@ -2101,6 +2125,7 @@ function updateHero(dt) {
   H.focus = Math.min(100, H.focus + (s.regen + (H.buff.focus > 0 ? 10 : 0)) * dt);
   if (W.kind === "town" && H.x * H.x + H.z * H.z < 3600) { H.hp = Math.min(S.hpMax, H.hp + S.hpMax * 0.2 * dt); H.focus = Math.min(100, H.focus + 20 * dt); }
   if (H.dead) { H.at += dt; return; }
+  asked(dt); H.comboT = Math.max(0, H.comboT - dt);
   const mv = moveInput();
   if (H.deed) { const d = H.deed; d.t += dt;
     if (d.t >= d.dur || mv[0] || mv[1] || H.act && H.act !== "walk" || H.ride) H.deed = null;
@@ -2119,19 +2144,26 @@ function updateHero(dt) {
   } else if (!H.act || H.act === "walk") {
     if (mv[0] || mv[1]) { const want = Math.atan2(mv[0], mv[1]); TROD[0] = want; TROD[1] = G.t; H.yaw += wrap(want - H.yaw) * Math.min(1, dt * 14); speed = s.speed * Math.min(1, Math.sqrt(mv[0] * mv[0] + mv[1] * mv[1]) * 1.25) * (H.ride ? kinOf(D.kin.ride).speed : 1); H.act = "walk"; }
     else H.act = null;
-    if (speed) { H.x += Math.sin(H.yaw) * speed * dt; H.z += Math.cos(H.yaw) * speed * dt; H.walkT += dt * speed / 1.9; }
-  } else {
-    H.at += dt;
+    // into a run in a tenth of a second, and out of it as soon: no jerk either way (an order to walk somewhere stops where it says)
+    H.pace += (speed - H.pace) * Math.min(1, dt * (speed ? 16 : 20)); if (!speed && (H.pace < 0.4 || E.demo || AI.on || GO.way.length || GO.thing)) H.pace = 0;
+    if (H.pace) { H.x += Math.sin(H.yaw) * H.pace * dt; H.z += Math.cos(H.yaw) * H.pace * dt; H.walkT += dt * H.pace / 1.9; }
+  } else if (H.stop > 0) H.stop -= dt;               // (hanging on the blow)
+  else {
+    H.at += dt; H.pace = 0;
     const K = KINDS[s.kind], a = H.act, p = H.at / H.dur;
     if (a === "atk") {
-      if (mv[0] || mv[1]) { const want = Math.atan2(mv[0], mv[1]); if (!H.target) H.yaw += wrap(want - H.yaw) * Math.min(1, dt * 6); }
+      if (H.lunge && p < 0.45) { H.x += Math.sin(H.yaw) * H.lunge * dt; H.z += Math.cos(H.yaw) * H.lunge * dt; }
+      if (mv[0] || mv[1]) { const want = Math.atan2(mv[0], mv[1]); if (!H.target) H.yaw += wrap(want - H.yaw) * Math.min(1, dt * 6);   // (a swing doesn't root the feet)
+        const v = s.speed * (H.hit ? 0.6 : s.kind === "bow" || s.kind === "staff" ? 0.5 : 0.3); H.x += mv[0] * v * dt; H.z += mv[1] * v * dt;
+        if (H.hit && p > 0.72 && !input.held("a") && !E.demo && !AI.on) { H.at = H.dur; H.pace = v; } }                           // (and moving off ends it early)
       if (!H.hit && p >= (s.kind === "bow" ? 0.6 : 0.45)) {
         H.hit = true;
         if (s.kind === "bow") shoot(H.x + Math.sin(H.yaw) * 0.6, H.z + Math.cos(H.yaw) * 0.6, H.target ? Math.atan2(H.target.x - H.x, H.target.z - H.z) : H.yaw, { speed: 30, from: "hero", kind: "arrow", mult: K.k, life: 0.7 });
         else if (s.kind === "staff") shoot(H.x + Math.sin(H.yaw) * 0.8, H.z + Math.cos(H.yaw) * 0.8, H.target ? Math.atan2(H.target.x - H.x, H.target.z - H.z) : H.yaw, { speed: 19, from: "hero", kind: "fire", mult: K.k, life: 0.85, splash: 1.8 });
+        else if (H.combo === 2) { if (swingHits(K.reach * 1.12, K.arc, K.k * HEAVY, BLOW)) G.rings.push({ x: H.x + Math.sin(H.yaw) * 1.4, z: H.z + Math.cos(H.yaw) * 1.4, r: 0.4, grow: 4.5, life: 0.22, col: BONE }); }
         else swingHits(K.reach, K.arc, K.k, null);
       }
-    } else if (a === "roll") { const v = 11 * (1 - p * 0.6); H.x += Math.sin(H.yaw) * v * dt; H.z += Math.cos(H.yaw) * v * dt; }
+    } else if (a === "roll") { const v = (H.back ? 10.5 : 12.5) * (1 - p * p * 0.75); H.x += Math.sin(H.dir) * v * dt; H.z += Math.cos(H.dir) * v * dt; if (!H.back) H.pace = s.speed; }
     else if (a === "Whirl") { H.yaw += dt * 20; if (!H.hit && p > 0.3) { H.hit = true; swingHits(3.2, TAU, 1.7, { knock: 3 }); G.rings.push({ x: H.x, z: H.z, r: 0.6, grow: 6, life: 0.3, col: 0xefe6d2 }); } }
     else if (a === "Lunge") { const v = 18; H.x += Math.sin(H.yaw) * v * dt; H.z += Math.cos(H.yaw) * v * dt;
       for (const f of G.foes) if (f.st !== "dead" && f.st !== "sleep" && !f.lunged && dist2(f.x, f.z, H.x, H.z) < (1.6 + f.r) * (1.6 + f.r)) { f.lunged = 1; hitFoe(f, 1.9, Math.sin(H.yaw), Math.cos(H.yaw), { knock: 3 }); }
@@ -2141,7 +2173,7 @@ function updateHero(dt) {
     else if (a === "Frost Ring") { if (!H.hit && p > 0.4) { H.hit = true; G.rings.push({ x: H.x, z: H.z, r: 0.6, grow: 13, life: 0.4, col: 0x9ad8ff });
       for (const f of G.foes) if (f.st !== "dead" && f.st !== "sleep" && dist2(f.x, f.z, H.x, H.z) < 30) hitFoe(f, 1.4, f.x - H.x, f.z - H.z, { slow: 3.5, knock: 1 }); } }
     if (H.at >= H.dur) {
-      H.act = null;
+      H.act = null; if (a === "atk") H.comboT = 0.45; else if (a === "roll") { puff(H.x, H.z); if (!(mv[0] || mv[1])) H.pace = 0; }
       if (a === "atk" && (E.demo || AI.on ? AI.attack : input.held("a")) && !nearNode()) startAttack();   // (held: it goes on swinging)
     }
   }
@@ -2468,7 +2500,9 @@ function updateFoes(dt) {
   const hx = H.x, hz = H.z;
   for (let i = 0; i < G.foes.length; i++) {
     const f = G.foes[i];
-    f.flash = Math.max(0, f.flash - dt); f.walkT += dt;
+    f.flash = Math.max(0, f.flash - dt); if (f.jolt > 0) f.jolt -= dt;
+    if (f.stop > 0 && f.st !== "dead") { f.stop -= dt; continue; }
+    f.walkT += dt;
     if (f.st === "dead") { f.dieT += dt; continue; }
     if (f.st === "sleep") { if (dist2(f.x, f.z, hx, hz) < 13 * 13 && !H.dead) wakeBoss(f); continue; }
     const dx = hx - f.x, dz = hz - f.z, d = Math.sqrt(dx * dx + dz * dz), def = f.def;
@@ -3145,8 +3179,8 @@ function heroPose() {
   if (H.dead) return H.at < 0.35 ? "fall0" : "fall1";
   { const g = workOf(); if (g) return workPose(g); }
   const a = H.act, p = H.dur ? H.at / H.dur : 0;
-  if (a === "atk") { const set = ATTACK[S.kind]; return set[p < 0.4 ? 0 : p < 0.75 ? 1 : 2]; }
-  if (a === "roll") return "roll";
+  if (a === "atk") { const k = p < 0.32 ? 0 : p < 0.7 ? 1 : 2, blade = S.kind === "blade"; return H.combo === 2 && blade ? ATTACK.axe[k] : ATTACK[S.kind][H.combo === 1 && blade ? 2 - k : k]; }
+  if (a === "roll") return H.back ? "swing2" : "roll";
   if (a === "Whirl") return "spin";
   if (a === "Lunge") return "swing1";
   if (a === "Cleave") return p < 0.4 ? "chop0" : "chop1";
@@ -3236,7 +3270,8 @@ function updateCam(dt) {
   CAM.follow(cam, H.x, H.y, H.z, dt || 0.016, W.h);
   if (SHOW && !SHOW.game) { const d = SHOW.dist || 4, a = SHOW.az || 0, e = SHOW.el == null ? 0.25 : SHOW.el; cam.tx = H.x + (SHOW.ox || 0); cam.ty = H.y + (SHOW.h == null ? 1.05 : SHOW.h); cam.tz = H.z;
     cam.x = cam.tx + Math.sin(a) * Math.cos(e) * d; cam.y = cam.ty + Math.sin(e) * d; cam.z = cam.tz + Math.cos(a) * Math.cos(e) * d; cam.fov = SHOW.fov || 0.5; cam.roll = 0; return; }
-  if (j) { cam.x += (Math.random() - 0.5) * j; cam.y += (Math.random() - 0.5) * j; }
+  if (j) { const q = G.t * 38; cam.x += Math.sin(q) * j * 0.5; cam.y += Math.sin(q * 1.31 + 1) * j * 0.5; }   // (a shudder that goes to and fro, not a jump each frame)
+  if (KICK[0] || KICK[1]) { cam.x += KICK[0]; cam.tx += KICK[0]; cam.z += KICK[1]; cam.tz += KICK[1]; }
 }
 // is the delver behind a tree's crown or a house, as the eye sees it? (the eye looks from the south and above: a crown hides what stands north of its trunk,
 // a house what stands close behind its back wall)
@@ -3263,6 +3298,14 @@ function hiddenFrom(ex, ey, ez, near) {
   for (let i = 0; i < nodes.length; i++) { const nd = nodes[i]; if (nd.kind !== "tree" || !nd.on) continue; const ax = nd.x - hx, az = nd.z - hz, along = ax * ux + az * uz; if (along < 0.4 || along > Math.min(8, reach)) continue;
     const sz = nd.s, across = Math.abs(ax * uz - az * ux); if (1 + along * slope < 7.3 * sz && across < 1.9 * sz - along * 0.12) return true; }
   return false;
+}
+// where the delver stands and how: a roll goes right over, about the middle; a hop back leaves the ground a little
+function heroMat(M, up) {
+  if (H.act !== "roll" || H.dead) return matOf(M, H.x, H.y + up, H.z, H.yaw, 1);
+  const p = clamp(H.at / H.dur, 0, 1);
+  if (H.back) return matOf(M, H.x, H.y + up + Math.sin(p * PI) * 0.35, H.z, H.yaw, 1);
+  const a = p * (2 - p) * TAU, c = 0.62, s = Math.sin(a) * c;
+  return M4.model(M, H.x - Math.sin(H.yaw) * s, H.y + up + c - Math.cos(a) * c + Math.sin(p * PI) * 0.12, H.z - Math.cos(H.yaw) * s, H.yaw, a, 0, 1), M;
 }
 function matOf(M, x, y, z, yaw, s, sy) { M4.model(M, x, y, z, yaw, 0, 0, s); if (sy && sy !== 1) { M[4] *= sy; M[5] *= sy; M[6] *= sy; } return M; }
 function drawGL(now) {
@@ -3314,6 +3357,7 @@ function movers(g3, t, cast, fn) {
       if (f.st === "dead") { sy = Math.max(0.15, 1 - f.dieT * 1.5); }
       if (def.act === "swoop" || def.model === "bat") sy *= 1 + Math.sin(t * 18 + i) * 0.15;
       if (def.model && f.boss) s = f.size;
+      if (f.jolt > 0 && f.st !== "dead") sy *= 1 - f.jolt * 1.4;
     } else h = poseOf(b, foePose(f));
     if (!h) continue;
     const fl = f.flash > 0 ? 2.4 : 1, cold = f.slow > 0 ? 0.75 : 1;
@@ -3330,8 +3374,8 @@ function movers(g3, t, cast, fn) {
     if (near(q.x, py + 0.5, q.z, 1.5)) fn(b.h.idle0, matOf(MAT, q.x, py, q.z, q.yaw, c.size, 1 + (q.mv ? Math.sin(t * 13) * 0.07 : Math.sin(t * 2) * 0.03)), 1, 1, 1, 0.06, 0.6); }
   for (let i = 0; i < w.nodes.length; i++) { const nd = w.nodes[i]; if (nd.kind === "fire" && nd.on && near(nd.x, nd.y + 0.5, nd.z, 1.5)) fn(fireLogs().h.idle0, matOf(MAT, nd.x, nd.y, nd.z, nd.x * 3, 1), 1, 1, 1, 0, 0.2); }
   const hm = !blink && !pendingWorld ? heroMoves(hb, hp) || poseOf(hb, hp, sway, true) : null;
-  if (hm && !cast && hidden()) fn(hm, matOf(MAT, H.x, H.y + rideY, H.z, H.yaw, 1), 0.35, 1.5, 0.8, 0.85, 0, true);   // (seen through what's in front, in the box's green)
-  else if (hm) fn(hm, matOf(MAT, H.x, H.y + rideY, H.z, H.yaw, 1), H.hurtT > 0 ? 2 : 1, H.hurtT > 0 ? 0.8 : 1, H.hurtT > 0 ? 0.8 : 1, 0, 0.45);
+  if (hm && !cast && hidden()) fn(hm, heroMat(MAT, rideY), 0.35, 1.5, 0.8, 0.85, 0, true);   // (seen through what's in front, in the box's green)
+  else if (hm) fn(hm, heroMat(MAT, rideY), H.hurtT > 0 ? 2 : 1, H.hurtT > 0 ? 0.8 : 1, H.hurtT > 0 ? 0.8 : 1, 0, 0.45);
 }
 // ---- the see-through things: shadows, warnings, rings, swings, what flies, what lies on the ground, the gate's light
 const SX = new Float32Array(3);
@@ -3357,6 +3401,26 @@ function fxQuad(m, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, rC, gC, bC, a
   if (m.n + 6 > m.cap) return; const S_ = m.s;
   S_[0] = ax; S_[1] = ay; S_[2] = az; m.v(rC, gC, bC, a, add); S_[0] = bx; S_[1] = by; S_[2] = bz; m.v(rC, gC, bC, a, add); S_[0] = cx; S_[1] = cy; S_[2] = cz; m.v(rC, gC, bC, a, add);
   S_[0] = ax; S_[1] = ay; S_[2] = az; m.v(rC, gC, bC, a, add); S_[0] = cx; S_[1] = cy; S_[2] = cz; m.v(rC, gC, bC, a, add); S_[0] = dx; S_[1] = dy; S_[2] = dz; m.v(rC, gC, bC, a, add);
+}
+// a swing's crescent. way: 0 across from the right, 1 back from the left, 2 and 3 down from above; q: how far through it
+// the edge has come; a: how much of it is left
+const SL = new Float32Array(3), SLV = [0, 1, 2, 0, 2, 3];
+function slashAt(way, yaw, ang, r) {                 // a point of it, from its middle
+  if (way >= 2) { const f = Math.cos(ang) * r, sx = Math.cos(yaw) * 0.16, sz = -Math.sin(yaw) * 0.16; SL[0] = Math.sin(yaw) * f + sx; SL[1] = Math.sin(ang) * r; SL[2] = Math.cos(yaw) * f + sz; }
+  else { SL[0] = Math.sin(yaw + ang) * r; SL[1] = (way ? -1 : 1) * ang * 0.22; SL[2] = Math.cos(yaw + ang) * r; }
+}
+function fxSlash(m, x, y, z, yaw, way, arc, reach, q, a) {
+  const n = 14, S_ = m.s, down = way >= 2, from = down ? 1.9 : way === 1 ? -arc / 2 - 0.2 : arc / 2 + 0.2, to = down ? -0.55 : -from;
+  for (let k = 0; k < n && m.n + 12 <= m.cap; k++) {
+    const p0 = k / n, p1 = (k + 1) / n, a0 = from + (to - from) * q * p0, a1 = from + (to - from) * q * p1;
+    const w0 = 0.06 + 0.4 * p0 * p0, w1 = 0.06 + 0.4 * p1 * p1, l0 = 215 * p0 * p0 * a | 0, l1 = 215 * p1 * p1 * a | 0;
+    slashAt(way, yaw, a0, reach); const ax = x + SL[0], ay = y + SL[1], az = z + SL[2]; slashAt(way, yaw, a1, reach); const bx = x + SL[0], by = y + SL[1], bz = z + SL[2];
+    slashAt(way, yaw, a1, reach * (1 - w1)); const cx = x + SL[0], cy = y + SL[1], cz = z + SL[2]; slashAt(way, yaw, a0, reach * (1 - w0)); const dx = x + SL[0], dy = y + SL[1], dz = z + SL[2];
+    // (both ways round: it's seen from either side)
+    for (let sd = 0; sd < 2; sd++) for (let c = 0; c < 6; c++) { const v = SLV[sd ? 5 - c : c];
+      if (v === 0) { S_[0] = ax; S_[1] = ay; S_[2] = az; m.v(255, 246, 226, l0, 127); } else if (v === 1) { S_[0] = bx; S_[1] = by; S_[2] = bz; m.v(255, 246, 226, l1, 127); }
+      else if (v === 2) { S_[0] = cx; S_[1] = cy; S_[2] = cz; m.v(255, 190, 120, l1 >> 3, 127); } else { S_[0] = dx; S_[1] = dy; S_[2] = dz; m.v(255, 190, 120, l0 >> 3, 127); } }
+  }
 }
 // a column of light over a drop: two soft planes crossed, bright down the middle and at the foot, gone at the edges and
 // the top; the foot w0 wide each side, a third of the way up still well lit and narrower (36 vertices, none unlit)
@@ -3415,9 +3479,10 @@ function fxWorld(m, t) {
   }
   for (const g of G.rings) { const p = g.t / g.life, r = g.r + g.grow * p; col3(g.col); fxRing(m, g.x, gy(g.x, g.z) + 0.1, g.z, Math.max(0, r - 0.35), r, cR, cG, cB, (1 - p) * 220 | 0, 127, 24); }
   for (const tr of G.traps) fxRing(m, tr.x, gy(tr.x, tr.z) + 0.05, tr.z, 1.1, 1.3, 57, 255, 136, tr.armed > 0 ? 90 : 170 + (Math.sin(t * 8) * 60 | 0), 127, 14);
-  // a melee swing: a ribbon of light round the delver
-  if (H.act === "atk" && (S.kind === "blade" || S.kind === "axe")) { const p = H.at / H.dur; if (p > 0.35 && p < 0.8) { const K = KINDS[S.kind], q = (p - 0.35) / 0.45, a0 = H.yaw - K.arc / 2, a1 = a0 + K.arc * q;
-    fxRing(m, H.x, H.y + 1.0, H.z, K.reach * 0.55, K.reach, 239, 230, 210, (1 - q) * 160 + 40 | 0, 127, 10, a0, a1); } }
+  // a melee swing: a crescent of light behind the blade, thin and faint where it began, wide and bright where it is; the
+  // second comes back the other way, the third comes down from over the head
+  if (H.act === "atk" && (S.kind === "blade" || S.kind === "axe")) { const p = H.at / H.dur; if (p > 0.3 && p < 0.85) { const K = KINDS[S.kind];
+    fxSlash(m, H.x, H.y + 1.02, H.z, H.yaw, S.kind === "axe" ? 3 : H.combo, K.arc, K.reach * (H.combo === 2 ? 1.12 : 1), clamp((p - 0.3) / 0.24, 0, 1), clamp((0.85 - p) / 0.3, 0, 1)); } }
   if (H.act === "Whirl") fxRing(m, H.x, H.y + 0.9, H.z, 1.6, 3.2, 239, 230, 210, 120, 127, 24);
   // what flies
   for (const s of G.shots) {
@@ -3905,7 +3970,7 @@ const pointer = new L3.Pointer({ on: onPoint, ok: pointOk, touch: true, hover: (
 
 // ---------------------------------------------------------------- the controller and the keys
 const KEYS = { ArrowUp: "aU", ArrowDown: "aD", ArrowLeft: "aL", ArrowRight: "aR", w: "up", s: "down", a: "left", d: "right", W: "up", S: "down", A: "left", D: "right",
-  Enter: "a", j: "a", J: "a", e: "a", E: "a", " ": "b", k: "x", K: "x", l: "y", L: "y", q: "rb", Q: "rb", f: "lb", F: "lb", r: "lt", R: "lt", i: "select", I: "select", Tab: "select",
+  Enter: "a", j: "a", J: "a", e: "a", E: "a", " ": "space", k: "x", K: "x", l: "y", L: "y", q: "rb", Q: "rb", f: "lb", F: "lb", r: "lt", R: "lt", i: "select", I: "select", Tab: "select",
   Escape: "back", Backspace: "back", BrowserBack: "back", GoBack: "back", p: "start", P: "start", z: "camL", Z: "camL", c: "camR", C: "camR", v: "view", V: "view" };
 const input = new L3.Input({ keys: KEYS, on: onButton, top: () => menu.top(), connected: hints });
 const kb = b => "<kbd>" + esc(keyLabel(b)) + "</kbd>";
@@ -3914,6 +3979,7 @@ const ARROWS = { aU: "up", aD: "down", aL: "left", aR: "right" };
 function onButton(b, how) {
   if (E.demo) return;
   used();
+  if (b === "space") b = menu.at ? "a" : "b";        // (the space bar: a dodge in play, and yes in a menu, never back)
   if (ARROWS[b]) { if (arrowsTurn()) return; b = ARROWS[b]; }   // (an arrow key: a direction like any other, but the orbit view's while playing)
   synth.start(); volumes();
   if (how === "release") return;
@@ -3927,9 +3993,9 @@ function onButton(b, how) {
   if (state !== "play" || !H || pendingWorld) return;
   if (G.fallen) return;
   if (how !== "press" && b !== "a") return;
-  if (b === "a") { if (how !== "press") return; const nd = nearNode(); if (nd && nd.kind !== "urn" && !nearestFoe(H.x, H.z, 3.2) && canAct()) interact(nd); else if (canAct()) startAttack(); }
-  else if (b === "x" || b === "y") skill(b);
-  else if (b === "b") dodge();
+  if (b === "a") { if (how !== "press") return; const nd = nearNode(); if (nd && nd.kind !== "urn" && !nearestFoe(H.x, H.z, 3.2) && canAct()) interact(nd); else if (canAct()) startAttack(); else ask("a"); }
+  else if (b === "x" || b === "y") { if (canAct() || breaks()) skill(b); else ask(b); }
+  else if (b === "b") { if (!dodge()) ask("b"); }
   else if (b === "rb") drink();
   else if (b === "lb") lightFire();
   else if (b === "lt") toggleRide();
@@ -4489,6 +4555,7 @@ function update(dt) {
   for (let i = G.toasts.length - 1; i >= 0; i--) { G.toasts[i].t -= dt; if (G.toasts[i].t <= 0) G.toasts.splice(i, 1); }
   for (let i = G.nums.length - 1; i >= 0; i--) { const n = G.nums[i]; n.t += n.slow ? dt * 0.6 : dt; if (n.t > 1) G.nums.splice(i, 1); }
   G.sayT = Math.max(0, G.sayT - dt); G.shake = Math.max(0, G.shake - dt);
+  if (KICK[0] || KICK[1]) { const k = Math.exp(-14 * dt); KICK[0] *= k; KICK[1] *= k; if (Math.abs(KICK[0]) + Math.abs(KICK[1]) < 0.002) KICK[0] = KICK[1] = 0; }
   if (menu.at === "bag" && menu.i !== bagI) bagAbout();
   if (menu.at === "skills" && menu.i !== skillI) skillAbout();
   if (G.trackT > 0) G.trackT -= dt;
