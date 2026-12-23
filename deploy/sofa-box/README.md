@@ -415,15 +415,26 @@ down what played: if you do, send a [hardware report](https://github.com/krintox
 
 **Browser** on Home: type an address or a search, or pick from **Recent**, **Most visited** and a few to try, each
 with its site's own icon. The box remembers the browser's sites on the box only; **Clear recent sites** forgets them.
-On any site, press **Menu** (or move the mouse to the top edge) for the Sofa bar: **Home**, **Back**, **Reload**,
-**smaller** and **bigger**, the address, whether **Sofa Shield** is on, **Add to Home** (the site becomes an app on
-Home) and **Close**. Downloads go to **Files → Downloads**.
+On any site, press **Menu** (or move the mouse to the top edge) for the Sofa bar: **Home**, **What's playing**
+(while an app plays music), **Back**, **Reload**, **smaller** and **bigger**, the address, whether **Sofa Shield** is
+on, **Add to Home** (the site becomes an app on Home) and **Close**. Downloads go to **Files → Downloads**.
 
 <img src="../../docs/images/box-bar.jpg" alt="The Sofa bar over a page: Home, Back, Reload, the address, Add to Home, Close" width="70%">
 
+**Music over whatever is in front** (since 1.1.120). Music an app plays carries on behind the browser, Sofa, another
+app or a game in the browser, and a new track comes up as a small card at the top right: the cover, the track, how far
+in. **Play/Pause**, **Next** and **Previous** on the remote (Rewind and Fast Forward on a remote without those) go to
+the music, unless the page in front uses those keys itself (a video, Sofa's player) or is one of the box's games.
+**What's playing** on the Sofa bar opens the card with the remote: left and right change the track, OK pauses or
+plays, up opens the app, Back closes. The card follows Home's icons: Glossy and the apps' own, Sticker and Drawn,
+Phosphor and Pixel each have their look. Over a game that runs outside the browser, the phone remote has the buttons.
+
+<img src="../../docs/images/box-now-card.jpg" alt="A recipe page with the mini player's card at the top right: the cover, the track, previous, pause and next" width="70%">
+
 **Sofa Shield** (Settings) keeps known ad and tracker sites out of every app and site on the box: a list
-of them (StevenBlack's hosts list) that brings itself up to date every week. It goes by the sites' names,
-so ads that come from the same site as what you watch still show.
+of them (StevenBlack's hosts list) that brings itself up to date every week, or as soon as the box is online again
+if it missed one. It goes by the sites' names, so ads that come from the same site as what you watch still show.
+Switched off, it stays off until you switch it on.
 
 ### Files and games
 

@@ -8,6 +8,113 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
 
 
+## 1.5.65 (2026-12-22)
+
+- **The web app is easier to read and to press.** Measured on the main pages, from a phone to a wide screen, from the
+  colours actually drawn:
+  - *Words.* White on Street's hot pink was 3.5:1, and "S1 E1" beside Play 2.5:1. Words on a button or a badge now sit
+    on a deeper pink (4.7:1), and in Cinema on a deeper red; the bright accent stays on the logo, lines, rings and
+    links. Small grey words (years, counts, "See all", a show's facts, the header's links) are a step lighter, and the
+    shade under the header and under a phone's banner reaches all the words, so they read over a pale picture. An
+    accent of your own gets dark or white words by which reads better (white on the lighter pinks and blues was 2.9:1).
+  - *Fingers.* On a phone or a touch tablet, buttons, genres, tabs, seasons, switches, Mark as watched, Download and the
+    player's bar take a touch 44 px high. A mouse's page, TV mode and a Sofa Box keep their sizes.
+  - *Typing.* The boxes to type in are 16 px on a phone, so an iPhone no longer zooms in and stays there.
+  - *Keyboard.* The first Tab offers "Skip the menu". The profile button shows the ring. Theme and "At the same time"
+    have names for a screen reader.
+
+## 1.5.64 (2026-12-22)
+
+- **Sofa for Roku 1.3.0 shows pictures above the seek bar.** They're the ones the web app has, in the one kind of file a
+  Roku reads (`/media/<id>/trick.bif`), cut from Sofa's sheets when a Roku plays the video. Sofa keeps the last 30 of
+  those files.
+- **Subtitles and those pictures reach a player that leaves the sign-in out.** `/api/play?keys=1` gives a key that opens
+  one video's subtitles and seek-bar pictures and nothing else: at home only, for 12 hours, or until that TV is signed
+  out.
+- **Sofa closes what each visit opened.** Every connection to Sofa opens its database, and those stayed open until Python
+  happened to tidy up: over 350 open files in a long run of plays, where macOS gives a program it starts 256 ("too many
+  open files"). They're closed as each connection ends now: 9 to 11 open throughout the same run.
+
+## 1.5.63 (2026-12-22)
+
+- **Live TV in the Fire TV and Android TV app plays in the TV's own player** (app 1.2 and later, android/CHANGES.md), as
+  films do: the page hands it the channel, the channels up and down go through, and the same channel's copies in the
+  household's other lists. An older app gets the page's player, as before.
+- When the TV's player can't play a channel the remote had changed to, the page's player opens that one, not the one Live
+  TV was opened on; and **Last watched** gets the channel you ended on.
+- Music stops when a film or a channel starts in the TV app's player or a Sofa Box's, as it does in the page's own.
+
+## 1.5.62 (2026-12-22)
+
+Sofa for Windows, left running for weeks:
+
+- **The app by the clock no longer starts a PowerShell every two minutes.** That was how it asked whether Windows has
+  the home network as Public (which keeps phones and TVs out): 720 times a day, for as long as Sofa ran. It asks
+  Windows' Network List Manager itself now, in a few milliseconds, and sooner: while phones are kept out it looks every
+  15 seconds, so choosing **Make this network Private** shows almost at once. A notification then gives the
+  address to open on phones and TVs.
+- **A Sofa that runs but stops answering is noticed.** The icon stayed in its colours and the menu went on saying
+  "Sofa is running". After two to three minutes without an answer the icon goes grey, the menu says **Sofa isn't
+  answering**, and one notification says so. It isn't ended by itself: a recording or a conversion in it may still be
+  going, so **Restart Sofa** is yours to choose.
+- **The icon's address follows the PC's.** When the router gave the PC another address, the icon's tip kept the old one
+  until Sofa was started again.
+- The app asks the server whether it answers every 15 seconds once it runs, not every two.
+- `tools/windows-long-run.py` measures all that over hours: memory, what's held open, processor time, files, and what's
+  left after Quit, beside another version on the same machine. GitHub runs it after a change to the app.
+- A new installer reaches the releases even when GitHub's storage for its own copies is full.
+
+## 1.5.61 (2026-12-22)
+
+The web app, opened again and left open:
+
+- **A page that's opened again isn't sent the app again.** The browser asked for the app's files on every page load, so
+  an update shows at once, and was sent all of them, changed or not. Now Sofa says which it already has. With 3,000
+  videos, a reload takes 63 KB instead of 295, and on a browser slowed down six times the posters came in 0.28 s
+  instead of 0.47. An update still shows at once. The box's games off a box get the same.
+- **A channel left on doesn't fill the memory.** The player kept everything it had shown of Live TV until the browser
+  ran out of room for it. It keeps the last minute and a half now (← and J go back in it), half a minute on a TV,
+  where the remote doesn't go back in Live TV.
+- **Nothing is left behind by each video.** Every video opened left one listener on the player for as long as the
+  page was open; the same for each channel of old films.
+- **A page nobody sees rests.** In a tab at the back it no longer asks once a minute what's new; it looks as soon as
+  it's in front again. With nobody at the screen for ten minutes, the banner's titles still take turns, without clips
+  playing behind them.
+
+## 1.5.60 (2026-12-22)
+
+- **Sofa's own files stop growing for ever.** Sofa runs for months, and what it made for a video (the pictures above
+  the seek bar, hover previews, what it read of the file) stayed for good once that video was moved, converted or
+  deleted. On a household's iMac 1,361 of the 2,743 files Sofa had notes about weren't there any more. Once a day,
+  what has belonged to no video for 14 days in a row now goes (the days start when Sofa first misses it, so an
+  unplugged drive keeps its own for two weeks), and so do pictures sized for screens and subtitles taken out of videos
+  that nothing asked for in 60 days. All of it is made again when it's needed. The videos' own folders are never
+  touched.
+- **The server's log has a limit.** Past 10 MB its last 2 MB are kept in `data/sofa.log.1` and it starts empty. The report
+  reads both, and "Keep no logs" erases both.
+- **A channel left on no longer fills the disk.** Live TV that Sofa repackages or converts (a tuner's channels, a raw
+  feed from a list) kept every piece of it for as long as it was watched: by the bit rates, from under 2 GB an hour
+  converted to several for a broadcast copied as it is. Now it keeps the last half hour, which is how far back such a
+  channel can be wound. One left on for more than four and a half days would have stopped, its pieces having run out
+  of numbers; that's gone too.
+- **A nearly full disk is left alone.** With less than 2 GB free, no recording, download or travel copy is begun, and
+  a recording under way ends with what there is of it kept. The converter and copies made ahead already left 15 GB.
+- **A backup that fails leaves no half behind,** and is tried again after an hour, not every five minutes: on a full
+  disk each try took more of it.
+- **Of the copies made before each update, the newest two stay** (`code-*` and `data-before-update-*` in
+  `data/backups`). Every update left one and none ever went. `tools/update.sh` no longer packs recordings and the log
+  into its copy.
+- **A damaged file or a scratched disc can't stop the converter, travel copies or a disc being watched** by making
+  ffmpeg print more errors than anyone was reading.
+- In Docker, `compose.yml` limits the container's log to two files of 10 MB.
+- **Hover previews of an unplugged drive aren't thrown away at once.** They were meant to be kept a week, but it was the
+  clip's age that was looked at, not how long its video had been gone.
+- **A video shorter than a minute no longer holds up the pictures above the seek bar.** It was picked again every second,
+  before all the others.
+- **A picture or video whose file has just gone answers "not found"** instead of ending in an error in the log.
+- Less kept in memory over the weeks: the list of copies made for each change of the library, films looked at in the free
+  catalogue more than six hours ago, and addresses that once asked for an account.
+
 ## 1.5.59 (2026-12-13)
 
 - **After a reboot, the page no longer waits for the rest of Sofa, and the library is there straight away.** On a

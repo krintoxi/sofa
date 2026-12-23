@@ -1,6 +1,7 @@
 """HTTP: the web app, its JSON API, media streaming, artwork and DLNA."""
 import email.utils
 import gzip
+import hashlib
 import html
 import io
 import json
@@ -23,7 +24,7 @@ import threading
 from . import (archive, __version__, acme, apps, artwork, auth, awake, backup, config, ddns, demo, dlna, dvr, fetch, guide, housekeeping, intros, live, media, metadata, music,
                outside,
                kids, machine, net, optimize, organizer, places, previews, report, screens, store, tls, trickplay, updater, upnp,
-               discovery, pairing, qr, sharing, slow, together, travel, tuners, uploads)
+               discovery, pairing, qr, sharing, sidekeys, slow, together, travel, tuners, uploads)
 from . import ahead, details, disc, freeadult, freefilms, history, loops, toplists
 from .library import LIBRARY
 
@@ -44,6 +45,31 @@ UNKNOWN_INTERNET = "0.0.0.0"      # someone on the internet whose address the pr
 GAMES_DIR = os.path.join(config.APP_DIR, "deploy", "sofa-box", "games")
 GAMES_ART = os.path.join(config.APP_DIR, "deploy", "sofa-box", "home", "art", "games")
 _proxy_noted = [0.0]
+
+
+# The web app's own files as they're sent: {path: (changed, size, tag, packed)}. The tag names what's in the file, so a
+# browser that has it is told so (304) instead of being sent it again; packed is the file gzipped, once. Only files
+# Sofa ships are ever in here, and no more than KEPT_FILES of them or KEPT_BYTES packed: past that, it starts again.
+KEPT_FILES, KEPT_BYTES = 400, 4 * 2**20
+_kept, _kept_lock = {}, threading.Lock()
+
+
+def own_file(full, pack=False):
+    """One of Sofa's own files: (what's in it, its tag, it gzipped or None)."""
+    changed = os.stat(full).st_mtime_ns
+    with open(full, "rb") as f:
+        data = f.read()
+    with _kept_lock:
+        had = _kept.get(full)
+    if had and had[:2] == (changed, len(data)):
+        return data, had[2], had[3]
+    tag = 'W/"%s"' % hashlib.sha256(data).hexdigest()[:24]      # (what's in it, not its date: an update can keep the date)
+    packed = gzip.compress(data, compresslevel=9) if pack and len(data) > 4096 else None
+    with _kept_lock:
+        if len(_kept) >= KEPT_FILES or sum(len(k[3] or b"") for k in _kept.values()) + len(packed or b"") > KEPT_BYTES:
+            _kept.clear()
+        _kept[full] = (changed, len(data), tag, packed)
+    return data, tag, packed
 
 
 def note_untrusted_proxy():
@@ -193,7 +219,7 @@ class Handler(BaseHTTPRequestHandler):
             # for the next request on it ("Unsupported method"); this connection ends with this answer
             self.close_connection = True
             headers["Connection"] = "close"
-        if len(data) > 4096 and ctype.split(";")[0] in ("application/json", "text/plain", "text/html", "text/css", "text/javascript") \
+        if "Content-Encoding" not in headers and len(data) > 4096 and ctype.split(";")[0] in ("application/json", "text/plain", "text/html", "text/css", "text/javascript") \
                 and "gzip" in (self.headers.get("Accept-Encoding") or "") and "Content-Disposition" not in headers:
             data = gzip.compress(data, compresslevel=5)      # the library is ~10x smaller: matters on TV sticks and Wi-Fi
             headers.update({"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
@@ -206,6 +232,21 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)
+
+    def send_own(self, full, cache, pack=False):
+        """One of Sofa's own files, or a 304 when the browser already has it as it is now. A page load asks for all of
+        them each time ("no-cache": an update shows at once), and used to be sent all of them each time too."""
+        data, tag, packed = own_file(full, pack)
+        headers = {"Cache-Control": cache, "ETag": tag, "Vary": "Accept-Encoding"}
+        if tag in [t.strip() for t in (self.headers.get("If-None-Match") or "").split(",")]:
+            self.send_response(304)
+            for k, v in headers.items():
+                self.send_header(k, v)
+            return self.end_headers()
+        if packed and "gzip" in (self.headers.get("Accept-Encoding") or ""):
+            data = packed
+            headers["Content-Encoding"] = "gzip"
+        self.send_body(data, MIME.get(os.path.splitext(full)[1].lower(), "application/octet-stream"), headers=headers)
 
     def json(self, obj, status=200, headers=None):
         h = {"Cache-Control": "no-store"}
@@ -549,10 +590,8 @@ class Handler(BaseHTTPRequestHandler):
         full = os.path.join(CLIENT_DIR, rel)
         if rel.startswith("..") or not os.path.isfile(full):
             return self.send_body("Not found", status=404)
-        with open(full, "rb") as f:
-            data = f.read()
-        self.send_body(data, MIME.get(os.path.splitext(full)[1].lower(), "application/octet-stream"),   # bundled fonts and libraries: kept a week
-                       headers={"Cache-Control": "private, max-age=604800" if rel.startswith(("vendor" + os.sep, "icons" + os.sep)) else "no-cache"})
+        self.send_own(full, "private, max-age=604800" if rel.startswith(("vendor" + os.sep, "icons" + os.sep)) else "no-cache",   # bundled fonts and libraries: kept a week
+                      pack=full.endswith((".html", ".js", ".css")))
 
     def demo_file(self, path):
         """The public demo's own files: channel logos, the terms and the privacy notice (demo.py)."""
@@ -587,9 +626,7 @@ class Handler(BaseHTTPRequestHandler):
         if rel.startswith((".", os.sep)) or ext not in ((".jpg",) if base is GAMES_ART else (".html", ".js", ".json", ".svg", ".png", ".webp", ".jpg")) \
                 or rel.split(os.sep)[0] == "probe" or not os.path.isfile(full):
             return self.send_body("Not found", status=404)
-        with open(full, "rb") as f:
-            data = f.read()
-        self.send_body(data, MIME.get(ext, "application/octet-stream"), headers={"Cache-Control": "no-cache"})
+        self.send_own(full, "no-cache")
 
     def art(self, rest, qs):
         if not self.user() and self.network() not in HOME_NETS:   # TVs fetch artwork without signing in
@@ -607,7 +644,16 @@ class Handler(BaseHTTPRequestHandler):
         self.send_file(full, cache="private, max-age=604800")
 
     def send_file(self, full, cache=None, dlna_headers=False, download=None):
-        size = os.path.getsize(full)
+        try:
+            f = open(full, "rb")                     # before anything is answered: it may have gone since it was listed
+        except OSError:
+            return self.send_body("Not found", status=404)
+        with f:
+            self._send_open(f, full, cache, dlna_headers, download)
+
+    def _send_open(self, f, full, cache, dlna_headers, download):
+        st = os.fstat(f.fileno())
+        size = st.st_size
         ctype = MIME.get(os.path.splitext(full)[1].lower(), "application/octet-stream")
         start, end = 0, size - 1
         rng = re.match(r"bytes=(\d*)-(\d*)$", self.headers.get("Range", ""))
@@ -630,7 +676,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(end - start + 1))
         self.send_header("Accept-Ranges", "bytes")
-        self.send_header("Last-Modified", email.utils.formatdate(os.path.getmtime(full), usegmt=True))
+        self.send_header("Last-Modified", email.utils.formatdate(st.st_mtime, usegmt=True))
         if cache:
             self.send_header("Cache-Control", cache)
         if dlna_headers:
@@ -643,17 +689,17 @@ class Handler(BaseHTTPRequestHandler):
         if self.command == "HEAD":
             return
         try:
-            with open(full, "rb") as f:
-                f.seek(start)
-                left = end - start + 1
-                while left > 0:
-                    chunk = f.read(min(1 << 20, left))
-                    if not chunk:
-                        break
-                    self.wfile.write(chunk)
-                    left -= len(chunk)
-        except (BrokenPipeError, ConnectionResetError):
-            pass   # players drop connections while seeking
+            f.seek(start)
+            left = end - start + 1
+            while left > 0:
+                chunk = f.read(min(1 << 20, left))
+                if not chunk:
+                    self.close_connection = True     # (cut shorter meanwhile: the rest never comes)
+                    break
+                self.wfile.write(chunk)
+                left -= len(chunk)
+        except OSError:
+            self.close_connection = True             # players drop connections while seeking; or its drive was pulled out
 
     def owner(self):
         """Who a live conversion belongs to: one per browser session, or per TV."""
@@ -776,7 +822,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     sid = media.hls_start({"id": "live:" + chan["id"], "path": chan["url"], "title": chan["name"],
                                            "adult": bool(chan.get("adult")),   # ("Watching now" says "something private")
-                                           "input_opts": live.ffmpeg_input(chan), "interlaced": convert},
+                                           "input_opts": live.ffmpeg_input(chan), "interlaced": convert, "endless": True},
                                           "transcode" if convert else "remux", 0, u["name"], owner=self.owner())
                 except (RuntimeError, OSError):
                     return self.send_body("The server is busy. Try again in a moment.", status=503)
@@ -805,8 +851,17 @@ class Handler(BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------ media for signed-in users
 
+    def side_user(self, path, qs):
+        """A player that can't send its sign-in with a video's subtitles and seek-bar pictures: the key in the address
+        (sofa/sidekeys.py). At home only, and never a Visitor's."""
+        m = re.match(r"^/media/([^/]+)/(?:subs/\d+\.vtt|trick\.bif)$", path)
+        if not m or not qs.get("k") or self.network() not in HOME_NETS or self.visitor_only:
+            return None
+        u = auth.session_user(sidekeys.token_for(qs["k"][0], m.group(1)))
+        return None if u and u.get("visitor") else u
+
     def media_get(self, path, qs):
-        u = self.need_user()
+        u = self.user() or self.side_user(path, qs) or self.need_user()
         if not u:
             return
         h = re.match(r"^/media/hls/([0-9a-f]{20})/([\w.]+)$", path)
@@ -823,7 +878,7 @@ class Handler(BaseHTTPRequestHandler):
             if f.endswith(".m3u8"):   # start at the beginning, not the "live" end of a playlist still being written
                 data = data.replace(b"#EXTM3U\n", b"#EXTM3U\n#EXT-X-START:TIME-OFFSET=0,PRECISE=YES\n", 1)
             return self.send_body(data, ctype, headers={"Cache-Control": "no-cache"})
-        m = re.match(r"^/media/([^/]+)/(file|ahead|stream|travel\.mp4|preview\.mp4|subs/(\d+)\.vtt|trick\.json|trick/(\d{1,3})\.jpg)$", path)
+        m = re.match(r"^/media/([^/]+)/(file|ahead|stream|travel\.mp4|preview\.mp4|subs/(\d+)\.vtt|trick\.json|trick\.bif|trick/(\d{1,3})\.jpg)$", path)
         item = self.visible_item(m.group(1), u) if m else None
         if not item:
             return self.send_body("Not found", status=404)
@@ -839,6 +894,18 @@ class Handler(BaseHTTPRequestHandler):
             if not info:
                 trickplay.want(item)
             return self.json(info or {"pending": bool(config.get("trickplay"))})
+        if kind == "trick.bif":                       # the same pictures as a Roku reads them
+            f = trickplay.bif(item)
+            if not f:
+                return self.send_body("Not found", status=404)
+            try:
+                start = min(max(0.0, float((qs.get("offset") or ["0"])[0] or 0)), 1e6)
+            except ValueError:
+                start = 0.0
+            if start:                                 # (converted video starts partway: so do its pictures)
+                return self.send_body(trickplay.bif_from(f, start), "application/octet-stream",
+                                      headers={"Cache-Control": "private, max-age=3600"})
+            return self.send_file(f, cache="private, max-age=3600")
         if kind == "preview.mp4":
             f = previews.for_request(item, hd=bool((qs.get("hd") or [""])[0]))
             return self.send_file(f, cache="private, max-age=604800") if f else self.send_body("Not ready", status=503)
@@ -1160,6 +1227,14 @@ class Handler(BaseHTTPRequestHandler):
             # would load a slow server for a few minutes of background, so the short preview clip plays instead.
             out["trailer"] = ("direct" if p["mode"] == "direct" else "stream" if p["mode"] == "remux" or
                               (p["mode"] == "transcode" and not machine.gentle() and not media.should_wait()) else "clip")
+            if (qs.get("keys") or [""])[0] == "1" and not trailer and not u.get("visitor"):
+                # a player that fetches the files beside the video without the app's sign-in (Roku's: sofa/sidekeys.py)
+                out["key"] = sidekeys.make(self.token(), item["id"])
+                out["scrub"] = bool(trickplay.meta(item))
+                if out["scrub"]:
+                    trickplay.want_bif(item)
+                else:
+                    trickplay.want(item)
             return self.json(out)
         m = re.match(r"^/api/hls/(.+)$", path)
         if m and config.demo_on():                    # the public demo converts nothing for anyone
@@ -1235,7 +1310,8 @@ class Handler(BaseHTTPRequestHandler):
         if m:                                          # a show's copies made ahead, for its page
             return self.json(ahead.show_state(m.group(1), LIBRARY))
         if path == "/api/admin/duplicates":
-            return self.json({"groups": slow.cached("duplicates-%s" % LIBRARY.generated, 300, lambda: housekeeping.duplicates(LIBRARY), wait=25, default=[])})
+            return self.json({"groups": slow.cached("duplicates-%s" % LIBRARY.generated, 300, lambda: housekeeping.duplicates(LIBRARY), wait=25, default=[],
+                                                        instead_of="duplicates-")})
         if path == "/api/admin/sessions":
             return self.json({"sessions": auth.sessions()})
         if path == "/api/admin/upload/check":          # before sending a file: will it be taken?
@@ -2419,6 +2495,10 @@ class Server(ThreadingHTTPServer):
         try:
             super().process_request_thread(request, client_address)
         finally:
+            try:
+                store.close()
+            except Exception:                       # (a write cut off halfway: its place in the count is given back all the same)
+                pass
             self._slots.release()
             ip = client_address[0] if isinstance(client_address, tuple) else ""
             with self._per_lock:

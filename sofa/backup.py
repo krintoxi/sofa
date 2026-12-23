@@ -52,18 +52,23 @@ def make(reason="scheduled"):
         manifest = {"sofa_version": __version__, "made": int(time.time()), "reason": reason, "counts": counts,
                     "files": {}}
         tmp_target = target + ".part"
-        with tarfile.open(tmp_target, "w:gz") as tar:
-            for name, path in [("sofa.db", snap)] + [(f, os.path.join(config.DATA_DIR, f)) for f in FILES]:
-                if os.path.exists(path):
-                    with open(path, "rb") as fh:
-                        manifest["files"][name] = hashlib.sha256(fh.read()).hexdigest()
-                    tar.add(path, arcname=name)
-            data = json.dumps(manifest, indent=2).encode()
-            info = tarfile.TarInfo("MANIFEST.json")
-            info.size, info.mtime = len(data), int(time.time())
-            tar.addfile(info, io.BytesIO(data))
-        os.chmod(tmp_target, 0o600)
-        os.replace(tmp_target, target)
+        try:
+            with tarfile.open(tmp_target, "w:gz") as tar:
+                for name, path in [("sofa.db", snap)] + [(f, os.path.join(config.DATA_DIR, f)) for f in FILES]:
+                    if os.path.exists(path):
+                        with open(path, "rb") as fh:
+                            manifest["files"][name] = hashlib.sha256(fh.read()).hexdigest()
+                        tar.add(path, arcname=name)
+                data = json.dumps(manifest, indent=2).encode()
+                info = tarfile.TarInfo("MANIFEST.json")
+                info.size, info.mtime = len(data), int(time.time())
+                tar.addfile(info, io.BytesIO(data))
+            os.chmod(tmp_target, 0o600)
+            os.replace(tmp_target, target)
+        except BaseException:                     # (a full disk: the half of it doesn't stay, or the next try has less room still)
+            if os.path.exists(tmp_target):
+                os.remove(tmp_target)
+            raise
     prune()
     store.log("backup", "Backed up accounts and watch history (%d people, %d progress entries)"
               % (counts["users"], counts["progress"]), {"file": os.path.basename(target), "reason": reason})
@@ -135,6 +140,19 @@ def prune():
     keep = int(config.get("backup_keep"))
     for old in listing()[keep:]:
         os.remove(old["path"])
+    for name in os.listdir(folder()):                # halves an older Sofa left when a backup failed, or a power cut
+        path = os.path.join(folder(), name)
+        if name.startswith("sofa-backup-") and name.endswith(".part") and time.time() - os.path.getmtime(path) > 3600:
+            os.remove(path)
+
+
+def prune_updates(keep=2):
+    """Once an update has proved itself: of the copies made before each one (Sofa's code, and data/ when it was updated
+    with tools/update.sh), the newest `keep` stay. One came with every update and none ever went."""
+    for kind in ("code-", "data-before-update-"):
+        there = [os.path.join(folder(), n) for n in os.listdir(folder()) if n.startswith(kind) and n.endswith(".tar.gz")]
+        for path in sorted(there, key=os.path.getmtime, reverse=True)[keep:]:
+            os.remove(path)
 
 
 def listing():
@@ -179,12 +197,14 @@ def _due():
 
 
 def _loop():
+    again = 0
     while True:
         try:
-            if _due():
+            if time.time() >= again and _due():
                 make()
         except Exception as exc:
-            store.log("error", "Backup failed: %s" % exc)
+            again = time.time() + 3600               # (not every five minutes: a full disk isn't emptied that soon)
+            store.log("error", "Backup failed, and is tried again in an hour: %s" % exc)
         loops.moving(within=300 + 3600)
         time.sleep(300)
 

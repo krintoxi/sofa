@@ -4,7 +4,7 @@ Sofa's own TV pages, with videos played by Android's player: MKV, HEVC and Dolby
 they are, so the Sofa computer hardly ever has to convert anything (and an old Mac stays cool).
 
 One app, two builds: **Fire TV** (below), and **Android TV and Google TV** ([further down](#android-tv-and-google-tv)),
-which is new and has only run in an emulator. What changed in each version: [CHANGES.md](CHANGES.md) (1.1, 2026-12-11).
+which is new and has only run in an emulator. What changed in each version: [CHANGES.md](CHANGES.md) (1.2, 2026-12-22).
 
 ## What it does for you
 
@@ -21,8 +21,12 @@ which is new and has only run in an emulator. What changed in each version: [CHA
   controls are hidden, fast-forward and rewind do the same, OK shows the controls (subtitles, which start off, and sound), Back closes
   them and then the video. **Skip Intro** takes the highlight when an intro or recap starts.
 
-What it doesn't do yet: Live TV plays in Sofa's page player inside the app, not in Android's player (only the Sofa
-box's player takes channels). Watching together uses the page's player too.
+- **Live TV** (with Sofa 1.5.63 or newer): up and down, or the remote's channel keys, change the channel. A channel that
+  doesn't answer is tried from your other lists, and says so when there's none. OK shows the controls.
+- **Rests when you leave.** With Home pressed the player and the page stop: no network, no video chip, little memory.
+
+What it doesn't do yet: record a channel, or show a tuner's guide over the picture (a Sofa Box's player does both).
+Watching together uses the page's player.
 
 ## Installing it on a Fire TV
 
@@ -97,8 +101,13 @@ app; it opens on its start page; the arrows move the highlight and a typed addre
 shows Sofa's sign-in for a TV; the code on the TV, approved through Sofa's own API as a phone approves it, signs the
 TV in and Home shows; the arrows move the highlight there. Then a film (a test card made on the spot, with English
 subtitles beside it) plays from its page's **Play** in Android's player: it moves, it has the subtitles, Sofa keeps its
-place, Back ends it there, and **Resume** starts it again from that place; a video the player can't open goes back to
-the page as failed (the page's own player taking it over is the web app's part, not run here). Last, Back leaves. Screenshots of each step are kept with the run
+place, Back ends it there, and **Resume** starts it again from that place; OK on **Skip Intro** goes to the
+intro's end; a video the player can't open goes back to
+the page as failed (the page's own player taking it over is the web app's part, not run here). Then Live TV, from a
+pretend station on the same machine (`tv_air.py`): channels changed with the remote's keys, one that only another list can
+play, one that never answers, nothing asked behind another app. Then the process that draws the pages is ended under a
+film, which goes on. Then many changes of channel, with the app's memory, threads and open files compared before and
+after (`TV_MINUTES=60` keeps at it for an hour). Last, Back leaves. Screenshots of each step are kept with the run
 (`google-tv-screenshots`). It can't check a real TV, its remote, its sound, or a film on a real decoder (HEVC, Dolby).
 
 Before that, on every build, the app's own rules are tested on GitHub's machine (`app/src/test`, `gradle

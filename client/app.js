@@ -112,12 +112,15 @@ function saveLook(key, value) {
 const ACCENTS = ["#F4B740", "#FF8A3D", "#E5484D", "#FF5CA8", "#C792FF", "#8B8CFF", "#4DA3FF", "#3CC8D8", "#2EC4A6", "#8BD46E", "#D7E35A", "#EDEFF6"];
 function applyAccent(hex) {
   const st = document.documentElement.style;
-  if (!/^#[0-9a-f]{6}$/i.test(hex || "")) { ["--amber", "--accent-rgb", "--amber-hi", "--amber-ink"].forEach(k => st.removeProperty(k)); return; }
+  if (!/^#[0-9a-f]{6}$/i.test(hex || "")) { ["--amber", "--accent-rgb", "--amber-hi", "--amber-ink", "--fill", "--fill-hi"].forEach(k => st.removeProperty(k)); return; }
   const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255];
   const hi = c.map(v => Math.min(255, Math.round(v + (255 - v) * 0.18)));
-  const light = (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) > 150;
+  // (words on it: whichever reads better, worked out as the eye sees it: white on the lighter pinks and blues was 2.9:1)
+  const lum = [0.2126, 0.7152, 0.0722].reduce((n, w, i) => { const v = c[i] / 255; return n + w * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); }, 0);
+  const light = lum > 0.193;
   st.setProperty("--amber", hex); st.setProperty("--accent-rgb", c.join(","));
   st.setProperty("--amber-hi", "rgb(" + hi.join(",") + ")"); st.setProperty("--amber-ink", light ? "#1A1300" : "#FFFFFF");
+  st.setProperty("--fill", hex); st.setProperty("--fill-hi", "rgb(" + hi.join(",") + ")");
 }
 // Animations: lively (everything), calm (no drifting, no rows sliding in), off.
 function applyMotion(m) {
@@ -618,6 +621,11 @@ function showSlide(i) {
 /* The banner plays: after a moment, a few silent seconds of the featured title fade in behind it,
    then the next title comes on. */
 let clipTimer = 0;
+/* With nobody at the screen for ten minutes the titles still take turns, but no clips are played behind them: a page
+   left open on Home read and decoded one every few seconds, for as long as it was open. */
+let someoneAt = Date.now();
+["pointerdown", "pointermove", "keydown", "wheel", "touchstart"].forEach(ev => window.addEventListener(ev, () => { someoneAt = Date.now(); }, { capture: true, passive: true }));
+const nobodyHere = () => Date.now() - someoneAt > 10 * 60000;
 function heroClip(slide) {
   clearTimeout(clipTimer);
   document.querySelectorAll(".hero-clip").forEach(v => { if (!slide.contains(v)) dropClip(v); });
@@ -625,7 +633,7 @@ function heroClip(slide) {
   const ctl = h && $(".banner-ctl", h); if (ctl) ctl.hidden = true;
   if (motion() === "off" || !slide.dataset.clip || clipless(slide.dataset.clip) || prefs.get("bannerClips", true) === false) return;
   clipTimer = setTimeout(() => {
-    if (!document.contains(slide) || !slide.classList.contains("on") || Player.isOpen() || document.hidden || slide.querySelector(".hero-clip")) return;
+    if (!document.contains(slide) || !slide.classList.contains("on") || Player.isOpen() || document.hidden || nobodyHere() || slide.querySelector(".hero-clip")) return;
     const v = clipVideo(slide.dataset.clip, true);
     v.className = "hero-clip"; v.loop = false;
     v.addEventListener("playing", () => {
@@ -852,6 +860,8 @@ document.addEventListener("click", e => {
     toast(yes ? `${name} can sign in now.` : `${name}'s request is turned down.`);
   });
 });
+// By keyboard, the menu's dozen links are one press to pass on every page.
+$("#skip").addEventListener("click", () => { $("#view").focus({ preventScroll: true }); $("#view").scrollIntoView(); });
 document.addEventListener("click", e => { if (e.target.closest("[data-home-edit]")) { if (document.querySelector(".dialog-scrim")) history.back(); setTimeout(homeDialog, 60); } });
 /* ---------- Sofa's Fire TV app ----------
    In Silk on a Fire TV: "Install the Sofa app". Sofa keeps the app on its computer and installs it on this
@@ -3052,7 +3062,7 @@ function startDialPeek(c) {
       if (!still()) return;
       if (!window.Hls.isSupported()) v.src = src;
       else {
-        h = new window.Hls({ liveDurationInfinity: true, maxBufferLength: 10, capLevelToPlayerSize: true });
+        h = new window.Hls({ liveDurationInfinity: true, maxBufferLength: 10, backBufferLength: 10, capLevelToPlayerSize: true });
         h.on(window.Hls.Events.ERROR, (_, d) => { if (d.fatal && dialPeek && dialPeek.v === v) stopDialPeek(); });
         h.loadSource(src); h.attachMedia(v);
       }
@@ -4248,7 +4258,7 @@ function srvConvert(d) {
     ${srvAhead(d.ahead)}
     <div class="panel"><h2>Live conversion</h2><p class="hint">For files that haven't been converted yet.</p>
       <div class="toggle"><div><b>At the same time</b><span>How many people can watch converted video at once. ${c.hardware ? "A graphics chip's encoder handles 3 or 4 easily." : "Each one uses a processor core."}</span></div>
-        <select class="mini-select" data-setting-select="max_transcodes">${[1, 2, 3, 4, 6].map(n => `<option value="${n}"${+d.settings.max_transcodes === n ? " selected" : ""}>${n}</option>`).join("")}</select></div></div>
+        <select class="mini-select" data-setting-select="max_transcodes" aria-label="At the same time">${[1, 2, 3, 4, 6].map(n => `<option value="${n}"${+d.settings.max_transcodes === n ? " selected" : ""}>${n}</option>`).join("")}</select></div></div>
     <div class="panel wide"><h2>Queue</h2><ul class="list">${rows || `<li class="empty-row">Nothing queued.</li>`}</ul></div>
   </div>`;
 }
@@ -4712,7 +4722,7 @@ function srvSettings(d) {
       <form class="key-form" data-name-form="1"><div><b>Name</b><span>What TVs and the browser tab call it.</span></div>
         <div class="key-row"><input name="v" value="${esc(s.name)}" maxlength="40" aria-label="Server name"><button class="mini" type="submit">Save</button></div></form>
       <div class="toggle"><div><b>Look</b><span>The theme every device starts with. Each person can still pick their own with the Theme button at the top.</span></div>
-        <select class="mini-select" data-setting-select="theme">${THEMES.map(t => `<option value="${t[0]}"${st.theme === t[0] ? " selected" : ""}>${t[1]}</option>`).join("")}</select></div>
+        <select class="mini-select" data-setting-select="theme" aria-label="Theme">${THEMES.map(t => `<option value="${t[0]}"${st.theme === t[0] ? " selected" : ""}>${t[1]}</option>`).join("")}</select></div>
       ${d.awake === "unavailable" ? "" : srvSwitch("keep_awake", d.awake === "on", "Keep this computer awake", "So Sofa is always there when the TV asks. The computer won't go to sleep by itself while Sofa runs; its screen still turns off. On a Mac, also switch on System Settings → Energy → Start up automatically after a power failure.")}
       ${srvSwitch("dlna", s.dlna, "Share with TVs", "Lets Roku, Fire TV (VLC) and smart TVs at home browse without signing in. The Adult section is never shared this way.")}
       <div class="toggle"><div><b>Remote access</b><span>${s.remote === "public" ? "Accepting internet connections, over HTTPS only." : "Home network and Tailscale only."}</span></div>
@@ -6071,7 +6081,9 @@ const Player = (function () {
       offset = 0;
       if (!video.getAttribute("src")) {
         video.src = plan.url;
-        await new Promise(r => { video.addEventListener("loadedmetadata", r, { once: true }); video.addEventListener("error", r, { once: true }); });
+        // (whichever comes, the other stops listening too: one was left on the player for every video opened)
+        await new Promise(r => { const ways = ["loadedmetadata", "error"], done = () => { ways.forEach(w => video.removeEventListener(w, done)); r(); };
+          ways.forEach(w => video.addEventListener(w, done)); });
       }
       if (at) video.currentTime = at;
     } else if (nativeHls || await hlsJsReady()) {
@@ -6801,7 +6813,10 @@ const Player = (function () {
     open: (it, at, rate) => open(it, null, { room: true, at, rate }),
     panel: () => roomBox, button: () => roomBtn
   };
-  let hls = null, liveList_ = null, liveIdx = 0, archiveTuned = 0, archiveNext = null, liveTuned = 0, liveFallback = null;
+  // What's been watched is kept this many seconds behind (← and J on a keyboard go back in it; a remote doesn't).
+  // hls.js keeps all of it unless it's told: a channel left on filled whatever memory the browser would give it.
+  const LIVE_BEHIND = TV ? 30 : 90;
+  let hls = null, liveList_ = null, liveIdx = 0, archiveTuned = 0, archiveNext = null, archiveEnded = null, liveTuned = 0, liveFallback = null;
   // REC: what's on the channel at home, from now to the end of its programme (an hour without a guide); again, it stops
   let liveCh = null, recArmed = 0;
   const recNow = () => liveCh && dvrData && dvrData.recordings.find(r => r.channel === liveCh.id && (r.state === "recording" ||
@@ -6857,20 +6872,23 @@ const Player = (function () {
       try { onAir = await api("/api/live/archive/" + ch.id + "/now"); }
       catch (e) { toast(ch.name + " isn't available right now. " + e.message); return; }
     }
-    // on a Sofa box: its own player, on the Pi's video chip; up and down change the channel there. A tuner's channel goes
+    // on a Sofa box, and in the Fire TV and Android TV app from 1.2 (NATIVE.live): the device's own player, on its video
+    // chip; up and down change the channel there. A tuner's channel goes
     // by its own number (5.1), and a channel that may be recorded says so (`rec`: at home, and never a Visitor's, a Kids
     // profile's or a guest's): the box's player has REC for those, and its guide for a tuner's (Sofa Box OS 1.1.92)
-    if (NATIVE && window.SofaBox && !nativeFailed.has("live:" + ch.id)) {
+    if (NATIVE && (window.SofaBox || NATIVE.live) && !nativeFailed.has("live:" + ch.id)) {
       // An adult channel's name stays on the Adult page: the box's player, its phone remote and "what's playing" get
       // the number alone.
       const xxx = !!ch.adult, called = c => c.adult ? "Channel " + (c.number || "") : c.name;
-      BoxCard.show({ label: "LIVE TV", title: called(ch), sub: xxx ? "" : [ch.guide_number || ch.number, onAir ? filmName(onAir.film) : ch.about || ch.group || ""].filter(Boolean).join(" · ") });
+      MusicPlayer.pause();
+      if (window.SofaBox) BoxCard.show({ label: "LIVE TV", title: called(ch), sub: xxx ? "" : [ch.guide_number || ch.number, onAir ? filmName(onAir.film) : ch.about || ch.group || ""].filter(Boolean).join(" · ") });
       // Up and down on the box go through the channels sent with this one: 600 of them at most, the ones around it
       // (a longer list used to send this one alone, and up and down did nothing).
       const whole = list || [ch], at = Math.max(0, whole.indexOf(ch)), may = dvrMay();
       const all = whole.length <= 600 ? whole : Array.from({ length: 600 }, (_, k) => whole[(at - 300 + k + whole.length) % whole.length]);
       const to = c => ({ id: c.id, name: called(c), group: c.adult ? "" : c.group || "", archive: !!c.archive, number: c.guide_number || c.number || null,
                          tuner: !!c.tuner, rec: !!(may && c.recordable && !c.archive),
+                         alt: c.src ? [] : c.alt || [],     // (the same channel from other lists, for the app's player to try)
                          url: c.src || location.origin + (c.archive ? "/api/live/archive/" + c.id + "/now" : "/live/" + c.id + "/index.m3u8") });
       nativeItem = { id: "live:" + ch.id, live: true, channel: ch, list: whole }; nativeQueue = null;
       warmNear(ch, whole);
@@ -6914,7 +6932,9 @@ const Player = (function () {
       };
       video.src = onAir.film.url;
       video.addEventListener("loadedmetadata", () => { try { video.currentTime = onAir.offset; } catch (e) {} }, { once: true });
-      video.addEventListener("ended", () => { if (tuned === archiveTuned && el.classList.contains("is-live")) openLive(ch, liveList_); }, { once: true });
+      video.removeEventListener("ended", archiveEnded);     // (the last channel's, when it was left before its film ended)
+      archiveEnded = () => { if (tuned === archiveTuned && el.classList.contains("is-live")) openLive(ch, liveList_); };
+      video.addEventListener("ended", archiveEnded, { once: true });
       video.play().catch(() => {});
       wake(); toggleBtn.focus();
       return;
@@ -6942,7 +6962,7 @@ const Player = (function () {
       if (myTune !== liveTuned) return;                 // another channel was chosen meanwhile
       if (!window.Hls.isSupported()) { video.src = src; }
       else {
-        hls = new window.Hls({ liveDurationInfinity: true });
+        hls = new window.Hls({ liveDurationInfinity: true, backBufferLength: LIVE_BEHIND });
         hls.on(window.Hls.Events.ERROR, (_, data) => {
           if (!data.fatal) return;
           if (!ch.src) api("/api/live/failed/" + ch.id, {}).catch(() => {});      // (Sofa looks at it itself, next)
@@ -6985,7 +7005,7 @@ const Player = (function () {
       if (discOn !== p) return;
       if (!window.Hls.isSupported()) video.src = p.url;
       else {
-        hls = new window.Hls();
+        hls = new window.Hls({ backBufferLength: LIVE_BEHIND });
         hls.on(window.Hls.Events.ERROR, (_, data) => { if (data.fatal) failed(); });
         hls.loadSource(p.url); hls.attachMedia(video);
       }
@@ -7045,6 +7065,7 @@ const Player = (function () {
       catch (e) { giveUp(e); return; }
       if (!BoxCard.still(shown)) return;
     }
+    MusicPlayer.pause();                 // (as the page's own player does: music went on under a film in the device's)
     nativeItem = it; nativeQueue = queue && queue.includes(it) ? queue : null; nativeHome = !!(how && how.home);
     // (the device's player starts at the stream's first picture, as before; `offset` is where that really is in the video)
     const shift = p.mode === "direct" ? 0 : from;
@@ -7061,8 +7082,9 @@ const Player = (function () {
     if (!it) return;                   // (not the one this page started: its card stays as it is)
     if (!(r && r.failed && window.SofaBox)) BoxCard.hide();
     const home = nativeHome; nativeHome = false;
-    if (r && r.failed && it.live) {    // a channel the box's player couldn't open: Sofa is told, and looks at it itself
-      const ch = (r.channel && (it.list || []).find(c => c.id === r.channel)) || it.channel;
+    // (the channel on when it stopped: the remote may have changed it in the device's player)
+    const ch = it.live ? (r && r.channel && (it.list || []).find(c => c.id === r.channel)) || it.channel : null;
+    if (r && r.failed && it.live) {    // a channel the device's player couldn't open: Sofa is told, and looks at it itself
       if (ch && !ch.archive && !ch.src) api("/api/live/failed/" + ch.id, {}).catch(() => {});
     }
     if (r && r.failed && window.SofaBox) {   // on a box: say so, on the card (the page's player would be the same file, slower)
@@ -7071,16 +7093,15 @@ const Player = (function () {
       return;
     }
     if (r && r.failed) {               // the device's own player couldn't start it: this page plays it instead
-      nativeFailed.add(it.id);
+      nativeFailed.add(it.live ? "live:" + ch.id : it.id);
       // (from where it got to: a video that stopped part way through goes on from there, not from where it began)
       if (!it.live && r.d > 0 && r.t > 30 && r.t < r.d - 30) progress[it.id] = { t: r.t, d: r.d, done: false, at: Date.now() };
       // (a Sofa Box said so on its card above: this is the Fire TV or Android TV app, a TV's own player)
       toast("This TV's player couldn't play" + (it.live ? " this channel" : " this") + (r.error ? " (" + r.error + ")" : "") + ", so it plays here instead.");
-      return it.live ? openLive(it.channel, it.list) : open(it, nativeQueue);
+      return it.live ? openLive(ch, it.list) : open(it, nativeQueue);
     }
     if (it.live) {                     // an archive channel's films ran out in the box's player: what's on next
-      // (the channel on when it stopped: the remote may have changed it in the box's player)
-      const ch = (r && r.channel && (it.list || []).find(c => c.id === r.channel)) || it.channel;
+      if (ch && !ch.archive) liveSeen(ch.id);          // (Last watched: the one watched last, not the one it opened on)
       if (r && r.ended && ch && ch.archive) return openLive(ch, it.list);
       rerender(); return;
     }
@@ -7763,10 +7784,16 @@ async function boot() {
   waitForLibrary();
   if (!visitor) loadMusic().then(() => MusicPlayer.restore());
   // Pick up new episodes while the page stays open.
-  if (!refreshing) refreshing = setInterval(async () => {
-    if (Player.isOpen()) return;
-    try { const lib = await api("/api/library?since=" + LIB.generated); if (!lib.same && lib.generated !== LIB.generated) { indexLibrary(lib); rerender(); } } catch (e) {}
-  }, 60000);
+  if (!refreshing) {
+    let looked = Date.now();
+    const look = async () => {
+      if (Player.isOpen() || document.hidden || !session || !session.user) return;     // (a page nobody sees rests: it looks when it's back in front)
+      looked = Date.now();
+      try { const lib = await api("/api/library?since=" + LIB.generated); if (!lib.same && lib.generated !== LIB.generated) { indexLibrary(lib); rerender(); } } catch (e) {}
+    };
+    refreshing = setInterval(look, 60000);
+    document.addEventListener("visibilitychange", () => { if (Date.now() - looked > 60000) look(); });
+  }
 }
 /* ---------- game controllers (Xbox, PlayStation, 8BitDo…) ----------
    For the Sofa box (a Raspberry Pi on the TV) or any computer: the D-pad or left stick moves like a TV

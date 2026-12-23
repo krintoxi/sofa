@@ -37,7 +37,10 @@ class Client:
                 return {"text": raw[:200].decode("utf-8", "replace")}       # a file, or a plain "Not found"
         try:
             with self.opener.open(req, timeout=30) as r:
-                return r.status, parse(r.read(4096))
+                raw = r.read(4096)
+                if "json" in (r.headers.get("Content-Type") or ""):      # an answer is read whole (the library's passes
+                    raw += r.read()                                      # 4 KB once the tests' library has a few more titles)
+                return r.status, parse(raw)
         except urllib.error.HTTPError as e:
             return e.code, parse(e.read())
 

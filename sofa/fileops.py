@@ -13,6 +13,20 @@ import shutil
 PARTIAL = ".sofa-partial"
 
 
+LEAST_FREE = 2 * 2**30       # a disk with less free than this gets no new recording, download or travel copy
+NO_ROOM = "The disk is almost full (Sofa needs 2 GB left free)."
+
+
+def has_room(folder, need=0):
+    """Is there room in `folder` (made or not yet) for `need` bytes, with LEAST_FREE left? True when it can't be told."""
+    while folder and not os.path.isdir(folder) and os.path.dirname(folder) != folder:
+        folder = os.path.dirname(folder)
+    try:
+        return shutil.disk_usage(folder or ".").free - need >= LEAST_FREE
+    except OSError:
+        return True
+
+
 def _partial(dest):
     return os.path.join(os.path.dirname(dest), ".%s%s" % (os.path.basename(dest), PARTIAL))
 

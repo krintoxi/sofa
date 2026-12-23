@@ -8,7 +8,7 @@ there is one, the Server page shows a dot on **Updates** and a note on **Overvie
 What happens when you press it:
 
 1. Sofa backs up its data (accounts, watch history, settings) into `~/Sofa/data/backups`.
-2. It saves a copy of the current version: `data/backups/code-<version>-<date>.tar.gz`.
+2. It saves a copy of the current version: `data/backups/code-<version>-<date>.tar.gz`. The newest two are kept.
 3. It downloads the new version (with git if you installed with git, otherwise as a
    download from GitHub) and replaces **only Sofa's own program files**.
 4. It **starts the new version once on the side** (while the old one keeps running): every part

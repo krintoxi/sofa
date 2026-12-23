@@ -13,6 +13,7 @@ import time
 import unittest
 from unittest import mock
 
+import tests
 from tests import LIBRARY, video
 from sofa import artwork, auth, config, encoders, places, slow, store, web
 from sofa.library import LIBRARY as LIB
@@ -56,7 +57,7 @@ class ConvertingOnAMacWithoutTheChip(unittest.TestCase):
 class PicturesWhileFilesMove(unittest.TestCase):
     def test_a_picture_gone_since_it_was_listed(self):
         """'art-warm stopped: No such file or directory: .../folder.jpg': one picture moved away stopped the rest."""
-        gone = os.path.join(tempfile.mkdtemp(), "folder.jpg")
+        gone = os.path.join(tempfile.mkdtemp(dir=tests.ROOT), "folder.jpg")
         with mock.patch.object(artwork.media, "tool", return_value="/usr/bin/ffmpeg"):
             self.assertEqual(artwork.resized(gone, artwork.WIDTHS[0]), gone)
 
@@ -85,7 +86,7 @@ class DrivesAMacHides(unittest.TestCase):
              "/dev/disk6s1 on /Volumes/Films (exfat, local, nodev, nosuid, noowners, noatime)\n")
 
     def test_the_recovery_volume_is_not_a_drive(self):
-        root = tempfile.mkdtemp()
+        root = tempfile.mkdtemp(dir=tests.ROOT)
         for name in ("Recovery", "Films"):
             os.makedirs(os.path.join(root, name))
         text = self.MOUNT.replace("/Volumes/Recovery", os.path.join(root, "Recovery")).replace(
@@ -171,7 +172,7 @@ class InThePage(unittest.TestCase):
         cls.sofa = "http://127.0.0.1:%d" % cls.httpd.server_address[1]
         if not store.q1("SELECT 1 FROM users WHERE name = 'pages-admin'"):
             auth.create_user("pages-admin", "password123", admin=True)
-        cls.dir = tempfile.mkdtemp(prefix="sofa-pages-")
+        cls.dir = tempfile.mkdtemp(prefix="sofa-pages-", dir=tests.ROOT)
         cls.devtools = free_port()
         cls.chrome = subprocess.Popen([chrome(), "--headless=new", "--no-sandbox", "--no-first-run", "--disable-gpu", "--mute-audio",
                                        "--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--window-size=1280,800", "--remote-debugging-port=%d" % cls.devtools,

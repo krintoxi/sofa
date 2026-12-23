@@ -58,9 +58,9 @@ esac
 mkdir -p "$APP/data/backups"
 say "Saving a copy of the current version in data/backups"
 ( cd "$APP" && tar czf "data/backups/code-${OLD:-old}-$STAMP.tar.gz" --exclude ./data --exclude ./vendor --exclude ./.git --exclude '__pycache__' --exclude './.sofa-*' . )
-# (not ./ahead: the copies made ahead are video, gigabytes of it, and Sofa makes them again; packing them on a nearly
+# (not the recordings nor the server's log: they stay where they are, and recordings are gigabytes. Not ./ahead: the copies made ahead are video, gigabytes of it, and Sofa makes them again; packing them on a nearly
 #  full disk filled it on a household's iMac)
-( cd "$APP/data" && tar czf "backups/data-before-update-$STAMP.tar.gz" --exclude ./cache --exclude ./backups --exclude ./ahead . ) || true
+( cd "$APP/data" && tar czf "backups/data-before-update-$STAMP.tar.gz" --exclude ./cache --exclude ./backups --exclude ./ahead --exclude ./recordings --exclude './sofa.log*' . ) || true
 
 # ---- 4. get the new code
 if [ -d "$APP/.git" ] && command -v git >/dev/null 2>&1; then

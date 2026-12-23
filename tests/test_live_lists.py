@@ -301,7 +301,12 @@ class ServerPage(unittest.TestCase):
             text = said.getvalue()
             self.assertEqual(text.count("Busy: turned away"), 1)
             self.assertIn("48 are open from 192.0.2.7 already", text)
-            self.assertIn(" x ", web.stacks())                      # where each thread is: file, line, function
+            done = threading.Event()                                # (a thread to be seen, whatever ran before)
+            threading.Thread(target=done.wait, args=(30,), daemon=True).start()
+            try:
+                self.assertIn(" x ", web.stacks())                  # where each thread is: file, line, function
+            finally:
+                done.set()
         finally:
             httpd.server_close()
 

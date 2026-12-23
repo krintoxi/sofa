@@ -18,6 +18,7 @@ The box's browser (Chromium, full screen) opens http://127.0.0.1:8091/. This age
 Standard library only (Python 3.7+). Settings: ~/.config/sofa-box/settings.json.
 """
 import base64
+import calendar
 import collections
 import http.client
 import json
@@ -1797,20 +1798,25 @@ def browser_start():
 
 
 # ---------------------------------------------------------------- Sofa Shield (its list: boxos; the hosts file: sofa-box shield)
-_shield = {"lock": threading.Lock(), "busy": False}
+_shield = {"lock": threading.Lock(), "busy": 0}                    # (busy: how many are at it)
 ON_A_BOX = os.path.realpath(HERE) == "/usr/local/lib/sofa-box"     # (installed: never a test's computer's own hosts file)
 
 
 def shield_run(*args, timeout=300):
-    """`sofa-box shield ...` as root, one at a time."""
+    """`sofa-box shield ...` as root. The helper sees to it that one at a time changes the hosts file, and holds nothing
+    while it fetches: switching off, or letting a site through, never waits here for a list on its way."""
     if not ON_A_BOX:
         return 1, "not on a box"
-    _shield["busy"] = True
+    with _shield["lock"]:
+        _shield["busy"] += 1
     try:
-        with _shield["lock"]:
-            return run(["sudo", "-n", os.path.join(HERE, "sofa-box"), "shield"] + list(args), timeout)
+        code, out = run(["sudo", "-n", os.path.join(HERE, "sofa-box"), "shield"] + list(args), timeout)
     finally:
-        _shield["busy"] = _shield["lock"].locked()
+        with _shield["lock"]:
+            _shield["busy"] -= 1
+    if code:
+        print("Sofa Shield: %s" % out[-200:], file=sys.stderr, flush=True)
+    return code, out
 
 
 def shield_info():
@@ -1822,22 +1828,34 @@ def shield_info():
         site = boxos.shield_site(a.get("url")) if a.get("kind") == "web" else None
         if site and site not in allowed and site not in [o["site"] for o in offer]:
             offer.append({"site": site, "name": str(a.get("name") or site)[:40]})
-    return dict(boxos.shield_status(), wanted=bool(s.get("shield", True)), busy=_shield["busy"], allowed=allowed,
+    return dict(boxos.shield_status(), wanted=bool(s.get("shield", True)), busy=_shield["busy"] > 0, allowed=allowed,
                 apps=offer[:40], sources=[{"name": n, "licence": l} for _, n, l in boxos.SHIELD_SOURCES])
 
 
+def shield_old(day):
+    """A list more than eight days old: the weekly update came while the box was offline, and its next try is a week on."""
+    try:
+        return time.time() - calendar.timegm(time.strptime(day or "", "%Y-%m-%d")) > 8 * 86400
+    except ValueError:
+        return False
+
+
+def shield_look():
+    """Sofa Shield as Settings says; seconds until the next look. On when wanted: a list that couldn't be fetched (a
+    card made offline, a box started with no network) is tried again every hour until it comes, and an old one every six
+    hours. Off when not: a box updated from before the helper remembered the switch had it put back on by the update."""
+    wanted, now = bool(settings().get("shield", True)), boxos.shield_status()
+    if not _shield["busy"]:
+        do = ("on" if wanted else "off") if wanted != now["on"] else "update" if wanted and shield_old(now["day"]) else None
+        if do:
+            shield_run(do)
+    return 3600 if wanted and not boxos.shield_status()["on"] else 6 * 3600
+
+
 def shield_keep():
-    """Sofa Shield as Settings says. On when wanted: a list that couldn't be fetched (a card made offline, a box
-    started with no network) is tried again every hour until it comes. Off when not: a box updated from before the
-    helper remembered the switch had it put back on by the update."""
     time.sleep(90)
     while True:
-        wanted = bool(settings().get("shield", True))
-        if wanted != boxos.shield_status()["on"] and not _shield["busy"]:
-            code, out = shield_run("on" if wanted else "off")
-            if code:
-                print("Sofa Shield: %s" % out[-200:], file=sys.stderr, flush=True)
-        time.sleep(3600 if wanted and not boxos.shield_status()["on"] else 6 * 3600)
+        time.sleep(shield_look())
 boxos.store_icons.folder = os.path.join(CONF_DIR, "store-icons")
 
 
@@ -1849,6 +1867,26 @@ def page_message(msg, target, tab):
             history.visit(msg.get("url"), msg.get("title"), msg.get("icon"))
     elif a == "video":                                     # a page started a video you can hear: the music pauses
         quiet_music(target)
+    elif a == "media":                                     # a music key the page left alone: for the music behind it
+        if target == getattr(browser, "front", None):
+            media_key(str(msg.get("k") or ""), target)
+    elif a == "music":                                     # a button of the card while it has the remote
+        if target == getattr(browser, "front", None):
+            act = str(msg.get("act") or "")
+            if act == "open":
+                try:
+                    music("open")
+                except (OSError, ValueError):
+                    now_card(None, keys=True)
+            else:
+                turn = msg.get("turn")
+                media_key(act, target, keys=True, turn=turn if isinstance(turn, int) else None)
+    elif a == "now":                                       # the page's Sofa bar opened (is something playing?), or its
+        if target == getattr(browser, "front", None):      # button was pressed (the card, with the remote)
+            v = now_playing(fresh=bool(msg.get("keys")))
+            if v and v.get("front"):
+                v = None                                   # (this page is the one playing: it has its own buttons)
+            now_card(v, **({"keys": True, "secs": 8} if msg.get("keys") else {"quiet": True}))
     elif a == "home":
         go_home()
     elif a == "close" and target:
@@ -2066,9 +2104,40 @@ def leave_after():
 _now = {"at": -1e9, "value": None, "said": None}
 
 
+NOW_LOOKS = {"sticker": "tape", "drawn": "tape", "phosphor": "signal", "pixel": "signal"}     # (Glossy, the apps' own: deck)
+
+
+def now_look():
+    """The mini player's card over a page, in the look of Home's icons (Settings → Home screen → Icons): Deck with
+    Glossy and the apps' own, Tape with Sticker and Drawn, Signal with Phosphor and Pixel. (SOFA_BOX_NOW_LOOK sets it.)"""
+    asked = os.environ.get("SOFA_BOX_NOW_LOOK")
+    if asked in ("deck", "tape", "signal"):
+        return asked
+    return NOW_LOOKS.get(settings().get("icon_style") or "glossy", "deck")
+
+
+def now_card(v, **how):
+    """The mini player's card over the page in front (boxos.Browser.now_card), in the box's look. Not over a video, and
+    not when the box rests. Where it can't be drawn (Home, which has its own in the top bar; a page the box's script
+    isn't in) the line of words there was before is said, unless the card was only asked about (quiet)."""
+    if not (browser and browser.connected()) or asleep["on"] or playing():
+        return False
+    try:
+        if browser.now_card(v, look=now_look(), lite=light(), **how):
+            return True
+    except Exception:                                       # (a page that went away while it was asked)
+        pass
+    if v and v.get("title") and not how.get("quiet"):
+        try:
+            browser.hud("\u266a " + v["title"] + (" \u00b7 " + v["artist"] if v.get("artist") else ""))
+        except OSError:
+            pass
+    return False
+
+
 def now_line():
-    """A new track in an app behind what's in front (a web page, Sofa, a game in the browser): a moment's word over
-    it, as a TV's own banner (the mini player's pop-up). Not over a video, and not when the box rests."""
+    """A new track in an app behind what's in front (a web page, Sofa, a game in the browser): the mini player's card
+    over it for a moment, as a TV's own banner. Not over a video, and not when the box rests."""
     if not (browser and browser.connected()) or asleep["on"] or playing():
         return
     v = now_playing()
@@ -2080,7 +2149,50 @@ def now_line():
         first = _now["said"] is None or _now["said"][0] != said[0]
         _now["said"] = said
         if not first or browser.front_app() != "home":     # (Home shows it itself)
-            browser.hud("\u266a " + title + (" \u00b7 " + v["artist"] if v.get("artist") else ""))
+            now_card(v, secs=4)
+
+
+MEDIA_KEYS = ("toggle", "play", "pause", "nexttrack", "previoustrack")
+_media = {"lock": threading.Lock()}
+
+
+def media_key(k, target=None, keys=False, turn=None):
+    """A music key on the remote (Play/Pause, Next, Previous; Rewind and Fast Forward on a remote without those) that
+    the page in front left alone, or a button of the card while it has the remote: it's for the music an app plays
+    behind that page. The app's own button is pressed and the card says what came of it. Never when the page in front
+    is the one playing, or is a player of its own (a video, a long programme: the key is that page's), or one of the
+    box's own games (the controller daemon sends a controller's X and bumpers as these keys, and in a game they're the
+    game's), and never over a video in the box's player (the key doesn't come here then). `turn`: the card's turn with the remote the press
+    was made in (the page counts them: an answer that comes after Back closed the card doesn't take the remote again).
+    What was done: None, or the button pressed."""
+    if k not in MEDIA_KEYS or not (browser and browser.connected()) or asleep["on"] or playing():
+        return None
+    if not keys and "/box/games/" in (browser.front_url() or ""):
+        return None                                         # (a controller's X and bumpers come as these keys: the game's)
+    how = {} if turn is None else {"turn": turn}
+    with _media["lock"]:                                    # (one press at a time: a second one sees what the first did)
+        v = now_playing(fresh=True)
+        if not v or v.get("front"):
+            return None
+        if not keys and browser.own_player(target):
+            return None
+        act = ("pause" if v.get("playing") else "play") if k == "toggle" else k
+        can = v.get("can") or []
+        if act in ("nexttrack", "previoustrack") and act not in can:
+            now_card(v, secs=4, keys=keys, **how)           # (an app with no such button: the card shows it has none)
+            return None
+        try:
+            done = browser.music(v["target"], act)
+        except (OSError, ValueError):
+            done = False
+        _now["at"] = -1e9
+        if done:
+            time.sleep(0.25)                                # (the app's own time to start, stop or change the track)
+        v = now_playing(fresh=True) or v
+        if v.get("title"):
+            _now["said"] = (v.get("app"), v.get("title"), v.get("artist"))    # (said here: not again by the watch)
+        now_card(v, secs=8 if keys else 4, keys=keys, did=act if done else None, **how)
+        return act if done else None
 _now_lock = threading.Lock()
 
 
@@ -5780,8 +5892,11 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == "POST" and "on" in data:
                 on = bool(data.get("on"))
                 save_settings(shield=on)
-                _shield["busy"] = True
-                threading.Thread(target=lambda: shield_run("on" if on else "off"), daemon=True).start()
+                if on:                                       # (its list to fetch: Settings asks again until it's there)
+                    threading.Thread(target=shield_run, args=("on",), daemon=True).start()
+                    return self.send(json.dumps(dict(shield_info(), busy=True)))
+                else:
+                    shield_run("off", timeout=90)
             elif self.command == "POST" and ("allow" in data or "unallow" in data):   # a site let through, or kept out again
                 site = boxos.shield_site(data.get("allow") or data.get("unallow"))
                 if not site:
@@ -5789,9 +5904,7 @@ class Handler(BaseHTTPRequestHandler):
                 allowed = [x for x in settings().get("shield_allow") or [] if x != site]
                 allowed = ([site] + allowed)[:100] if data.get("allow") else allowed
                 save_settings(shield_allow=allowed)
-                code, out = shield_run("allow", *allowed, timeout=120)    # (a few seconds: the list is kept on the box)
-                if code:
-                    print("Sofa Shield: %s" % out[-200:], file=sys.stderr, flush=True)
+                shield_run("allow", *allowed, timeout=120)    # (a few seconds: the list is kept on the box)
             return self.send(json.dumps(shield_info()))
         return self.send('{"error":"not found"}', status=404)
 

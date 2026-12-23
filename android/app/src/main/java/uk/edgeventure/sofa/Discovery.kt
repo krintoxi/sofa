@@ -23,6 +23,8 @@ class Discovery(private val context: Context) {
     private val resolving = java.util.ArrayDeque<NsdServiceInfo>()
     private var busy = false
     @Volatile private var running = false
+    /** Counts the searches (a newer one ends the older one's loop, which may still be asleep). */
+    @Volatile private var round = 0
 
     fun found(): Map<String, String> = HashMap(servers)
 
@@ -32,7 +34,15 @@ class Discovery(private val context: Context) {
         val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         lock = wifi.createMulticastLock("sofa").apply { setReferenceCounted(false); acquire() }
         startBonjour()
-        thread(isDaemon = true) { ssdpLoop() }
+        val mine = ++round
+        thread(isDaemon = true, name = "sofa-ssdp") {
+            // The network may not be up yet (a TV just switched on) or may drop: the search starts again, rather than
+            // ending for good at the first error, as it did before 1.2.
+            while (running && round == mine) {
+                ssdpLoop(mine)
+                if (running && round == mine) Thread.sleep(5000)
+            }
+        }
     }
 
     fun stop() {
@@ -40,6 +50,7 @@ class Discovery(private val context: Context) {
         running = false
         try { listener?.let { nsd?.stopServiceDiscovery(it) } } catch (e: Exception) { }
         listener = null
+        synchronized(resolving) { resolving.clear() }
         try { lock?.release() } catch (e: Exception) { }
     }
 
@@ -89,14 +100,14 @@ class Discovery(private val context: Context) {
         })
     }
 
-    private fun ssdpLoop() {
+    private fun ssdpLoop(mine: Int) {
         val search = ("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\n" +
             "ST: urn:sofa-media:device:Sofa:1\r\n\r\n").toByteArray()
         try {
             MulticastSocket().use { socket ->
                 socket.soTimeout = 1500
                 val group = InetAddress.getByName("239.255.255.250")
-                while (running) {
+                while (running && round == mine) {
                     socket.send(DatagramPacket(search, search.size, group, 1900))
                     val buf = ByteArray(2048)
                     val until = System.currentTimeMillis() + 3000

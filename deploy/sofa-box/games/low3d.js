@@ -3765,7 +3765,7 @@ const FX = {
 };
 Synth.prototype = {
   start() {
-    if (this.ac) { if (this.ac.state === "suspended") this.ac.resume(); return; }
+    if (this.ac) { if (this.ac.state !== "running" && !document.hidden) this.wake(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     try { this.ac = new AC(); } catch (e) { return; }
     const ac = this.ac;
@@ -3775,7 +3775,12 @@ Synth.prototype = {
     this.echo.connect(fb); fb.connect(this.echo); this.echo.connect(wet); wet.connect(this.musicBus);
     this.noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = this.noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this.volume(this.vol.music, this.vol.sound);
+    // a page nobody sees (another tab, a phone locked or put away) goes quiet: its loop has stopped, but a tune's timer
+    // and an engine's drone would play on, and a sound context left running keeps a processor awake
+    // (held to by tools/games-play.mjs --mins 1 --as hidden)
+    document.addEventListener("visibilitychange", () => { if (document.hidden) { if (ac.state === "running") ac.suspend().catch(() => {}); } else this.wake(); });
   },
+  wake() { const r = this.ac.resume(); if (r && r.catch) r.catch(() => {}); },   // (refused until a press: start() asks again)
   volume(music, sound) {                             // 0..1 each
     this.vol.music = music; this.vol.sound = sound;
     if (!this.ac) return;

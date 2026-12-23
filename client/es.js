@@ -21,7 +21,7 @@
     // ---- the header and menus
     "Home": "Inicio", "Shows": "Series", "Movies": "Películas", "My List": "Mi lista", "Music": "Música",
     "Live TV": "TV en vivo", "Games": "Juegos", "Adult": "Adultos", "Server": "Servidor", "More": "Más",
-    "Search": "Buscar", "Theme": "Tema", "Sign out": "Cerrar sesión", "Leave": "Salir", "Sign in": "Iniciar sesión",
+    "Skip the menu": "Saltar el menú", "Search": "Buscar", "Theme": "Tema", "Sign out": "Cerrar sesión", "Leave": "Salir", "Sign in": "Iniciar sesión",
     "Library": "Biblioteca", "Search shows and movies": "Busca series y películas",
     "Search shows, movies and episodes": "Busca series, películas y episodios",
     "Play on another screen": "Reproducir en otra pantalla", "Who's watching? Switch profile": "¿Quién ve? Cambiar de perfil",

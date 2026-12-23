@@ -9,7 +9,7 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
-## 1.1.118
+## 1.1.124
 
 **Weaving comes to WYRD, and WYRD can be left on.** A sixth skill, to 75 like the others, worked at the Loom in
 Hearthrim's square; and a round spent on what the game keeps in memory when it's played, or left, for a long time.
@@ -34,6 +34,139 @@ Hearthrim's square; and a round spent on what the game keeps in memory when it's
   standing for five is given the pause menu, and the sound stops ten minutes into a rest or when the page is hidden. Any
   button wakes it.
 - For whoever works on it: `tools/wyrd-soak.mjs` plays WYRD round after round and says what still grows.
+## 1.1.122
+
+**The box's screens, measured: a ring on the app you're on, nothing written too small for a TV, and phone buttons a
+thumb can hit.** One pass over Home, its Settings and the phone remote with a ruler instead of an eye: every run of
+text against the pixels behind it, every thing the remote can land on with and without the focus, every button on
+the phone page. What failed and had a plain fix is fixed here; nothing is restyled.
+
+- **The app the remote is on has a ring in the full look too.** On a Pi 4 or 5 and on a PC, Home's own apps (Sofa,
+  Live TV, Browser, App Store, Games, Files, Settings) showed the one in focus only by a small lift and a brighter
+  name: their icons are pictures with nothing behind them and take no ring. The ring now goes round the tile, where
+  the Pi 3's look already puts it. Measured as the pixels that change by 3:1 or more against a line two points thick
+  all round: 0.41 to 0.44 of that line before, 1.84 to 1.94 after, in all four themes.
+- **Nothing is written smaller than 23 px on a 1080p TV.** 212 of the 2,211 runs of text on the screens measured
+  were under it (the smallest 18 px): "On Home" and "DRM" in the Store, "3D" and "2D" on a game's picture, a game's
+  line under its name, a site's address, the clock's AM and PM, the "OK" beside a hint, the tags on the credits.
+  Eighteen sizes in Home's styles are now .72rem; none is under it.
+- **"On Home" in the Store can be read.** An app that is on Home already was dimmed as a whole, its label with it
+  (3.4:1 to 4.8:1 by theme). The label now stays at full strength: 7.1:1 or more in Terminal, Pirate and Sofa, and
+  5.2:1 in Street on its deeper pink (next).
+- **In Street, white words sit on a deeper pink.** White on Street's pink (#FF2E88) is 3.5:1, and words need 4.5:1:
+  the tab in focus, Start, "Easiest", a setup step's number, a game's first chip. What carries words is now #DE1A72,
+  the pink the web app uses under its white words, and each of those reads 4.7:1. The bright pink stays on the mark,
+  the rings, the lines, the bars and the glow. Terminal, Pirate and Sofa are as they were: their fill is their own
+  accent, and the Store in each is the same pixel for pixel.
+- **The same on the phone remote and in the box's Music.** On the phone, Connect, Join and OK while it is pressed
+  go from 3.5:1 to 4.7:1, and the word under the Home key from 2.9:1 to 4.7:1 (it was a fainter white, and is now
+  the key's own). In Music, "Get a code" and an album's Play go from 3.5:1 to 4.7:1 in Street; in Terminal, Pirate
+  and Sofa both screens are the same pixel for pixel.
+- **The phone remote: every button is 44 px or more each way.** Twelve were under: the power button (40), the Home
+  Screen tip's close (33 by 39), Hide beside a Wi-Fi's key (38 high), "Something wrong? Send a report" (18 high),
+  and on the controller the four small round buttons (42), LB and RB (40 high) and LS and RS (40). 41 buttons and
+  fields measured after, the smallest side 44.
+- **On a short phone the remote's last line is no longer under the tabs.** "TV stuck on one colour? Hold Home for 4
+  seconds" ran under the tab bar by 28 px on a 375 by 667 phone, 35 px at 360 by 640 (all of it) and 13 px at 320 by
+  568, and at the first two the pad ran up over the top bar. The pad gives up some of its size on a phone 700 px
+  tall or less (307 to 240 px across at 375 by 667), and everything fits at all three with 6 px or more to spare.
+- **On the phone's controller, MOVE and LOOK can be read** (1.7:1 before, 4.7:1 now), the words under Back, Home and
+  Menu are 12 px (10.5), the code field and the typing field have names for a screen reader, and "reduce motion"
+  stills what is drawn after an element as well as before it.
+
+**Measured on:** Chrome 159 on a Mac at 1920 by 1080 with the box's own fonts, the four themes, eighteen screens
+(Home, Store, Games, Files, Browser, Sofa, the setup's first step, credits, TV tracking and the nine Settings
+panes), the full look and the Pi 3's; the phone page at a true 375 by 812, and for sideways scroll at 320, 375 and
+768 (none), and for what fits at 375 by 667, 360 by 640 and 320 by 568, with the controller also at 667 by 375 and
+568 by 320. Games in its three looks, Classic Home and the top bar with music playing were pictured before and
+after at 1920 and at 1280 by 720: no label is cut off or runs outside its tile. Not on a TV across a room, and not
+on a Pi.
+
+**Checks:** `tests/test_box_ui_pass.py`, 17: thirteen read the styles, four open Home and the phone page in a real
+browser. Fifteen fail on the version before this one.
+
+**Left as it is, with the numbers:** Over a bright part of a game's picture the clock's "PM" and one top tab drop
+to between 2.9:1 and 4.1:1 at their worst spot. In the Sofa theme a TV maker's second line is 3.9:1 while its tile is in focus. The tick on a
+setup step that is done is 3.9:1 in Pirate and 3.6:1 in Sofa (a tick, not a word; 9.3:1 in Street). An app with no
+icon of its own shows a white letter on a glossy tile: 4:1 to 5:1 over most of it, 1.4:1 where the gloss is. On
+the phone the five tab names and the controller's LS, RS, MOVE and LOOK are 11 px, and three grey labels are under
+4.5:1 at their worst spot (the pad's hint 4.2, "Back" 3.7, RB 4.5). Not measured: the time from a press to the
+screen (a Mac is not a Pi), the Wi-Fi and Bluetooth lists with entries in them, the on-screen keyboard, the sheets
+(the phone's code, a question before something is removed), the disc and sleep screens, the setup's later steps,
+the phone page's Wi-Fi list with networks in it, the page that looks for Sofa on the network, the short
+phones' fit with an Android phone's own font (measured with a Mac's), and the places that take Street's deeper
+pink by the same rule but were on no screen measured (the keyboard's Done key, the path in Files, a server's
+letter, the disc screen's buttons, Music's round play button, and the phone controller's keys while pressed).
+
+## 1.1.121
+
+**Games left on.** A game you leave without closing goes quiet: switch to another tab, or lock the phone, and its
+music and engine sounds stop with it, then come back when you do. They used to play on. All fifteen games do this.
+
+- **Gloamwell** also pauses when you look away, so you don't come back to a fight already going. (It saved then
+  already, and still does.)
+
+**For those who make games**: Low3D's `Synth` does this for you; a page with a sound context of its own needs one line
+(Neon Dodge's). The play check, `tools/games-play.mjs`, can leave a game running (`--mins 40 --as play,title,pause,hidden`)
+and says what grows: script memory, sound nodes, WebGL buffers and textures, what's kept on the box. It also takes the
+second controller away and checks that it comes back as the same player.
+
+## 1.1.120
+
+**The mini player, over whatever is in front.** Music an app plays has carried on behind the browser, Sofa and the
+games since 1.1.70, but its buttons were on Home and the phone only: over anything else a new track was a line of
+words, and Play/Pause on the remote did nothing for the music. The owner asked for a small player that stays with
+the music everywhere.
+
+- **A card for a new track,** at the top right over the page in front: the cover, the track and who it's by, and how
+  far in. Four seconds, then gone. It takes nothing from the remote or from the page under it.
+- **The remote's music keys reach the music.** Play/Pause, Next and Previous (Rewind and Fast Forward on a remote
+  without those, as a Fire TV's) go to the app playing behind the page, and the card shows what the press did. A page
+  that uses those keys itself keeps them: Sofa's own player, a site playing a video or a long programme, a game.
+  In the box's own games they are always the game's: a controller's X and bumpers arrive as those keys. On any
+  other page a controller's X pauses and plays the music, and its bumpers change the track.
+- **From the Sofa bar.** While something plays, the bar (Menu) has **What's playing** next to Home. OK opens the card
+  with the remote: left and right change the track, OK pauses or plays, up opens the app, Back closes. A new track
+  said meanwhile leaves the remote with the card, and an answer that lands after Back doesn't take it again.
+- **Paused music is still there.** An app paused from the card goes to sleep like any app behind the page in front.
+  The box keeps what it had paused, and Play wakes it. Before, a paused app asleep was gone from the mini player
+  (Home's and the phone's too) until it was opened again, and a small box closed it with the other apps left
+  behind after half a minute. Now it stays ten minutes after the last press of its buttons, unless memory runs
+  short or a game takes the box.
+- **The app that plays isn't the one closed to make room.** Opening one page more than the box holds closed the
+  oldest, even when that was the music. Now the oldest that isn't playing goes.
+- **Three looks, following Home's icons** (Settings → Home screen → Icons): Glossy and the apps' own, Sticker and
+  Drawn, Phosphor and Pixel each have theirs. On a small box (the light look) the card has no shadow and doesn't
+  slide.
+- **What it costs.** Nothing of it is in a page until there's music to say. The card is made at its first showing,
+  in the box's own corner of the page, closed to the site and with its own style sheet: a site's styles and content
+  policy don't reach it, and a site that refuses the cover gets a note in its place. One cover at a time, the small
+  one, let go when the card goes. No timers while it's away, and no look at the music beyond the one every five
+  seconds that 1.1.70 has.
+- **Measured** with the box's agent and Chrome on a Mac (an M4, not a Pi): 835 presses and track changes in 25
+  minutes (new tracks, the remote's keys, the bar's card). The page under the card ended with what it began with:
+  95 nodes at rest before and 94 after, 15 listeners both times. Its script memory went from 0.96 to 1.06 MB, the
+  stand-in page's own record of the keys it got among it. The agent's memory didn't rise. `SOFA_SOAK_MIN=25` with
+  `tests/test_box_now_card.py` runs it again.
+- **Not yet:** over a game that runs outside the browser the phone remote still has the buttons, and Play/Pause
+  with a music site itself in front is that site's to answer.
+- **Not on a Pi yet.** Tried with the box's agent and Chrome on a Mac (`tests/test_box_now_card.py`) against a
+  stand-in music app: not with Edge Music itself, a TV's own remote (CEC) or a Fire TV remote's keys.
+
+## 1.1.119
+
+**Sofa Shield: off means off, and it stays tidy for years.**
+
+- **Switched off while its weekly update was fetching**, the update put it back on a moment later. Off now wins, and
+  takes effect straight away instead of waiting for a list on its way. A box this already happened to puts itself
+  right at its next weekly update.
+- Letting a site through no longer waits for a list on its way either.
+- **An old list is fetched again.** If the box was offline when the weekly update came, it waited another week. Now a
+  list more than eight days old is asked for every six hours until it comes.
+- **Switched off at the wall half way through an update**, the box has its old hosts file or its new one, never half. A full
+  card leaves the old one too.
+- An update that's cut short leaves nothing for long, one that fetches nothing writes nothing to the card, and a list
+  far too long (over 60,000 sites; it's about 19,000) is left alone, because every program on the box reads all of it.
 
 ## 1.1.117
 

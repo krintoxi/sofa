@@ -5,10 +5,12 @@ the installer's Python and ffmpeg are unpacked to, where ffmpeg is looked for, h
 runs only on Windows (GitHub's Windows machines, .github/workflows/tests.yml): Windows' own Bonjour, staying awake,
 the drive letters, the port being Sofa's alone, the server in a job object stopped cleanly, and the app in the
 notification area started, asked and quit the way the Start menu, "start with Windows" and the installer do it."""
+import gc
 import hashlib
 import importlib.util
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -17,6 +19,7 @@ import time
 import unittest
 import urllib.request
 import zipfile
+from types import SimpleNamespace
 from unittest import mock
 
 import tests
@@ -24,6 +27,20 @@ from sofa import config, media, places, windows, winapp
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WINDOWS = os.name == "nt"
+
+
+_folders = []
+
+
+def temp_folder(prefix):
+    """A folder for a test, gone when this module's tests have run."""
+    _folders.append(tempfile.mkdtemp(prefix=prefix, dir=tests.ROOT))      # (inside the tests' own folder, which goes with them)
+    return _folders[-1]
+
+
+def tearDownModule():
+    for folder in _folders:
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def load_deps():
@@ -99,6 +116,18 @@ class KeepingItRunning(unittest.TestCase):
         self.assertEqual(self.keeper.tick(now=102, answering=lambda: False), "running")   # busy isn't stopped
         self.assertEqual(len(FakeServer.made), 1)
 
+    def test_a_server_that_stops_answering_is_said_never_ended(self):
+        self.keeper.start()
+        self.keeper.tick(now=100, answering=lambda: True)
+        self.assertEqual(self.keeper.tick(now=300, answering=lambda: False, hung=lambda: True), "silent")
+        self.assertEqual(self.keeper.tick(now=9000, answering=lambda: False, hung=lambda: True), "silent")
+        self.assertFalse(FakeServer.made[-1].stopped)              # (a recording in it may still be going)
+        self.assertEqual(len(FakeServer.made), 1)
+        self.assertEqual(self.keeper.tick(now=9001, answering=lambda: True), "running")
+        FakeServer.made[-1].code = 1                               # silent, then it ends by itself: started again
+        self.keeper.state = "silent"
+        self.assertEqual(self.keeper.tick(now=9002, answering=lambda: False), "waiting")
+
     def test_an_update_starts_it_again_at_once(self):
         self.keeper.start()
         FakeServer.made[-1].code = windows.RESTART_CODE
@@ -164,7 +193,7 @@ class Restarting(unittest.TestCase):
 
 class WhereFfmpegIs(unittest.TestCase):
     def test_the_ffmpeg_sofa_brought_comes_first(self):
-        app = tempfile.mkdtemp(prefix="sofa-app-")
+        app = temp_folder("sofa-app-")
         exe = os.path.join(app, "vendor", "ffmpeg", "bin", "ffmpeg.exe" if WINDOWS else "ffmpeg")
         os.makedirs(os.path.dirname(exe))
         with open(exe, "wb") as f:
@@ -199,7 +228,7 @@ class WhatTheInstallerCarries(unittest.TestCase):
 
     def setUp(self):
         self.deps = load_deps()
-        self.dir = tempfile.mkdtemp(prefix="sofa-deps-")
+        self.dir = temp_folder("sofa-deps-")
 
     def zip(self, name, members):
         path = os.path.join(self.dir, name)
@@ -292,7 +321,7 @@ class FirstRun(unittest.TestCase):
     """The installer's last page: where the library lives, written once (an update or a reinstall keeps it)."""
 
     def test_first_run_sets_the_library(self):
-        root = tempfile.mkdtemp(prefix="sofa-first-")
+        root = temp_folder("sofa-first-")
         data, media_dir = os.path.join(root, "data"), os.path.join(root, "My Media")
         with mock.patch.object(winapp, "DATA", data), mock.patch.object(config, "DATA_DIR", data), \
                 mock.patch.object(config, "CONFIG_PATH", os.path.join(data, "config.json")), \
@@ -308,14 +337,39 @@ class TheHomeNetwork(unittest.TestCase):
     """Windows 11 starts a new network as Public, and Windows Firewall then keeps phones and TVs out (Sofa's rule is for
     private networks only): the app finds out from Windows and says so (winapp.read_networks, menu_lines, tip_text)."""
 
-    ANSWER = "net|11|Public|Network\nnet|7|Private|Home WiFi\nip|11|10.0.2.15\nip|7|192.168.1.20\nip|1|127.0.0.1\n"
+    HOTEL = {"name": "Network", "category": "Public", "addresses": ["10.0.2.15"]}
+    HOME = {"name": "Home WiFi", "category": "Private", "addresses": ["169.254.3.4", "192.168.1.20"]}
 
     def test_the_network_phones_use(self):
-        self.assertEqual(winapp.read_networks(self.ANSWER, "192.168.1.20"), {"category": "Private", "name": "Home WiFi"})
-        self.assertEqual(winapp.read_networks(self.ANSWER, "10.0.2.15"), {"category": "Public", "name": "Network"})
-        self.assertEqual(winapp.read_networks(self.ANSWER, "172.16.0.9")["category"], "Public")      # (the first listed)
-        self.assertIsNone(winapp.read_networks("", "10.0.2.15"))
-        self.assertEqual(winapp.read_networks("net|3|Private|Mine | yours\n", None)["name"], "Mine | yours")
+        both = [self.HOTEL, self.HOME]
+        self.assertIs(winapp.pick_network(both, "192.168.1.20"), self.HOME)
+        self.assertIs(winapp.pick_network(both, "10.0.2.15"), self.HOTEL)
+        self.assertIs(winapp.pick_network(both, "172.16.0.9"), self.HOTEL)               # (the first listed)
+        self.assertIs(winapp.pick_network(both), self.HOTEL)
+        for nothing in ([], None):
+            self.assertIsNone(winapp.pick_network(nothing, "10.0.2.15"))
+
+    def test_it_looks_often_while_theyre_kept_out_and_seldom_after(self):
+        app, lines = SimpleNamespace(network=None), []
+        soon, seldom = winapp.NETWORK_EVERY
+        self.assertLess(soon, seldom)
+        with mock.patch.object(winapp, "home_addresses", lambda: ["192.168.1.20"]), \
+                mock.patch.object(winapp, "log", lines.append), \
+                mock.patch.object(windows, "networks", side_effect=[
+                    None, [dict(self.HOME, category="Public")], [dict(self.HOME, category="Public")], [self.HOME], None]):
+            looks = [winapp.TrayApp.look_at_network(app) for _ in range(5)]
+        self.assertEqual(looks, [soon, soon, soon, seldom, soon])
+        self.assertEqual(len(lines), 2)                                                  # one line for each change
+        self.assertIn("as Public: phones and TVs", lines[0])
+        self.assertTrue(lines[1].endswith("as Private"))
+        self.assertEqual(app.network, self.HOME)                                         # (kept while Windows doesn't say)
+        self.assertEqual(app.addresses, ["192.168.1.20"])
+
+    def test_no_powershell(self):
+        """It was started every two minutes for as long as Sofa ran: 720 a day, each a second of processor time."""
+        for name in ("winapp.py", "windows.py"):
+            with open(os.path.join(ROOT, "sofa", name), encoding="utf-8") as f:
+                self.assertNotIn("powershell.exe", f.read().lower(), name)
 
     def test_public_keeps_them_out(self):
         self.assertTrue(winapp.kept_out({"category": "Public", "name": "Network"}))
@@ -338,6 +392,54 @@ class TheHomeNetwork(unittest.TestCase):
         self.assertEqual(winapp.tip_text("starting", ["192.168.1.20"], 8090, home), "Sofa is starting")
         self.assertIn("\u201cCaf\u00e9\u201d", winapp.network_words({"category": "Public", "name": "Caf\u00e9"}))
         self.assertEqual(len(winapp.menu_lines("running", [], 8090, None)), 1)                # (not known yet: no line)
+
+
+class WhetherItAnswers(unittest.TestCase):
+    """The app's looks at the server (TrayApp.look_at_health): often until it answers, seldom after, and a server that
+    stops answering is noticed by looks in a row, so a PC that slept all night isn't taken for one that hangs."""
+
+    def setUp(self):
+        self.app = SimpleNamespace(keeper=SimpleNamespace(wanted=True, server=object(), state="starting", port=8090),
+                                   answered=None, unanswered=0)
+        self.ok, self.asked = False, []
+
+    def look(self):
+        def answering(timeout=2, on=None):
+            self.asked.append((timeout, on))
+            return self.ok
+        with mock.patch.object(winapp, "answering", answering):
+            return winapp.TrayApp.look_at_health(self.app)
+
+    def test_often_then_seldom(self):
+        often, seldom = winapp.ASK_EVERY
+        self.assertEqual([self.look() for _ in range(20)], [often] * 20)
+        self.assertEqual(self.app.unanswered, 0)                          # (a slow start isn't a server that hangs)
+        self.ok = True
+        self.look()
+        self.assertIs(self.app.answered, self.app.keeper.server)
+        self.app.keeper.state = "running"
+        self.assertEqual(self.look(), seldom)
+        self.assertGreater(seldom, often)
+
+    def test_looks_in_a_row(self):
+        self.app.keeper.state = "running"
+        for _ in range(winapp.HUNG_AFTER - 1):
+            self.look()
+        self.assertLess(self.app.unanswered, winapp.HUNG_AFTER)
+        self.ok = True
+        self.look()
+        self.assertEqual(self.app.unanswered, 0)                          # one answer, and it starts over
+        self.assertGreaterEqual(self.asked[-1][0], 10)                    # (a busy PC gets time to answer)
+        self.assertGreaterEqual(winapp.HUNG_AFTER * winapp.ASK_EVERY[1], 120)
+
+    def test_an_answer_counts_for_the_server_that_gave_it(self):
+        self.ok = True
+        self.look()
+        self.app.keeper.server = object()                                 # started again since
+        self.assertIsNot(self.app.answered, self.app.keeper.server)
+        self.app.keeper.wanted = False
+        self.look()
+        self.assertIsNone(self.app.answered)
 
 
 class SettingsApps(unittest.TestCase):
@@ -458,7 +560,7 @@ class WindowsItself(unittest.TestCase):
 
     def test_a_file_being_read_is_replaced_once_its_closed(self):
         import threading
-        folder = tempfile.mkdtemp(prefix="sofa-replace-")
+        folder = temp_folder("sofa-replace-")
         target, new = os.path.join(folder, "live-health.json"), os.path.join(folder, "live-health.json.tmp")
         for path, text in ((target, "old"), (new, "new")):
             with open(path, "w", encoding="utf-8") as f:
@@ -501,7 +603,7 @@ def _alive(pid):
 
 def _data_folder(port):
     """A data folder of its own with a config.json: its own port, the library inside it, nothing from the internet."""
-    root = tempfile.mkdtemp(prefix="sofa-winapp-")
+    root = temp_folder("sofa-winapp-")
     data, lib = os.path.join(root, "data"), os.path.join(root, "Library")
     os.makedirs(data)
     conf = {k: os.path.join(lib, v) for k, v in {"shows": "Shows", "movies": "Movies", "music": "Music",
@@ -537,7 +639,7 @@ class TheServerInAJob(unittest.TestCase):
             server.close()
 
     def test_what_it_started_ends_with_it(self):
-        log = os.path.join(tempfile.mkdtemp(prefix="sofa-job-"), "out.log")
+        log = os.path.join(temp_folder("sofa-job-"), "out.log")
         child = "import subprocess, sys, time; p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)']); " \
                 "print(p.pid, flush=True); time.sleep(120)"
         server = winapp.Server([sys.executable, "-c", child], cwd=ROOT, log_path=log)
@@ -609,9 +711,49 @@ class TheApp(unittest.TestCase):
                     pass
 
     def test_windows_says_what_the_network_is(self):
+        """The same as Get-NetConnectionProfile says, without starting it."""
         network = winapp.home_network()
-        self.assertIsNotNone(network, "PowerShell's Get-NetConnectionProfile said nothing")
-        self.assertIn(network["category"], ("Public", "Private", "DomainAuthenticated"))
+        self.assertIsNotNone(network, "Windows' Network List Manager said nothing")
+        self.assertIn(winapp.home_addresses()[0], network["addresses"])
+        script = "Get-NetConnectionProfile | ForEach-Object { '{0}|{1}' -f $_.NetworkCategory, $_.Name }"
+        out = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+                             capture_output=True, text=True, timeout=120).stdout
+        self.assertIn("%s|%s" % (network["category"], network["name"]), out.splitlines())
+
+    def test_weeks_of_looking_leave_nothing_open(self):
+        """What the app does over and over, done many times at once: Windows' count of what it holds open stays put."""
+        import ctypes
+        held = ctypes.c_ulong()
+        k32 = ctypes.WinDLL("kernel32")
+        k32.GetCurrentProcess.restype = ctypes.c_void_p
+
+        def handles():
+            gc.collect()
+            k32.GetProcessHandleCount(ctypes.c_void_p(k32.GetCurrentProcess()), ctypes.byref(held))
+            return held.value
+
+        def rounds(n, asks):
+            for _ in range(n):
+                self.assertTrue(windows.networks())
+                winapp.home_addresses()
+            for _ in range(asks):                                   # (few: Windows takes a second to refuse each)
+                winapp.answering(timeout=1, on=1)
+
+        rounds(20, 2)                                               # (what Windows keeps after the first few)
+        before = handles()
+        rounds(300, 8)
+        self.assertLess(handles() - before, 15, "left open by looking at the network and the server")
+
+        folder = temp_folder("sofa-handles-")
+        keeper = winapp.Keeper(lambda: winapp.Server([sys.executable, "-c", "pass"], cwd=ROOT,
+                                                     log_path=os.path.join(folder, "out.log")))
+        keeper.start()
+        keeper.stop(timeout=5)
+        before = handles()
+        for _ in range(15):
+            keeper.restart()
+        keeper.stop(timeout=5)
+        self.assertLess(handles() - before, 8, "left open by servers started and stopped")
 
     def test_start_with_windows(self):
         import winreg

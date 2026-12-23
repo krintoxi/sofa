@@ -250,38 +250,73 @@ shield_names() {              # hosts lines (or bare names) in; the names out, s
     | awk 'NF == 1 { print $1 } NF > 1 && ($1 == "0.0.0.0" || $1 == "127.0.0.1") { for (i = 2; i <= NF; i++) print $i }' \
     | grep -E '^[a-z0-9_]([a-z0-9_-]{0,62}\.)+[a-z][a-z0-9-]{0,62}$' | grep -vxE 'localhost\.localdomain' || true
 }
-shield_fetch() {              # the list's names into $1, or 1 (nothing changed) if any part of it didn't come
-  F="$(mktemp -d)"
+shield_work() {               # a folder of this run's own beside the kept list, and none left by a run that was cut short
+  for W in "${SHIELD_KEPT%.hosts}".work.*; do
+    [ -d "$W" ] && ! kill -0 "${W##*.}" 2>/dev/null && rm -rf "$W" || true
+  done
+  WORK="${SHIELD_KEPT%.hosts}.work.$$"; rm -rf "$WORK"
+  mkdir "$WORK" 2>/dev/null || WORK="$(mktemp -d)"            # (nowhere to keep a list: it still works, unkept)
+}
+shield_get() {                # one address into a file: small, and all of a list's within four minutes (Settings waits five)
+  LEFT=$(( GIVE_UP - $(date +%s) )); [ "$LEFT" -gt 0 ] || return 1
+  [ "$LEFT" -lt 90 ] || LEFT=90
+  curl -fsSL --connect-timeout 20 --max-time "$LEFT" --max-filesize 20000000 "$1" -o "$2"
+}
+shield_fetch() {              # the list's names into $WORK/names, or 1 (nothing changed) if any part of it didn't come
+  GIVE_UP=$(( $(date +%s) + 240 ))
   if [ -n "$SHIELD_LIST" ]; then
-    curl -fsSL --max-time 90 "$SHIELD_LIST" -o "$F/list" || { rm -rf "$F"; return 1; }
-    shield_names < "$F/list" | sort -u > "$F/names"
+    shield_get "$SHIELD_LIST" "$WORK/list" || return 1
+    shield_names < "$WORK/list" | sort -u > "$WORK/names" || return 1
   else
-    curl -fsSL --max-time 90 "$SHIELD_FROM/hosts" -o "$F/list" || { rm -rf "$F"; return 1; }
-    for S in $SHIELD_SOURCES; do
-      curl -fsSL --max-time 60 "$SHIELD_FROM/data/$S/hosts" -o "$F/$S" || { rm -rf "$F"; return 1; }
-    done
-    for S in $SHIELD_SOURCES; do shield_names < "$F/$S"; done | sort -u > "$F/free"
-    shield_names < "$F/list" | sort -u | comm -12 - "$F/free" > "$F/names"
+    shield_get "$SHIELD_FROM/hosts" "$WORK/list" || return 1
+    for S in $SHIELD_SOURCES; do shield_get "$SHIELD_FROM/data/$S/hosts" "$WORK/from.$S" || return 1; done
+    for S in $SHIELD_SOURCES; do shield_names < "$WORK/from.$S"; done | sort -u > "$WORK/free" || return 1
+    shield_names < "$WORK/list" | sort -u | comm -12 - "$WORK/free" > "$WORK/names" || return 1
   fi
-  N="$(wc -l < "$F/names" | tr -d ' ')"
-  if [ "$N" -lt 1000 ]; then rm -rf "$F"; echo "The blocklist looks wrong ($N sites): left as it was."; return 1; fi
-  mv "$F/names" "$1"; rm -rf "$F"
+  N="$(wc -l < "$WORK/names" | tr -d ' ')"
+  # (every program reads the whole hosts file to look a name up: a list several times today's would slow the box)
+  if [ "$N" -lt 1000 ] || [ "$N" -gt 60000 ]; then echo "The blocklist looks wrong ($N sites): left as it was."; return 1; fi
+}
+# The switch (Settings), the weekly update, an update of the box and a start can all come at once. The list is fetched
+# with nothing held, so switching off never waits for it; then whoever changes the hosts file does it alone.
+shield_alone() {
+  command -v flock >/dev/null 2>&1 && touch "${SHIELD_KEPT%.hosts}.lock" 2>/dev/null || return 0
+  exec 9> "${SHIELD_KEPT%.hosts}.lock"
+  flock -w 60 9 || { echo "Sofa Shield is busy: try again in a minute."; exit 1; }
+}
+shield_done() {
+  rm -rf "$WORK"
+  command -v flock >/dev/null 2>&1 && exec 9>&- || true
+}
+shield_hosts() {              # $WORK/hosts in the hosts file's place, whole: a box switched off at the wall half way through
+  TO="$(readlink -f "$HOSTS" 2>/dev/null || true)"; TO="${TO:-$HOSTS}"          # has the old one or the new one, never half
+  if ! cp -p "$TO" "$TO.sofa-new" || ! cat "$WORK/hosts" > "$TO.sofa-new"; then
+    rm -rf "$TO.sofa-new" "$WORK"; echo "Couldn't write the hosts file (is the card full?): left as it was."; exit 1
+  fi
+  sync "$TO.sofa-new" 2>/dev/null || true
+  mv -f "$TO.sofa-new" "$TO" 2>/dev/null || { cat "$WORK/hosts" > "$HOSTS"; rm -f "$TO.sofa-new"; }   # (one that can't be replaced)
+}
+shield_out() {                # the hosts file without the block, into $WORK/hosts
+  sed '/^# >>> Sofa Shield/,/^# <<< Sofa Shield/d' "$HOSTS" > "$WORK/hosts"
 }
 shield_write() {              # the block (the names kept in $1, less those let through) into the hosts file, and its copy
   { cat "$SHIELD_ALLOW" "${SHIELD_KEPT%.hosts}.allow" 2>/dev/null | shield_names | sed 's/^/+/'; cat "$1"; } \
     | awk '/^\+/ { ok[substr($0, 2)] = 1; next }
-           { n = $0; while (1) { if (n in ok) next; i = index(n, "."); if (!i) break; n = substr(n, i + 1) } print }' > "$1.kept"
-  N="$(wc -l < "$1.kept" | tr -d ' ')"; A=$(( $(wc -l < "$1" | tr -d ' ') - N ))
+           { n = $0; while (1) { if (n in ok) next; i = index(n, "."); if (!i) break; n = substr(n, i + 1) } print }' > "$WORK/kept"
+  N="$(wc -l < "$WORK/kept" | tr -d ' ')"; A=$(( $(wc -l < "$1" | tr -d ' ') - N ))
   DAY="$(cat "${SHIELD_KEPT%.hosts}.day" 2>/dev/null || date -u +%Y-%m-%d)"
-  sed '/^# >>> Sofa Shield/,/^# <<< Sofa Shield/d' "$HOSTS" > "$1.hosts"
   { echo "# >>> Sofa Shield ($N sites, $DAY, $A let through): sofa-box shield off takes it out"
     echo "# From StevenBlack/hosts and the lists it gathers that a product may carry: their names and licences are in Settings, About"
-    sed 's/^/0.0.0.0 /' "$1.kept"; echo "# <<< Sofa Shield"; } > "$1.block"
-  cat "$1.block" >> "$1.hosts"
-  cat "$1.hosts" > "$HOSTS"                       # the same file (its owner and links stay)
-  cp "$1.block" "$SHIELD_KEPT" 2>/dev/null || true
-  rm -f "$1.kept" "$1.hosts" "$1.block"
+    sed 's/^/0.0.0.0 /' "$WORK/kept"; echo "# <<< Sofa Shield"; } > "$WORK/block"
+  shield_out; cat "$WORK/block" >> "$WORK/hosts"; shield_hosts
+  mv "$WORK/block" "$SHIELD_KEPT" 2>/dev/null || true
   echo "Sofa Shield is on: $N ad and tracker sites kept out ($A let through)."
+}
+shield_in() { grep -q '^# >>> Sofa Shield' "$HOSTS"; }
+shield_take_out() {           # (alone) the block, the list and its marks: off
+  touch "$OFF" 2>/dev/null || true
+  rm -f "$WANT" "$NAMES" "$SHIELD_KEPT" "${SHIELD_KEPT%.hosts}.day" 2>/dev/null || true
+  if shield_in; then shield_out; shield_hosts; fi
 }
 shield() {                    # (root)
   HOSTS="${SOFA_BOX_HOSTS:-/etc/hosts}"; NAMES="${SHIELD_KEPT%.hosts}.names"; WANT="${SHIELD_KEPT%.hosts}.on"
@@ -290,33 +325,48 @@ shield() {                    # (root)
   mkdir -p "$(dirname "$SHIELD_KEPT")" 2>/dev/null || true
   case "${1:-}" in
     back)
-      if [ -s "$SHIELD_KEPT" ] && ! grep -q '^# >>> Sofa Shield' "$HOSTS"; then
-        cat "$SHIELD_KEPT" >> "$HOSTS"; warn "Sofa Shield is back in /etc/hosts (something had written it afresh)."
+      if [ -s "$SHIELD_KEPT" ] && [ ! -e "$OFF" ] && ! grep -q '^# <<< Sofa Shield' "$HOSTS"; then
+        shield_work; shield_alone
+        if [ -s "$SHIELD_KEPT" ] && [ ! -e "$OFF" ]; then
+          shield_out; cat "$SHIELD_KEPT" >> "$WORK/hosts"; shield_hosts
+          warn "Sofa Shield is back in /etc/hosts (something had written it afresh)."
+        fi
+        shield_done
       fi ;;
     on|update)
-      # update (every week): only while it's wanted (switched on, or on before the switch was kept: the block is there)
-      if [ "$1" = update ] && [ ! -e "$WANT" ] && ! grep -q '^# >>> Sofa Shield' "$HOSTS"; then return 0; fi
-      touch "$WANT" 2>/dev/null || true; rm -f "$OFF"
-      T="$(mktemp)"
-      if shield_fetch "$T"; then
-        mv "$T" "$NAMES" 2>/dev/null || NAMES="$T"; date -u +%Y-%m-%d > "${SHIELD_KEPT%.hosts}.day" 2>/dev/null || true
-      elif [ -s "$NAMES" ]; then
-        rm -f "$T"; warn "Couldn't fetch Sofa Shield's list (is the box online?): it keeps the one from $(cat "${SHIELD_KEPT%.hosts}.day" 2>/dev/null)."
-      else
-        rm -f "$T"; echo "Couldn't fetch the blocklist (is the box online?)."; exit 1
+      shield_work; shield_alone
+      if [ "$1" = update ] && [ -e "$OFF" ]; then                     # switched off: it stays off (and out, if an update of
+        if shield_in; then shield_take_out; echo "Sofa Shield is off."; fi     # before 1.1.119 crossed the switch)
+        shield_done; return 0
       fi
-      shield_write "$NAMES"
-      [ "$NAMES" = "$T" ] && rm -f "$T" || true ;;
+      # update (every week): only while it's wanted (switched on, or on before the switch was kept: the block is there)
+      if [ "$1" = update ] && [ ! -e "$WANT" ] && ! shield_in; then shield_done; return 0; fi
+      touch "$WANT" 2>/dev/null || true; rm -f "$OFF"
+      shield_done; shield_work
+      GOT=""; if shield_fetch; then GOT=1; fi
+      shield_alone
+      if [ -e "$OFF" ]; then shield_done; echo "Sofa Shield was switched off meanwhile: it stays off."; return 0; fi
+      if [ -n "$GOT" ]; then
+        mv "$WORK/names" "$NAMES" 2>/dev/null || NAMES="$WORK/names"
+        { date -u +%Y-%m-%d > "${SHIELD_KEPT%.hosts}.day"; } 2>/dev/null || true
+        shield_write "$NAMES"
+      elif [ -s "$NAMES" ]; then
+        warn "Couldn't fetch Sofa Shield's list (is the box online?): it keeps the one from $(cat "${SHIELD_KEPT%.hosts}.day" 2>/dev/null)."
+        shield_in || shield_write "$NAMES"        # (nothing written again for nothing)
+      else
+        shield_done; echo "Couldn't fetch the blocklist (is the box online?)."; exit 1
+      fi
+      shield_done ;;
     allow)                    # the sites let through from Settings (the whole list, each time), then the block again
       shift
-      for S in "$@"; do echo "$S"; done | shield_names | sort -u | head -n 200 > "${SHIELD_KEPT%.hosts}.allow.new"
-      mv "${SHIELD_KEPT%.hosts}.allow.new" "${SHIELD_KEPT%.hosts}.allow"
-      if [ -s "$NAMES" ] && grep -q '^# >>> Sofa Shield' "$HOSTS"; then shield_write "$NAMES"
-      elif grep -q '^# >>> Sofa Shield' "$HOSTS"; then shield update      # (a box from before: its list fetched anew)
-      else echo "Sofa Shield is off: they'll be let through when it's on."; fi ;;
+      shield_work; shield_alone
+      for S in "$@"; do echo "$S"; done | shield_names | sort -u | head -n 200 > "$WORK/allow"
+      mv "$WORK/allow" "${SHIELD_KEPT%.hosts}.allow"
+      if [ -s "$NAMES" ] && shield_in; then shield_write "$NAMES"; shield_done
+      elif shield_in; then shield_done; shield update                    # (a box from before: its list fetched anew)
+      else shield_done; echo "Sofa Shield is off: they'll be let through when it's on."; fi ;;
     off)
-      rm -f "$WANT" "$NAMES" "$SHIELD_KEPT" "${SHIELD_KEPT%.hosts}.day"; touch "$OFF" 2>/dev/null || true
-      T="$(mktemp)"; sed '/^# >>> Sofa Shield/,/^# <<< Sofa Shield/d' "$HOSTS" > "$T"; cat "$T" > "$HOSTS"; rm -f "$T"
+      shield_work; shield_alone; shield_take_out; shield_done
       echo "Sofa Shield is off." ;;
     *) echo "sofa-box shield on|off|update|allow <site>...|back"; exit 1 ;;
   esac

@@ -4,6 +4,19 @@ The channel's version is in `manifest` (major, minor, build). Sofa serves the ch
 `/roku.zip`, so a Sofa that has updated hands out the newest one; a Roku gets it when it's installed again
 (roku/README.md, steps 2 and 3).
 
+## 1.3.0 (2026-12-22)
+
+- **Pictures above the seek bar.** Rewind or fast-forward and Roku's player shows where you are, with the pictures
+  Sofa already makes for the web app. They need Sofa 1.5.64 and are there once Sofa has made the video's (it does
+  the one being played next, so a new video has them the second time).
+- **Subtitles and those pictures have a key of their own.** Roku's player fetches them by itself, and other makers of
+  channels found it leaves the sign-in out. Sofa gives the channel a key for that one video.
+- **A Roku left on the pairing screen goes quiet.** It asked Sofa every two seconds for as long as it was left there, and
+  with the Sofa computer off its requests piled up, up to fifteen at once. Now one is out at a time, and after three
+  codes nobody used (half an hour) it waits for OK.
+- **The channel's picture on Roku's home screen** is drawn at Roku's own sizes, with one for Full HD, so it's sharp and
+  isn't stretched.
+
 ## 1.2.1 (2026-12-12)
 
 - **The pairing screen has a QR code.** Point a phone's camera at it to approve the Roku, instead of finding Pair a

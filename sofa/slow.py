@@ -12,9 +12,14 @@ _lock = threading.Lock()
 _parts = {}       # name -> {"value", "at", "has", "busy" (an Event while it's being worked out)}
 
 
-def cached(name, ttl, fn, wait=3.0, default=None):
-    """fn()'s answer, at most `ttl` seconds old when it can be; the old one while a new one is worked out."""
+def cached(name, ttl, fn, wait=3.0, default=None, instead_of=None):
+    """fn()'s answer, at most `ttl` seconds old when it can be; the old one while a new one is worked out.
+    `instead_of`: what the names of earlier versions of this answer start with; they're let go (kept, one for each
+    change of the library added up over the weeks)."""
     with _lock:
+        if instead_of:
+            for old in [n for n, p in _parts.items() if n != name and n.startswith(instead_of) and not p["busy"]]:
+                del _parts[old]
         p = _parts.setdefault(name, {"value": default, "at": 0.0, "has": False, "busy": None})
         if p["has"] and time.time() - p["at"] < ttl:
             return p["value"]

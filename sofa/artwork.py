@@ -58,7 +58,7 @@ def resized(full, width, wait=True):
     ext = ".png" if full.lower().endswith(".png") else ".jpg"    # logos keep their transparency
     key = hashlib.sha1(("v2|%s|%d|%d|%d" % (full, st.st_size, int(st.st_mtime), width)).encode()).hexdigest()[:24]
     dest = os.path.join(CACHE, key + ext)
-    if os.path.exists(dest):
+    if media.used(dest):
         return dest
     slots = _slots                               # (the one taken is the one given back, if it's made bigger meanwhile)
     if not slots.acquire(blocking=wait, timeout=20 if wait else -1):

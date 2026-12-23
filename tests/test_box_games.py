@@ -236,6 +236,44 @@ console.log(JSON.stringify(out));
                                       "left press 0", "left 2"])
 
 
+class ALeftGame(unittest.TestCase):
+    """A game nobody is looking at (another tab, a phone locked) is quiet: its sound stops with its loop."""
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_the_engines_sound_stops_when_hidden(self):
+        out = touch_in_node(self, r"""
+const asked = [], part = () => ({ gain: {}, delayTime: {}, connect() {} });
+class AC { constructor() { this.state = "running"; this.sampleRate = 8; this.destination = {}; AC.last = this; }
+  createGain() { return part(); } createDelay() { return part(); } createBuffer() { return { getChannelData: () => [] }; }
+  suspend() { asked.push("suspend"); this.state = "suspended"; return Promise.resolve(); }
+  resume() { asked.push("resume"); if (AC.refuse) return Promise.reject(new Error("not allowed")); this.state = "running"; return Promise.resolve(); } }
+def("AudioContext", AC);
+const s = new Low3D.Synth(), turn = h => { document.hidden = h; on["doc:visibilitychange"].forEach(f => f()); };
+s.start(); out.made = AC.last.state;
+turn(true); out.hidden = AC.last.state; s.start(); out.pressedHidden = AC.last.state;   // (a press that reaches a hidden page wakes nothing)
+turn(false); out.back = AC.last.state; s.start();                    // running: nothing more asked
+out.asked = asked.splice(0);
+AC.refuse = true; turn(true); turn(false); out.refused = AC.last.state;                 // a browser that wants a press first:
+AC.refuse = false; s.start(); out.press = AC.last.state;             // the next press brings it back
+AC.last.state = "interrupted"; s.start(); out.call = AC.last.state;  // (an iPhone after a call)
+setTimeout(() => console.log(JSON.stringify(out)), 5);
+""", "pad.js", "low3d.js")
+        self.assertEqual([out[k] for k in ("made", "hidden", "pressedHidden", "back")], ["running", "suspended", "suspended", "running"])
+        self.assertEqual(out["asked"], ["suspend", "resume"])
+        self.assertEqual([out[k] for k in ("refused", "press", "call")], ["suspended", "running", "running"])
+
+    def test_a_sound_of_a_games_own_does_too(self):
+        """Every page that makes a sound context itself stops it when hidden (the rest have the engine's)."""
+        own = []
+        for g in CATALOG["games"]:
+            with open(os.path.join(BOX, "games", g["id"], "index.html"), encoding="utf-8") as f:
+                html = f.read()
+            if "AudioContext" in html:
+                own.append(g["id"])
+                self.assertRegex(html, r'"visibilitychange".*document\.hidden \? AC\.suspend\(\) : AC\.resume\(\)', g["id"])
+        self.assertEqual(sorted(own), ["gloamwell", "neon-dodge", "sky-hop"])
+
+
 # a phone or a tablet for pad.js's touch controls: the page's size, its media queries, saved settings, a tilt sensor,
 # vibration, and fingers (pointer events) put down, moved and lifted by hand
 TOUCH_JS = r"""
@@ -1268,7 +1306,7 @@ console.log(JSON.stringify(out));
         self.assertEqual(r.returncode, 0, r.stderr)
         said = subprocess.run(["node", play, "--help"], capture_output=True, text=True, timeout=60)
         self.assertEqual(said.returncode, 0, said.stderr)
-        for words in ("Sofa phone controller N", "taken away", "games/shelf.js", "never a Pi's"):
+        for words in ("Sofa phone controller N", "taken away", "same player again", "games/shelf.js", "never a Pi's", "--mins", "left running"):
             self.assertIn(words, said.stdout)
         with open(play, encoding="utf-8") as f:
             src = f.read()

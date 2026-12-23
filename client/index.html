@@ -86,6 +86,7 @@ try { var sp = JSON.parse(localStorage.getItem("sofa.splashBoot")), el = documen
   <symbol id="i-moon" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
 </svg>
 
+<button class="btn skip" id="skip" type="button">Skip the menu</button>
 <div class="glow" aria-hidden="true"><img id="glowA" alt=""><img id="glowB" alt=""></div>
 <div class="notice" id="notice" hidden></div>
 <header class="bar" id="bar">
@@ -111,7 +112,7 @@ try { var sp = JSON.parse(localStorage.getItem("sofa.splashBoot")), el = documen
   <button class="cast-btn" id="castBtn" type="button" aria-label="Play on another screen" title="Play on another screen" hidden><svg><use href="#i-cast"/></svg></button>
   <div class="who" id="who" hidden><button class="who-btn" id="whoBtn" type="button" aria-label="Who's watching? Switch profile"><span class="av" id="whoAv"></span><span class="name" id="whoName"></span></button><button class="link-btn" id="lookBtn" type="button" aria-label="Look and feel">Theme</button><button class="link-btn" id="signOut" type="button">Sign out</button></div>
 </header>
-<main id="view"></main>
+<main id="view" tabindex="-1"></main>
 <footer id="foot"></footer>
 
 <div class="player" id="player" hidden role="dialog" aria-label="Video player">

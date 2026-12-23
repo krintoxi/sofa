@@ -4416,11 +4416,11 @@ let saveT = 0, focusAt = null, focusI = -1;
 // button, stick or touch and it goes on
 const REST = 120, AWAY = 300, HUSH = 600;
 let usedAt = performance.now(), restDrew = 0;
-const used = () => { if (resting()) hudKey = ""; usedAt = performance.now(); };
+const used = () => { if (resting()) { hudKey = ""; if (synth.ac && !document.hidden) synth.wake(); } usedAt = performance.now(); };
 const idleFor = () => (performance.now() - usedAt) / 1000;
 const resting = () => !E.demo && !AI.on && state !== "play" && !!menu.at && idleFor() > REST;
 for (const n of ["keydown", "pointerdown", "pointermove", "touchstart", "wheel"]) addEventListener(n, used, { capture: true, passive: true });
-document.addEventListener("visibilitychange", () => { if (document.hidden) hush(); else { used(); if (synth.ac && !E.demo) synth.ac.resume(); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) used(); });   // (a hidden page's own quiet is the engine's)
 function hush() { if (synth.ac && synth.ac.state === "running") synth.ac.suspend(); }
 function restless() {                                 // (asked once a step, before anything else: is this step wanted?)
   const st = input.stick(); if (st.x || st.y) used();

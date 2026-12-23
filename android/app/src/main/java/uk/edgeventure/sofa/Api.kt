@@ -33,9 +33,14 @@ object Api {
     }
 
     /** Save watch progress (the player does this itself, so it's kept even if the app is closed). */
-    fun progress(base: String, cookie: String, item: String, t: Double, d: Double, done: Boolean) {
+    fun progress(base: String, cookie: String, item: String, t: Double, d: Double, done: Boolean) =
+        post(base, "/api/progress/" + URLEncoder.encode(item, "UTF-8"), cookie, JSONObject().put("t", t).put("d", d).put("done", done))
+
+    /** Tell Sofa something, signed in as this TV; what it answers doesn't matter. Off the main thread. */
+    fun post(base: String, path: String, cookie: String, body: JSONObject) {
+        var c: HttpURLConnection? = null
         try {
-            val c = URL(base.trimEnd('/') + "/api/progress/" + URLEncoder.encode(item, "UTF-8")).openConnection() as HttpURLConnection
+            c = URL(base.trimEnd('/') + path).openConnection() as HttpURLConnection
             c.requestMethod = "POST"
             c.doOutput = true
             c.connectTimeout = 4000
@@ -43,10 +48,28 @@ object Api {
             c.setRequestProperty("Content-Type", "application/json")
             c.setRequestProperty("X-Sofa", "1")
             if (cookie.isNotEmpty()) c.setRequestProperty("Cookie", cookie)
-            c.outputStream.use { it.write(JSONObject().put("t", t).put("d", d).put("done", done).toString().toByteArray()) }
+            c.outputStream.use { it.write(body.toString().toByteArray()) }
             c.responseCode
-            c.disconnect()
         } catch (e: Exception) {
+        } finally {
+            c?.disconnect()
+        }
+    }
+
+    /** Ask Sofa for something, signed in as this TV. Null when it doesn't answer. Off the main thread. */
+    fun get(url: String, cookie: String): JSONObject? {
+        var c: HttpURLConnection? = null
+        return try {
+            c = URL(url).openConnection() as HttpURLConnection
+            c.connectTimeout = 5000
+            c.readTimeout = 15000
+            c.setRequestProperty("X-Sofa", "1")
+            if (cookie.isNotEmpty()) c.setRequestProperty("Cookie", cookie)
+            JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+        } catch (e: Exception) {
+            null
+        } finally {
+            c?.disconnect()
         }
     }
 }
