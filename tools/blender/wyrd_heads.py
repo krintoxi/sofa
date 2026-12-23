@@ -143,14 +143,14 @@ def horns():
 def hair3():
     """Shaggy: thick tufts every way, a fringe falling over the brow"""
     m = part(50); R = m.role; cap(m, R, puff=0.024); L = []
-    for ring, (y0, y1, r1, n, k) in enumerate(((0.3, 0.33, 0.13, 6, 1.0), (0.25, 0.23, 0.212, 10, 1.15), (0.17, 0.1, 0.215, 11, 1.15))):
+    for ring, (y0, y1, r1, n, k) in enumerate(((0.315, 0.29, 0.152, 7, 1.7), (0.25, 0.17, 0.196, 9, 1.75), (0.17, 0.05, 0.196, 9, 1.7))):
         for i in range(n):
             a = TAU * (i + 0.5 * (ring % 2)) / n + 0.2; s = math.sin(a)
             if s > 0.55 and ring:
                 continue
             if s > 0.3 and ring == 2:
                 continue
-            p = at(y0, a, 0.0); e = Vector((math.cos(a) * r1, y1 - 0.02 * (i % 2), s * r1 - 0.012)); mid = p.lerp(e, 0.55) + Vector((math.cos(a) * 0.024, 0.03, s * 0.024)); L.append(([p * 0.94, mid, e + Vector((math.cos(a + 0.9) * 0.02, 0, math.sin(a + 0.9) * 0.02))], k))
+            p = at(y0, a, 0.0); e = Vector((math.cos(a) * r1, y1 - 0.02 * (i % 2), s * r1 - 0.012)); mid = p.lerp(e, 0.5) + Vector((math.cos(a) * 0.022, 0.014, s * 0.022)); L.append(([p * 0.94, mid, e + Vector((math.cos(a + 0.9) * 0.02, 0, math.sin(a + 0.9) * 0.02))], k))
     for i in range(6):
         x = -0.1 + 0.04 * i; L.append(([(x * 0.5, 0.33, 0.03), (x * 0.95, 0.312 - abs(x) * 0.3, 0.14 - abs(x) * 0.25), (x * 1.15 + 0.014, 0.222 - 0.014 * (i % 2), 0.176 - abs(x) * 0.5)], 1.05))
     locks(m, L, 0.036, [R["hair"], R["hairdark"], R["hair"]]); return done(m)

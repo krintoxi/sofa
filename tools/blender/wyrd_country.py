@@ -37,7 +37,7 @@ def bough(m, a, b, r, lift=0.12, sides=5):
     a, b = Vector(a), Vector(b); m.tube([a, a.lerp(b, 0.5) + Vector((0, lift, 0)), b], [r, r * 0.68, r * 0.28], sides, m.role["barkdark"], "j", tail=False, tip=None, paint=[0.85, 1, 0.9])
 
 
-def puff(m, rnd, c, rx, ry, light=1.0, n=7, leaves=30, lean=0.08):
+def puff(m, rnd, c, rx, ry, light=1.0, n=7, leaves=34, lean=0.08):
     """a mass of leaves: a soft lump, and over all of it leaves laid like shingles, each over the one below, their points
     lifting off it; dark beneath, light on top"""
     R = m.role; c = Vector(c); a0 = rnd.random() * TAU; G = []; m.clumps.append([round(v, 2) for v in (*c, rx, ry)])
@@ -47,9 +47,9 @@ def puff(m, rnd, c, rx, ry, light=1.0, n=7, leaves=30, lean=0.08):
     for k in range(n):
         q = (k + 1) % n; m.tri(G[0][k], G[0][q], lo, R["leafdark"], c); m.quad(G[0][k], G[0][q], G[1][q], G[1][k], R["leafdark"], c); m.quad(G[1][k], G[1][q], G[2][q], G[2][k], R["leaf"], c); m.tri(G[2][k], G[2][q], hi, R["leaf"], c)
     for k in range(leaves):
-        y = 0.9 - 1.42 * (k + 0.5) / leaves; a = a0 + k * 2.399963 + rnd.uniform(-0.15, 0.15); w = math.sqrt(max(0.02, 1 - y * y)); nrm = Vector((math.cos(a) * w, y, math.sin(a) * w)); p = c + Vector((nrm.x * rx, nrm.y * ry * (0.92 if y > 0 else 0.8), nrm.z * rx))
-        d = Vector((math.cos(a) * max(0.25, y), -w, math.sin(a) * max(0.25, y))).normalized(); s = nrm.cross(d).normalized(); L = rx * rnd.uniform(0.4, 0.54); W = rx * rnd.uniform(0.2, 0.27); g = light * rnd.uniform(0.9, 1.08) * (0.84 + 0.26 * (y + 0.52) / 1.42)
-        q = [m.point(p - d * L * 0.42 + nrm * rx * 0.02, "j", 0.8 * g), m.point(p + d * L * 0.12 + s * W + nrm * rx * 0.03, "j", 0.98 * g), m.point(p + d * L * 0.62 + nrm * rx * 0.13, "j", 1.16 * g), m.point(p + d * L * 0.12 - s * W + nrm * rx * 0.03, "j", 0.98 * g)]
+        y = 0.985 - 1.5 * (k + 0.5) / leaves; a = a0 + k * 2.399963 + rnd.uniform(-0.15, 0.15); w = math.sqrt(max(0.02, 1 - y * y)); nrm = Vector((math.cos(a) * w, y, math.sin(a) * w)); p = c + Vector((nrm.x * rx, nrm.y * ry * (0.92 if y > 0 else 0.8), nrm.z * rx))
+        d = Vector((math.cos(a) * max(0.25, y), -w, math.sin(a) * max(0.25, y))).normalized(); s = nrm.cross(d).normalized(); t = rnd.uniform(-0.55, 0.55); d, s = d * math.cos(t) + s * math.sin(t), s * math.cos(t) - d * math.sin(t); L = rx * rnd.uniform(0.5, 0.68); W = rx * rnd.uniform(0.145, 0.2); g = light * rnd.uniform(0.9, 1.08) * (0.86 + 0.2 * (y + 0.52) / 1.5)
+        q = [m.point(p - d * L * 0.42 + nrm * rx * 0.02, "j", 0.8 * g), m.point(p + d * L * 0.12 + s * W + nrm * rx * 0.03, "j", 0.98 * g), m.point(p + d * L * 0.62 + nrm * rx * 0.11, "j", 1.08 * g), m.point(p + d * L * 0.12 - s * W + nrm * rx * 0.03, "j", 0.98 * g)]
         col = R["leaflight"] if y > 0.45 and k % 3 else R["leafdark"] if y < -0.2 or k % 7 == 0 else R["leaf"]; m.tri(q[0], q[1], q[2], col, c - nrm * rx * 3); m.tri(q[0], q[2], q[3], col, c - nrm * rx * 3)
 
 
