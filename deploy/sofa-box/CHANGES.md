@@ -9,6 +9,25 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.133
+
+**Shadow Heist: quicker hands, and moments that matter.** The third game of the round.
+
+- **A forgives.** Pressed a moment before the loot, a switch or a lock is in reach, it still counts when it is. Kept down
+  on the way to a lock or a caught partner, it starts there by itself. Pushing the stick away lets go at once (it used to
+  pin you there), and a lock remembers how far it's been picked.
+- **RB changes the gadget**, as How to play always said (it only made you run). A gentle push sneaks at a sneak's full
+  speed. A jammer isn't spent where there's no camera.
+- **You see what A will do.** The button floats over the thing in reach with a hand, a lock, a lamp or a pair of cuffs.
+- **Being seen and being caught are moments now.** The world stops for a blink, the controller shakes, the ! lands big;
+  a guard's hand comes down on your shoulder before the menu does. Loot flies to you and its worth rises from it.
+- **A guard's doubt shows early**, filling a small bar, where it used to stay hidden until they were a third sure.
+- **The screen in pictures.** What you came for, the clock, the coin, an eye that opens as you step into the light, your
+  gadgets and picks. A guard's call for help waits while the game is paused.
+
+Heists, records and the guards' senses are as they were.
+
+
 ## 1.1.131
 
 **Ironmaw: hits that land.** The second game of the round.
