@@ -43,7 +43,7 @@ def skin(m, rows, n, col, paint=None, frm=0.0, to=TAU, close=True, top=None):
 def face():
     """The head itself: a jaw, cheeks, a nose with a bridge, eyes set under brows, a mouth, ears, a neck"""
     m = part(58); R = m.role; n = 14; F = math.pi / 2
-    G = [[m.point(at(y, TAU * k / n + F), "j", p) for k in range(n)] for (y, *_), p in zip(SKULL[:-1], (0.82, 0.92, 1.0, 1.04, 1.0, 1.02, 1.05, 1.05))]; top = m.point((0, 0.332, -0.01), "j", 1.05)
+    G = [[m.point(at(y, TAU * k / n + F), "j", p) for k in range(n)] for (y, *_), p in zip(SKULL[:-1], (0.98, 1.08, 1.16, 1.2, 1.16, 1.14, 1.12, 1.1))]; top = m.point((0, 0.332, -0.01), "j", 1.05)
     for i in range(len(G) - 1):
         for k in range(n):
             q = (k + 1) % n; m.quad(G[i][k], G[i][q], G[i + 1][q], G[i + 1][k], R["skin"], (0, 0.14, 0))
@@ -110,7 +110,7 @@ def tail1():
     """A tail of hair, from the tie it hangs by (0, 0, 0)"""
     m = part(54); R = m.role
     m.tube([(0, 0.0, 0.035), (0, 0.004, 0.01), (0, 0.0, -0.015)], [0.034, 0.04, 0.034], 7, R["trim"], "j", tip=False, tail=False)
-    m.tube([(0, 0.0, 0.005), (0, -0.005, -0.04), (0, -0.08, -0.072), (0, -0.17, -0.066), (0, -0.25, -0.05), (0, -0.31, -0.044)], [0.026, (0.044, 0.036), (0.052, 0.036), (0.046, 0.032), (0.028, 0.02), 0], 7, lambda b, k: R["hairdark"] if k % 3 == 0 else R["hair"], "j", tail=False, paint=[0.8, 1, 1.05, 1.0, 1.05, 1.12])
+    m.tube([(0, 0.0, 0.005), (0, -0.005, -0.04), (0, -0.08, -0.072), (0, -0.17, -0.066), (0, -0.25, -0.05), (0, -0.31, -0.044)], [0.026, (0.034, 0.042), (0.034, 0.05), (0.03, 0.044), (0.02, 0.028), 0], 7, lambda b, k: R["hairdark"] if k % 3 == 0 else R["hair"], "j", up=(1, 0, 0), tail=False, paint=[0.8, 1, 1.05, 1.0, 1.05, 1.12])
     return done(m)
 
 
@@ -234,13 +234,13 @@ def helm5():
             x = 0.028 + 0.026 * i; v = [m.point((s * (x + dx), y - 0.1 * x, 0.226 - x * 0.52), "j", 0.2) for dx, y in ((0, 0.03), (0.011, 0.03), (0.011, 0.1), (0, 0.1))]; m.quad(*v, R["helmdark"], (0, 0.05, 0))
     m.tube([(0, 0.365, 0.0), (0, 0.42, -0.03)], [0.03, 0.024], 6, R["trim"], "j", tip=False, tail=False)
     for x, k in ((-0.02, 0.92), (0.02, 0.92), (0, 1.0)):
-        m.tube([(x * 0.4, 0.41, -0.02), (x, 0.51 * k + 0.02, -0.1), (x * 1.6, 0.47 * k, -0.24 * k), (x * 2, 0.32 * k, -0.35 * k), (x * 2, 0.16, -0.37 * k)], [0.018, (0.036, 0.046), (0.04, 0.054), (0.032, 0.04), 0], 5, R["trim"], "j", tail=False, paint=[0.75, 0.95, 1.05, 1.08, 1.15])
+        m.tube([(x * 0.4, 0.41, -0.02), (x, 0.51 * k + 0.02, -0.1), (x * 1.6, 0.47 * k, -0.24 * k), (x * 2, 0.32 * k, -0.35 * k), (x * 2, 0.16, -0.37 * k)], [0.018, (0.046, 0.036), (0.054, 0.04), (0.04, 0.032), 0], 5, R["trim"], "j", up=(1, 0, 0), tail=False, paint=[0.75, 0.95, 1.05, 1.08, 1.15])
     return done(m)
 
 
 def hood():
     """A cowl drawn up over the head: deep round the face, a fold at the neck, the point of it fallen back"""
-    m = part(56); R = m.role; F = math.pi / 2; N = 12; A = [F + 0.72 + (TAU - 1.44) * k / N for k in range(N + 1)]
+    m = part(56); R = m.role; F = math.pi / 2; N = 12; A = [F + 0.98 + (TAU - 1.96) * k / N for k in range(N + 1)]
     rows = [(-0.12, 0.075), (-0.03, 0.05), (0.08, 0.05), (0.19, 0.054), (0.265, 0.056), (0.315, 0.05)]; G = []
     for i, (y, o) in enumerate(rows):
         G.append([m.point(at(max(0.02, y), a, o * (1 + 0.1 * (k % 2) * (i < 2))) + Vector((0, min(0, y - 0.02), 0.02 if k in (0, N) else 0)), "j", [0.95, 0.82, 0.95, 1.0, 1.04, 1.08][i] * (1.05 if k % 2 else 0.95)) for k, a in enumerate(A)])

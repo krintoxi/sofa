@@ -6,7 +6,7 @@
 Colours are roles, by number in the red (see TREE and HOUSE); the game fills them in: a tree's from its kind, a house's
 from its region. What's lit (berries, windows) is its own light. Sizes are the game's own, in metres.
 """
-import math, os, random, sys
+import json, math, os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from model_kit import Model, Vector
 
@@ -16,7 +16,7 @@ HOUSE = ["wall", "walldark", "walllight", "beam", "beamlight", "stone", "stoneda
 
 
 def part(roles, crease):
-    m = Model(crease=crease); m.joint("j", None, (0, 0, 0)); m.role = {r: m.colour(i << 16, 127 if r == "lit" else 0) for i, r in enumerate(roles)}; return m
+    m = Model(crease=crease); m.joint("j", None, (0, 0, 0)); m.role = {r: m.colour(i << 16, 127 if r == "lit" else 0) for i, r in enumerate(roles)}; m.clumps = []; return m
 
 
 def done(m):
@@ -37,19 +37,20 @@ def bough(m, a, b, r, lift=0.12, sides=5):
     a, b = Vector(a), Vector(b); m.tube([a, a.lerp(b, 0.5) + Vector((0, lift, 0)), b], [r, r * 0.68, r * 0.28], sides, m.role["barkdark"], "j", tail=False, tip=None, paint=[0.85, 1, 0.9])
 
 
-def puff(m, rnd, c, rx, ry, light=1.0, n=8, tufts=9, lean=0.1):
-    """a mass of leaves: a soft lump, uneven, dark beneath and light on top, sprigs breaking its edge"""
-    R = m.role; c = Vector(c); a0 = rnd.random() * TAU; G = []; H = (-0.62, -0.28, 0.16, 0.58); W = (0.62, 1.0, 0.94, 0.58)
-    for h, w, p in zip(H, W, (0.82, 0.92, 1.0, 1.08)):
-        G.append([m.point(c + Vector((math.cos(a0 + TAU * (k + 0.5 * (h > 0 and h < 0.5)) / n) * rx * w * rnd.uniform(1 - lean, 1 + lean), ry * (h + rnd.uniform(-0.07, 0.07)), math.sin(a0 + TAU * (k + 0.5 * (h > 0 and h < 0.5)) / n) * rx * w * rnd.uniform(1 - lean, 1 + lean))), "j", p * light) for k in range(n)])
-    lo = m.point(c + Vector((0, -ry * 0.55, 0)), "j", 0.72 * light); hi = m.point(c + Vector((rnd.uniform(-0.15, 0.15) * rx, ry * 0.86, rnd.uniform(-0.15, 0.15) * rx)), "j", 1.14 * light)
+def puff(m, rnd, c, rx, ry, light=1.0, n=7, leaves=30, lean=0.08):
+    """a mass of leaves: a soft lump, and over all of it leaves laid like shingles, each over the one below, their points
+    lifting off it; dark beneath, light on top"""
+    R = m.role; c = Vector(c); a0 = rnd.random() * TAU; G = []; m.clumps.append([round(v, 2) for v in (*c, rx, ry)])
+    for h, w, p in ((-0.5, 0.72, 0.62), (0.1, 0.97, 0.85), (0.62, 0.7, 1.0)):
+        G.append([m.point(c + Vector((math.cos(a0 + TAU * k / n) * rx * w * rnd.uniform(1 - lean, 1 + lean), ry * h, math.sin(a0 + TAU * k / n) * rx * w * rnd.uniform(1 - lean, 1 + lean))), "j", p * light) for k in range(n)])
+    lo = m.point(c + Vector((0, -ry * 0.62, 0)), "j", 0.5 * light); hi = m.point(c + Vector((0, ry * 0.92, 0)), "j", 1.04 * light)
     for k in range(n):
-        q = (k + 1) % n; m.tri(G[0][k], G[0][q], lo, R["leafdark"], c); m.quad(G[0][k], G[0][q], G[1][q], G[1][k], R["leafdark"], c); m.tri(G[1][k], G[1][q], G[2][k], R["leaf"], c); m.tri(G[1][q], G[2][q], G[2][k], R["leafdark"] if k % 3 == 0 else R["leaf"], c)
-        m.tri(G[2][k], G[2][q], G[3][q], R["leaf"] if k % 2 else R["leaflight"], c); m.tri(G[2][k], G[3][q], G[3][k], R["leaf"], c); m.tri(G[3][k], G[3][q], hi, R["leaflight"], c)
-    tufts = int(tufts * 1.8)
-    for k in range(tufts):                                             # (a sprig: a leaf shape standing off the surface, out and a little down)
-        a = TAU * (k * 0.618 + rnd.random() * 0.1); h = -0.42 + 1.0 * (k + 0.5) / tufts; w = math.sqrt(max(0.1, 1 - (h * 1.1) ** 2)); d = Vector((math.cos(a), 0, math.sin(a))); p = c + d * rx * w * 0.9 + Vector((0, ry * h, 0)); s = Vector((-d.z, 0, d.x)) * rx * 0.17; e = p + d * rx * rnd.uniform(0.16, 0.27) + Vector((0, ry * rnd.uniform(-0.26, 0.0), 0))
-        q = [m.point(p - s, "j", 0.9 * light), m.point(p + s * 0.4 + Vector((0, ry * 0.12, 0)), "j", 1.0 * light), m.point(e, "j", 1.14 * light)]; m.plate(q, R["leaflight"] if h > 0.1 else R["leaf"], R["leafdark"])
+        q = (k + 1) % n; m.tri(G[0][k], G[0][q], lo, R["leafdark"], c); m.quad(G[0][k], G[0][q], G[1][q], G[1][k], R["leafdark"], c); m.quad(G[1][k], G[1][q], G[2][q], G[2][k], R["leaf"], c); m.tri(G[2][k], G[2][q], hi, R["leaf"], c)
+    for k in range(leaves):
+        y = 0.9 - 1.42 * (k + 0.5) / leaves; a = a0 + k * 2.399963 + rnd.uniform(-0.15, 0.15); w = math.sqrt(max(0.02, 1 - y * y)); nrm = Vector((math.cos(a) * w, y, math.sin(a) * w)); p = c + Vector((nrm.x * rx, nrm.y * ry * (0.92 if y > 0 else 0.8), nrm.z * rx))
+        d = Vector((math.cos(a) * max(0.25, y), -w, math.sin(a) * max(0.25, y))).normalized(); s = nrm.cross(d).normalized(); L = rx * rnd.uniform(0.4, 0.54); W = rx * rnd.uniform(0.2, 0.27); g = light * rnd.uniform(0.9, 1.08) * (0.84 + 0.26 * (y + 0.52) / 1.42)
+        q = [m.point(p - d * L * 0.42 + nrm * rx * 0.02, "j", 0.8 * g), m.point(p + d * L * 0.12 + s * W + nrm * rx * 0.03, "j", 0.98 * g), m.point(p + d * L * 0.62 + nrm * rx * 0.13, "j", 1.16 * g), m.point(p + d * L * 0.12 - s * W + nrm * rx * 0.03, "j", 0.98 * g)]
+        col = R["leaflight"] if y > 0.45 and k % 3 else R["leafdark"] if y < -0.2 or k % 7 == 0 else R["leaf"]; m.tri(q[0], q[1], q[2], col, c - nrm * rx * 3); m.tri(q[0], q[2], q[3], col, c - nrm * rx * 3)
 
 
 def berries(m, rnd, spots, r, gem=False):
@@ -89,7 +90,7 @@ def birch(seed):
         for t in range(1, 5):
             m.tri(q[0], q[t], q[t + 1], R["mark"], c)
     for x, y, z, r in ((0.55, 3.2, 0.3, 0.62), (-0.55, 3.55, -0.2, 0.64), (0.35, 4.1, -0.45, 0.6), (-0.35, 4.25, 0.45, 0.6), (0.2, 4.95, 0.0, 0.62)):
-        x *= s; bough(m, (0.13 * s, y - 0.55, 0.0), (x * 0.8, y - 0.1, z * 0.8), 0.045); puff(m, rnd, (x, y, z), r, r * 0.86, 0.95 + (y - 3) * 0.05, 7, 8, 0.22)
+        x *= s; bough(m, (0.13 * s, y - 0.55, 0.0), (x * 0.8, y - 0.1, z * 0.8), 0.045); puff(m, rnd, (x, y, z), r, r * 0.86, 0.95 + (y - 3) * 0.05, 6, 22)
         for k in range(3):                                             # (sprays that hang)
             a = rnd.random() * TAU; p = Vector((x + math.cos(a) * r * 0.8, y - r * 0.2, z + math.sin(a) * r * 0.8)); d = Vector((-math.sin(a), 0, math.cos(a))) * 0.075; q = [m.point(p - d, "j", 0.9), m.point(p + d, "j", 0.9), m.point(p + Vector((math.cos(a) * 0.12, -0.55, math.sin(a) * 0.12)), "j", 1.12)]; m.plate(q, R["leaf"], R["leafdark"])
     return done(m)
@@ -100,7 +101,7 @@ def broad(seed, h, top, cr, r, spots, fork=True, fruit=None, gem=False, fr=0.09)
     m = part(TREE, 72); rnd = random.Random(seed); trunk(m, rnd, [(0, -0.2, 0), (0.02, 0.55, 0.0), (rnd.uniform(-0.08, 0.08), h * 0.62, rnd.uniform(-0.08, 0.08)), (0, h + 0.3, 0)], [r * 1.25, r, r * 0.8, r * 0.55], 8, 6)
     F = []
     for i, (a, d, y, w) in enumerate(spots):
-        a += rnd.uniform(-0.2, 0.2); c = (math.cos(a) * d * cr, y, math.sin(a) * d * cr); bough(m, (0, h * 0.78 if d > 0.2 else h, 0), (c[0] * 0.85, c[1] - w * 0.3, c[2] * 0.85), r * (0.42 if d > 0.2 else 0.5), 0.1); puff(m, rnd, c, w, w * 0.82, 0.92 + 0.12 * (y - h) / max(0.5, top - h), 9, 9)
+        a += rnd.uniform(-0.2, 0.2); c = (math.cos(a) * d * cr, y, math.sin(a) * d * cr); bough(m, (0, h * 0.78 if d > 0.2 else h, 0), (c[0] * 0.85, c[1] - w * 0.3, c[2] * 0.85), r * (0.42 if d > 0.2 else 0.5), 0.1); puff(m, rnd, c, w, w * 0.82, 0.92 + 0.12 * (y - h) / max(0.5, top - h))
         if fruit and i % 2 == 0 or fruit and i == 1:
             for k in range(fruit):
                 g = a + rnd.uniform(-0.9, 0.9); F.append((c[0] + math.cos(g) * w * 0.98, c[1] + rnd.uniform(-0.25, 0.4) * w, c[2] + math.sin(g) * w * 0.98))
@@ -131,7 +132,7 @@ def wyrdwood(seed):
         m.tube(P, [0.2, 0.2, 0.17, 0.14, 0.11, 0.07], 7, lambda b, k: m.role["barkdark"] if k == 0 else m.role["bark"], "j", up=(0, 0, 1), tail=False, tip=None, paint=[0.8, 0.95, 1, 1.05, 1.05, 1])
     F = []
     for i, (a, d, y, w) in enumerate(((0.3, 0.95, 3.35, 0.86), (1.55, 1.0, 3.8, 0.82), (2.8, 0.95, 3.3, 0.88), (4.05, 1.0, 3.75, 0.84), (5.3, 0.9, 3.5, 0.82), (1.0, 0.35, 4.75, 0.95), (4.2, 0.4, 5.05, 0.8))):
-        a += rnd.uniform(-0.2, 0.2); c = (math.cos(a) * d, y, math.sin(a) * d); bough(m, (c[0] * 0.3, 2.6 if d > 0.5 else 3.2, c[2] * 0.3), (c[0] * 0.85, y - 0.25, c[2] * 0.85), 0.085); puff(m, rnd, c, w, w * 0.84, 0.92 + 0.07 * (y - 3), 8, 9)
+        a += rnd.uniform(-0.2, 0.2); c = (math.cos(a) * d, y, math.sin(a) * d); bough(m, (c[0] * 0.3, 2.6 if d > 0.5 else 3.2, c[2] * 0.3), (c[0] * 0.85, y - 0.25, c[2] * 0.85), 0.085); puff(m, rnd, c, w, w * 0.84, 0.92 + 0.07 * (y - 3), 7, 26)
         g = a + rnd.uniform(-0.6, 0.6); F.append((c[0] + math.cos(g) * w * 0.95, y - w * 0.62, c[2] + math.sin(g) * w * 0.95)); F.append((c[0] + math.cos(g + 1.3) * w * 0.99, y + w * 0.1, c[2] + math.sin(g + 1.3) * w * 0.99))
     berries(m, rnd, F, 0.1, True); return done(m)
 
@@ -141,7 +142,7 @@ def blackthorn(seed):
     m = part(TREE, 72); R = m.role; rnd = random.Random(seed); s = 1 if seed % 2 else -1
     P = [(0, -0.2, 0), (0.12 * s, 0.5, 0.05), (0.42 * s, 1.15, -0.05), (0.3 * s, 1.9, 0.1), (0.75 * s, 2.65, 0.0)]; trunk(m, rnd, P, [0.34, 0.27, 0.21, 0.17, 0.08], 7, 6)
     for (x, y, z, w), j in zip(((1.15, 2.75, 0.1, 0.95), (-0.65, 2.6, 0.3, 0.95), (0.2, 3.35, -0.5, 1.0), (0.35, 3.0, 0.85, 0.8)), (4, 3, 3, 3)):
-        x *= s; bough(m, P[j], (x * 0.9, y - 0.14, z * 0.9), 0.1, 0.16); puff(m, rnd, (x, y, z), w, w * 0.4, 0.95, 9, 9, 0.2)
+        x *= s; bough(m, P[j], (x * 0.9, y - 0.14, z * 0.9), 0.1, 0.16); puff(m, rnd, (x, y, z), w, w * 0.4, 0.95, 8, 26, 0.16)
         for k in range(5):
             a = TAU * (k + rnd.random() * 0.5) / 5; p = Vector((x + math.cos(a) * w * 0.7, y - w * 0.14, z + math.sin(a) * w * 0.7)); d = Vector((-math.sin(a), 0, math.cos(a))) * 0.05; q = [m.point(p - d, "j", 0.75), m.point(p + d, "j", 0.75), m.point(p + Vector((0, -rnd.uniform(0.4, 0.8), 0)), "j", 1.1)]; m.plate(q, R["hang"])
     for k in range(9):
@@ -394,4 +395,6 @@ MAKE = {"wfir1": lambda: fir(1), "wfir2": lambda: fir(2), "wbirch1": lambda: bir
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:]; out, names = args[0], args[1:] or list(MAKE)
     for name in names:
-        MAKE[name]().save(os.path.join(os.path.abspath(out), name + ".json"), ground=True)
+        m = MAKE[name](); m.save(os.path.join(os.path.abspath(out), name + ".json"), ground=True)
+        if m.clumps:
+            print("CLUMPS", name, json.dumps(m.clumps, separators=(",", ":")))   # (where its leaves are, for the shadow it throws: CLUMPS in the game)
