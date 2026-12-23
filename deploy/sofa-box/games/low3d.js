@@ -1791,6 +1791,123 @@ Rig.clips = function (poses) {
   return out;
 };
 
+// ---------------------------------------------------------------- models made elsewhere: shapes with joins, shade and movement
+// What tools/low3d-models.py packs (made in Blender, or any glTF in flat colours), unpacked once and put into meshes like
+// anything built in code. Two kinds of data: the first is points, triangles and a colour each, lit flat. The second also
+// has a shade a point (what lies in a hollow is darker: worked out when it was made, so it costs nothing to draw), an
+// angle (k, degrees: where two faces meet more gently than that they shade as one round surface, sharper stays an
+// edge), and shapes: the same points stood otherwise (a stride, a blow), by name.
+//   into(m, { shape, tint, fine })  one shape into m, through its transform as it stands (m.at). tint(colour, glow) →
+//                                   colour. fine: four triangles for each, the round parts truly rounder (a stronger
+//                                   machine's look, from the same data; edges stay where they were and nothing gaps)
+//   moving({ tint, fine })          a body that goes from shape to shape: .mesh (upload it as a mesh that changes) and
+//                                   .show(a, b, k), k of the way from shape a to shape b, in place, nothing made new
+//                                   (and four more numbers to ease out of the movement before it: see show)
+// A machine that would rather not move points each frame uploads a mesh a shape and draws the one for the moment.
+function Model(def) {
+  const s = atob(def.d), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+  const dv = new DataView(b.buffer), nv = dv.getUint16(0, true), nt = dv.getUint16(2, true), bx = def.box, two = def.v === 2, wide = two ? 65535 : 255;
+  const P = new Float32Array(nv * 3), T = new Uint16Array(nt * 3), C = new Uint8Array(nt); let o = 4;
+  for (let i = 0; i < nv * 3; i++, o += two ? 2 : 1) P[i] = bx[i % 3] + (two ? dv.getUint16(o, true) : b[o]) / wide * bx[3 + i % 3];
+  this.S = two ? b.slice(o, o += nv) : null;
+  const small = two && nv <= 256;
+  for (let t = 0; t < nt; t++) { for (let k = 0; k < 3; k++, o += small ? 1 : 2) T[t * 3 + k] = small ? b[o] : dv.getUint16(o, true); C[t] = b[o++]; }
+  this.P = P; this.T = T; this.C = C; this.cols = def.c.map(c => [(c[0] << 16) | (c[1] << 8) | c[2], c[3]]); this.k = two ? def.k || 0 : 0;
+  this.x0 = bx[0]; this.y0 = bx[1]; this.z0 = bx[2]; this.w = bx[3]; this.h = bx[4]; this.d = bx[5];
+  this.names = two && def.s || ["idle0"]; this.shapes = { [this.names[0]]: P };
+  for (let n = 1; n < this.names.length; n++) { const sc = dv.getFloat32(o, true) / 127, Q = this.shapes[this.names[n]] = new Float32Array(nv * 3); o += 4; for (let i = 0; i < nv * 3; i++) Q[i] = P[i] + dv.getInt8(o++) * sc; }
+  this.tops = [null, null]; this.sets = {};
+}
+Model.prototype = {
+  has(shape) { return shape in this.shapes; },
+  // How its corners share points, from the first shape: round a point, faces that meet more gently than k are one
+  // surface, with one facing. ix: each corner's shared point; pv: the model's point each is; fine: and the middles of
+  // the edges (ma, mb: between which two; mc: 1 where the surface goes on over the edge, so the middle may bulge)
+  top(fine) {
+    const at = fine ? 1 : 0; if (this.tops[at]) return this.tops[at];
+    const T = this.T, n = T.length, nt = n / 3, F = facesOf(this.P, T), cos = Math.cos(this.k * Math.PI / 180), up = new Int32Array(n), root = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, seen = new Map();
+    for (let i = 0; i < n; i++) up[i] = i;
+    for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) {
+      const ca = t * 3 + k, cb = t * 3 + (k + 1) % 3, a = T[ca], b = T[cb], key = Math.min(a, b) * 65536 + Math.max(a, b), e = seen.get(key), one = a < b ? [ca, cb, t] : [cb, ca, t];
+      if (!e) { seen.set(key, [one]); continue; }
+      for (const q of e) { const u = q[2] * 3, v = t * 3; if (F[u] * F[v] + F[u + 1] * F[v + 1] + F[u + 2] * F[v + 2] >= cos) { up[root(q[0])] = root(one[0]); up[root(q[1])] = root(one[1]); } }
+      e.push(one);
+    }
+    const num = new Map(), pv = [], ix = new Uint16Array(n); for (let i = 0; i < n; i++) { const r = root(i); let u = num.get(r); if (u == null) { num.set(r, u = pv.length); pv.push(T[i]); } ix[i] = u; }
+    const plain = this.tops[0] || (this.tops[0] = { ix, pv, col: this.C, ma: [], mb: [], mc: [], nu: pv.length }); if (!fine) return plain;
+    // (an edge the surface goes on over is the same two shared points from both sides; a sharp one isn't, and its middle stays on the line, so both sides still meet)
+    const uses = new Map(), ma = [], mb = [], mc = [], mid = new Map(), ix2 = new Uint16Array(n * 4), col = new Uint8Array(nt * 4), id = (a, b) => Math.min(a, b) * 65536 + Math.max(a, b);
+    for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) { const e = id(ix[t * 3 + k], ix[t * 3 + (k + 1) % 3]); uses.set(e, (uses.get(e) || 0) + 1); }
+    const half = (a, b) => { const e = id(a, b); let m = mid.get(e); if (m == null) { mid.set(e, m = pv.length + ma.length); ma.push(a); mb.push(b); mc.push(uses.get(e) === 2 ? 1 : 0); } return m; };
+    for (let t = 0; t < nt; t++) { const a = ix[t * 3], b = ix[t * 3 + 1], c = ix[t * 3 + 2], d = half(a, b), e = half(b, c), f = half(c, a); ix2.set([a, d, f, d, b, e, f, e, c, d, e, f], t * 12); col.fill(this.C[t], t * 4, t * 4 + 4); }
+    return (this.tops[1] = { ix: ix2, pv, col, ma, mb, mc, nu: pv.length + ma.length });
+  },
+  // one shape's shared points: where (p) and which way they face (q). Kept once worked out
+  set(shape, fine) {
+    if (!(shape in this.shapes)) shape = this.names[0];
+    const key = shape + (fine ? "+" : ""); let g = this.sets[key]; if (g) return g;
+    const top = this.top(fine), P = this.shapes[shape], T = this.T, ix = this.top(false).ix, F = facesOf(P, T, true), nb = top.pv.length, p = new Float32Array(top.nu * 3), q = new Float32Array(top.nu * 3);
+    for (let i = 0; i < nb; i++) for (let k = 0; k < 3; k++) p[i * 3 + k] = P[top.pv[i] * 3 + k];
+    for (let i = 0; i < ix.length; i++) { const u = ix[i] * 3, t = (i / 3 | 0) * 3; q[u] += F[t]; q[u + 1] += F[t + 1]; q[u + 2] += F[t + 2]; }   // (a bigger face counts for more)
+    const unit = u => { const l = Math.sqrt(q[u] * q[u] + q[u + 1] * q[u + 1] + q[u + 2] * q[u + 2]) || 1; q[u] /= l; q[u + 1] /= l; q[u + 2] /= l; };
+    for (let i = 0; i < nb; i++) unit(i * 3);
+    for (let i = 0; i < top.ma.length; i++) {
+      const a = top.ma[i] * 3, b = top.mb[i] * 3, u = (nb + i) * 3; let da = 0, db = 0;
+      for (let k = 0; k < 3; k++) { const h = (p[b + k] - p[a + k]) / 2; da += h * q[a + k]; db -= h * q[b + k]; }   // (how far the middle stands off each end's plane)
+      for (let k = 0; k < 3; k++) { p[u + k] = (p[a + k] + p[b + k]) / 2 - (top.mc[i] ? 0.375 * (da * q[a + k] + db * q[b + k]) : 0); q[u + k] = q[a + k] + q[b + k]; }
+      unit(u);
+    }
+    return (this.sets[key] = { p, q });
+  },
+  into(m, o) {
+    o = o || {}; const g0 = m.glow, tint = o.tint, shape = o.shape && o.shape in this.shapes ? o.shape : this.names[0];
+    if (!this.k) {                                    // (lit flat: triangle by triangle, as things built in code are)
+      const P = this.shapes[shape], T = this.T;
+      for (let t = 0, n = T.length / 3; t < n; t++) { const a = T[t * 3] * 3, b = T[t * 3 + 1] * 3, c = T[t * 3 + 2] * 3, cc = this.cols[this.C[t]]; m.glow = cc[1]; m.tri(P[a], P[a + 1], P[a + 2], P[b], P[b + 1], P[b + 2], P[c], P[c + 1], P[c + 2], tint ? tint(cc[0], cc[1]) : cc[0]); }
+      m.glow = g0; return m;
+    }
+    const top = this.top(o.fine), g = this.set(shape, o.fine), t = m.t, ix = top.ix, col = this.cols.map(c => tint ? tint(c[0], c[1]) : c[0]);
+    const n0 = t[4] * t[8] - t[5] * t[7], n1 = t[5] * t[6] - t[3] * t[8], n2 = t[3] * t[7] - t[4] * t[6], n3 = t[7] * t[2] - t[8] * t[1], n4 = t[8] * t[0] - t[6] * t[2], n5 = t[6] * t[1] - t[7] * t[0], n6 = t[1] * t[5] - t[2] * t[4], n7 = t[2] * t[3] - t[0] * t[5], n8 = t[0] * t[4] - t[1] * t[3];   // (facings go through the cofactors, so an uneven size keeps them true)
+    m.room(ix.length);
+    for (let i = 0; i < ix.length; i++) {
+      const u = ix[i] * 3, x = g.p[u], y = g.p[u + 1], z = g.p[u + 2], a = g.q[u], b = g.q[u + 1], c = g.q[u + 2], ci = top.col[i / 3 | 0], cc = col[ci], k = this.cols[ci][1] ? 1 : this.shadeOf(top, ix[i]);
+      const nx = n0 * a + n3 * b + n6 * c, ny = n1 * a + n4 * b + n7 * c, nz = n2 * a + n5 * b + n8 * c, l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+      m.put(t[0] * x + t[3] * y + t[6] * z + t[9], t[1] * x + t[4] * y + t[7] * z + t[10], t[2] * x + t[5] * y + t[8] * z + t[11], nx / l, ny / l, nz / l,
+        Math.min(255, (cc >> 16 & 255) * k) | 0, Math.min(255, (cc >> 8 & 255) * k) | 0, Math.min(255, (cc & 255) * k) | 0, m.alpha, this.cols[ci][1] || g0);
+    }
+    return m;
+  },
+  shadeOf(top, u) { const S = this.S, nb = top.pv.length; if (!S) return 1; return u < nb ? S[top.pv[u]] / 200 : (S[top.pv[top.ma[u - nb]]] + S[top.pv[top.mb[u - nb]]]) / 400; },   // (200: as painted)
+  moving(o) { return new Moving(this, o || {}); }
+};
+function facesOf(P, T, whole) {                      // each triangle's facing, unit length (whole: as long as twice its area)
+  const F = new Float32Array(T.length);
+  for (let i = 0; i < T.length; i += 3) {
+    const a = T[i] * 3, b = T[i + 1] * 3, c = T[i + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = whole ? 1 : Math.sqrt(x * x + y * y + z * z) || 1; F[i] = x / l; F[i + 1] = y / l; F[i + 2] = z / l;
+  }
+  return F;
+}
+function Moving(model, o) {
+  this.model = model; this.fine = !!o.fine; const m = this.mesh = new Mesh(model.top(this.fine).ix.length); model.into(m, { tint: o.tint, fine: this.fine });
+  this.ix = model.top(this.fine).ix; this.W = new Float32Array(model.top(this.fine).nu * 3); this.N = new Int8Array(this.W.length);
+}
+// (c, d, j and e: what showed before, j of the way from c to d, and how much of it is left, 1 to 0: a change of movement eased)
+const MOVE4 = [null, null, null, null], MOVEK = new Float32Array(4);
+Moving.prototype.show = function (a, b, k, c, d, j, e) {
+  const W = this.W, N = this.N, ix = this.ix, f = this.mesh.f, i8 = this.mesh.i8, M_ = this.model, n = W.length; let used = 0; k = k || 0; e = c ? e || 0 : 0;
+  const w0 = (1 - k) * (1 - e), w1 = k * (1 - e), w2 = e ? (1 - j) * e : 0, w3 = e ? j * e : 0;
+  if (w0 > 0.001) { MOVE4[used] = M_.set(a, this.fine); MOVEK[used++] = w0; } if (w1 > 0.001) { MOVE4[used] = M_.set(b, this.fine); MOVEK[used++] = w1; }
+  if (w2 > 0.001) { MOVE4[used] = M_.set(c, this.fine); MOVEK[used++] = w2; } if (w3 > 0.001) { MOVE4[used] = M_.set(d, this.fine); MOVEK[used++] = w3; }
+  for (let i = 0; i < n; i += 3) {
+    let px = 0, py = 0, pz = 0, x = 0, y = 0, z = 0;
+    for (let s = 0; s < used; s++) { const p = MOVE4[s].p, q = MOVE4[s].q, v = MOVEK[s]; px += p[i] * v; py += p[i + 1] * v; pz += p[i + 2] * v; x += q[i] * v; y += q[i + 1] * v; z += q[i + 2] * v; }
+    const l = 127 / (Math.sqrt(x * x + y * y + z * z) || 1); W[i] = px; W[i + 1] = py; W[i + 2] = pz; N[i] = x * l; N[i + 1] = y * l; N[i + 2] = z * l;
+  }
+  for (let i = 0, n = ix.length; i < n; i++) { const u = ix[i] * 3, o = i * 5, e = i * 20 + 12; f[o] = W[u]; f[o + 1] = W[u + 1]; f[o + 2] = W[u + 2]; i8[e] = N[u]; i8[e + 1] = N[u + 1]; i8[e + 2] = N[u + 2]; }
+  return this.mesh;
+};
+
 // ---------------------------------------------------------------- a kit of low-poly things, put into a mesh where it's
 // placed (m.at() first, or the x y z given): trees, rocks, buildings, buoys, a soft round shadow
 const Kit = {
@@ -5670,7 +5787,7 @@ Car.prototype = {
   }
 };
 
-window.Low3D = { probe, family, NAMES, bench, plan, rows, line, LADDER, Governor, PRESETS, GL, Mesh, Flat, bake, M4, px, hexRGB, Rig, Skin, Moves,
+window.Low3D = { probe, family, NAMES, bench, plan, rows, line, LADDER, Governor, PRESETS, GL, Mesh, Flat, bake, M4, px, hexRGB, Rig, Skin, Moves, Model,
   Roads, Car,
   U, Kit, Path, Pick, Route, Pointer, Popup, Chunks, Land, Trail, Particles, camera, chase, orbit, Follow, viewOf, begin, Input, Menu, Synth, game,
   Palette, Tex, RayMap, Ray, Marks, Screen, planRay, heldRay, helpersFor, wholeSteps, ladderSig, fortyOn, withForty, UI, Letters, GLYPHS, SPECIAL, wholeSize, Confetti, Banners, Emblem, Stream, Slots, touchPaint, tiltOption, version: 5 };
