@@ -1841,16 +1841,22 @@ class BoxBrowser(unittest.TestCase):
                only([1, 1]); go(10); ND.turn(1); go(1); ND.turn(-1); go(3); ND.turn(1); go(60); out.once = [R.got, R.shaves];
                only([0.2, 1]); while (R.pend < 0) ND.step(dt); const x = R.x; ND.turn(1); ND.step(dt); go(40); out.chance = [ND.mode, R.got, R.shaves];
                only([0.2, 1]); go(60); out.crash = ND.mode;
-               only([0.2, 1], [2, 0], [3.5, 1]); R.full = true; R.got = 8; go(30); out.save = [ND.mode, R.saves, R.got, R.safe]; go(240); out.after = [ND.mode, R.safe];
+               only([1, 1], [1.5, 1]); while (R.pend < 0) ND.step(dt); ND.turn(1); go(90); out.pair = [R.got, R.shaves];
+               only([0.2, 1]); R.full = true; R.got = 8; for (let n = 0; n < 1200; n++) { if (n % 5 === 0) ND.turn(R.lane === 2 ? -1 : R.lane ? (n % 10 ? 1 : -1) : 1); ND.step(dt); } out.mash = [ND.mode, R.safe];
+               only([0.2, 1], [2, 0]); R.full = true; R.got = 8; go(30); out.save = [ND.mode, R.saves, R.got, R.safe]; go(240); out.after = [ND.mode, R.safe];
                only([0.5, 1], [1, 1], [4, 1], [9.2, 0]); R.got = 7.9; ND.drive(); out.notyet = R.drive; R.got = 8; R.full = true; ND.drive(); go(60 * 4 - 3); out.on = R.drive > 0; go(6); out.off = [R.drive, R.smashed, R.got, R.safe];
+               // two steps to a drawn frame, as at 30 a second: the touch is held over it, whichever step it falls on, so a press can come
+               out.held = [0.2, 0.2 + 120 / 3600].map(d => { only([d, 1]); ND.G.stopT = 0; for (let f = 0; f < 60 && R.pend < 0; f++) { ND.update(dt); ND.update(dt); } const at = [ND.mode, R.pend >= 0]; ND.turn(1); ND.G.stopT = 0; ND.update(dt); return [...at, ND.mode]; });
                only(); go(3600); out.minute = ND.score(); return JSON.stringify(out); })()"""))
-        self.assertEqual((feel["old"], feel["first"], feel["gap"], feel["in"], feel["there"]), (-1, 38, -1, 2, 344), feel)
+        self.assertEqual((feel["old"], feel["first"], feel["gap"], feel["in"], feel["there"]), (-1, 39, -1, 2, 344), feel)
         self.assertEqual((feel["cross"], feel["wall"]), (344, 2), feel)
         self.assertEqual(feel["late"], [[0, 0], [1, 1], [2, 2]], feel)
         self.assertEqual(feel["once"][1], 1, feel)
         self.assertEqual((feel["chance"], feel["crash"]), (["play", 2, 1], "crash"), feel)
+        self.assertEqual((feel["pair"], feel["mash"]), ([2, 1], ["play", False]), feel)
         self.assertEqual((feel["save"], feel["after"]), (["play", 1, 0, True], ["play", False]), feel)
         self.assertEqual((feel["notyet"], feel["on"], feel["off"]), (0, True, [0, 3, 0, True]), feel)
+        self.assertEqual(feel["held"], [["play", True, "play"]] * 2, feel)
         self.assertEqual(feel["minute"], 600, feel)
         # smashing at any moment, on any road, ends in a lane with a way on from it: someone who knows the road is never lost
         self.assertEqual(json.loads(js("""(() => { const bad = []; for (let s = 1; s <= 60; s++) { ND.newRun(s, [0, 80, 208][s % 3]); const R = ND.R; R.auto = 1; for (let n = 0; n < 5400 && ND.mode === 'play'; n++) { if (n % 700 === 300) { R.got = 8; R.full = true; R.fullB = R.beat - 2; } if (n % 700 === 650 && !R.drive) { R.got = 0; R.full = false; } ND.step(1 / 60); } if (ND.mode !== 'play') bad.push([s, R.n, R.beat]); } return JSON.stringify(bad); })()""")), [])
@@ -1863,6 +1869,11 @@ class BoxBrowser(unittest.TestCase):
         kept = json.loads(js("""(() => { const out = [], at = () => localStorage.getItem('neonDodgeHi'), was = ND.hi; for (const d of [-1, 0, 1]) { ND.newRun(2); ND.R.n = (was + d) * 6; ND.crash(); out.push([ND.hi - was, ND.R.best]); }
                ND.newRun(2); ND.R.n = (ND.hi + 7) * 6; const runs = ND.SAVE.runs; ND.pause(); const p = ND.mode; ND.resume(); const c = ND.mode; ND.pause(); ND.menu.o.choose({ act: 'quit' }); return JSON.stringify([out, p, c, ND.SAVE.runs - runs, +at() === ND.hi, ND.hi - was, ND.mode]); })()"""))
         self.assertEqual(kept, [[[0, False], [0, False], [1, True]], "pause", "count", 1, True, 8, "title"])
+        # put away and brought back, a run is counted once; a press in the count-in after a pause counts; the wreck stays gone
+        away = json.loads(js("""(() => { ND.menu.hide(); ND.newRun(2); const S = ND.SAVE, was = [S.runs, S.shaves], out = []; ND.R.shaves = 5; dispatchEvent(new Event('pagehide')); out.push(S.runs - was[0], S.shaves - was[1]); ND.R.shaves = 7; dispatchEvent(new Event('pagehide'));
+               ND.pause(); ND.resume(); const take = ND.ctl.take; ND.ctl.take = b => b === 'right'; ND.update(1 / 60); ND.ctl.take = take; out.push(ND.mode, ND.R.lane); ND.crash(); out.push(S.runs - was[0], S.shaves - was[1]); ND.toTitle(); ND.menu.hide(); return JSON.stringify(out); })()"""))
+        self.assertEqual(away, [1, 5, "count", 2, 1, 7])
+        js("ND.menu.show('title'); 1")
         # a remote's arrows and OK: play, a lane, the pause (down), options and back out
         key = lambda k: js("(() => { const o = { key: '%s', code: '%s', bubbles: true }; dispatchEvent(new KeyboardEvent('keydown', o)); setTimeout(() => dispatchEvent(new KeyboardEvent('keyup', o)), 40); return 1; })()" % (k, k))
         key("Enter")

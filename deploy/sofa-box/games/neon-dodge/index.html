@@ -119,7 +119,7 @@ function hash(x, y) { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)
 function quad(g, a, b, c, d, e, f, h, i) { g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.lineTo(e, f); g.lineTo(h, i); g.fill(); }
 
 // ---------------------------------------------------------------- the road in perspective: z is beats away from the ship
-const HZ = 84, DEEP = 1.2, FALL = 130, NEAR = -0.36, LX = [136, 240, 344], OFF = [-104, 0, 104];
+const HZ = 84, DEEP = 1.2, FALL = 130, NEAR = -0.36, PASS = -0.66, LX = [136, 240, 344], OFF = [-104, 0, 104];
 const sOf = z => DEEP / (z + DEEP);
 // one language of colour: yellow kills, pink is you, cyan is your charge, white is the smash, gold is your best
 const YEL = "#f2c14e", PINK = "#ff5a8a", CYAN = "#7ad8f0", GOLD = "#ffd27a";
@@ -222,14 +222,16 @@ function shipAt(roll) {
   const o = L2.outline(c, "#0d0b14"); return { c: o, w: L2.silhouette(o, "#ffffff"), pods: [-1, 1].map(q => { const v = P(q * 11, -0.5, -15); return [v[0] - 44, v[1] - 36]; }) };
 }
 const PIC = { sky: [], A: [], B: [], cube: [], ship: [], sign: [], palm: null };
+const later = [];                                    // (what's still to be made: a run waits for it)
+function world(w) { const s = skyOf(w), r = roadsOf(w, s); PIC.sky[w] = s; PIC.A[w] = r[0]; PIC.B[w] = r[1]; }
 function pictures() {
-  for (let w = 0; w < 5; w++) { const s = skyOf(w), r = roadsOf(w, s); PIC.sky.push(s); PIC.A.push(r[0]); PIC.B.push(r[1]); }
+  world(0); for (let w = 1; w < 5; w++) later.push(() => world(w));
   for (const lo of OFF) PIC.cube.push(cubeAt(lo));
   for (let k = -3; k <= 3; k++) PIC.ship.push(shipAt(k / 3));
   // Downtown's signs say nothing: an arrow, a ring, a cup. The Coast's palms, dark against the sky
   const board = (col, fn) => ladder(10, 0.13, 1.31, s => [26 * s, 96 * s, 52 * s, 98 * s], (g, s) => { g.scale(s, s); g.fillStyle = "#3a2456"; g.fillRect(-2, -52, 4, 52); g.fillStyle = "#6a4a98"; g.fillRect(-2, -52, 1.4, 52); const gr = g.createRadialGradient(0, -70, 6, 0, -70, 26); gr.addColorStop(0, col + "88"); gr.addColorStop(1, col + "00"); g.fillStyle = gr; g.fillRect(-26, -96, 52, 52); g.fillStyle = "#0c0716"; g.fillRect(-18, -88, 36, 36); g.strokeStyle = col; g.lineWidth = 2.4; g.strokeRect(-17, -87, 34, 34); g.lineWidth = 4; g.strokeStyle = "#ffffff"; g.fillStyle = "#ffffff"; fn(g); });
-  PIC.sign = [board("#ff5ad0", g => { g.beginPath(); g.moveTo(-9, -70); g.lineTo(6, -70); g.stroke(); g.beginPath(); g.moveTo(2, -79); g.lineTo(12, -70); g.lineTo(2, -61); g.fill(); }), board("#38d8c8", g => { g.beginPath(); g.arc(0, -70, 9, 0, TAU); g.stroke(); }), board("#8a6cff", g => { g.fillRect(-9, -78, 14, 13); g.fillRect(-11, -62, 18, 3); g.lineWidth = 2.5; g.strokeRect(5, -76, 5, 7); })];
-  PIC.palm = [1, -1].map(q => ladder(10, 0.13, 1.31, s => [70 * s, 134 * s, 140 * s, 136 * s], (g, s) => { g.scale(s * q, s); const lines = (col, w, o) => { g.strokeStyle = col; g.lineCap = "round"; g.lineWidth = 8 * w; g.beginPath(); g.moveTo(o, 0); g.quadraticCurveTo(-3 + o, -52, 14 + o, -96); g.stroke(); for (const [x, y, u, v] of [[-34, -128, -54, -98], [-14, -134, -40, -112], [22, -134, 48, -118], [44, -120, 66, -88], [34, -100, 46, -70], [-10, -104, -26, -72]]) { g.lineWidth = 6 * w; g.beginPath(); g.moveTo(14 + o, -98); g.quadraticCurveTo(x + o, y, u + o, v); g.stroke(); } }; lines("#e8506a", 1, 1.6); lines("#0a0612", 1, 0); }));
+  later.push(() => { PIC.sign = [board("#ff5ad0", g => { g.beginPath(); g.moveTo(-9, -70); g.lineTo(6, -70); g.stroke(); g.beginPath(); g.moveTo(2, -79); g.lineTo(12, -70); g.lineTo(2, -61); g.fill(); }), board("#38d8c8", g => { g.beginPath(); g.arc(0, -70, 9, 0, TAU); g.stroke(); }), board("#8a6cff", g => { g.fillRect(-9, -78, 14, 13); g.fillRect(-11, -62, 18, 3); g.lineWidth = 2.5; g.strokeRect(5, -76, 5, 7); })]; });
+  later.push(() => { PIC.palm = [1, -1].map(q => ladder(10, 0.13, 1.31, s => [70 * s, 134 * s, 140 * s, 136 * s], (g, s) => { g.scale(s * q, s); const lines = (col, w, o) => { g.strokeStyle = col; g.lineCap = "round"; g.lineWidth = 8 * w; g.beginPath(); g.moveTo(o, 0); g.quadraticCurveTo(-3 + o, -52, 14 + o, -96); g.stroke(); for (const [x, y, u, v] of [[-34, -128, -54, -98], [-14, -134, -40, -112], [22, -134, 48, -118], [44, -120, 66, -88], [34, -100, 46, -70], [-10, -104, -26, -72]]) { g.lineWidth = 6 * w; g.beginPath(); g.moveTo(14 + o, -98); g.quadraticCurveTo(x + o, y, u + o, v); g.stroke(); } }; lines("#e8506a", 1, 1.6); lines("#0a0612", 1, 0); })); });
 }
 
 // ---------------------------------------------------------------- what's kept on the box
@@ -288,11 +290,12 @@ function tune() {
 }
 
 // ---------------------------------------------------------------- a run
-const GAIN = [1, 1, 0.8, 0.6, 0.35], FULL = 8, FLY = 7;
+const GAIN = [1, 1, 0.8, 0.6, 0.35], FULL = 8, FLY = 7, PAID = 9;
 const score = () => Math.floor(R.n / 6);
 function newRun(seed, beat, how) {
+  if (how !== "title") while (later.length) later.shift()();
   const b0 = beat || 0; seed = seed == null ? (Math.random() * 1e9) | 0 : seed;
-  R = { seed, n: 0, beat: b0, road: new RULES.Road(U.rand(seed), b0), hold: 0, auto: 0, lane: 1, out: -1, x: 240, from: 240, k: FLY, roll: 0, edge: 0, got: 0, full: false, fullB: 0, drive: 0, inv: 0, safe: false, pend: -1, by: 0, blink: 0, white: 0,
+  R = { seed, title: how === "title", n: 0, beat: b0, road: new RULES.Road(U.rand(seed), b0), hold: 0, auto: 0, lane: 1, out: -1, x: 240, from: 240, k: FLY, roll: 0, edge: 0, got: 0, full: false, fullB: 0, drive: 0, inv: 0, safe: false, pend: -1, by: 0, blink: 0, white: 0,
     world: RULES.worldAt(b0), lap: RULES.lapAt(b0), nameT: 1.8, start: hi, best: false, gate: hi >= 50 && !b0 ? beatOf(hi) : -1, shaves: 0, smashed: 0, drives: 0, saves: 0, turned: 0, stick: 0, cell: -1, half: Math.ceil(b0 * 2), slow: 1, kept: false, line: 0, why: null };
   R.road.lay(b0); parts.clear(); puffs.clear(); G.zoomOn(1, null, null, 9);
   if (how !== "title") { mode = "play"; modeT = 0; G.gov.hold(1200); synth.stopSong(); }
@@ -305,12 +308,12 @@ function turn(d) {
   const to = R.lane + d; turnAt = performance.now();
   if (to < 0 || to > 2) { R.edge = d * 6; play("edge", R.x); feel(0, 0.15, 25); parts.emit(R.x + d * 24, 208, 3, { c: 0, v: 60, life: 0.25, bright: 1 }); return; }
   const from = near(R.x), rd = R.road;
-  if (R.drive <= 0 && !untouch()) { const i = rd.next(R.beat, from); if (i >= 0) { const q = rd.b[i] - 0.05 - R.beat; if (q <= 0.5) rd.mark[i] = Math.max(rd.mark[i], q <= 0.2 ? 2 : 1); } }
+  if (R.drive <= 0 && R.pend < 0 && !untouch()) { const i = rd.next(R.beat, from); if (i >= 0) { const q = rd.b[i] - 0.05 - R.beat; if (q <= 0.5 && rd.mark[i] < PAID) rd.mark[i] = Math.max(rd.mark[i], q <= 0.2 ? 2 : 1); } }
   R.out = from === to ? -1 : from; R.lane = to; R.from = R.x; R.k = 0; R.turned++; play("lane", LX[to]); feel(0, 0.18, 30);
   for (const q of [-13, 13]) puffs.emit(R.x + q, 214, { c: 0, r: 2, to: 7, life: 0.3, vx: -d * 50, vy: 20, a: 0.4 });
 }
 function pay(i) {
-  const rd = R.road, m = rd.mark[i]; rd.mark[i] = 0; if (!m || rd.st[i]) return; R.shaves++; const s = LX[rd.lane[i]], x = (R.x + s) / 2;
+  const rd = R.road, m = rd.mark[i]; if (!m || m === PAID || rd.st[i]) return; rd.mark[i] = PAID; R.shaves++; const s = LX[rd.lane[i]], x = (R.x + s) / 2;
   if (!R.full && R.drive <= 0) { R.got = Math.min(FULL, R.got + m * GAIN[R.world]); if (R.got >= FULL - 1e-6) { R.got = FULL; R.full = true; R.fullB = R.beat; } }
   parts.emit(x, 206, m > 1 ? 18 : 10, { c: m > 1 ? [3, 1] : 3, v: 120, life: 0.4, drag: 3, bright: 1 }); knock(m > 1 ? 0.16 : 0.08); R.line = m > 1 ? 0.16 : R.line;
   if (m > 1) { G.stop(30); play("perfect", x); feel(0.2, 0.55, 70); } else { play("shave", x); feel(0, 0.35, 45); }
@@ -331,11 +334,12 @@ function struck(i) {
   if (R.full) { R.full = false; R.got = 0; R.saves++; R.inv = 2; R.safe = true; R.white = 0.12; burst(i, true); G.stop(90); knock(0.55); play("save", R.x); feel(0.8, 0.5, 220); return; }
   R.why = i; crash();
 }
+function steer() { if (Math.abs(ctl.stick().x) < 0.25) R.stick = 0; const d = (ctl.take("right", 140) ? 1 : 0) - (ctl.take("left", 140) ? 1 : 0); if (d) turn(d); }
 function step(dt) {
   const rd = R.road, T = R.hold || RULES.tempoAt(R.beat), db = T / 3600;
-  if (DEMO || R.auto) pilot(); else { if (Math.abs(ctl.stick().x) < 0.25) R.stick = 0; const d = (ctl.take("right", 140) ? 1 : 0) - (ctl.take("left", 140) ? 1 : 0); if (d) turn(d); if (ctl.take("a", 140)) drive(); }
+  if (DEMO || R.auto) pilot(); else { steer(); if (ctl.take("a", 140)) drive(); }
   // the last chance: the world held a moment at the touch, and a press made in it still gets you out
-  if (R.pend >= 0) { const i = R.pend; R.pend = -1; if (R.k === 0 && R.lane !== rd.lane[i] && !rd.shutAt(R.beat, R.lane)) { rd.mark[i] = 2; if (rd.by[i]) pay(i); } else if (R.drive > 0) smash(i); else { struck(i); if (mode === "crash") return; } }
+  if (R.pend >= 0) { const i = R.pend; R.pend = -1; if (R.k === 0 && R.lane !== rd.lane[i] && !rd.shutAt(R.beat, R.lane)) { if (rd.mark[i] < PAID) rd.mark[i] = 2; if (rd.by[i]) pay(i); } else if (R.drive > 0) smash(i); else { struck(i); if (mode === "crash") return; } }
   R.n++; R.beat += db; rd.lay(R.beat);
   if (R.k < FLY) { R.k++; const q = 1 - R.k / FLY; R.x = R.from + (LX[R.lane] - R.from) * (1 - q * q * q); if (R.k === FLY) R.out = -1; }
   const want = R.k < FLY ? clamp((LX[R.lane] - R.x) / 40, -1, 1) : 0; R.roll += (want - R.roll) * 0.4; if (R.edge) R.edge -= Math.sign(R.edge);
@@ -346,11 +350,11 @@ function step(dt) {
   else if (R.inv > 0) R.inv -= db;
   const l = inLane(), i = l < 0 ? -1 : rd.at(R.beat, l);
   if (i >= 0) { if (R.drive > 0) smash(i); else if (!untouch()) { R.pend = i; G.stop(50); knock(0.2); play("touch", R.x); feel(0.4, 0.4, 50); parts.emit(R.x, 202, 8, { c: 1, v: 160, life: 0.25, bright: 1 }); } }
-  if (R.safe && R.inv <= 0 && R.k === FLY && i < 0 && rd.alive(R.beat, R.lane)) R.safe = false;
+  if (R.safe && R.inv <= 0 && i < 0 && rd.alive(R.beat, R.lane)) R.safe = false;
   // what's gone by, on the beat
   if (R.by < rd.n0) R.by = rd.n0;
   while (R.by < rd.n1 && rd.b[R.by % MAXB] <= R.beat) { const q = R.by++ % MAXB; rd.by[q] = 1; if (rd.st[q] || q === R.pend) continue; if (rd.mark[q]) pay(q); else if (Math.abs(LX[rd.lane[q]] - R.x) < 130) play("by", LX[rd.lane[q]]); }
-  if (!R.best && R.start > 0 && score() > R.start) { R.best = true; play("best"); feel(0.2, 0.6, 260); knock(0.1); for (const x of LX) parts.emit(x, 210, 12, { c: [5, 1], v: 170, life: 0.8, g: 160, up: 60, bright: 1 }); }
+  if (!R.best && !R.title && R.start > 0 && score() > R.start) { R.best = true; play("best"); feel(0.2, 0.6, 260); knock(0.1); for (const x of LX) parts.emit(x, 210, 12, { c: [5, 1], v: 170, life: 0.8, g: 160, up: 60, bright: 1 }); }
 }
 // someone who knows the road, for the demo, the title and the checks: it stays as long as it safely can
 function pilot() {
@@ -363,18 +367,21 @@ function crash() {
   mode = "crash"; modeT = 0; synth.stopSong(); bank(); G.stop(110); knock(0.8); play("crash", R.x); feel(1, 0.7, 380); R.burst = false; if (G.tier.extras && G.opts.shake) G.zoomOn(1.06, R.x, 210, 8);
 }
 // a run kept, once: at the crash, or when it's left from the pause; and its time alone whenever the game may be closed
-function bank() {
-  if (!R || R.kept) return; R.kept = true; const n = score(); R.best = n > R.start; keepHi(n); if (DEMO) return;
-  SAVE.runs++; SAVE.shaves += R.shaves; SAVE.smashed += R.smashed; SAVE.drives += R.drives; SAVE.world = Math.max(SAVE.world, R.world); store.save();
+function bank() { if (!R || R.kept) return; const n = score(); R.best = n > R.start; keepHi(n); tally(); R.kept = true; }
+function peek() { if (R && !R.kept && (mode === "play" || mode === "pause" || mode === "count")) { keepHi(score()); tally(); } }
+// what the run has added since it was last counted: a page put away and brought back counts nothing twice
+function tally() {
+  if (DEMO) return; const T = R.told || (R.told = { shaves: 0, smashed: 0, drives: 0 }); if (!T.runs) { T.runs = 1; SAVE.runs++; }
+  for (const k of ["shaves", "smashed", "drives"]) { SAVE[k] += R[k] - T[k]; T[k] = R[k]; } SAVE.world = Math.max(SAVE.world, R.world); store.save();
 }
-function peek() { if (R && !R.kept && (mode === "play" || mode === "pause" || mode === "count")) keepHi(score()); }
 addEventListener("pagehide", peek);
 const again = () => { demoAt = (demoAt + 1) % 5; newRun(null, DEMO ? RULES.START[demoAt] : 0); };
 function update(dt) {
   modeT += dt; parts.step(dt); puffs.step(dt);
-  if (mode === "play") { step(dt); if (DEMO && mode === "play" && R.n > 2400) { mode = "wait"; G.fade(again, 3); } }
-  else if (mode === "title" && R) step(dt);
-  else if (mode === "count") { if (modeT >= 0.6) { mode = "play"; modeT = 0; } }
+  if (mode === "play") { if (R.pend >= 0 && G.stopT > 0) return;        // (held: at 30 frames a second a second step would come in the same frame, before any press could)
+    step(dt); if (DEMO && mode === "play" && R.n > 2400) { mode = "wait"; G.fade(again, 3); } }
+  else if (mode === "title" && R) { if (later.length) later.shift()(); if (synth.ac && !synth.seq) theme(); step(dt); }
+  else if (mode === "count") { steer(); if (modeT >= 0.6) { mode = "play"; modeT = 0; } }
   else if (mode === "crash") {
     if (!R.burst) { R.burst = true; parts.emit(R.x, 206, 26, { c: [0, 1, 3], v: 220, life: 0.9, g: 220, up: 70, drag: 1 }); for (let k = 0; k < 9; k++) parts.emit(R.x, 206, 1, { c: k % 3 ? 0 : 3, v: 260, life: 1, g: 380, up: 130, s: 3 }); for (let k = 0; k < 7; k++) puffs.emit(R.x + (k - 3) * 6, 208, { c: 1, r: 6, to: 22, life: 0.7, vx: (k - 3) * 30, vy: -20, a: 0.6 }); }
     R.slow = Math.max(0, 1 - modeT / 0.5); R.beat += RULES.tempoAt(R.beat) / 3600 * R.slow; if (modeT > 0.4) G.zoomOn(1, null, null, 5);
@@ -389,8 +396,8 @@ let CX = 240, OY = 0;                                // (where the road's middle
 const X = (off, s) => CX + off * s, Y = s => HZ + FALL * s + OY;
 function strip(g, off, w0, w1, s0, s1) { quad(g, X(off + w0, s0), Y(s0), X(off + w1, s0), Y(s0), X(off + w1, s1), Y(s1), X(off + w0, s1), Y(s1)); }
 // what stands beside the road, far to near, as far as a door if there's one ahead
-function beside(g, w, far) {
-  const b = R.beat, half = w === 0 ? 2 : 1, n1 = Math.floor((b + Math.min(8, far)) * half), n0 = Math.ceil((b + NEAR + 0.02) * half), L = WORLDS[w].line;
+function beside(g, w, far, from) {
+  const b = R.beat, half = w === 0 ? 2 : 1, n1 = Math.floor((b + Math.min(8, far)) * half), n0 = Math.ceil(Math.max(b + NEAR + 0.02, from || 0) * half), L = WORLDS[w].line;
   for (let n = n1; n >= n0; n--) {
     const z = n / half - b, s = sOf(z), y = Y(s); if (w === 0) { const h = Math.max(2, 44 * s), q = Math.max(1, Math.round(3 * s)); for (const o of [-196, 196]) { const x = Math.round(X(o, s)); px(g, x, y - h, q, h, "#243c70"); px(g, x - 1, y - h - 1, q + 2, Math.max(1, 5 * s), n & 1 ? "#a8c4ff" : L); } }
     else if (w === 1) stamp(g, PIC.sign[((n % 3) + 3) % 3], s, X(n & 1 ? 216 : -216, s), y);
@@ -401,25 +408,26 @@ function beside(g, w, far) {
 }
 function rib(g, s) { const y = Y(s); g.beginPath(); g.moveTo(X(-204, s), y); g.lineTo(X(-204, s), y - 180 * s); g.lineTo(X(-120, s), y - 240 * s); g.lineTo(X(120, s), y - 240 * s); g.lineTo(X(204, s), y - 180 * s); g.lineTo(X(204, s), y); g.stroke(); }
 // a train's car: one beat long, so it's drawn as it lies, right under the camera
-function car(g, z, len, lo, first, last) {
-  const z0 = Math.max(NEAR, z), z1 = z + len; if (z1 <= NEAR) return; const s = sOf(z0), q = sOf(z1), w = 34, h = 46, y = Y(s), v = Y(q), a = X(lo - w, s), b = X(lo + w, s), a2 = X(lo - w, q), b2 = X(lo + w, q), t = y - h * s, u = v - h * q;
+function car(g, z, len, lo, first) {
+  const z0 = Math.max(PASS, z), z1 = z + len; if (z1 <= PASS) return; const s = sOf(z0), q = sOf(z1), w = 34, h = 46, y = Y(s), v = Y(q), a = X(lo - w, s), b = X(lo + w, s), a2 = X(lo - w, q), b2 = X(lo + w, q), t = y - h * s, u = v - h * q;
   g.fillStyle = "#6a4812"; quad(g, a, t, b, t, b2, u, a2, u); g.fillStyle = "#b07c26"; quad(g, X(lo - 20, s), t, X(lo + 20, s), t, X(lo + 20, q), u, X(lo - 20, q), u);
   if (lo) { const x = lo < 0 ? b : a, x2 = lo < 0 ? b2 : a2; g.fillStyle = "#3e2a0c"; quad(g, x, y, x, t, x2, u, x2, v); g.fillStyle = "#f8d878"; quad(g, x, t + 14 * s, x, t + 22 * s, x2, u + 22 * q, x2, u + 14 * q); }
   g.fillStyle = YEL; const e = Math.max(0.7, 1.6 * s), f = Math.max(0.5, 1.6 * q); quad(g, a - e, t, a + e, t, a2 + f, u, a2 - f, u); quad(g, b - e, t, b + e, t, b2 + f, u, b2 - f, u); if (lo) { const x = lo < 0 ? b : a, x2 = lo < 0 ? b2 : a2; quad(g, x, y, x, y - e * 2, x2, v - f * 2, x2, v); }
-  if (z > NEAR) { const W = b - a, H = y - t, m = Math.max(1, 5 * s); g.fillStyle = YEL; g.fillRect(a, t, W, H); g.fillStyle = "#2a1c08"; g.fillRect(a + m, t + m, W - m * 2, H - m * 2); g.fillStyle = "#fff4c8"; if (first) { g.fillRect(a + W * 0.18, t + H * 0.55, W * 0.18, H * 0.2); g.fillRect(a + W * 0.64, t + H * 0.55, W * 0.18, H * 0.2); g.fillStyle = "#f2a13e"; g.fillRect(a + W * 0.2, t + H * 0.2, W * 0.6, H * 0.2); } }
+  if (z > PASS) { const W = b - a, H = y - t, m = Math.max(1, 5 * s); g.fillStyle = YEL; g.fillRect(a, t, W, H); g.fillStyle = "#2a1c08"; g.fillRect(a + m, t + m, W - m * 2, H - m * 2); g.fillStyle = "#fff4c8"; if (first) { g.fillRect(a + W * 0.18, t + H * 0.55, W * 0.18, H * 0.2); g.fillRect(a + W * 0.64, t + H * 0.55, W * 0.18, H * 0.2); g.fillStyle = "#f2a13e"; g.fillRect(a + W * 0.2, t + H * 0.2, W * 0.6, H * 0.2); } }
 }
 function blocks(g, past) {
   const rd = R.road, b = R.beat; for (let k = rd.n1 - 1; k >= rd.n0; k--) {
-    const i = k % MAXB, z = rd.b[i] - b; if (rd.st[i] || z > 8 || z < -1.7 || (z < -0.05) !== past) continue; const lo = OFF[rd.lane[i]], ghost = past && untouch() && rd.lane[i] === near(R.x); if (ghost) g.globalAlpha = 0.35;
+    const i = k % MAXB, z = rd.b[i] - b; if (rd.st[i] || z > 8 || z < -1.95 || (z < -0.05) !== past) continue; const lo = OFF[rd.lane[i]], ghost = past && untouch() && rd.lane[i] === near(R.x); if (ghost) g.globalAlpha = 0.35;
     if (z > 7.4) g.globalAlpha = (8 - z) / 0.6;
-    if (rd.car[i]) car(g, z, 0.94, lo, rd.car[i] === 1, rd.car[i] === 3); else if (z > NEAR) { const s = sOf(z); stamp(g, PIC.cube[rd.lane[i]], s, X(lo, s), Y(s)); }
+    if (rd.car[i]) car(g, z, rd.len[i] / 4 - 0.06, lo, rd.car[i] === 1); else if (z > PASS) { const s = sOf(z); stamp(g, PIC.cube[rd.lane[i]], s, X(lo, s), Y(s)); }
     g.globalAlpha = 1;
   }
 }
 // a way through to the next world, which is seen inside it
-function door(g, at, from) {
+function door(g, at) {
   const z = at - R.beat, s = sOf(z), w = RULES.worldAt(at), x0 = X(-182, s), x1 = X(182, s), y0 = HZ - 96 * s + OY, y1 = Y(s), a = Math.max(0, Math.round(x0)), b = Math.min(VW, Math.round(x1)), c = Math.max(0, Math.round(y0)), d = Math.min(VH, Math.round(y1)); if (b - a < 2) return;
   const sx = Math.round(CX) - 256, hz = HZ + OY; if (c < hz) { const h = Math.min(d, hz) - c; g.drawImage(PIC.sky[w], a - sx, c - (hz - 92), b - a, h, a, c, b - a, h); } if (d > hz) { const v = Math.max(c, hz); g.drawImage(PIC.A[w], a - sx, v - hz, b - a, d - v, a, v, b - a, d - v); }
+  if (d > c) { g.save(); g.beginPath(); g.rect(a, c, b - a, d - c); g.clip(); beside(g, w, 99, at); g.restore(); }
 }
 function frameOf(g, at) {
   const z = at - R.beat, s = sOf(z), w = RULES.worldAt(at), col = w === 4 ? RINGS[RULES.lapAt(at) % 3] : WORLDS[w].line, y0 = HZ - 96 * s + OY, y1 = Y(s), q = Math.max(1, 11 * s), p = Math.max(1, 4 * s);
@@ -439,7 +447,7 @@ function draw(g) {
   for (let n = Math.floor(b + NEAR), k = 0; k < 9; n++, k++) { const z0 = Math.max(NEAR - 0.1, n - b), z1 = n + 0.5 - b; if (z1 <= z0 || z0 > 7.5) continue; const y1 = Math.min(VH, Math.round(Y(sOf(z0)))), y0 = Math.round(Y(sOf(z1))); if (y1 > y0) g.drawImage(PIC.B[w], 0, y0 - hz, PW, y1 - y0, rx, y0, PW, y1 - y0); }
   if (w === 3) for (let k = 0; k < 14; k++) { const q = (t * 0.5 + hash(k, 6)) % 1, s = 0.08 + hash(k, 5) * 0.8, x = X((k & 1 ? 1 : -1) * (200 + hash(k, 7) * 220), s); px(g, x | 0, Y(s) | 0, 2 + s * 8, 1, q < 0.5 ? "#ff9a8a" : "#7a3a5a"); }
   if (at >= 0) door(g, at);
-  if (at >= 0) { const nw = RULES.worldAt(at); if (nw !== 2) beside(g, w, far); else beside(g, w, far); } else beside(g, w, 99);
+  beside(g, w, far);
   // the rails, lit from the ship outward as long as the charge
   const len = R.got, hot = R.drive > 0, on = R.blink > 0 && ((R.blink * 16) | 0) & 1;
   if (len > 0 && !on) {
@@ -448,14 +456,14 @@ function draw(g) {
     if (R.full || hot) { g.fillStyle = "#ffffff"; strip(g, -160, -1, 1, s0, s1); strip(g, 160, -1, 1, s0, s1); }
   }
   // your best: a gold chequered line across the road
-  if (R.gate > 0 && !R.best && R.gate - b < 8 && R.gate - b > NEAR && mode !== "title") { const z = R.gate - b, s = sOf(z), q = sOf(z + 0.16); for (let k = 0; k < 16; k++) { g.fillStyle = k & 1 ? GOLD : "#6a4a1a"; strip(g, -150 + k * 20, -10, 10, s, q); } pic(g, "flag", Math.round(X(-176, s)), Math.round(Y(s) - 14), GOLD, null, s > 0.5 ? 2 : 1); }
+  if (R.gate > 0 && !R.best && R.gate - b < 8 && R.gate - b > NEAR && !R.title) { const z = R.gate - b, s = sOf(z), q = sOf(z + 0.16); for (let k = 0; k < 16; k++) { g.fillStyle = k & 1 ? GOLD : "#6a4a1a"; strip(g, -150 + k * 20, -10, 10, s, q); } pic(g, "flag", Math.round(X(-176, s)), Math.round(Y(s) - 14), GOLD, null, s > 0.5 ? 2 : 1); }
   // a block's light lies down its lane before it
   { const rd = R.road; let rows = 0, last = -1; g.fillStyle = YEL; for (let k = rd.n0; k < rd.n1 && rows < 3; k++) { const i = k % MAXB, z = rd.b[i] - b; if (z < 0 || rd.st[i]) continue; if (z > 7) break; if (rd.b[i] !== last) { last = rd.b[i]; if (++rows > 2) break; } const lo = OFF[rd.lane[i]], s = sOf(z), q = sOf(Math.max(NEAR, z - 1.2)), m = sOf(Math.max(NEAR, z - 0.5)); g.globalAlpha = 0.1; strip(g, lo, -30, 30, q, s); g.globalAlpha = 0.16; strip(g, lo, -30, 30, m, s); } g.globalAlpha = 1; }
   if (at >= 0) frameOf(g, at);
   // the warning on the road before you: the next one in YOUR lane
   if (mode === "play" && !hot) { const i = R.road.next(b, R.lane), z = i < 0 ? 9 : R.road.b[i] - b; if (z < 2) { const close = z < 0.5, lo = OFF[R.lane]; g.fillStyle = close ? "#ff2a6d" : "#d83a4a"; g.globalAlpha = close ? 1 : 0.85; for (let k = 0; k < (close ? 2 : 1); k++) { const u = 0.42 + k * 0.4, a = sOf(u), m = sOf(u + 0.2), t2 = sOf(u + 0.36); quad(g, X(lo - 26, a), Y(a), X(lo, m), Y(m), X(lo, t2), Y(t2), X(lo - 26, m), Y(m)); quad(g, X(lo + 26, a), Y(a), X(lo, m), Y(m), X(lo, t2), Y(t2), X(lo + 26, m), Y(m)); } g.globalAlpha = 1; } }
   blocks(g, false);
-  if (mode !== "crash" || modeT < 0.03) ship(g, t, hot);
+  if (mode !== "over" && (mode !== "crash" || modeT < 0.03)) ship(g, t, hot);
   blocks(g, true);
   puffs.draw(g, 0, 0); parts.draw(g, 0, 0, false); parts.draw(g, 0, 0, true);
   if (R.ring > 0) { const q = 1 - R.ring / 0.35; g.strokeStyle = "#ffffff"; g.globalAlpha = 1 - q; g.lineWidth = 3; g.beginPath(); g.ellipse(R.x, 212, 20 + q * 150, 8 + q * 60, 0, 0, TAU); g.stroke(); g.globalAlpha = 1; }
@@ -478,7 +486,7 @@ function bloom(g, rich) {
 const LB = {}, lab = (k, w, sc) => LB[k] || (LB[k] = new L2.Label(w || 120, null, sc));
 function hud(g) {
   if (mode === "title") { font.center(g, "NEON DODGE", VW / 2, 26, 0, 4); return; }
-  if (!R || mode === "boot" || mode === "over") return;
+  if (!R || R.title || mode === "boot" || mode === "over") return;
   if (DEMO) { font.shadow(g, "DEMO", 6, 6, 1); return; }
   if (mode === "crash") { if (modeT > 0.15) font.center(g, String(score()), VW / 2, 96, R.best ? 2 : 0, 6); return; }
   const S = lab("s", 150, 3); S.set(String(score()), R.best ? 2 : 0); S.draw(g, VW - 8 - S.w, 6);
@@ -500,14 +508,14 @@ const menu = new L2.Menu(G, {
     records: { title: "RECORDS", back: () => menu.show("title", 2), w: 280, lines: [], items: [{ t: "BACK", act: "back" }] },
     options: { title: "OPTIONS", back: () => menu.show(pausedFrom ? "pause" : "title", pausedFrom ? 2 : 3), w: 280, items: L2.optionItems() },
     pause: { title: "PAUSED", back: () => resume(), w: 220, items: [{ t: "CARRY ON", act: "resume" }, { t: "START AGAIN", act: "again" }, { t: "OPTIONS", act: "options" }, { t: "QUIT", act: "quit" }] },
-    over: { back: () => toTitle(), w: 230, lines: [], items: [{ t: "AGAIN", act: "again" }, { t: "QUIT", act: "quit" }] }
+    over: { back: null, w: 230, lines: [], items: [{ t: "AGAIN", act: "again" }, { t: "QUIT", act: "quit" }] }
   },
   choose(it) {
     const a = it.act;
     if ((a === "again" || a === "quit") && pausedFrom) bank();
     if (a === "go" || (a === "again" && pausedFrom)) { menu.hide(); pausedFrom = null; mode = "wait"; G.fade(() => newRun(), 6); }
     else if (a === "again") { menu.hide(); newRun(); }
-    else if (a === "how") { menu.o.screens.how.lines = [["◀ ▶ CHANGE LANE. YELLOW KILLS.", null], ["LEAVE A BLOCK LATE: THE RAILS LIGHT UP.", null], ["RAILS FULL: " + G.label("a") + " SMASHES FOR 8 BEATS.", null], ["OR KEEP THEM: THEY SAVE YOU ONCE.", null], ["DOWN OR " + G.label("start") + " PAUSES.", null]]; menu.show("how"); }
+    else if (a === "how") { menu.o.screens.how.lines = [["◀ ▶ CHANGE LANE. YELLOW KILLS.", null], ["LEAVE A BLOCK LATE: THE RAILS LIGHT UP.", null], ["RAILS FULL: " + G.label("a") + " SMASHES FOR 8 BEATS.", null], ["OR KEEP THEM: THEY SAVE YOU ONCE.", null], [(G.input.pad() || (SofaPad.touch && SofaPad.touch.on) ? "" : "DOWN OR ") + G.label("start") + " PAUSES.", null]]; menu.show("how"); }
     else if (a === "records") { menu.o.screens.records.lines = [["BEST", String(hi)], ["FURTHEST", SAVE.runs || hi ? WORLDS[furthest()].name : "-"], ["RUNS", SAVE.runs], ["SHAVES", SAVE.shaves], ["SMASHED", SAVE.smashed]]; menu.show("records"); }
     else if (a === "options") menu.show("options");
     else if (a === "back") menu.back();
@@ -523,7 +531,8 @@ function overScreen() {
 }
 function pause() { if ((mode !== "play" && mode !== "count") || menu.at || DEMO) return; pausedFrom = "play"; mode = "pause"; peek(); menu.show("pause"); }
 function resume() { menu.hide(); pausedFrom = null; mode = "count"; modeT = 0; G.gov.hold(800); }
-function toTitle() { newRun(5, 0, "title"); R.auto = 1; R.hold = 82; mode = "title"; modeT = 0; synth.song({ seed: 5, root: 57, tempo: 84, calm: true }); menu.show("title"); }
+const theme = () => synth.song({ seed: 5, root: 57, tempo: 84, calm: true });
+function toTitle() { newRun(5, 0, "title"); R.auto = 1; R.hold = 82; mode = "title"; modeT = 0; theme(); menu.show("title"); }
 function onButton(b, how, who) {
   if (how !== "press") return;
   if (mode === "play" || mode === "count") {
@@ -533,9 +542,10 @@ function onButton(b, how, who) {
   }
 }
 // a finger on the road: a swipe answers as soon as it's plainly one, not when it lifts; a tap goes towards the finger
-let fin = null;
-addEventListener("pointerdown", e => { fin = null; if (e.pointerType !== "touch" || mode !== "play") return; const T = window.SofaPad.touch; if (T.live() && T.ctl.some(c => Math.hypot(e.clientX - c.x, e.clientY - c.y) < Math.max(22, c.r * 1.3))) return; fin = { id: e.pointerId, x: e.clientX, y: e.clientY, done: false }; });
-addEventListener("pointermove", e => { if (!fin || e.pointerId !== fin.id || fin.done || mode !== "play") return; const dx = e.clientX - fin.x, dy = e.clientY - fin.y; if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy)) { fin.done = true; G.press(dx < 0 ? "left" : "right"); } });
+const fins = new Map(); let fin = null;
+addEventListener("pointerdown", e => { fins.delete(e.pointerId); if (e.pointerType !== "touch" || mode !== "play") return; const T = window.SofaPad.touch; if (T.live() && T.ctl.some(c => Math.hypot(e.clientX - c.x, e.clientY - c.y) < Math.max(22, c.r * 1.3))) return; fins.set(e.pointerId, { x: e.clientX, y: e.clientY, done: false }); });
+addEventListener("pointermove", e => { const f = fins.get(e.pointerId); if (!f || f.done || mode !== "play") return; const dx = e.clientX - f.x, dy = e.clientY - f.y; if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy)) { f.done = true; G.press(dx < 0 ? "left" : "right"); } });
+for (const k of ["pointerup", "pointercancel"]) addEventListener(k, e => { fin = fins.get(e.pointerId) || null; fins.delete(e.pointerId); }, true);   // (the one that's lifting, before pad.js says what it was)
 function swipe(dx, dy) { if (mode !== "play") return false; if (fin && fin.done) { fin = null; return true; } if (Math.abs(dx) <= Math.abs(dy)) return false; G.press(dx < 0 ? "left" : "right"); }
 function tap(x) { if (mode === "crash") { G.press("a"); return true; } if (mode !== "play") return false; if (fin && fin.done) { fin = null; return true; } G.press(x < LX[R.lane] ? "left" : "right"); }
 function ready() {
@@ -548,7 +558,7 @@ function ready() {
 }
 // for the checks: ahead in steps, with nothing drawn
 function sim(secs) { for (let i = 0; i < Math.round(secs * 60) && mode === "play"; i++) { step(1 / 60); G.steps++; } return mode; }
-if (G.test) window.ND = { get mode() { return mode; }, get R() { return R; }, get hi() { return hi; }, SAVE, store, menu, G, ctl, RULES, WORLDS, LX, newRun, step, sim, turn, drive, struck, crash, bank, pause, resume, pilot, draw, hud, score, inLane, untouch, beatOf, onButton, toTitle };
+if (G.test) window.ND = { get mode() { return mode; }, get R() { return R; }, get hi() { return hi; }, SAVE, store, menu, G, ctl, RULES, WORLDS, LX, newRun, step, update, sim, turn, drive, struck, crash, bank, pause, resume, pilot, draw, hud, score, inLane, untouch, beatOf, onButton, toTitle };
 G.start();
 })();
 </script></body></html>
