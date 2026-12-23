@@ -809,6 +809,8 @@
   async function loadGames() {
     const g = await api("/box/api/games").catch(() => null);
     if (!g) return false;
+    // (the room left moves by a few MB all the time, whatever the box is writing: the page isn't drawn again for that)
+    if (games && games.free_mb != null && g.free_mb != null && Math.abs(g.free_mb - games.free_mb) < 200) g.free_mb = games.free_mb;
     const changed = JSON.stringify(g) !== JSON.stringify(games);
     games = g;
     return changed;
