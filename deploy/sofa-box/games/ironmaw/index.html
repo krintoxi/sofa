@@ -1281,10 +1281,10 @@ function runsOf(html) {
   return out;
 }
 // (a run's third thing, if it has one, is a picture before its words)
-function runsWidth(runs, k) { let w = 0; for (let i = 0; i < runs.length; i++) { const r = runs[i]; w += (i ? 4 * k : 0) + (r[2] ? ART[r[2]].w * k + (r[0] ? 2 * k : 0) : 0) + (r[0] ? ui.width(r[0], k) : 0); } return w; }
+function runsWidth(runs, k) { let w = 0; for (let i = 0; i < runs.length; i++) { const r = runs[i]; w += (i ? 6 * k : 0) + (r[2] ? ART[r[2]].w * k + (r[0] ? 2 * k : 0) : 0) + (r[0] ? ui.width(r[0], k) : 0); } return w; }
 function runsDraw(runs, x, y, k, col, a) {
   for (let i = 0; i < runs.length; i++) {
-    const r = runs[i], c = r[1] < 0 ? col : r[1]; if (i) x += 4 * k;
+    const r = runs[i], c = r[1] < 0 ? col : r[1]; if (i) x += 6 * k;
     if (r[2]) x += art(r[2], x, y, k, c, a, INK) + (r[0] ? 2 * k : 0);
     if (r[0]) { ui.text(r[0], x, y, k, c, a, 0, INK); x += ui.width(r[0], k); }
   }
@@ -1752,7 +1752,7 @@ function fire() {
   const w = WEAPONS[P.weapon], cost = w.cost || 1;
   if (w.ammo && P.ammo[w.ammo] < cost) { P.cool = 0.25; P.want = 0; if (P.human) synth.play("click"); const b = bestWeapon(); if (b !== P.weapon) pick(b); return; }
   P.want = 0; P.recoil = Math.min(0.05, P.recoil + (w.kick || 0) * 0.002);
-  for (let i = 0; i < NW; i++) if (i === P.weapon || (w.heavy && WEAPONS[i].heavy)) P.ready[i] = P.tm + w.rate;
+  for (let i = 0; i < NW; i++) if (i === P.weapon || w.heavy) P.ready[i] = Math.max(P.ready[i], P.tm + w.rate * (i === P.weapon || WEAPONS[i].heavy ? 1 : 0.45));   // (after a slow one, a quick one is ready in half its time)
   P.cool = w.rate; P.fireAnim = Math.min(0.12, w.rate * 0.8); P.kick += w.kick || 4; P.flash = w.melee ? 0 : 0.06;
   if (w.ammo) P.ammo[w.ammo] -= cost;
   if (w.rumble) rumble(w.rumble[0], w.rumble[1], w.id === "arc" || w.id === "nail" ? 50 : 110);

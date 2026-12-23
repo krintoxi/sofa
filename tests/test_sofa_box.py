@@ -1257,6 +1257,24 @@ class BoxBrowser(unittest.TestCase):
                              " const shut = h0 - b.hp; b.open = 3; const h1 = b.hp; IM.damage(b, 100, IM.P.x, IM.P.y); const open = h1 - b.hp;"
                              " b.open = 3; IM.damage(b, b.hp - b.max * 0.45, IM.P.x, IM.P.y); b.call = 0; return JSON.stringify({ shut, open }); })()"))
         self.assertLess(boss["shut"], 20)                                 # (its core shut)
+        # the hand and the hit: a press a moment early is kept, two bumper presses are two weapons, going back brings the
+        # same one up, the slow guns share a recovery; a hit throws a creature back (not a great one), and lights it up
+        # three times a second at most
+        hand = json.loads(js("""(() => { const out = {}, dt = 1 / 60, P = IM.P, fresh = w => { IM.startLevel(0, false); IM.foes.length = 0; P.owned = [1, 1, 1, 1, 1, 1, 1]; P.ammo = { rivets: 200, shells: 50, cells: 300, slag: 40 }; P.weapon = w; };
+               const run = (secs, each) => { for (let i = 0; i < secs * 60; i++) { if (each) each(i); IM.stepPlayer(dt); } };
+               fresh(1); P.want = 0.1; run(0.2); const one = P.ammo.rivets; P.want = 0.15; run(0.4); out.early = [one, P.ammo.rivets];
+               fresh(1); IM.cycle(1); IM.cycle(1); run(0.4); out.two = P.weapon; IM.pick(5); run(0.05); IM.pick(3); run(0.3); out.back = [P.weapon, P.next];
+               const shots = (list, every) => { fresh(list[0]); const a = Object.assign({}, P.ammo); run(12, i => { P.want = 0.1; if (every && i % every === 0) IM.pick(list[(i / every | 0) % list.length]); }); return (a.shells - P.ammo.shells) + (a.slag - P.ammo.slag) + (a.cells - P.ammo.cells) / 10; };
+               out.slow = [shots([4]), Math.max(...[18, 27, 36, 54].map(e => shots([2, 4, 6], e)))];
+               fresh(1); const put = k => { const f = IM.newFoe(k, P.x + Math.cos(P.a) * 1.5, P.y + Math.sin(P.a) * 1.5, 1e5); f.st = 'pain'; f.t = 99; IM.foes.push(f); return f; }, far = f => Math.hypot(f.x - P.x, f.y - P.y);
+               const push = k => { const f = put(k), d = far(f); IM.damage(f, 20, P.x, P.y, null, 2); for (let i = 0; i < 40; i++) IM.stepFoe(f, dt); return far(f) - d; }; out.thrown = ['husk', 'brute', 'warden'].map(push);
+               const f = put('brute'); let lit = 0, was = false; for (let i = 0; i < 120; i++) { if (i % 4 === 0) IM.damage(f, 1, P.x, P.y, null, 0.07); const on = f.flashT > 0; if (on && !was) lit++; was = on; IM.stepFoe(f, dt); } out.lit = lit;
+               return JSON.stringify(out); })()"""))
+        self.assertEqual(hand["early"], [199, 198], hand)
+        self.assertEqual((hand["two"], hand["back"]), (3, [3, -1]), hand)
+        self.assertLessEqual(hand["slow"][1], hand["slow"][0], hand)
+        self.assertTrue(hand["thrown"][0] > hand["thrown"][1] > 0.02 and hand["thrown"][2] == 0, hand)
+        self.assertTrue(4 <= hand["lit"] <= 6, hand)                      # (in two seconds)
         self.assertEqual(boss["open"], 100)
         time.sleep(1.5)
         self.assertGreater(js("IM.foes.filter(f => f.k === 'drone').length"), 0)
