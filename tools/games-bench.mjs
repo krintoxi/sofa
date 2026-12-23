@@ -89,19 +89,19 @@ const SCENES = {
       enter: `Object.assign(IM.save().opts, { mode: 0, map: 0, bots: 7 }); if (IM.save().arena) Object.assign(IM.save().arena, { mode: 0, map: 0, bots: 7 }); IM.startArena();` }
   ]
 };
-// WYRD: a delver strong enough to stand anywhere, the pilot walking or at a trade (#test)
+// Kharrow: a delver strong enough to stand anywhere, the pilot walking or at a trade (#test)
 const wy = (enter, settle) => ({ hash: "test", settle: settle || 3000, until: `WY.G && WY.W && !WY.menu.at && WY.G.t > 0.5`,
   enter: `WY.begin(); WY.level(45); WY.AI.on = true; WY.AI.god = true; ` + enter });
 // (the delver at level 45 dressed in tier-5 epic gear in every slot, through the page's own makeItem: the same on any copy)
 const DRESS = `for (const k of ["helm", "chest", "gloves", "boots", "ring", "charm"]) WY.D.gear[k] = WY.makeItem(k, 5, 45, 3); WY.D.gear.weapon = WY.makeItem("weapon", 5, 45, 3, "blade"); WY.recalc(); `;
 SCENES.wyrd = [
   { name: "it plays itself (#demo): a floor of the Maw", hash: "demo", settle: 5000 },
-  Object.assign({ name: "the open world: across Hearthrim, its houses and its square" }, wy(`WY.goto(-24, 30); WY.AI.walk = [0.62, -0.78];`)),
-  Object.assign({ name: "dressed: tier-5 epic gear in every slot, walking through Hearthrim (the moved body at its heaviest)" }, wy(DRESS + `WY.goto(-24, 30); WY.AI.walk = [0.62, -0.78];`)),
-  Object.assign({ name: "mastery: a mastery mantle and weapon, walking through Hearthrim (a mesh a pose, baked as it's shown)" }, wy(DRESS + `WY.master("wood"); { const D = WY.D, mine = k => D.bag.concat(D.stash).find(i => i.m === "wood" && i.k === k);
+  Object.assign({ name: "the open world: across Brinkstead, its houses and its square" }, wy(`WY.goto(-24, 30); WY.AI.walk = [0.62, -0.78];`)),
+  Object.assign({ name: "dressed: tier-5 epic gear in every slot, walking through Brinkstead (the moved body at its heaviest)" }, wy(DRESS + `WY.goto(-24, 30); WY.AI.walk = [0.62, -0.78];`)),
+  Object.assign({ name: "mastery: a mastery mantle and weapon, walking through Brinkstead (a mesh a pose, baked as it's shown)" }, wy(DRESS + `WY.master("wood"); { const D = WY.D, mine = k => D.bag.concat(D.stash).find(i => i.m === "wood" && i.k === k);
     D.gear.mantle = mine("mantle"); D.gear.weapon = mine("weapon"); D.bag = D.bag.filter(i => !i.m); D.stash = D.stash.filter(i => !i.m); WY.recalc(); WY.heroBody(false); }
     WY.G.fest = null; WY.G.cheerT = 0; WY.goto(-24, 30); WY.AI.walk = [0.62, -0.78];`, 11000)),
-  Object.assign({ name: "the open world: out of Hearthrim into the Briarholt (chunks made and given back)" }, wy(`WY.goto(-30, -75); WY.AI.walk = [-0.45, -0.89];`)),
+  Object.assign({ name: "the open world: out of Brinkstead into the Briarholt (chunks made and given back)" }, wy(`WY.goto(-30, -75); WY.AI.walk = [-0.45, -0.89];`)),
   Object.assign({ name: "the open world: riding through the Greywyrd's trees" }, wy(`WY.D.kin.have = ["stalker"]; WY.D.kin.ride = "stalker"; WY.goto(-250, 40); WY.toggleRide(); WY.AI.walk = [-0.2, -0.98];`)),
   Object.assign({ name: "at a trade: felling in the Briarholt, a fire burning, a pet beside" }, wy(`WY.D.kin.have = ["sporeling"]; WY.D.kin.pet = "sporeling"; WY.goto(-85, -235); WY.D.logs[0] = 6; WY.lightFire(); WY.sim(3); WY.AI.job = "wood";`)),
   Object.assign({ name: "level 75: the moment (again every 7 s)" }, wy(`WY.goto(-85, -235); WY.AI.job = "wood"; WY.celebrate("wood"); setInterval(() => WY.celebrate(["mine", "smith", "wood", "fire", "summon"][(Math.random() * 5) | 0]), 7000);`, 600)),

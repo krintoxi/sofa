@@ -1,4 +1,4 @@
-"""What WYRD's halls are furnished with, made in Blender for the fuller look: chiselled rocks, ferns, coral, bones, caps
+"""What Kharrow's halls are furnished with, made in Blender for the fuller look: chiselled rocks, ferns, coral, bones, caps
 and spikes. Their colours are roles (the red says which); the game fills them in from the hall's own.
 
     blender -b --factory-startup -P tools/blender/wyrd_halls.py -- OUT_DIR [name …]

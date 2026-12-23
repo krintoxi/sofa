@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>WYRD</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Kharrow</title>
 <style>
   /* Instrument Sans, Sofa's own lettering: Copyright 2022 The Instrument Sans Project Authors, SIL Open Font License 1.1
      (client/vendor/fonts/LICENSE-Instrument-Sans.txt); in the page itself, so a copy of the game carries it */
@@ -168,7 +168,7 @@
   <canvas id="gl" class="world hidden"></canvas>
   <canvas id="flat" class="world hidden"></canvas>
   <div id="title" class="screen hidden">
-    <h1 class="logo">WYRD</h1><p class="tag">Endless descent. Hold the thread.</p>
+    <h1 class="logo">Kharrow</h1><p class="tag">Endless descent. Hold the thread.</p>
     <div class="menu" id="titlemenu"></div>
     <p class="hint" id="titleHint"></p>
   </div>
@@ -193,10 +193,10 @@
     <div class="row-buttons"><div class="item" data-do="retest">Test again</div><div class="item" data-do="check">Games check</div><div class="item" data-do="back">Back</div></div><p class="hint" id="boxHint"></p></div>
   <div id="pause" class="screen hidden"><h2>Paused</h2><div class="menu" id="pausemenu"></div><p class="hint" id="pauseHint"></p></div>
   <div id="fallen" class="screen hidden"><h2>Fallen</h2><p class="story" id="fallenText"></p>
-    <div class="row-buttons"><div class="item" data-do="rise">Wake in Hearthrim</div></div><p class="hint" id="fallenHint"></p></div>
+    <div class="row-buttons"><div class="item" data-do="rise">Wake in Brinkstead</div></div><p class="hint" id="fallenHint"></p></div>
   <div id="ending" class="screen solid hidden"><h2 id="endTitle">The thread holds</h2><p class="story" id="endText"></p>
     <div class="row-buttons"><div class="item" data-do="endnext">Go on</div></div><p class="hint" id="endHint"></p></div>
-  <div id="loading"><h1 class="logo">WYRD</h1><div class="bar"><i id="loadbar"></i></div><p id="loadtext">Lighting the lamps…</p></div>
+  <div id="loading"><h1 class="logo">Kharrow</h1><div class="bar"><i id="loadbar"></i></div><p id="loadtext">Lighting the lamps…</p></div>
   <div id="fps" class="hidden"></div>
 </div>
 <script src="../pad.js"></script>
@@ -375,7 +375,7 @@ const MODELS = {
 /* maker: end */
 </script>
 <script>
-/* WYRD's skilling rules, on their own: numbers and plain functions, no drawing and no page. The game below reads them,
+/* Kharrow's skilling rules, on their own: numbers and plain functions, no drawing and no page. The game below reads them,
    and the box's checks play them in node (tests/test_box_games.py), so what a level costs and what it opens is said in
    one place. Six skills, each to 75: Mining and Woodcutting gather; Smithing and Firemaking use up what they gathered;
    Weaving does both, from the herbs' stalks and from what's found; Summoning grows with the creatures bound to you. */
@@ -539,15 +539,15 @@ if (typeof module !== "undefined" && module.exports) module.exports = R; else ro
 })(typeof window !== "undefined" ? window : globalThis);
 </script>
 <script>
-/* WYRD: an action-RPG down the Maw, for Sofa Box OS, on Low3D, the box's game engine (../low3d.js). Hearthrim is a
+/* Kharrow: an action-RPG down the Maw, for Sofa Box OS, on Low3D, the box's game engine (../low3d.js). Brinkstead is a
    hamlet on the lip of the Maw, a chasm that swallowed an old kingdom. Six strata lie below it, each a world of its
    own: two wild floors and a lair, and a power in every lair. At the bottom sits the Sovereign of Ash. You are a
-   delver bound by the wyrd, the thread every life is spun on: fall, and it pulls you back up to Hearthrim.
+   delver bound by the wyrd, the thread every life is spun on: fall, and it pulls you back up to Brinkstead.
    The weapon you hold gives you your moves (a blade, an axe, a bow or a staff); what you find has its own name and
    powers; ore and herbs from the floors become gear at the smith's and draughts at the herbalist's, and the Loom
    reweaves a piece's powers. Past the Sovereign the Endless Descent goes on as far as you can.
    Everything is the game's own: the floors (made as you reach them), the people and creatures, the music. Its props,
-   weapons and creatures are WYRD's own models, packed by tools/low3d-models.py. It plays offline, with a controller
+   weapons and creatures are Kharrow's own models, packed by tools/low3d-models.py. It plays offline, with a controller
    first or the keyboard, keeps three delvers on the box, and the engine tunes it to the box: 3D at a size the GPU
    holds steady, or the same floors in 2D on a box without a real GPU. In the address: #fps, #flat or #gl, #rung=N,
    #test (window.WY, for checks), #demo (it plays a floor by itself). */
@@ -559,8 +559,8 @@ const $ = id => document.getElementById(id), hex = U.hex, mix = U.mix, esc = U.e
 const INK = 0x0b0d10, BONE = 0xefe6d2, RED = 0xff4a5a, BLUE = 0x5ab8ff, VIOLET = 0xb06cff, COIN = 0xf2d27a;
 const PI = Math.PI;
 // The game's shown name, in one place (the title, the logo, the demo line, the credits). Its folder, its address, its
-// saves and window.WY keep "wyrd" whatever it's called, so old saves and links keep working.
-const NAME = "WYRD";
+// saves and window.WY keep "wyrd", the name it began with (to 1.1.137), so old saves and links keep working.
+const NAME = "Kharrow";
 document.title = NAME; for (const el of document.querySelectorAll("h1.logo")) el.textContent = NAME;
 let GREEN = 0x39ff88, PINK = 0xff2e88;              // (the HUD's two colours: an art direction may give its own)
 
@@ -619,14 +619,14 @@ const HERBS = ["mosscap", "tidekelp", "bonelily", "sporebulb", "emberroot", "ash
 const CLOTHCOL = [0x9ab86a, 0x6ac0b0, 0xe8e2d2, 0xb8a0d8, 0xd8784a, 0xb0a4ac];   // (the six cloths, each from its herb: see WyrdRules.CLOTHS)
 // the six trees: what their logs are called is the rules' (WyrdRules.TREES); here, their leaves, their trunks and how they grow
 const TREECOL = [0x2e5a3a, 0x8fae46, 0x4a8a3a, 0x4a2a5a, 0x6a8aa0, 0xff7ad8], TRUNKCOL = [0x4a3426, 0xe0dccc, 0x5a3a2a, 0x1e1620, 0x7a8088, 0xe8dcf0];
-const TOWN = { id: "town", name: "Hearthrim", ground: [0x3d5a34, 0x4a6a3a, 0x5c7c44], wall: [0x4a4a52, 0x5c5a62, 0x6e6a70], fog: 0x2a2440, sunCol: 0xffc296, amb: 0x60669a, low: 0x241c30, sun: [-0.6, 0.56, 0.7],
+const TOWN = { id: "town", name: "Brinkstead", ground: [0x3d5a34, 0x4a6a3a, 0x5c7c44], wall: [0x4a4a52, 0x5c5a62, 0x6e6a70], fog: 0x2a2440, sunCol: 0xffc296, amb: 0x60669a, low: 0x241c30, sun: [-0.6, 0.56, 0.7],
   glow: 0xffd28a, motes: 0xffe2b0, song: { seed: 5, root: 52, tempo: 72, calm: true } };
 // the floor's place in the descent: 0..17 the story (stratum = floor / 3, the third of each its lair); 18 on, the Endless
 // Descent round the strata again, deeper each time
 const floorStratum = fi => Math.floor(fi / 3) % 6, floorLair = fi => fi % 3 === 2, floorLevel = fi => Math.round(1 + fi * 1.45);
 function floorName(fi) { const s = STRATA[floorStratum(fi)]; return floorLair(fi) ? s.lair : s.floors[fi % 3]; }
 
-// ---------------------------------------------------------------- the foes. model: one of WYRD's own (moved whole), or
+// ---------------------------------------------------------------- the foes. model: one of Kharrow's own (moved whole), or
 // rig: a body built here (and its pose); hp, dmg at level 1, spd (m/s), reach, act: "melee" | "ranged" | "swoop" | "lurk",
 // size (scale), fly (how high it hovers), xp
 const FOES = {
@@ -890,7 +890,7 @@ const STYLES = {
   thornking: { skin: 0xc8c0a8, cloth: 0x2a3a2a, legs: 0xc8c0a8, boots: 0xb8b098, gloves: 0xc8c0a8, head: "skull", thin: 0.8, eyes: 0xff2e88, weapon: "halberd", crown: true, pads: 0x1e2a1e, trim: 0xd8447e, topped: "tcrown", briar: 0x2f3a24 },
   sovereign: { skin: 0x2a2226, cloth: 0x4a1a22, legs: 0x2a2226, boots: 0x1a1416, gloves: 0x2a2226, head: "helm", bulk: 1.2, eyes: 0xff2e88, weapon: "mourning", crown: true, wings: true, pads: 0x46343a, trim: 0xa8604a, topped: "kcrown" }
 };
-const FOLK = {                                       // Hearthrim's: the smith (his hammer), the herbalist (her sickle), the weaver (her shuttle), three about the square
+const FOLK = {                                       // Brinkstead's: the smith (his hammer), the herbalist (her sickle), the weaver (her shuttle), three about the square
   smith: { skin: SKIN[1], hair: HAIR[0], cloth: 0x5a3a26, legs: 0x3a2a20, boots: 0x2a1c14, gloves: 0x3a2a20, head: "hair", cut: 0, beard: HAIR[0], bulk: 1.2, weapon: null, tool: "hammer", kit: "apron" },
   herbalist: { skin: SKIN[0], hair: HAIR[2], cloth: 0x2e6a4a, legs: 0x2a4a3a, boots: 0x3a2a20, gloves: SKIN[0], head: "hair", cut: 3, bulk: 0.95, weapon: null, tool: "sickle", kit: "satchel" },
   weaver: { skin: SKIN[2], hair: HAIR[3], cloth: 0x4a3a6a, legs: 0x3a2e52, boots: 0x2a2030, gloves: SKIN[2], head: "hood", cut: 1, bulk: 0.95, weapon: null, tool: "shuttle", kit: "shawl" },
@@ -910,7 +910,7 @@ const DRESS = {
   miner: { skin: 0xc89070, hair: 0x6a3a1c, cut: 0, dress: { helm: { tier: 2 }, chest: { tier: 2 }, gloves: { tier: 2 }, boots: { tier: 2 } }, cloth: 0x7f8a9a, legs: 0x3a3430, boots: 0xd0d8e0, gloves: 0xd0d8e0, head: "helmet", helmCol: 0xd0d8e0, bulk: 1.12, pads: 0xd0d8e0, kit: "pack", weapon: "greatsword", tool: "pick", toolCol: 0xa8b0bc }
 };
 const WSIZE = { sword: 0.95, edge: 0.95, vanguard: 1.0, valor: 1.0, mourning: 1.1, greatsword: 1.35, dagger: 0.5, axe: 0.8, cleaver: 0.8, mace: 0.8, cleft: 0.75, halberd: 1.8, bow: 1.3, staff: 1.75, wand: 0.6 };
-// ---------------------------------------------------------------- WYRD's own models: unpacked once (Low3D's Model), put into
+// ---------------------------------------------------------------- Kharrow's own models: unpacked once (Low3D's Model), put into
 // meshes. The creatures are made in Blender (tools/blender/wyrd_creatures.py) and have shapes: a stride, a blow, a fall
 const MDL = {};
 function model(name) { return MDL[name] || (MODELS[name] ? (MDL[name] = new L3.Model(MODELS[name])) : null); }
@@ -1551,7 +1551,7 @@ function makeWorld(kind, fi, seed, place) {
   // ---- a floor of the Maw
   const zs = kind === "lair" ? w.rz * 0.78 : w.rz * 0.84;
   w.start = { x: 0, z: zs - 2, yaw: PI };
-  if (place) node("rope", 3.2, zs, { label: cave ? "Up the rope" : "Out of the Thornhollow" }); else node("waystone", 3.2, zs, { label: "Waystone to Hearthrim" });
+  if (place) node("rope", 3.2, zs, { label: cave ? "Up the rope" : "Out of the Thornhollow" }); else node("waystone", 3.2, zs, { label: "Waystone to Brinkstead" });
   w.blocks.add(3.2, zs, 0.7);
   w.keep = [[0, zs - 2, 9]];
   if (kind === "lair") {
@@ -1614,7 +1614,7 @@ function finishWorld(w) {
 }
 
 // ---------------------------------------------------------------- the open world: the Rimlands, the country round the
-// Maw's rim, 780 m across, Hearthrim in the middle of it and five wilder regions round that, each with its own
+// Maw's rim, 780 m across, Brinkstead in the middle of it and five wilder regions round that, each with its own
 // ground, its own tree and its own ore. Its heights are worked out once (a number every 2.5 m: 0.4 MB); everything that
 // stands on it is made a 30 m chunk at a time as the delver comes near, from that chunk's own seed, and let go as they
 // leave (Low3D's Stream), so what's held is the neighbourhood, never the world. What changes (a tree felled, a rock
@@ -1629,7 +1629,7 @@ const REGIONS = [
   { id: "cinder", name: "Cinderreach", tier: 4, lvl: 18, ground: [0x3a2a26, 0x4a322a, 0x5a3c2e], wall: [0x2e2220, 0x3e2c28, 0x503a32], deco: "spikes", amp: 2.0, trees: 6, rocks: 6, foes: ["salamander", "drone", "imp"], pack: 0.22, motes: 0xffa060, crags: 1, lava: 0xd8401c },
   { id: "wyrd", name: "The Greywyrd", tier: 5, lvl: 23, ground: [0x3a3646, 0x464254, 0x545064], wall: [0x2a2630, 0x383440, 0x484452], deco: "caps", amp: 1.3, trees: 8, rocks: 4, foes: ["wraith", "ashknight", "orb"], pack: 0.24, motes: 0xd8a0ff }
 ];
-// Each region's own (Hearthmead is Hearthrim's): how its camps are built (Kit.house), the colour of its grass, what grows
+// Each region's own (Hearthmead is Brinkstead's): how its camps are built (Kit.house), the colour of its grass, what grows
 // on its ground (by a seed's last digit), what stands in it here and there (blocking: a kind of ours, or a cave's prop),
 // and its air: the fog's colour, how far it carries, and how the picture is graded there. The air is blended as you go.
 const LANDS = [
@@ -1678,7 +1678,7 @@ function makeOver(seed) {
   w.norm = (x, z, out) => land.norm(x, z, out);    // (its normal as it's shaded: what's laid on it is lit as it is)
   w.inside = (x, z, m) => w.edge(x, z) < 0.9 - (m ? 0.012 : 0.004) && Math.hypot(x - w.maw.x, z - w.maw.z) > w.maw.r + 2.2;
   const free = (x, z, rad) => w.inside(x, z, 0.08) && w.blocks.free(x, z, rad);
-  const place = (rad, tries, near) => {               // somewhere free in Hearthrim (near: [x, z, spread])
+  const place = (rad, tries, near) => {               // somewhere free in Brinkstead (near: [x, z, spread])
     for (let t = 0; t < (tries || 40); t++) {
       const x = near ? near[0] + (r() * 2 - 1) * near[2] : (r() * 2 - 1) * w.rx * 0.95, z = near ? near[1] + (r() * 2 - 1) * near[2] : (r() * 2 - 1) * w.rz * 0.95;
       if (free(x, z, rad) && (!w.keep || w.keep.every(k => dist2(x, z, k[0], k[1]) > k[2] * k[2]))) return [x, z];
@@ -1689,7 +1689,7 @@ function makeOver(seed) {
   const node = (kind2, x, z, o) => { const nd = mkNode(kind2, x, z, w.h(x, z), o); nd.fixed = true; w.nodes.push(nd); return nd; };
   buildTown(w, r, place, prop, node);
   buildFeatures(w, r, prop, node);
-  // what was set down by hand (Hearthrim, the wells, the gates) goes into its chunks; from here on w.nodes is what's open
+  // what was set down by hand (Brinkstead, the wells, the gates) goes into its chunks; from here on w.nodes is what's open
   const key = (x, z) => (Math.floor(z / OW.chunk) + 2048) * 4096 + Math.floor(x / OW.chunk) + 2048;
   const fix = (x, z) => { const k = key(x, z); let f = w.fixed.get(k); if (!f) w.fixed.set(k, f = { props: [], deco: [], nodes: [] }); return f; };
   for (const p of w.props) fix(p.x, p.z).props.push(p); for (const d of w.deco) fix(d.x, d.z).deco.push(d); for (const nd of w.nodes) fix(nd.x, nd.z).nodes.push(nd);
@@ -1705,7 +1705,7 @@ function makeOver(seed) {
   w.madeMs = performance.now() - t0;
   return w;
 }
-const WELLS = ["Hearthrim's Well", "Thornwater", "the Sunk Stair", "Reedmouth", "the Drowned Eye", "Stonethroat", "the Cold Shaft", "Ashwell", "the Glass Throat", "Palewater", "the Last Well"];
+const WELLS = ["Brinkstead's Well", "Thornwater", "the Sunk Stair", "Reedmouth", "the Drowned Eye", "Stonethroat", "the Cold Shaft", "Ashwell", "the Glass Throat", "Palewater", "the Last Well"];
 function buildFeatures(w, r, prop, node) {
   const feat = (kind, x, z, o, rad) => { const nd = node(kind, x, z, o); w.feats.push(nd); if (rad) w.blocks.add(x, z, rad); return nd; };
   const lamp = (x, z) => { w.deco.push({ kind: "lamp", x, z }); w.blocks.add(x, z, 0.3); };
@@ -1735,7 +1735,7 @@ function buildFeatures(w, r, prop, node) {
     if (k === 2) { const p = find(310, -0.32); feat("hollow", p[0], p[1], { label: "The Thornhollow: go in" }, 3.6); lamp(p[0] - 5, p[1] + 5); lamp(p[0] + 5, p[1] + 5); w.hollow = p; }
   }
 }
-// a chunk of it comes into being: Hearthrim's own things if they're here, then what grows and stands and prowls in this
+// a chunk of it comes into being: Brinkstead's own things if they're here, then what grows and stands and prowls in this
 // region, from the chunk's own seed (so it's the same chunk every time)
 function openChunk(c) {
   const w = OVER, d = c.data = { nodes: [], deco: [], props: [], blocks: [], key: (c.iz + 2048) * 4096 + c.ix + 2048 }, f = w.fixed.get(d.key);
@@ -1767,7 +1767,7 @@ function openChunk(c) {
       else { d.props.push({ name: kind, x: p[0], z: p[1], y: w.h(p[0], p[1]), yaw, s: sz * 1.1, tint: 0 }); block(p[0], p[1], 0.9 * sz); } }
   }
   // what grows on the ground: the region's own, by the seed's last digit (on the light look the region's first kind only);
-  // on the fuller look more of it. Not on Hearthrim's paving; on the fen's pools, lily pads
+  // on the fuller look more of it. Not on Brinkstead's paving; on the fen's pools, lily pads
   const flat = (x, z) => { const h0 = w.h(x, z); return h0 < 9 && Math.abs(w.h(x + 1, z) - w.h(x - 1, z)) + Math.abs(w.h(x, z + 1) - w.h(x, z - 1)) < 1.0; };
   for (let k = 0, full = rich(), n = (wild ? 6 : 5) * (full ? (wild ? 4 : 8) : 1); k < n; k++) {
     const x = c.x0 + r() * OW.chunk, z = c.z0 + r() * OW.chunk, sz = 0.7 + r() * 0.7, seed = (r() * 1e6) | 0; if (!w.inside(x, z, 1)) continue;
@@ -1793,7 +1793,7 @@ function closeChunk(c) {
   c.data = null;
 }
 
-// Hearthrim: the smith, the herbalist, the Loom, the stash, the waystone, the stair down, houses and lamps
+// Brinkstead: the smith, the herbalist, the Loom, the stash, the waystone, the stair down, houses and lamps
 function buildTown(w, r, place, prop, node) {
   w.start = { x: 0, z: 8, yaw: PI };
   w.keep = [[0, 8, 4]];
@@ -1848,7 +1848,7 @@ function yard(w, d) {
 
 // ---------------------------------------------------------------- what's built for each kind of small thing, in code
 function crag(m, x, y, z, s, seed, cols, top) { m.seed = seed; L3.Kit.rock(m, x, z, s, s * (1.1 + (seed % 7) / 7), cols, top, 0.22); }
-// Hearthrim's houses, three kinds: red tile over cream, slate over grey, brown over buff
+// Brinkstead's houses, three kinds: red tile over cream, slate over grey, brown over buff
 const HOUSES = [{ plaster: 0xb8a88c, timber: 0x3a2a20, roof: [0x6e342c, 0x5a2a26], shutter: 0x2f5a52, door: 0x5a3a26 },
   { plaster: 0x9c988c, timber: 0x2c2622, roof: [0x40425a, 0x34364c], shutter: 0x7a2e3a, door: 0x3e3a44 },
   { plaster: 0xaa9a7a, timber: 0x402e22, roof: [0x5e4832, 0x4e3a28], shutter: 0x3a5a34, door: 0x6a4a2c }];
@@ -1947,7 +1947,7 @@ const GROWN = [
   { crown: "round", h: 2.6, r: 0.32, cr: 1.8, ch: 3.4, grow: 1.1, leaf: [0x4a2a6a, 0x5a3280, 0x7a44a4], fruit: { col: [0xff7ad8, 0xb06cff], n: 5, size: 0.2, gem: true } }
 ];
 const WOODS = ["wfir", "wbirch", "wrowan", "wblack", "wiron", "wwyrd"];
-// a house shaped in Blender: each people's own (three of Hearthrim's, by its seed), in the colours of where it stands.
+// a house shaped in Blender: each people's own (three of Brinkstead's, by its seed), in the colours of where it stands.
 // → where its smoke rises
 const FRONT = { hcot0: [0.55, 1.75], hcot1: [-1.62, 1.62], hcot2: [-1.6, -0.35], hlogs: [1.05], hstilts: [-0.95], hstone0: [-1.55, -0.3], hkiln: [-1.55, 1.55], hstone1: [-1.55, 1.55] };   // (its windows, along the front: for the light they throw)
 const homeOf = d => { const L = HOMES[d.land || 0]; return L[d.seed % L.length]; };
@@ -2109,7 +2109,7 @@ function enterWorld(kind, fi, place) {
 function titles() {
   if (W.over) {
     const reg = W.region(H.x, H.z), town = inTown(), was = G.reg;
-    G.reg = reg; G.title = town ? "Hearthrim" : REGIONS[reg].name; G.sub = town ? "Above the Maw" : "The Rimlands \x18 level " + REGIONS[reg].lvl;
+    G.reg = reg; G.title = town ? "Brinkstead" : REGIONS[reg].name; G.sub = town ? "The lands of Kharrow" : "The Rimlands \x18 level " + REGIONS[reg].lvl;
     if (was != null && was !== reg) { say(REGIONS[reg].name, 3); music(); }
   } else if (W.place) { const p = W.place; G.title = p.name; G.sub = (p.type === "cave" ? "Under the well \x18 depth " + p.depth + " of 3" : p.depth === 3 ? "The King's hall" : "Hall " + p.depth + " of 2") + " \x18 level " + W.lvl; }
   else { G.title = floorName(W.fi); G.sub = W.fi < 18 ? "Floor " + (W.fi + 1) + " of 18 \x18 level " + W.lvl : "Endless \x18 depth " + (W.fi - 17); }
@@ -2427,7 +2427,7 @@ const swingTime = k => WR.swing(k === "mine" ? D.tools.pick : D.tools.axe) * (1 
 function gatherStart(nd) {
   const ore = nd.kind === "ore", k = ore ? "mine" : "wood", tier = ore ? nd.ore : nd.tree, need = WR.TIER_LVL[tier];
   if (lv(k) < need) { toast(WR.SKILL[k].name + " " + need + " is needed for " + (ore ? ORES[tier] : WR.TREES[tier]), PINK); sfx("no"); return; }
-  if (packCount() >= packMax()) { toast("Your pack is full: store it in Hearthrim, or smelt and burn it", PINK); sfx("no"); return; }
+  if (packCount() >= packMax()) { toast("Your pack is full: store it in Brinkstead, or smelt and burn it", PINK); sfx("no"); return; }
   if (H.ride) H.ride = false;
   H.gather = { job: ore ? "ore" : "tree", nd, k, tier, t: 0, dur: swingTime(k), snd: ore ? "mine" : "chop", again: () => swingTime(k) };
   H.yaw = Math.atan2(nd.x - H.x, nd.z - H.z);
@@ -2645,7 +2645,7 @@ function celebrate(k, mantle, weapon) {
   POPS.push({ title: sk.name + " " + WR.MAX, text: "Mastered: there's nothing left in it to learn", col: sk.col, hold: 9.5, emblem: EMBLEMS[k] });
   POPS.push({ title: M_.mantle, text: "In your " + (D.bag.indexOf(mantle) >= 0 ? "bag" : "stash") + ". " + M_.perk, col: BONE, hold: 9.5 });
   POPS.push({ title: M_.weapon, text: "In your " + (D.bag.indexOf(weapon) >= 0 ? "bag" : "stash") + ": " + weapon.p + " damage, and it grows with your best find", col: PINK, hold: 9.5 });
-  if (all) POPS.push({ title: "All six mastered", text: "Every skill at " + WR.MAX + ". Hearthrim will talk of it for years", col: GREEN, hold: 11 });
+  if (all) POPS.push({ title: "All six mastered", text: "Every skill at " + WR.MAX + ". Brinkstead will talk of it for years", col: GREEN, hold: 11 });
   try { const p = window.SofaPad; if (p && p.rumble) p.rumble(0.8, 0.5, 500); } catch (e) { /* no rumble */ }
 }
 function updateFest(dt) {
@@ -2923,7 +2923,7 @@ function burst(x, y, z, n, col, power) {
   for (let k = 0; k < n; k++) { const i = pNext++ % PN, a = Math.random() * TAU, p = (0.4 + Math.random()) * power; PX[i] = x; PY[i] = y; PZ[i] = z; PVX[i] = Math.cos(a) * p; PVZ[i] = Math.sin(a) * p; PVY[i] = 1.5 + Math.random() * power; PL[i] = 0.4 + Math.random() * 0.45; PC[i] = col; }
 }
 function stepSparks(dt) { for (let i = 0; i < PN; i++) if (PL[i] > 0) { PL[i] -= dt; PVY[i] -= 12 * dt; PX[i] += PVX[i] * dt; PY[i] += PVY[i] * dt; PZ[i] += PVZ[i] * dt; } }
-// motes: the floor's own drifting lights (spores, ash, sparks off the forge, fireflies over Hearthrim)
+// motes: the floor's own drifting lights (spores, ash, sparks off the forge, fireflies over Brinkstead)
 const MN = 90, MX = new Float32Array(MN), MY = new Float32Array(MN), MZ = new Float32Array(MN), MS = new Float32Array(MN);
 for (let i = 0; i < MN; i++) { MX[i] = Math.random(); MY[i] = Math.random(); MZ[i] = Math.random(); MS[i] = Math.random(); }
 
@@ -3188,7 +3188,7 @@ function castShadows(w, d, base, c) {
   }
 }
 // the ground's colour: its region's (the borders ragged), rock where it's steep or high, the fen's pools, the Cinderreach's
-// cracks alight, Hearthrim's square, and the roads out to each region's gate
+// cracks alight, Brinkstead's square, and the roads out to each region's gate
 function overColour(w, base) {
   const n = vnoise(w.seed + 21), n2 = vnoise(w.seed + 37), roads = w.roads || [];
   return (h, steep, x, z) => {
@@ -3579,7 +3579,7 @@ function heroPose() {
   if (a === "walk") return WALK[Math.floor(H.walkT * 2) % 4];
   return (G.t * 0.8) % 2 < 1 ? "idle0" : "idle1";
 }
-// one of Hearthrim's folk: walking, or at their work (the smith at his anvil, the weaver at the Loom, the herbalist now
+// one of Brinkstead's folk: walking, or at their work (the smith at his anvil, the weaver at the Loom, the herbalist now
 // and then down to a herb)
 function folkPose(p, t) { return p.mv ? WALK[Math.floor(p.walkT * 2) % 4] : p.work ? (p.who === "smith" ? ((t * 1.6) % 1 < 0.5 ? "smith0" : "smith1") : p.who === "weaver" ? ((t * 0.9) % 1 < 0.5 ? "weave0" : "weave1") : "reach") : (t * 0.7 + p.x) % 2 < 1 ? "idle0" : "idle1"; }
 function foePose(f) {
@@ -3610,7 +3610,7 @@ function draw(now, dt) {
   if (E.mode === "gl" && GPU) drawGL(now); else if (E.mode === "flat") drawFlat(now);
   drawHUD(now);
 }
-// The eye (Low3D's Follow): how low it is (0 high, looking down, as WYRD always has; 0.5 the middle; 1 low, the sky
+// The eye (Low3D's Follow): how low it is (0 high, looking down, as Kharrow always has; 0.5 the middle; 1 low, the sky
 // ahead) and how far round the delver (0: looking north). Two ways it goes round, chosen in Options (save.opts.view):
 //   action  it sits behind the delver: turned by hand it stays a moment, then eases round behind the way they walk
 //           (never while RT or a mouse button is held: free look). The one a game starts with: made for a controller.
@@ -3880,7 +3880,7 @@ function fxReel(m, f, t) {
 }
 function fxWorld(m, t) {
   const w = W, gy = (x, z) => w.h(x, z) + 0.06;
-  // smoke from Hearthrim's chimneys: a few grey puffs that rise, drift with the wind, grow and thin
+  // smoke from Brinkstead's chimneys: a few grey puffs that rise, drift with the wind, grow and thin
   if (w.houses) for (let i = 0; i < w.houses.length; i++) { const q = w.houses[i], sm = q.smoke; if (!sm || Math.abs(sm[0] - cam.tx) > 34 || Math.abs(sm[2] - cam.tz) > 30) continue;
     for (let k = 0, n = rich() ? 5 : 3; k < n; k++) { const p = (t * 0.22 + k / n + i * 0.37) % 1, a = (1 - p) * Math.min(1, p * 7);
       fxDisc(m, sm[0] + p * 1.5 + Math.sin(t * 0.9 + k) * 0.12, sm[1] + p * 3.4, sm[2] - p * 0.5, 0.28 + p * 0.75, 196, 196, 204, (a * 120) | 0, 0, 7); } }
@@ -4206,7 +4206,7 @@ function drawHUD(now) {
   for (let i = 0; i < foes.length; i++) { const f = foes[i]; if (f.st === "dead" || f.st === "sleep" && !f.boss) continue;
     const dx = f.x - H.x, dz = f.z - H.z; if (dx * dx + dz * dz > rr2) continue;
     ui.disc((mcx + dx * sc) | 0, (mcy + dz * sc) | 0, f.elite || f.boss ? d3 : d2, f.elite || f.boss ? PINK : HURT, 1); }
-  if (W.over) {                                       // on its edge: Hearthrim (bone), the nearest well (blue) and gate (pink), when they're off the map
+  if (W.over) {                                       // on its edge: Brinkstead (bone), the nearest well (blue) and gate (pink), when they're off the map
     let bw2 = null, bp = null, dw = 1e9, dp = 1e9;
     for (let i = 0; i < W.feats.length; i++) { const q = W.feats[i], d = dist2(H.x, H.z, q.x, q.z); if (q.kind === "well" && d < dw) { dw = d; bw2 = q; } else if (q.kind === "portal" && d < dp) { dp = d; bp = q; } }
     edgeMark(ui, 0, 4, mcx, mcy, mr, sc, u, BONE); if (bw2) edgeMark(ui, bw2.x, bw2.z, mcx, mcy, mr, sc, u, 0x6ae8ff); if (bp) edgeMark(ui, bp.x, bp.z, mcx, mcy, mr, sc, u, PINK);
@@ -4601,7 +4601,7 @@ function letGo() {
   if (confirmGo !== i + 1) { confirmGo = i + 1; $("slotsHint").innerHTML = "Press " + kb("x") + " again to let " + esc(save.slots[i].name) + " go for good"; setTimeout(() => { confirmGo = 0; hints(); }, 2500); return; }
   save.slots[i] = null; if (save.last === i) save.last = -1; confirmGo = 0; store(); renderSlots(); menu.focus(i); hints();
 }
-// a new delver: they stand in Hearthrim as the choices change
+// a new delver: they stand in Brinkstead as the choices change
 function createEnter() { CREATE.name = NAMES[(Math.random() * NAMES.length) | 0]; CREATE.cut = cutOf(CREATE.name); previewDelver(); return 0; }
 function createChanged() { previewDelver(); $("createAbout").textContent = KIND_ABOUT[CREATE.kind]; }
 function previewDelver() {
@@ -4620,14 +4620,14 @@ function play(i, fresh) {
   for (const s of save.slots) if (s) for (const it of s.bag.concat(s.stash, Object.values(s.gear))) if (it && it.id >= itemId) itemId = it.id + 1;
   H = null; recalc(); H = hero(); menu.hide(); state = "play";
   enterWorld("town", 0, fresh ? null : wakePlace());   // (a delver comes back by the well they last drank at)
-  if (fresh) { say("Hearthrim. The Maw waits to the north", 4); toast("The smith, the herbalist and the Loom are in the square", BONE); }
+  if (fresh) { say("Brinkstead. The Maw waits to the north", 4); toast("The smith, the herbalist and the Loom are in the square", BONE); }
 }
 function toTitle() { state = "title"; D = GHOST; recalc(); H = hero(); enterWorld("town", 0); H.x = 0; H.z = 6; menu.show("title"); }
 function renderPause() {
   const items = ['<div class="item" data-do="resume">Carry on</div>', '<div class="item" data-do="bag">The bag</div>', '<div class="item" data-do="skills">Skills</div>', '<div class="item" data-do="kin">Your creatures</div>'];
   if (D.logs.some(n => n > 0)) items.push('<div class="item" data-do="fire">' + (nearFire(3) ? "Feed the fire" : "Light a fire") + '</div>');
   if (D.kin.ride) items.push('<div class="item" data-do="ride">' + (H.ride ? "Dismount" : "Ride the " + esc(kinOf(D.kin.ride).name)) + '</div>');
-  if (W && W.kind !== "town") items.push('<div class="item" data-do="home">Back to Hearthrim</div>');
+  if (W && W.kind !== "town") items.push('<div class="item" data-do="home">Back to Brinkstead</div>');
   items.push('<div class="item" data-do="options">Options</div>', '<div class="item" data-do="quit">Leave to the title</div>');
   $("pausemenu").innerHTML = items.join(""); return 0;
 }
@@ -4855,10 +4855,10 @@ function salvageFocused() {
     '<br><span class="dim">At the anvil it would have taught Smithing too.</span>';
 }
 
-// ---- the stations in Hearthrim
+// ---- the stations in Brinkstead
 function openShop(kind) { shopKind = kind; state = "menu"; menu.show("shop"); }
-const inTown = () => !!W && W.kind === "town" && H.x * H.x + H.z * H.z < 3600;   // (Hearthrim: within sixty paces of its square)
-const matHave = (kind, t) => D[kind][t] + (inTown() ? D.store[kind][t] : 0);   // (ore, bars or logs of a tier: the pack's, and in Hearthrim the stash's)
+const inTown = () => !!W && W.kind === "town" && H.x * H.x + H.z * H.z < 3600;   // (Brinkstead: within sixty paces of its square)
+const matHave = (kind, t) => D[kind][t] + (inTown() ? D.store[kind][t] : 0);   // (ore, bars or logs of a tier: the pack's, and in Brinkstead the stash's)
 function matTake(kind, t, n) { const k = Math.min(n, D[kind][t]); D[kind][t] -= k; if (k < n) D.store[kind][t] = Math.max(0, D.store[kind][t] - (n - k)); }
 function matGive(kind, t, n) { const room = Math.max(0, packMax() - packCount()), k = Math.min(n, room); D[kind][t] += k; if (k < n) D.store[kind][t] += n - k; }   // (what won't fit goes to the stash)
 function cost(o) {                                   // can it be paid? (and how it reads)
@@ -4879,7 +4879,7 @@ function renderShop() {
   const T = { smith: ["The smith", "Ore from the floors becomes new gear here, and what you wear can be tempered: each step adds a tenth to its power. Gems from the rock are cut here, and set in a piece's thread-knots."],
     herbalist: ["The herbalist", "Two herbs of any kind and a little coin make a draught: half your life back, in a moment."],
     loom: ["The Loom", "Wyrd thread from the deep reweaves a piece: its powers rolled again, or one more power woven in, or a thread-knot tied for a gem. Fibre from the herbs' stalks is woven into cloth here, and finds can be unpicked for theirs."],
-    stash: ["Your stash", "What's kept here stays in Hearthrim. Ore, bars and logs put by here are still to hand at the furnace and the anvil."],
+    stash: ["Your stash", "What's kept here stays in Brinkstead. Ore, bars and logs put by here are still to hand at the furnace and the anvil."],
     furnace: ["The furnace", "Ore into bars, one for one. Silver and better want the heat of an ember: every log you burn leaves one, and one fires five bars."],
     kin: ["The kinstone", "Creatures that take to you are bound here, and a saddle calls a mount. One pet walks with you and gives its help; your mount comes when you call."] }[shopKind];
   $("shopTitle").textContent = T[0]; $("shopAbout").textContent = T[1].split(/[.:] /)[0].replace(/\.$/, "") + ".";
@@ -4946,7 +4946,7 @@ function renderShop() {
     const nd = W.nodes.find(n => n.kind === "furnace") || { x: H.x, y: H.y, z: H.z };
     for (let t = 0; t < 6; t++) { const n = matHave("ore", t); if (!n) continue;
       SHOP.push({ label: "Smelt " + n + " " + ORES[t] + " ore into bars", col: ORECOL[t], close: true, pay: { need: ["smith", WR.TIER_LVL[t]] }, act: () => { H.ride = false; H.gather = { job: "smelt", nd, tier: t, left: n, t: 0, dur: 0.55, snd: "smelt" }; H.yaw = Math.atan2(nd.x - H.x, nd.z - H.z); } }); }
-    if (!SHOP.length) SHOP.push({ label: "No ore to smelt: the rocks round Hearthrim hold copper", pay: { coin: 1e9 }, act: () => {} });
+    if (!SHOP.length) SHOP.push({ label: "No ore to smelt: the rocks round Brinkstead hold copper", pay: { coin: 1e9 }, act: () => {} });
   } else if (shopKind === "kin") {
     const K = D.kin, here = !!nearNodeOf("kin");
     for (const id of K.found) { const c = kinOf(id); SHOP.push({ label: "Bind the " + c.name + (here ? "" : " (at a kinstone)"), col: WR.SKILL.summon.col, pay: here ? { need: ["summon", c.lvl] } : { coin: 1e9 }, act: () => bind(c) }); }
@@ -5039,7 +5039,7 @@ function renderWay() {
   } else if (kind === "portal") {
     $("wayTitle").textContent = "The riftgate";
     $("wayAbout").textContent = "It answers every other gate you have touched. Where should it set you down?";
-    for (const id of D.gates) { if (id === nd.id) continue; const f = OVER.feats.find(q => q.kind === "portal" && q.id === id); if (f) add(id ? REGIONS[f.reg].name + ": its gate" : "Hearthrim", () => { sfx("way"); toWorld("town", 0, { x: f.x, z: f.z + 2.6 }); }, PINK); }
+    for (const id of D.gates) { if (id === nd.id) continue; const f = OVER.feats.find(q => q.kind === "portal" && q.id === id); if (f) add(id ? REGIONS[f.reg].name + ": its gate" : "Brinkstead", () => { sfx("way"); toWorld("town", 0, { x: f.x, z: f.z + 2.6 }); }, PINK); }
     if (!WAYS.length) add("No other gate knows you yet: there's one in every region, at the end of its road", null);
   } else {
     $("wayTitle").textContent = "The waystone";
@@ -5057,13 +5057,13 @@ function updateFallen(dt) {
   if (!G.fallen) return;
   G.fallen.t += dt;
   if (G.fallen.t > 1.8 && menu.at !== "fallen") {
-    $("fallenText").textContent = "The thread pulls taut, and you wake by " + WELLS[D.well || 0] + (D.well ? "" : ", in Hearthrim") + ". " + (G.fallen.lost ? G.fallen.lost + " coin stayed where you fell." : "") + " Your gear is with you.";
+    $("fallenText").textContent = "The thread pulls taut, and you wake by " + WELLS[D.well || 0] + (D.well ? "" : ", in Brinkstead") + ". " + (G.fallen.lost ? G.fallen.lost + " coin stayed where you fell." : "") + " Your gear is with you.";
     state = "menu"; menu.show("fallen");
   }
 }
 const ENDING = [
   ["The thread holds", "The Sovereign of Ash kneels, and the fire in the crown goes out. For the first time in an age the Maw is quiet: no wind up the stair, no light down it."],
-  ["Hearthrim", "Up above, the lamps of Hearthrim burn the same as ever. The smith is at her anvil. Nobody there knows yet what was done below, only that the ground has stopped trembling."],
+  ["Brinkstead", "Up above, the lamps of Brinkstead burn the same as ever. The smith is at her anvil. Nobody there knows yet what was done below, only that the ground has stopped trembling."],
   ["The Endless Descent", "But the stair goes on, under the throne, down past anything on the old maps. The waystone knows the way now. Go as deep as the thread will let you."],
   [NAME, "Made by EdgeVenture, a small studio, for Sofa Box. Everything in it is the game's own: the floors, the people, the creatures, the music. Thank you for playing."]
 ];
@@ -5081,7 +5081,7 @@ function updatePet(dt) {
   if (d > 0.5) { const v = Math.min(d * 3, S.speed * 2.2) * dt; p.x += dx / d * v; p.z += dz / d * v; p.yaw = Math.atan2(dx, dz); p.mv = 1; }
   else p.yaw += wrap(H.yaw - p.yaw) * Math.min(1, dt * 4);
 }
-// ---------------------------------------------------------------- Hearthrim's people about their day
+// ---------------------------------------------------------------- Brinkstead's people about their day
 function updateFolk(dt) {
   if (!W || !W.folk) return;
   for (const p of W.folk) {

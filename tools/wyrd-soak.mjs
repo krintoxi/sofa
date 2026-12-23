@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* WYRD left running: does anything it holds keep growing?
+/* Kharrow left running: does anything it holds keep growing?
 
      node tools/wyrd-soak.mjs                              # 6 rounds of play, over two hours of the game's own time, in about a minute
      node tools/wyrd-soak.mjs --rounds 30 --json /tmp/soak.json

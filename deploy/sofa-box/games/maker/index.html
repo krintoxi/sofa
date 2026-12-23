@@ -561,7 +561,7 @@ Maker.start = () => { fillSources(); status(); useBox(location.hash.slice(1)); }
 "use strict";
 const T = window.MakerText, M = window.Maker, root = document.getElementById("screen-setup"), $ = s => root.querySelector(s);
 const TYPES = [
-  { id: "rpg3d", cam: "follow-action", name: "3D action-RPG", like: "WYRD", dim: 3 },
+  { id: "rpg3d", cam: "follow-action", name: "3D action-RPG", like: "Kharrow", dim: 3 },
   { id: "fps", cam: "first", name: "First-person shooter", like: "Ironmaw", dim: "ray" },
   { id: "racer", cam: "chase", name: "Racer", like: "Tidewing", dim: 3 },
   { id: "open", cam: "follow-action", name: "Open world 3D", like: "Tidewing's islands, bigger", dim: 3 },
@@ -587,7 +587,7 @@ const TIERS = [
 const FPS = [{ id: 60, name: "60" }, { id: 30, name: "steady 30" }];
 const TARGETS = [{ id: "web", name: "web page", needs: "nothing: one offline page" }, { id: "box", name: "Sofa Box", needs: "a pull request adding it to games/games.json, with its Home art" }];
 const CAMS = [
-  { id: "top", name: "top-down", like: "fixed, from above" }, { id: "follow-action", name: "follow, action", like: "WYRD: behind you as you walk" },
+  { id: "top", name: "top-down", like: "fixed, from above" }, { id: "follow-action", name: "follow, action", like: "Kharrow: behind you as you walk" },
   { id: "follow-orbit", name: "follow, orbit", like: "stays where you leave it" }, { id: "follow", name: "follow, plain", like: "turned by hand, no weight" },
   { id: "chase", name: "chase", like: "Tidewing" }, { id: "orbit", name: "orbit", like: "round a point" },
   { id: "first", name: "first person", like: "Ironmaw" }, { id: "flat", name: "2D: the screen scrolls", like: "Cinder Knight" }
@@ -663,7 +663,7 @@ function render() {
   }
   const tl = $("#o-tools"); tl.textContent = "";
   li(tl, "this setup, which writes the profile and camera blocks");
-  if (pick.controls.has("mouse")) li(tl, "pointing, as WYRD plays: L3.Pointer (a click told from a drag; touch: true for taps off the controls and a held touch as the right button; hover for the name of what's under it, again: 250 to keep it true as the world moves), Pick.ground and Pick.thing through the game's own project(), Route for a way round what's in the way, Popup for the right button's menu");
+  if (pick.controls.has("mouse")) li(tl, "pointing, as Kharrow plays: L3.Pointer (a click told from a drag; touch: true for taps off the controls and a held touch as the right button; hover for the name of what's under it, again: 250 to keep it true as the world moves), Pick.ground and Pick.thing through the game's own project(), Route for a way round what's in the way, Popup for the right button's menu");
   if (kind(t) === "3d") li(tl, "poses: bodies on Low3D's Rig, once the game marks its poses and bodies");
   li(tl, "the bench: node tools/games-bench.mjs --games <id> --box " + (pick.floor === "pi3" ? "pi3" : pick.floor === "pi4" ? "pi4" : "pc"));
   const w = $("#o-warn"); w.textContent = "";
@@ -675,7 +675,7 @@ function render() {
   if (pick.targets.has("box") && pick.floor !== "pi3") li(w, "Every Sofa Box card also runs on a Pi 3. The Games page would have to hide this game on boxes below its floor (not built yet).");
   if (pick.controls.has("touch") && !pick.targets.has("web")) li(w, "Touch only matters on phones and tablets, which open the web page.");
   if (!pick.controls.has("touch") && pick.targets.has("web")) li(w, "Phones and tablets will open the web page too. Without touch, they need a controller.");
-  if (pick.controls.has("mouse") && pick.targets.has("box") && !pick.controls.has("pad")) li(w, "The box has no mouse: point and click is a way beside a controller, never the only one. WYRD offers both, and both at once.");
+  if (pick.controls.has("mouse") && pick.targets.has("box") && !pick.controls.has("pad")) li(w, "The box has no mouse: point and click is a way beside a controller, never the only one. Kharrow offers both, and both at once.");
   if (/^follow/.test(pick.camera) && pick.floor === "pi3") li(w, "A camera that comes down low sees more of the world, so it draws more. The bench checks each height on your floor.");
   if (!w.children.length) li(w, "Nothing to warn about: this fits.", "ok");
   const lt = $("#o-letters"); lt.textContent = "";
@@ -800,7 +800,7 @@ const LIGHTS = [
   { id: "evening", name: "evening", o: { sun: [-0.6, 0.56, 0.7], sunCol: 0xffc296, amb: 0x60669a, ground: 0x241c30 } },
   { id: "overcast", name: "overcast", o: { sun: [0.2, 1, 0.1], sunCol: 0x6a7078, amb: 0x8a9098, ground: 0x2a2c2e } },
   { id: "night", name: "night", o: { sun: [0.3, 0.6, -0.5], sunCol: 0x30406a, amb: 0x1a2030, ground: 0x0a0c12 } },
-  { id: "summer", name: "summer, soft", o: { sun: [-0.5, 0.8, 0.45], sunCol: 0xffe2b0, amb: 0x86a4d8, ground: 0x3a3020, wrap: 0.45 } }   // (WYRD's: the light reaching round)
+  { id: "summer", name: "summer, soft", o: { sun: [-0.5, 0.8, 0.45], sunCol: 0xffe2b0, amb: 0x86a4d8, ground: 0x3a3020, wrap: 0.45 } }   // (Kharrow's: the light reaching round)
 ];
 let thing = KIT[0], detail = 1, seed = 1, row = false, pixels = true, light = LIGHTS[0], yaw = 0.6, drag = null, idleT = 0, floor = "pi3";
 let made = [], B = [0, 1, 0, 1], count = { tris: 0, glow: 0, w: 0, h: 0 }, last = 0, fps = 0, fpsN = 0, fpsT = 0, hudT = -1e9;

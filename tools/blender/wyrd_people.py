@@ -1,4 +1,4 @@
-"""WYRD's people, made in Blender a part at a time: each stands on one of the skeleton's joints (Low3D's Rig.HUMAN) and is
+"""Kharrow's people, made in Blender a part at a time: each stands on one of the skeleton's joints (Low3D's Rig.HUMAN) and is
 built about it, so the game puts the parts together, colours them from what's worn and moves them.
 
     blender -b --factory-startup -P tools/blender/wyrd_people.py -- OUT_DIR [name …]

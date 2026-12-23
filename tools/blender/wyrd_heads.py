@@ -1,4 +1,4 @@
-"""WYRD's heads, made in Blender: a face, four cuts of hair, a beard, a hood, and a helm for each tier of armour. Each
+"""Kharrow's heads, made in Blender: a face, four cuts of hair, a beard, a hood, and a helm for each tier of armour. Each
 stands on the skeleton's head joint, its colours roles, as the rest of a person is (wyrd_people.py).
 
     blender -b --factory-startup -P tools/blender/wyrd_heads.py -- OUT_DIR [name …]

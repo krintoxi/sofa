@@ -1477,7 +1477,7 @@ class BoxBrowser(unittest.TestCase):
         self.assertEqual([demo["kept"], demo["auto"]], [None, True])      # and nothing is kept
 
     def test_wyrd_skills_and_its_open_world(self):
-        """WYRD in the box's browser: a new delver stands in the open world with only the neighbourhood made; a tree is
+        """Kharrow in the box's browser: a new delver stands in the open world with only the neighbourhood made; a tree is
         felled, a fire lit and fed, a rock mined and its ore smelted; walking out, chunks come and go and what's held
         stays the neighbourhood's; a well mends and its rope goes down to a cave and back; a riftgate carries across
         the country; the Thornhollow's inner door wants Firemaking and its king leaves a weapon; and level 75 gives a
@@ -1498,19 +1498,19 @@ class BoxBrowser(unittest.TestCase):
         self.assertTrue(until("typeof WY === 'object' && !!WY.W && !!WY.G && WY.menu.at === 'title'"))
         js("window.errs = []; addEventListener('error', e => errs.push(String(e.message))); 1")
         run = lambda body: json.loads(js("(() => { " + body + " })()"))
-        # the open world: Hearthrim in the middle of it, eleven wells, six gates, a barrow, and only what's near made
+        # the open world: Brinkstead in the middle of it, eleven wells, six gates, a barrow, and only what's near made
         o = run("""WY.begin(); WY.level(45); WY.AI.god = true; WY.sim(0.5); const w = WY.W, st = WY.stream(), kinds = {};
             for (const q of w.feats) kinds[q.kind] = (kinds[q.kind] || 0) + 1;
             const regs = new Set(); for (let i = 0; i < w.reg.length; i += 97) regs.add(w.reg[i]);
             return JSON.stringify({ over: !!w.over, size: w.size, title: WY.G.title, kinds, regs: [...regs].sort(), open: st.list.filter(c => !c.blank).length,
               nodes: w.nodes.length, stations: ["smith", "furnace", "kin", "well", "portal", "maw", "stash"].filter(k => !!WY.near(k)) });""")
         self.assertTrue(o["over"])
-        self.assertEqual((o["size"], o["title"]), (780, "Hearthrim"))
+        self.assertEqual((o["size"], o["title"]), (780, "Brinkstead"))
         self.assertEqual((o["kinds"]["well"], o["kinds"]["portal"], o["kinds"]["hollow"]), (11, 6, 1))
         self.assertEqual(o["regs"], [0, 1, 2, 3, 4, 5])
         self.assertEqual(o["open"], 25)                                    # five chunks by five: the neighbourhood
         self.assertEqual(o["stations"], ["smith", "furnace", "kin", "well", "portal", "maw", "stash"])
-        # Hearthrim's well and its riftgate stand in the open: the eye looks from the south, so no house stands close to the south of
+        # Brinkstead's well and its riftgate stand in the open: the eye looks from the south, so no house stands close to the south of
         # them; a delver wakes by the well (and steps out of the gate) unpushed and in plain sight; and one who does walk behind a
         # house is drawn through it, as behind a tree
         o = run("""const w = WY.W.feats.find(q => q.kind === "well" && q.id === 0), g = WY.W.feats.find(q => q.kind === "portal" && q.id === 0), hs = WY.W.houses.filter(h => !h.land);
@@ -1533,7 +1533,7 @@ class BoxBrowser(unittest.TestCase):
         o = run("""const kinds = {}; let barrel = null; for (const f of WY.over().fixed.values()) for (const q of f.deco) { kinds[q.kind] = (kinds[q.kind] || 0) + 1; if (q.kind === "barrel" && !barrel) barrel = q; }
             const x0 = WY.H.x, z0 = WY.H.z; WY.goto(barrel.x, barrel.z); WY.sim(0.4); const off = Math.hypot(WY.H.x - barrel.x, WY.H.z - barrel.z); WY.goto(x0, z0); WY.sim(0.3);
             return JSON.stringify({ kinds, off, cast: WY.W.cast, on: Math.abs(WY.W.on(3, 7) - WY.W.h(3, 7)) < 0.5 });""")
-        self.assertGreaterEqual(o["kinds"]["house"], 18)                    # Hearthrim's eight, and the camps'
+        self.assertGreaterEqual(o["kinds"]["house"], 18)                    # Brinkstead's eight, and the camps'
         self.assertGreaterEqual(o["kinds"].get("barrel", 0), 8)
         self.assertGreaterEqual(o["kinds"].get("woodpile", 0) + o["kinds"].get("crate", 0) + o["kinds"].get("bench", 0), 8)
         self.assertGreater(o["off"], 0.4)
@@ -1561,7 +1561,7 @@ class BoxBrowser(unittest.TestCase):
         self.assertTrue(any("pick" in x for x in o["anvil"]) and any("hatchet" in x for x in o["anvil"]) and any(x.startswith("Forge") for x in o["anvil"]))
         self.assertEqual(o["back"], 0)                                     # the tree and the rock have come back
         self.assertEqual(o["pack"], [4, 40])
-        # walking out of Hearthrim for a minute: the country changes, and what's held stays the neighbourhood's
+        # walking out of Brinkstead for a minute: the country changes, and what's held stays the neighbourhood's
         o = run("""const st = WY.stream(); WY.goto(-30, -75); WY.AI.on = true; WY.AI.walk = [-0.45, -0.89]; let most = 0, nodes = 0; const seen = new Set();
             for (let i = 0; i < 60; i++) { WY.sim(1); most = Math.max(most, st.list.length); nodes = Math.max(nodes, WY.W.nodes.length); seen.add(WY.G.title); }
             WY.AI.walk = null; WY.AI.on = false; const here = st.at(WY.H.x, WY.H.z);
@@ -1569,7 +1569,7 @@ class BoxBrowser(unittest.TestCase):
         self.assertLessEqual(o["most"], 49)
         self.assertLess(o["nodes"], 1200)
         self.assertGreater(o["far"], 200)
-        self.assertGreater(len(o["seen"]), 1)                              # out of Hearthrim into another region
+        self.assertGreater(len(o["seen"]), 1)                              # out of Brinkstead into another region
         self.assertTrue(o["here"])
         # a well: it mends, it's where a delver wakes, and its rope goes down to a cave and back
         o = run("""const w = WY.W.feats.find(q => q.kind === "well" && q.id === 3); WY.goto(w.x + 1.6, w.z + 2); WY.sim(1); WY.H.hp = 20; WY.interact(w);
@@ -1592,8 +1592,8 @@ class BoxBrowser(unittest.TestCase):
             const list = WY.menu.items().map(e => e.textContent); WY.menu.o.choose(WY.menu.items()[list.findIndex(x => x.startsWith("Cinderreach"))], "way"); WY.sim(1.5);
             return JSON.stringify({ before, gates: WY.D.gates, alone, list, at: Math.round(Math.hypot(WY.H.x - b.x, WY.H.z - b.z)) < 5, title: WY.G.title });""")
         self.assertEqual((o["before"], o["gates"]), ([0], [0, 2, 4]))
-        self.assertEqual(o["alone"], ["Hearthrim"])
-        self.assertEqual(o["list"], ["Hearthrim", "Cinderreach: its gate"])
+        self.assertEqual(o["alone"], ["Brinkstead"])
+        self.assertEqual(o["list"], ["Brinkstead", "Cinderreach: its gate"])
         self.assertEqual((o["at"], o["title"]), (True, "Cinderreach"))
         # the Thornhollow: two halls, an inner door that wants Firemaking 30, and its king
         o = run("""const out = {}, h = WY.W.feats.find(q => q.kind === "hollow"); WY.toWorld("town", 0, { x: h.x, z: h.z + 5 }); WY.sim(1.5); WY.interact(h); WY.sim(1.5);

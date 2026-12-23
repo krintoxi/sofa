@@ -1,4 +1,4 @@
-"""WYRD's open country, made in Blender: its six kinds of tree, two of each, and its houses, a kind for each people.
+"""Kharrow's open country, made in Blender: its six kinds of tree, two of each, and its houses, a kind for each people.
 
     blender -b --factory-startup -P tools/blender/wyrd_country.py -- OUT_DIR [name …]
     python3 tools/low3d-models.py OUT_DIR tools/blender/wyrd_country.json --into deploy/sofa-box/games/wyrd/index.html
@@ -262,7 +262,7 @@ def lantern(m, x, z=HD, y=2.35):
 
 
 def cottage(kind):
-    """Hearthrim's: plaster in a frame of timber. 0 the plain one, 1 with a room in its roof, 2 with a porch before its door"""
+    """Brinkstead's: plaster in a frame of timber. 0 the plain one, 1 with a room in its roof, 2 with a porch before its door"""
     m = part(HOUSE, 30); R = m.role; rnd = random.Random(40 + kind); foot(m, rnd); walls(m, R["wall"]); dx = (-1.05, 0.0, 1.1)[kind]; z = HD + 0.03
     for x in (-HW + 0.09, HW - 0.09):
         for s in (-1, 1):

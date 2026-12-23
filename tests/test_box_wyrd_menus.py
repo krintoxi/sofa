@@ -1,4 +1,4 @@
-"""WYRD's menus and its long run, in a real browser: a mouse and a finger work them as a controller does, every word can
+"""Kharrow's menus and its long run, in a real browser: a mouse and a finger work them as a controller does, every word can
 be read from a sofa and in the hand, and what a long evening leaves behind is let go.
 
 1.1.127 adds the fight (foes that take turns, a dodge at the moment, a finishing blow) and the dock beside the play.
@@ -349,6 +349,27 @@ class WyrdMenus(unittest.TestCase):
         self.assertEqual(sorted(r for r, _ in out["far"]), [1, 1, 4])        # the old far one went: not the new, the near or the Legendary
         self.assertLessEqual(out["many"], 80)
         self.assertEqual([out["stash"], out["same"]], [40, True])            # nowhere to put it: not made, and nothing spent
+
+    def test_a_save_from_before_the_name_opens(self):
+        """1.1.141 called the game Kharrow. What it keeps is still kept under "wyrd", where players' delvers are: one put there
+        as the page before it did is on the title, opens as it was, and is kept there again."""
+        self.open("tv")
+        self.p.value("WY.D.name = 'Oldhand'; WY.play(0); 1")
+        self.p.value("""(() => { const s = JSON.parse(localStorage.getItem("wyrd")); s.opts.music = 2; s.opts.pixels = 0; const d = s.slots[0];
+          window.__was = JSON.stringify([d.name, d.level, d.coin, d.thread, d.bag, d.gear, d.sk, d.cloth, d.gates, d.well]);
+          sessionStorage.setItem("was", window.__was); localStorage.setItem("wyrd", JSON.stringify(s)); return 1; })()""")
+        self.p.call("Page.navigate", {"url": "http://127.0.0.1:%d/games/wyrd/index.html?%s#test" % (self.server.server_port, time.time())})
+        self.until("!!(window.WY && WY.E.ready && WY.W) && sessionStorage.getItem('was')")
+        self.assertEqual(self.p.value("[document.title, document.querySelector('h1.logo').textContent]"), ["Kharrow", "Kharrow"])
+        self.until("!!document.querySelector('[data-do=continue]')")
+        self.assertEqual(self.p.value("document.querySelector('[data-do=continue]').textContent"), "ContinueOldhand, level 34")
+        self.p.value("document.querySelector('[data-do=continue]').click(); 1")
+        self.until("WY.D && WY.D.name === 'Oldhand' && !document.querySelector('#view > .screen:not(.hidden)')")
+        out = self.p.value("""(() => { const d = WY.D, s = JSON.parse(localStorage.getItem("wyrd"));
+          return { same: JSON.stringify([d.name, d.level, d.coin, d.thread, d.bag, d.gear, d.sk, d.cloth, d.gates, d.well]) === sessionStorage.getItem("was"),
+            opts: [s.opts.music, s.opts.pixels], kept: s.slots[0].name, keys: Object.keys(localStorage).filter(k => /kharrow/i.test(k)) }; })()""")
+        self.assertEqual(out, {"same": True, "opts": [2, 0], "kept": "Oldhand", "keys": []})
+        self.p.value("localStorage.removeItem('wyrd'); 1")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""WYRD's creatures, made in Blender.
+"""Kharrow's creatures, made in Blender.
 
     blender -b --factory-startup -P tools/blender/wyrd_creatures.py -- OUT_DIR [name …]
     python3 tools/low3d-models.py OUT_DIR tools/blender/wyrd_creatures.json --into deploy/sofa-box/games/wyrd/index.html
