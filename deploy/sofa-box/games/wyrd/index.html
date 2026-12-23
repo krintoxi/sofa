@@ -490,7 +490,7 @@ const dist2 = (ax, az, bx, bz) => (ax - bx) * (ax - bx) + (az - bz) * (az - bz);
 
 // ---------------------------------------------------------------- what's kept on the box: three delvers and the options
 const SAVE = "wyrd";
-function freshSave() { return { v: 1, slots: [null, null, null], last: -1, opts: { picture: "auto", music: 6, sound: 8, numbers: 1, pixels: 1, aim: 1, glow: 1, cam: 0, view: "action", play: "auto", sight: 1, grass: 2, shade: 1, grade: 1, wind: 1 } }; }
+function freshSave() { return { v: 1, slots: [null, null, null], last: -1, opts: { picture: "auto", music: 6, sound: 8, numbers: 1, pixels: 1, aim: 1, glow: 1, cam: 0, view: "action", play: "auto", sight: 1, grass: 2, shade: 1, grade: 1, wind: 1, deep: 1 } }; }
 let save = freshSave();
 try { const j = JSON.parse(localStorage.getItem(SAVE) || "null"); if (j && j.v === 1) save = Object.assign(freshSave(), j, { opts: Object.assign(freshSave().opts, j.opts || {}) }); } catch (e) { /* a fresh start */ }
 save.opts.picture = ({ light: "low", rich: "high" })[save.opts.picture] || save.opts.picture;   // (the older pair, before the presets)
@@ -3501,6 +3501,27 @@ function heroMat(M, up) {
   return M4.model(M, H.x - Math.sin(H.yaw) * s, H.y + up + c - Math.cos(a) * c + Math.sin(p * PI) * 0.12, H.z - Math.cos(H.yaw) * s, H.yaw, a, 0, 1), M;
 }
 function matOf(M, x, y, z, yaw, s, sy) { M4.model(M, x, y, z, yaw, 0, 0, s); if (sy && sy !== 1) { M[4] *= sy; M[5] *= sy; M[6] *= sy; } return M; }
+// The deep look (Low3D's GL.deep), where the machine has room: what the ground and the walls are made of, and what gives
+// light near the delver: their own lantern below ground, lamps, crystals and braziers, fires, wells and gates, what flies
+// lit, and what lies on the ground worth picking up.
+const DEEP = { g3: null, tex: {}, L: new L3.Lamps(), o: { top: null, side: null, tile: 3, relief: 1, stain: 0.35, shine: 0.2, lamps: null } };
+const MADEOF = [["earth", "rock", 0.12], ["flags", "rock", 0.5], ["flags", "rock", 0.18], ["earth", "rock", 0.2], ["flags", "rock", 0.42], ["rock", "rock", 0.2]];   // (each stratum's floor, its walls, how much shine: the drowned halls are wet, the foundry's floor is worn)
+const deepOn = () => rich() && save.opts.deep !== 0 && E.rung.h >= 720 && E.probe.family === "desktop";
+function deepTex(g3, k) { if (DEEP.g3 !== g3) { DEEP.g3 = g3; DEEP.tex = {}; } return DEEP.tex[k] || (DEEP.tex[k] = g3.relief(k, 512)); }
+function deepLook(g3, w, t) {
+  if (!deepOn()) { g3.deep(null); return false; }
+  const o = DEEP.o, m = w.over ? null : MADEOF[floorStratum(w.fi)] || MADEOF[0], L = DEEP.L.from(H.x, H.y + 1, H.z), fl = 0.92 + 0.08 * Math.sin(t * 9.1) * Math.sin(t * 5.3);
+  o.top = deepTex(g3, m ? m[0] : "turf"); o.side = deepTex(g3, m ? m[1] : "rock"); o.shine = m ? m[2] : 0.08; o.relief = m ? 1.15 : 0.7; o.stain = m ? 0.5 : 0.3; o.tile = m ? 3.4 : 2.6; o.lamps = L;
+  if (m) L.add(H.x + Math.sin(H.yaw) * 0.5, H.y + 1.9, H.z + Math.cos(H.yaw) * 0.5, 9.5, 0xffd2a0, 0.5 * fl);
+  for (let i = 0; i < w.lamps.length; i++) { const q = w.lamps[i]; if (dist2(q[0], q[2], H.x, H.z) < 900) L.add(q[0], q[1], q[2], 8, w.st.glow || 0xffc27a, w.over ? 0.35 * fl : 0.8); }
+  for (let i = 0; i < w.nodes.length; i++) { const nd = w.nodes[i]; if (dist2(nd.x, nd.z, H.x, H.z) > 900) continue;
+    if (nd.kind === "fire") { if (nd.on) L.add(nd.x, nd.y + 0.9, nd.z, 9, FLAMECOL[nd.tier] || 0xff9a3a, 1.1 * fl); }
+    else if (nd.kind === "gate") L.add(nd.x, nd.y + 1.6, nd.z, 7, nd.sealed ? 0x7a5a9a : PINK, 0.8); else if (nd.kind === "portal" || nd.kind === "hollow") L.add(nd.x, nd.y + 1.6, nd.z, 6, PINK, 0.6);
+    else if (nd.kind === "well") L.add(nd.x, nd.y + 1.6, nd.z, 6, 0x6ae8ff, 0.7); else if (nd.kind === "shrine" && nd.on) L.add(nd.x, nd.y + 1.9, nd.z, 6, w.st.glow || 0xffffff, 0.8); }
+  for (let i = 0; i < G.shots.length; i++) { const q = G.shots[i]; if (q.kind !== "arrow") L.add(q.x, q.y + (w.h(q.x, q.z) || 0), q.z, q.big ? 7 : 5, q.from === "hero" ? 0xff9a4a : q.col || 0xffb080, 1.3); }
+  for (let i = 0; i < G.drops.length; i++) { const q = G.drops[i]; if (q.kind === "item" && q.item.r >= 2) L.add(q.x, w.h(q.x, q.z) + 0.6, q.z, 3.6, itemCol(q.item), 0.9); }
+  return g3.deep(o);
+}
 function drawGL(now) {
   const g3 = E.g3, w = W, R_ = E.rung, sk = SIGHTK[save.opts.sight], far = (w.kind === "town" ? (rich() ? 86 : 60) : 52) * sk, t = G.t, glowOn = save.opts.glow && R_.look === 1 && R_.h >= 720;
   g3.hold(glowOn ? BLOOM.hold : 0); g3.wind(t, rich() && w.over && save.opts.wind ? 0.09 : 0);
@@ -3508,7 +3529,8 @@ function drawGL(now) {
   caveAir(g3);
   L3.begin(E, cam, SHOW && !SHOW.game ? 0.5 : cam.near || 0.5, far + 30);
   // the shadows of what moves, on the fuller look in the open country: the sun's picture of them first (the still world's own are laid on the ground)
-  if (rich() && w.over && save.opts.shade && g3.shadows({ sun: w.st.sun, x: cam.tx, y: w.h(cam.tx, cam.tz), z: cam.tz, reach: 22, size: R_.h >= 1080 ? 1024 : 512 })) { movers(g3, t, true, CAST); g3.shadowsDone(); }
+  const deep = deepLook(g3, w, t);
+  if (rich() && (w.over || deep) && save.opts.shade && g3.shadows({ sun: w.st.sun, x: cam.tx, y: w.h(cam.tx, cam.tz), z: cam.tz, reach: 22, size: R_.h >= 1080 ? 1024 : 512 })) { movers(g3, t, true, CAST); g3.shadowsDone(); }
   else g3.shadows(null);
   if (GPU.sky) g3.dome(GPU.sky, t * 0.0004);
   if (GPU.chunks) { if (SEE < far) GPU.chunks.draw(g3, cam.x, cam.z, SEE, R_.detail == null ? 1 : Math.max(0.55, R_.detail)); else GPU.chunks.draw(g3, cam.tx, cam.tz, far, R_.detail == null ? 1 : Math.max(0.55, R_.detail)); }
@@ -4292,6 +4314,7 @@ const GFX_OPTS = [
   { k: "sight", name: "How far you see", vals: [1, 0, 2], names: { 0: "Near", 1: "Normal", 2: "Far" } },
   { k: "grass", name: "Grass", vals: [2, 1, 0], names: { 0: "None", 1: "Some", 2: "Full" } },
   { k: "shade", name: "Shadows of what moves", vals: [1, 0], names: { 1: "On", 0: "Off" } },
+  { k: "deep", name: "Stone, lamps and shine", vals: [1, 0], names: { 1: "On", 0: "Off" } },
   { k: "glow", name: "Glow", vals: [1, 0], names: { 1: "On", 0: "Off" } },
   { k: "grade", name: "Colour grade", vals: [1, 0], names: { 1: "On", 0: "Off" } },
   { k: "wind", name: "Wind", vals: [1, 0], names: { 1: "On", 0: "Off" } },
@@ -4976,7 +4999,7 @@ const E = L3.game({
   prepare, rung: applyRung, update, draw,
   paused: () => !!H && restless(), resized: () => { hudKey = ""; inHand(); }
 });
-if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() { return D; }, get W() { return W; }, get S() { return S; }, E, menu,
+if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() { return D; }, get W() { return W; }, get S() { return S; }, E, menu, opts: save.opts,
   sim: (sec) => { for (let i = 0, n = Math.round(sec * 60); i < n; i++) update(1 / 60); return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
   openDock, closeDock, DOCK, press: b => onButton(b, "press"), go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
   killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI,

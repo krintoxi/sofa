@@ -3,6 +3,7 @@ helper), opens over the home screen and ends with Home held; and the controller 
 controller the same in each game: keys and a mouse by the buttons' places)."""
 import importlib.util
 import json
+import math
 import re
 import os
 import shutil
@@ -3082,6 +3083,72 @@ M.reset(); out.reset = x(M.to(P.a, "new", 9, 0.1));
         self.assertEqual(out["change"], [1, 2, 3, 3])
         self.assertLess(out["most"], 0.7)                                      # (3 from end to end; turned round half way too)
         self.assertEqual(out["reset"], 0)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_model_with_shapes(self):
+        """Low3D's Model and the packer together: a lopsided box from the Blender side's data comes back where it was, facing
+        out, shaded round where it's gentle and sharp where it isn't; finer, it still has no gap in it; and a body goes from
+        shape to shape. Models packed the older way, flat, still read."""
+        tool = os.path.join(os.path.dirname(os.path.dirname(BOX)), "tools", "low3d-models.py")
+        spec = importlib.util.spec_from_file_location("low3d_models", tool); packer = importlib.util.module_from_spec(spec); spec.loader.exec_module(packer)
+        n, ring = 12, []                                                       # a drum: gentle round its side, sharp at its two ends
+        for y in (0.0, 1.0):
+            ring += [[math.cos(k / n * 2 * math.pi), y, 0.6 * math.sin(k / n * 2 * math.pi)] for k in range(n)]
+        tris = []
+        for k in range(n):
+            q = (k + 1) % n
+            tris += [[k, k + n, q, 0], [q, k + n, q + n, 0]]
+        for k in range(1, n - 1):
+            tris += [[0, k, k + 1, 1], [n, n + k + 1, n + k, 1]]
+        up = [[x, y * 1.5, z + 0.25] for x, y, z in ring]
+        drum = packer.pack_shapes("drum", {"first": "idle0", "crease": 50, "colours": [[200, 100, 50, 0], [10, 20, 30, 127]], "points": ring, "shade": [1.0] * n + [0.5] * n, "tris": tris, "shapes": {"up": up}})
+        flat = packer.pack("flat", [[0, 0, 0], [1, 0, 0], [0, 1, 0]], [[0, 1, 2, 0]], [[9, 8, 7, 0]], "keep")
+        out = self.node(r"""
+const D = new L3.Model(B.drum), corners = m => { const o = []; for (let i = 0; i < m.n; i++) o.push([m.f[i * 5], m.f[i * 5 + 1], m.f[i * 5 + 2]]); return o; };
+const key = v => v.map(x => Math.round(x * 2000)).join(), gaps = m => { const C = corners(m), e = new Map(); for (let t = 0; t < C.length; t += 3) for (let k = 0; k < 3; k++) { const a = key(C[t + k]), b = key(C[t + (k + 1) % 3]); e.set(a + ">" + b, (e.get(a + ">" + b) || 0) + 1); } let bad = 0; for (const k of e.keys()) { const [a, b] = k.split(">"); if (e.get(b + ">" + a) !== e.get(k)) bad++; } return bad; };
+const facing = m => { const C = corners(m); let into = 0, off = 0; for (let t = 0; t < C.length; t += 3) { const [a, b, c] = [C[t], C[t + 1], C[t + 2]], u = b.map((x, i) => x - a[i]), v = c.map((x, i) => x - a[i]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], g = [0, 1, 2].map(i => (a[i] + b[i] + c[i]) / 3 - (i === 1 ? 0.5 : 0)); if (n[0] * g[0] + n[1] * g[1] + n[2] * g[2] <= 0) into++;
+  for (let k = 0; k < 3; k++) { const o = (t + k) * 20 + 12; if ((m.i8[o] * n[0] + m.i8[o + 1] * n[1] + m.i8[o + 2] * n[2]) <= 0) off++; } } return [into, off]; };
+const m = new L3.Mesh(4); m.at(0, 0, 0); D.into(m, {}); const f = new L3.Mesh(4); f.at(0, 0, 0); D.into(f, { fine: true });
+out.n = [m.n / 3, f.n / 3]; out.gaps = [gaps(m), gaps(f)]; out.facing = [facing(m), facing(f)];
+const wide = q => Math.max(...corners(q).map(v => Math.hypot(v[0], v[2] / 0.6))), inner = q => { let lo = 9; const C = corners(q); for (let t = 0; t < C.length; t += 3) for (let k = 0; k < 3; k++) { const a = C[t + k], b = C[t + (k + 1) % 3]; if (Math.abs(a[1] - b[1]) < 1e-3 && Math.hypot(a[0], a[2] / 0.6) > 0.97 && Math.hypot(b[0], b[2] / 0.6) > 0.97) lo = Math.min(lo, Math.hypot((a[0] + b[0]) / 2, (a[2] + b[2]) / 1.2)); } return +lo.toFixed(4); };
+out.wide = +wide(f).toFixed(3); out.shared = D.top(false).nu; out.cols = [Array.from(m.u8.slice(16, 19)), Array.from(m.i8.slice((m.n - 1) * 20 + 15, (m.n - 1) * 20 + 16))]; let dark = 255; for (let i = 0; i < 72; i++) if (m.f[i * 5 + 1] > 0.9) dark = Math.min(dark, m.u8[i * 20 + 16]); out.dark = dark;
+const V = D.moving({}), top = q => +Math.max(...corners(q).map(v => v[1])).toFixed(2); out.tall = [0, 0.5, 1].map(k => top(V.show("idle0", "up", k))); out.eased = [1, 0.5, 0].map(e => top(V.show("idle0", "idle0", 0, "up", "up", 0, e))); out.same = V.mesh.n === m.n; out.none = D.has("walk0");
+const F = new L3.Model(B.flat), g = new L3.Mesh(4); g.at(2, 0, 0); F.into(g, { tint: c => c + 1 }); out.flat = [corners(g), Array.from(g.u8.slice(16, 19)), Array.from(g.i8.slice(12, 15)), F.w, F.h];
+""", {"drum": drum, "flat": flat})
+        tri = 2 * n + 2 * (n - 2)
+        self.assertEqual(out["n"], [tri, tri * 4])
+        self.assertEqual(out["gaps"], [0, 0])
+        self.assertEqual(out["facing"], [[0, 0], [0, 0]])
+        self.assertEqual(out["shared"], n * 4)                                 # a point at the rim is two: one for the side, one for the end
+        self.assertLess(out["wide"], 1.02)                                     # (rounder, never fatter)
+        self.assertEqual(out["cols"], [[200, 100, 50], [127]])
+        self.assertEqual(out["dark"], 100)                                     # a shade of a half
+        self.assertEqual(out["tall"], [1, 1.25, 1.5])
+        self.assertEqual(out["eased"], [1.5, 1.25, 1])
+        self.assertEqual([out["same"], out["none"]], [True, False])
+        self.assertEqual(out["flat"][0], [[2, 0, 0], [3, 0, 0], [2, 1, 0]])
+        self.assertEqual(out["flat"][1:], [[9, 8, 8], [0, 0, 127], 1, 1])
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_wyrds_creatures_from_blender(self):
+        """The creatures made by tools/blender: every shape the game asks for, light enough for a Pi, standing where the game puts
+        them, and each on the list that packs them."""
+        with open(os.path.join(BOX, "games", "wyrd", "index.html"), encoding="utf-8") as f:
+            page = f.read()
+        models = json.loads(re.search(r"\nconst MODELS = (\{.*?\});\s*/\* maker: end \*/", page, re.S).group(1))
+        with open(os.path.join(os.path.dirname(os.path.dirname(BOX)), "tools", "blender", "wyrd_creatures.json"), encoding="utf-8") as f:
+            made = json.load(f)
+        self.assertEqual({k for k, m in models.items() if m.get("v") == 2}, set(made))
+        want = ["idle0", "idle1", "walk0", "walk1", "walk2", "walk3", "wind", "strike", "hurt", "dead"]
+        out = self.node(r"""
+for (const k in B) { const M = new L3.Model(B[k]), m = new L3.Mesh(8), f = new L3.Mesh(8); m.at(0, 0, 0); M.into(m, {}); f.at(0, 0, 0); M.into(f, { fine: true }); let far = 0, low = 9; for (const s of M.names) { const P = M.shapes[s]; for (let i = 0; i < P.length; i += 3) { far = Math.max(far, Math.hypot(P[i], P[i + 2])); if (s === "idle0") low = Math.min(low, P[i + 1]); } } let odd = 0; for (let i = 0; i < f.n * 5; i++) if (i % 5 < 3 && !isFinite(f.f[i])) odd++; out[k] = { names: M.names, tris: m.n / 3, fine: f.n / 3, far, low, odd }; }
+""", {k: models[k] for k in made})
+        for k, m in out.items():
+            self.assertEqual(m["names"], want, k)
+            self.assertLessEqual(m["tris"], 460, k)
+            self.assertEqual([m["fine"], m["odd"]], [m["tris"] * 4, 0], k)
+            self.assertLess(m["far"], 3.0, k)
+            self.assertGreaterEqual(m["low"], -0.05, k)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_wyrds_rings_on_the_ground_face_the_eye(self):
