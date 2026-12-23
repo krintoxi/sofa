@@ -26,8 +26,7 @@ says() { if grep -qF -- "$2" "$W/out"; then passed=$((passed+1)); echo "  ok    
 run() { "$E" "$@" >"$W/out" 2>&1; }
 putback() { eject -t /dev/$STICK; sleep 1; blockdev --getsize64 /dev/$STICK >/dev/null || die "the stick didn't go back in"; }
 sum() { dd if="$1" bs=1M iflag=direct,count_bytes count="$2" status=none | sha256sum | cut -d' ' -f1; }
-stickputback() { eject -t /dev/$STICK; sleep 1; blockdev --getsize64 /dev/$STICK >/dev/null || die "the stick didn't go back in"; }
-sum() { sum /dev/$STICK 67108864; }
+sticksum() { sum /dev/$STICK 67108864; }
 
 echo "== what it lists"
 run --disks; ok "--disks" $? 0; cat "$W/out"
