@@ -409,7 +409,7 @@ function bump(p, c) {                                // walking into a closed do
 const floorK = p => { const [tx, ty] = tileOf(p.x, p.y); return (FLOORS[L.fl[ty * L.W + tx]] || FLOORS[1]).k; };
 function say(p, m, t) { p.msg = m; p.msgT = t || 2; }
 function interactables(p) {                          // what's in reach: the tile it's on, the one it faces, those round it
-  const [tx, ty] = tileOf(p.x, p.y), d = dirOf(p.a), f = [[0, 1], [0, -1], [-1, 0], [1, 0]][d];
+  const [tx, ty] = tileOf(p.x, p.y), d = dirOf(p.wasT > 0 ? p.was : p.a), f = [[0, 1], [0, -1], [-1, 0], [1, 0]][d];
   const cells = [[tx, ty], [tx + f[0], ty + f[1]], [tx + 1, ty], [tx - 1, ty], [tx, ty + 1], [tx, ty - 1]];
   const out = [];
   for (const q of PL) if (q !== p && q.caught && Math.hypot(q.x - p.x, q.y - p.y) < 18) out.push({ k: "free", q });
@@ -496,7 +496,9 @@ function stepPlayer(p, dt) {
     const dx = p.hold.x - p.x, dy = p.hold.y - p.y; if (mx * dx + my * dy < 0.3 * (Math.hypot(dx, dy) || 1) * Math.hypot(mx, my)) { letGo(p); held = false; p.useT = 0; } else { mx = 0; my = 0; }
   }
   const moved = (mx || my) ? movePlayer(p, mx, my, dt) : 0;
-  p.moving = moved > 0.01; if (mx || my) p.a = Math.atan2(my, mx);
+  // a turn is a turn once it's lasted a moment: a thumb sliding off the stick doesn't take A from the lock to the switch beside it
+  if (p.wasT > 0) p.wasT -= dt;
+  p.moving = moved > 0.01; if (mx || my) { const a = Math.atan2(my, mx); if (dirOf(a) !== dirOf(p.a) && !(p.wasT > 0)) { p.was = p.a; p.wasT = 0.12; } p.a = a; }
   if (p.moving) { p.stepT += moved; if (p.stepT > 14) { p.stepT = 0; const r = floorK(p) * (p.pace === "sneak" ? 0.6 : p.pace === "run" ? 5 : 2.1); noise(p.x, p.y, r, p); if (r > 1.6) play("step", p.x, Math.min(1, r / 6)); if (p.pace === "run") parts.emit(p.x, p.y + 2, 2, { c: 3, v: 18, life: 0.35, drag: 2 }); } }
   if (p.lockMsg && !(mx || my)) p.lockMsg = 0;
   interact(p, held, pressed, dt);
