@@ -340,8 +340,8 @@ class InThePage(unittest.TestCase):
         p.value("window.confirm = () => true; document.querySelector('[data-guest-clear]').click(); 1")
         self.until("document.querySelector('#toast.on') && /Guests start afresh/.test(document.querySelector('#toast').textContent)")
 
-    # What of the Server page lies past the screen's right edge (its row of tabs scrolls, and doesn't count).
-    PAST = """[...document.querySelectorAll('.admin *')].filter(e => e.getClientRects().length && !e.closest('.srv-tabs')
+    # What of the Server page lies past the screen's right edge (the tabs and Activity's kinds scroll, and don't count).
+    PAST = """[...document.querySelectorAll('.admin *')].filter(e => e.getClientRects().length && !e.closest('.srv-tabs, .chips')
       && e.getBoundingClientRect().right > innerWidth + 1).map(e => e.tagName + '.' + e.className + ': ' + (e.innerText || '').slice(0, 40)).slice(0, 5)"""
     # The same with a long folder, name or reason in every row.
     LONGER = """document.querySelectorAll('.admin .list li > span:first-child b, .admin .list li > span:first-child .when, .admin .place-main code, .admin .conv-main b')
@@ -366,6 +366,16 @@ class InThePage(unittest.TestCase):
         p.value("document.querySelector('.srv-tabs').scrollLeft = 120; 1")
         self.redrawn()
         self.assertEqual(p.value("document.querySelector('.srv-tabs').scrollLeft"), 120)      # looking for another tab: left there
+        for kind in ("scan", "login", "inbox", "settings", "account", "update", "backup"):
+            store.log(kind, "Something of this kind")
+        p.value("location.hash = '#/server/activity'; 1")
+        self.until("document.querySelectorAll('.admin .chips button').length > 7")
+        p.value("[...document.querySelectorAll('.admin .chips button')].pop().click(); 1")
+        chosen = ("(r => r.left >= 0 && r.right <= innerWidth)(document.querySelector('.admin .chips [aria-pressed=true]').getBoundingClientRect())"
+                  " && document.querySelector('.admin .chips').scrollLeft > 0")
+        self.until(chosen)
+        self.redrawn()
+        self.assertTrue(p.value(chosen))
 
     def test_no_flood_while_the_server_is_out_of_reach(self):
         """Another tab picked while the server didn't answer (restarting, Wi-Fi gone, signed out) asked again at once,

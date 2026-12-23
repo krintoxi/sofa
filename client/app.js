@@ -3907,9 +3907,9 @@ function loadAdmin(changed) {           // changed: after a change made here, dr
       const sent = adminChanged ? adminSent : "";      // (the form just sent isn't filled in again: it was saved)
       adminChanged = false; adminSent = "";
       const active = document.activeElement, keep = active && active.id, typed = adminForms().filter(t => t[0] !== sent), field = adminField(active);
-      const y = scrollY, tabsAt = ($(".srv-tabs", view) || {}).scrollLeft || 0;      // (the row of tabs stays where a finger left it)
+      const y = scrollY, sideways = () => [...view.querySelectorAll(".srv-tabs, .chips")], at = sideways().map(e => e.scrollLeft);
       view.innerHTML = viewServer(adminTab); scrollTo(0, y); drawGuestQr();
-      if (tabsAt) $(".srv-tabs", view).scrollLeft = tabsAt;
+      sideways().forEach((e, i) => { if (at[i]) e.scrollLeft = at[i]; });      // (the tabs, Activity's kinds: where a finger left them)
       adminFormsBack(typed);
       const back = keep && $("#" + keep) ? $("#" + keep) : field && adminField.find(field);
       if (back) back.focus({ preventScroll: true });
@@ -4894,7 +4894,7 @@ function rerender() { const y = scrollY; route(false); scrollTo(0, y); }
 function focusShown(sel) { const b = [...document.querySelectorAll(sel)].find(x => x.getClientRects().length); if (b) b.focus({ preventScroll: true }); }
 /* A row of chips that scrolls sideways keeps the chosen one in sight (a genre far along the row was off the edge). */
 function chipsInSight(root) {
-  root.querySelectorAll(".genre-chips, .lang-filter, .srv-tabs").forEach(row => {
+  root.querySelectorAll(".genre-chips, .lang-filter, .srv-tabs, .admin .chips").forEach(row => {
     const on = row.querySelector('[aria-current="true"], [aria-current="page"], [aria-pressed="true"]');
     if (!on || row.scrollWidth <= row.clientWidth) return;
     const r = on.getBoundingClientRect(), box = row.getBoundingClientRect();

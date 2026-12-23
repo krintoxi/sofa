@@ -13,7 +13,7 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
   Storage couldn't be reached, and "New password" on People was cut off. Long names go onto more lines now, and a
   row's buttons go under its words when there's no room beside them.
 - **The open tab stays in sight.** On a phone, Server's row of tabs went back to its start every time the page was
-  drawn again (every 10 seconds), with the tab that's open out of sight. It stays where it was left.
+  drawn again (every 10 seconds), with the tab that's open out of sight. It stays where it was left, and so do the kinds to choose from on Activity.
 - **A wrong address has a page,** with a button to open Sofa; it was two bare words on white. "Guest access is
   switched off" has a button to sign in instead, and these pages, a finished share link's too, are in Sofa's own
   colours. Apps still get the plain answer.
