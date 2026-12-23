@@ -1078,9 +1078,9 @@ function lamp(g, sx, st) {                          // a street lamp at the pave
   const h = st.water ? 40 : 86; px(g, sx - 1, 176 - h - 10, 3, h + 12, "#141020"); px(g, sx - 1, 176 - h - 10, 14, 3, "#141020"); px(g, sx + 8, 176 - h - 8, 8, 3, "#fff4d0"); px(g, sx - 3, 174, 7, 3, "#0e0a16");
 }
 function rain(g, T) {                               // streaks: each one's place from the time alone
-  const n = T.name === "light" ? 50 : T.name === "full" ? 90 : 140, t = G.time;
+  const lite = !T.extras, n = lite ? 40 : T.name === "full" ? 90 : 140, t = G.time;
   g.fillStyle = "rgba(170,200,235,0.42)";
-  for (let i = 0; i < n; i++) { const x = ((i * 97.3 + t * 70) % (VW + 40)) - 20, y = ((i * 53.7 + t * (380 + (i % 5) * 30)) % (VH + 30)) - 15; g.fillRect(x | 0, y | 0, 1, 4); g.fillRect((x | 0) - 1, (y | 0) + 4, 1, 3); }
+  for (let i = 0; i < n; i++) { const x = ((i * 97.3 + t * 70) % (VW + 40)) - 20, y = ((i * 53.7 + t * (380 + (i % 5) * 30)) % (VH + 30)) - 15; if (lite) { g.fillRect(x | 0, y | 0, 1, 7); continue; } g.fillRect(x | 0, y | 0, 1, 4); g.fillRect((x | 0) - 1, (y | 0) + 4, 1, 3); }   // (the light look: one stroke each)
 }
 let bareRiot = null;
 function poseOf(o, kind) {                          // a figure's sheet and the frame it's in
