@@ -2555,7 +2555,7 @@ class BoxBrowser(unittest.TestCase):
         room = json.loads(js("JSON.stringify({ on: CK.ST.bossOn, awake: CK.ST.boss.awake, gate: CK.ST.map.at(CK.ST.gates[0].x, CK.ST.gates[0].y), dash: CK.MV.dash })"))
         self.assertEqual(room, {"on": True, "awake": True, "gate": 10, "dash": False})
         js("CK.KN.hp = 99; CK.hitBoss(CK.ST.boss, 999); 1")
-        time.sleep(1.8)
+        until("CK.MV.dash", 8)
         down = json.loads(js("JSON.stringify({ on: CK.ST.bossOn, done: CK.ST.bossDone, gate: CK.ST.map.at(CK.ST.gates[0].x, CK.ST.gates[0].y), dash: CK.MV.dash,"
                              " kept: !!JSON.parse(localStorage.getItem('cinder-knight')).slots[0].learned.dash })"))
         self.assertEqual(down, {"on": False, "done": True, "gate": 9, "dash": True, "kept": True})

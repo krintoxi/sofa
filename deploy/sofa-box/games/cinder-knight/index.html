@@ -698,14 +698,22 @@ const S = {};                                        // every sprite sheet
 
 // ---------------------------------------------------------------- figures: light on their top edges, dark under them, and
 // an ink line round them, put on every frame as it's made (so they stand out from what's behind)
+// a canvas to draft on, kept in the computer's own memory: its pixels are read back, and that's slow from a graphics card
+function draft(w, h) { const c = mk(w, h), g = c.getContext ? c.getContext("2d", { willReadFrequently: true }) : null; if (g) g.imageSmoothingEnabled = false; return c; }
+let reads = null;                                    // (some browsers give false pixels back, against tracking: then the figures stay plain)
+function canRead() {
+  if (reads == null) { reads = false; const c = draft(2, 1), g = g2(c); if (g && g.getImageData) { g.fillStyle = "#123456"; g.fillRect(0, 0, 1, 1); const i = g.getImageData(0, 0, 2, 1), d = i && i.data; reads = !!d && Math.abs(d[0] - 18) < 4 && Math.abs(d[1] - 52) < 4 && Math.abs(d[2] - 86) < 4 && d[7] < 4; } }
+  return reads;
+}
 function modelled(c, lit, ink) {
+  if (!canRead()) return c;
   const g = g2(c), w = c.width, h = c.height, id = g && g.getImageData ? g.getImageData(0, 0, w, h) : null; if (!id || !id.data) return c;
   const D = id.data, A = new Uint8Array(w * h), L = rgbOf(lit), I = rgbOf(ink); for (let i = 0; i < w * h; i++) A[i] = D[i * 4 + 3] > 40 ? 1 : 0;
   const on = (x, y) => x >= 0 && y >= 0 && x < w && y < h && A[y * w + x], to = (i, q, k) => { for (let j = 0; j < 3; j++) D[i * 4 + j] += (q[j] - D[i * 4 + j]) * k; };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x;
     if (A[i]) { const lum = D[i * 4] + D[i * 4 + 1] + D[i * 4 + 2]; if (lum > 460) continue; if (!on(x, y - 1)) to(i, L, 0.42); else if (!on(x + 1, y)) to(i, L, 0.22); if (!on(x, y + 1)) to(i, I, 0.45); }
     else if (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)) { D[i * 4] = I[0]; D[i * 4 + 1] = I[1]; D[i * 4 + 2] = I[2]; D[i * 4 + 3] = 235; } }
-  g.putImageData(id, 0, 0); return c;
+  const o = mk(w, h); g2(o).putImageData(id, 0, 0); return o;
 }
 // ---------------------------------------------------------------- the knight: black iron, a visor and a heart that glow
 // like coals, a crest of flame. Posed by its joints, facing right in a 56×54 frame, feet at (24, 51); its cloak hangs on
@@ -719,7 +727,7 @@ function bent(g, ax, ay, bx, by, l, s, w, c, lit) {
   limb(g, ax, ay, mx, my, w, w, c, lit, 1); limb(g, mx, my, bx, by, w, w - 0.6, c, lit, 1); return [mx, my];
 }
 function knightFrame(p) {
-  const c = mk(KW, KH), g = g2(c); if (!g) return c;
+  const c = draft(KW, KH), g = g2(c); if (!g) return c;
   const X = KX + (p.x || 0), down = p.down || 0, lean = p.lean || 0, hx = X, hy = KY - 11.5 + down, sx = hx + lean * 9, sy = hy - 8.5 + (p.bob || 0), nx = sx + lean * 5 + (p.nod || 0), ny = sy - 6.5;
   const F = p.feet || [[-3, 0], [3, 0]];
   // the far arm and leg, darker
@@ -793,9 +801,9 @@ function slashSheet(r, a0, a1, th) {
 }
 
 // ---------------------------------------------------------------- the foes, each its own (facing right)
-function frameOf(w, h, fn, arg) { const c = mk(w, h), g = g2(c); if (g) fn(g, arg || 0); return c; }
+function frameOf(w, h, fn, arg, drafted) { const c = drafted ? draft(w, h) : mk(w, h), g = g2(c); if (g) fn(g, arg || 0); return c; }
 function foeSheets() {
-  const make = (name, n, w, h, ax, ay, fn, lit, ink) => { S[name] = L2.sheet(Array.from({ length: n }, (_, f) => modelled(frameOf(w, h, fn, f), lit || "#d8c8c8", ink || KC.ink)), null, { ax, ay }); };
+  const make = (name, n, w, h, ax, ay, fn, lit, ink) => { S[name] = L2.sheet(Array.from({ length: n }, (_, f) => modelled(frameOf(w, h, fn, f, 1), lit || "#d8c8c8", ink || KC.ink)), null, { ax, ay }); };
   // cinderling: a coal on six quick legs, its shell cracked over the fire
   make("cinderling", 4, 22, 18, 11, 17, (g, f) => {
     const b = f & 1; for (let k = 0; k < 3; k++) { const s = ((f + k) & 1) ? 1 : 0; limb(g, 6 + k * 4, 11 - b, 4 + k * 5 + s, 16 - s, 2, 1, "#1a1014"); }
@@ -854,7 +862,7 @@ function foeSheets() {
 
 // ---------------------------------------------------------------- the four bosses
 function bossSheets() {
-  const make = (name, n, w, h, ax, ay, fn, lit, ink) => { S[name] = L2.sheet(Array.from({ length: n }, (_, f) => modelled(frameOf(w, h, fn, f), lit, ink || KC.ink)), null, { ax, ay }); };
+  const make = (name, n, w, h, ax, ay, fn, lit, ink) => { S[name] = L2.sheet(Array.from({ length: n }, (_, f) => modelled(frameOf(w, h, fn, f, 1), lit, ink || KC.ink)), null, { ax, ay }); };
   // Old Charhorn: a great stag of burnt wood, fire down its back and in its antlers: standing, walking, head down, rearing, and two of its run
   make("charhorn", 6, 104, 98, 54, 96, (g, f) => { g.translate(0, 14);
     const run = f === 4 || f === 5, low = f === 2 || run, rear = f === 3, O = "#1a0e0c", B0 = "#33201a", B1 = "#513528", B2 = "#7c5840", up = rear ? -9 : 0;
@@ -891,7 +899,7 @@ function bossSheets() {
     if (f) { poly(g, [22, 26, 50, 25, 45, 33, 20, 28], "#1a0614"); for (let k = 0; k < 6; k++) { poly(g, [26 + k * 4, 25, 29 + k * 4, 25, 28 + k * 4, 29], "#ffffff"); if (k < 5) poly(g, [25 + k * 4, 30 + k * 0.6, 27 + k * 4, 30 + k * 0.6, 26 + k * 4, 26], "#d8f8ff"); } } else for (let k = 0; k < 6; k++) px(g, 27 + k * 4, 26, 1, 2, "#ffffff");
     px(g, 27, 17, 6, 3, "#0a0614"); px(g, 28, 17, 4, 2, "#ff4060"); dot(g, 30, 17, "#ffffff");
   }, "#ffffff", "#04101f");
-  S.wyrmSeg = [0, 1, 2].map(i => { const r = [11, 9, 6][i]; return modelled(frameOf(36, 36, g => { for (let k = 0; k < 5; k++) { const a = -2.6 + k * 0.52; limb(g, 18 + Math.cos(a) * r * 0.7, 18 + Math.sin(a) * r * 0.7, 18 + Math.cos(a) * (r + 6 - i), 18 + Math.sin(a) * (r + 6 - i), 4 - i, 1, k & 1 ? "#6ae0f0" : "#9af0ff", "#eefaff", 1); } disc(g, 18, 18, r, "#123a62"); disc(g, 18, 17, r - 2, "#2370a4"); disc(g, 16, 15, r >> 1, "#4ab4dc"); px(g, 14, 12, 3, 2, "#d8f8ff"); px(g, 12, 18 + (r >> 1), 12, 1, "#0a2340"); }), "#ffffff", "#04101f"); });
+  S.wyrmSeg = [0, 1, 2].map(i => { const r = [11, 9, 6][i]; return modelled(frameOf(36, 36, g => { for (let k = 0; k < 5; k++) { const a = -2.6 + k * 0.52; limb(g, 18 + Math.cos(a) * r * 0.7, 18 + Math.sin(a) * r * 0.7, 18 + Math.cos(a) * (r + 6 - i), 18 + Math.sin(a) * (r + 6 - i), 4 - i, 1, k & 1 ? "#6ae0f0" : "#9af0ff", "#eefaff", 1); } disc(g, 18, 18, r, "#123a62"); disc(g, 18, 17, r - 2, "#2370a4"); disc(g, 16, 15, r >> 1, "#4ab4dc"); px(g, 14, 12, 3, 2, "#d8f8ff"); px(g, 12, 18 + (r >> 1), 12, 1, "#0a2340"); }, 0, 1), "#ffffff", "#04101f"); });
   // the Snuffer: a tall mourner with a great brass bell for a head, and a long pole: still, swaying, striking, calling
   make("snuffer", 4, 100, 92, 44, 90, (g, f) => {
     const swing = f === 2, cast = f === 3, sw = f & 1 ? 1 : 0;
@@ -942,11 +950,11 @@ function propSheets() {
   const FL = ["...lll...", "...LLL...", "...g.g...", "..gwoog..", ".gwoooog.", "gwooyooog", "gwoyyyoog", "gooyyyoog", "gooooooog", ".gooooog.", "..ggggg.."];
   S.flask = L2.art(FL, { l: "#a8845c", L: "#5e4430", g: "#aab4d0", w: "#ffffff", o: "#e8803c", y: "#ffd27a" }); S.flaskE = L2.art(FL, { l: "#4a3a2a", L: "#3a2a20", g: "#4a4456", w: "#1a121c", o: "#1a121c", y: "#1a121c" });
   // what's thrown and what falls: each with a dark edge, so it's seen against anything
-  const shot = (w, h, fn, n) => frames(n || 1, w, h, (g, f) => fn(g, f)).map(c => modelled(c, "#ffffff", KC.ink));
+  const shot = (w, h, fn, n) => Array.from({ length: n || 1 }, (_, f) => modelled(frameOf(w, h, fn, f, 1), "#ffffff", KC.ink));
   S.drop = shot(12, 12, g => { disc(g, 6, 6, 3, "#5ab0d8"); disc(g, 5, 5, 2, "#c4f4ff"); dot(g, 4, 4, "#ffffff"); })[0]; S.icebolt = shot(18, 10, g => { poly(g, [1, 5, 10, 1, 17, 5, 10, 9], "#4ab0e0"); poly(g, [4, 5, 10, 2, 16, 5], "#d8f8ff"); })[0];
   S.orb = shot(18, 18, (g, f) => { disc(g, 9, 9, 6, "#2a1a5a"); disc(g, 9, 9, 4, f ? "#8a7aff" : "#6a5ae0"); disc(g, 8, 8, 2, "#d8d0ff"); for (let k = 0; k < 4; k++) { const a = (k + f / 2) * Math.PI / 2; dot(g, Math.round(9 + Math.cos(a) * 7), Math.round(9 + Math.sin(a) * 7), "#b8a0ff"); } }, 2);
   S.fireball = shot(16, 26, (g, f) => { flame(g, 8, 24, 21, 4.5, f * 2); disc(g, 8, 19, 4, "#5a2418"); disc(g, 8, 20, 3, "#ff8a3c"); disc(g, 8, 21, 1, "#fff4c8"); }, 4);
-  S.crystal = frames(8, 20, 20, (g, f) => { const a = f / 8 * Math.PI * 2, u = Math.cos(a), v = Math.sin(a); limb(g, 10 - u * 7, 10 - v * 7, 10 + u * 8, 10 + v * 8, 4, 1, "#4ab0e0", "#ffffff", 1); limb(g, 10 - u * 3, 10 - v * 3, 10 + u * 7, 10 + v * 7, 2, 1, "#d8f8ff"); }).map(c => modelled(c, "#ffffff", KC.ink));
+  S.crystal = shot(20, 20, (g, f) => { const a = f / 8 * Math.PI * 2, u = Math.cos(a), v = Math.sin(a); limb(g, 10 - u * 7, 10 - v * 7, 10 + u * 8, 10 + v * 8, 4, 1, "#4ab0e0", "#ffffff", 1); limb(g, 10 - u * 3, 10 - v * 3, 10 + u * 7, 10 + v * 7, 2, 1, "#d8f8ff"); }, 8);
   S.wave = frames(FN, 26, 30, (g, f) => { flame(g, 7, 29, 14, 5, (f + 3) & 7); flame(g, 19, 29, 15, 5, (f + 6) & 7); flame(g, 13, 29, 26, 7, f); });
   S.brick = shot(20, 14, g => { px(g, 1, 1, 18, 12, "#5a2418"); px(g, 2, 2, 8, 4, "#a85234"); px(g, 11, 2, 7, 4, "#8a3e2a"); px(g, 4, 7, 10, 4, "#8a3e2a"); px(g, 15, 7, 3, 4, "#6a2c1e"); })[0];
   S.ring = frameOf(128, 128, g => { for (const [r, c] of [[61, "#e8dcff"], [60, "#e8dcff"], [59, "#a894f0"], [57, "#6a4ab0"], [54, "#3a2a70"]]) for (let a = 0; a < Math.PI * 2; a += 0.012) dot(g, Math.round(64 + Math.cos(a) * r), Math.round(64 + Math.sin(a) * r), c); });
@@ -1149,7 +1157,7 @@ function dressStage(P, map) {
 }
 
 // ---------------------------------------------------------------- the backdrops: a sky and four layers a region (the
-// light look draws the two far ones), painted once, all four at the start. Far things are near the sky's own
+// light look draws the two far ones), painted once, when first wanted (behind a fade). Far things are near the sky's own
 // colour, near ones dark, with an edge lit from where the light is.
 const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const rgbOf = h => { const v = parseInt(h.slice(1), 16); return [v >> 16 & 255, v >> 8 & 255, v & 255]; };
@@ -1160,7 +1168,9 @@ function skyOf(ramp, at) {
   const id = g.createImageData(VW, VH); if (!id || !id.data) return c;
   const N = (ramp.length - 1) * 4, P = new Uint32Array(N + 1), u = new Uint32Array(id.data.buffer);
   for (let i = 0; i <= N; i++) { const k = i / 4, a = Math.min(ramp.length - 2, k | 0), p = rgbOf(ramp[a]), q = rgbOf(ramp[a + 1]), f = k - a, m = j => Math.round(p[j] + (q[j] - p[j]) * f); P[i] = (0xff000000 | m(2) << 16 | m(1) << 8 | m(0)) >>> 0; }
-  for (let y = 0; y < VH; y++) for (let x = 0; x < VW; x++) { const v = clamp(at(x, y), 0, 0.999) * N, f = v | 0; u[y * VW + x] = P[f + ((v - f) * 16 > BAY[(y & 3) * 4 + (x & 3)] + 0.5 ? 1 : 0)]; }
+  // (worked out every fourth pixel, and evenly between: a sixteenth of the sums)
+  const M = (VW >> 2) + 1, V = new Float32Array(M * ((VH >> 2) + 2)); for (let i = 0; i < V.length; i++) V[i] = clamp(at(i % M * 4, (i / M | 0) * 4), 0, 0.999) * N;
+  for (let y = 0; y < VH; y++) for (let x = 0; x < VW; x++) { const i = (y >> 2) * M + (x >> 2), p = (x & 3) / 4, q = (y & 3) / 4, v = (V[i] * (1 - p) + V[i + 1] * p) * (1 - q) + (V[i + M] * (1 - p) + V[i + M + 1] * p) * q, f = v | 0; u[y * VW + x] = P[f + ((v - f) * 16 > BAY[(y & 3) * 4 + (x & 3)] + 0.5 ? 1 : 0)]; }
   g.putImageData(id, 0, 0); return c;
 }
 // (a layer repeats: what's near an edge is painted again at the other)
@@ -1430,6 +1440,7 @@ function updKnight(dt) {
   // a jump that waited for its moment, its button up again by then, is still a whole small jump
   let late = false; if (k.heldT > 0) { k.heldT -= dt; inp.held = true; } else if (!inp.held && !k.held && (inp.jump || k.buffer > 0)) { inp.held = true; late = true; }
   R.step(k, inp, dt, ST.map, MV); if (late && k.jumped && k.jumped < 4) k.heldT = 0.08;
+  if (k.jumped === 4 && k.buffer > 0) { k.bJ = Math.max(k.bJ, k.buffer); k.buffer = 0; }   // (a jump pressed with a dash waits, and ends it)
   if (off) k.jumped = 3;
   if (k.ground || k.cling || k.jumped) k.wallT = 0; else if (wall && inp.x * wall < -0.3) { k.wallS = wall; k.wallT = 0.1; } else if (k.wallT > 0) k.wallT -= dt;
   if (k.shoveT > 0) { k.shoveT -= dt; const s = sgn(k.shoveV); if (k.dashT <= 0 && !k.cling && (!k.ground || footing(k, s))) ST.map.move(k, k.shoveV * dt, 0, false); }
@@ -1565,7 +1576,7 @@ function hurtKnight(n, fx, kind, by) {
     const right = k.shT <= 0.15 && k.shDown >= 0.2; k.soft = 0.25; k.wardT = 0.08; k.right = right;
     k.glow = right ? Math.min(k.glowMax, k.glow + 15) : Math.max(0, k.glow - 12); snd("block"); if (right) snd("clank"); sparks(k.x + k.face * 16, k.y - 12, PC.gold); impact(k.x + k.face * 18, k.y - 13, right ? 1 : 0); light.pulse(k.x + k.face * 14, k.y - 12, right ? 60 : 30, 0.25, GL.gold);
     hold(right ? 5 : 2); kick(-k.face, right ? 4 : 2); rum(right ? 0.2 : 0.3, right ? 0.8 : 0.3, 90); shove(-k.face * (right ? 2 : 6), 0.08);
-    if (by && by.reel != null) { by.reel = right ? 0.9 : 0.3; by.vx = k.face * (right ? 260 : 110); by.vy = -60; by.st = by.kind === "ashbat" ? 2 : by.kind === "shade" ? 4 : by.kind === "husk" || by.kind === "shardback" ? 3 : by.st; if (by.kind === "shardback" && right) by.stun = 1; by.t = 0; by.ghost = false; }
+    if (by && by.reel != null) { by.reel = right ? 0.9 : 0.3; by.mine = true; by.hd = k.face; if (!by.still) { by.vx = k.face * (right ? 260 : 110); by.vy = -60; } by.st = by.kind === "ashbat" ? 2 : by.kind === "shade" ? 4 : by.kind === "husk" || by.kind === "shardback" ? 3 : by.st; if (by.kind === "shardback" && right) by.stun = 1; by.t = 0; by.ghost = false; }
     else if (by && right && by.kind === "charhorn" && by.st === "charge") { by.st = "stun"; by.t = 0.3; by.vx = 0; G.shake(0.5); }
     return "block";
   }
@@ -1594,7 +1605,7 @@ function hazard(fell) {
 function putBack() {
   const k = KN; k.x = ST.safe.x; k.y = ST.safe.y; k.ground = true; k.hitT = 1.2; k.graceT = 0.7; k.hazT = 0; cloakReset(k); for (let i = 0; i < 6; i++) { k.tx[i] = k.x; k.ty[i] = k.y; }
   light.pulse(k.x, k.y - 12, 50, 0.4, GL.warm); burst(k.x, k.y - 12, 10, EMB, 40, 0.5, 20, 1);
-  for (const f of ST.foes) if (f.on && !f.fly && !f.still && Math.abs(f.x - k.x) < 48 && Math.abs(f.y - k.y) < 30) { f.reel = 0.6; f.vx = (sgn(f.x - k.x) || 1) * 200; f.vy = -40; }
+  for (const f of ST.foes) if (f.on && !f.fly && !f.still && Math.abs(f.x - k.x) < 48 && Math.abs(f.y - k.y) < 30) { f.reel = 0.6; f.mine = true; f.hd = sgn(f.x - k.x) || 1; f.vx = f.hd * 200; f.vy = -40; }
 }
 function die() {
   const k = KN; k.dead = true; k.deadT = 0; k.hp = 0; k.vx = 0; k.vy = 0; hudDirty = true;
@@ -1670,6 +1681,7 @@ function puff(x, y, c, vx) { if (G.tier.extras) puffs.emit(x, y, { c: [REG === 3
 const HOLD = [0, 9, 25, 42, 58, 75, 92, 108]; function hold(n) { G.stop(HOLD[n]); }
 let RS = 0, RW = 0, RM = 0; function rum(s, w, ms) { if (s + w > RS + RW) { RS = s; RW = w; RM = ms; } }   // (one rumble a step: the strongest)
 function kick(dir, px0) { if (G.opts.shake) cam.kx = -dir * px0 * (G.opts.shake === 1 ? 0.5 : 1); }          // (the view knocked a few pixels)
+function leanIn(to, x, y, k) { if (G.opts.shake) G.zoomOn(to, x, y, k); }
 function tilt(a) { if (G.tier.extras) G.tiltBy(a); }
 const LATER = [];                                    // delays on the game's own time (none runs on under a pause)
 function later(s, fn) { LATER.push({ t: s, fn }); }
@@ -1988,12 +2000,12 @@ function hitBoss(B, dmg, w, x, y) {
 const bossCols = B => B.kind === "wyrm" ? [PC.crystal, PC.white, PC.water] : B.kind === "snuffer" ? [PC.gold, PC.white, PC.violet] : EMB;
 function bossDown(B) {                               // it shakes apart, the world slowed; then it goes
   B.on = false; B.fallT = 0.8; B.hp = 0; ST.bossDone = true; ST.bossOn = false; ST.slowT = 0.5; clearShots(); for (const t of ST.torches) if (t.boss) t.out = 0;
-  G.zoomOn(1.3, clamp(B.x - cam.x, 120, VW - 120), clamp(B.y - 24 - cam.y, 90, VH - 60), 6); tilt(0.06); later(1.5, () => G.zoomOn(1, null, null, 2.5));
+  leanIn(1.3, clamp(B.x - cam.x, 120, VW - 120), clamp(B.y - 24 - cam.y, 90, VH - 60), 6); tilt(0.06); later(1.5, () => G.zoomOn(1, null, null, 2.5));
   snd("crack", B.x); hold(7); G.shake(0.6); rum(1, 1, 600);
   for (const f of ST.foes) if (f.on && f.x > ST.arena.x0 && f.x < ST.arena.x1) killFoe(f, sgn(f.x - B.x) || 1, 1);   // (what it called goes with it)
   gates(false); music(REG);
   const reward = R.REWARD[B.region];
-  if (reward && !MV[reward]) { if (slot && !DEMO) { slot.learned = slot.learned || {}; slot.learned[reward] = true; persist(); } later(0.95, () => learn(reward)); }
+  if (reward && !MV[reward]) { if (slot && !DEMO) { slot.learned = slot.learned || {}; slot.learned[reward] = true; persist(); } later(1.3, () => learn(reward)); }
 }
 function updFall(B, dt) {
   B.fallT -= dt; B.n = (B.n | 0) + 1; if (B.n % 7 === 0) { burst(B.x + rr(-26, 26), B.y - rr(6, 60), 10, bossCols(B), 100, 0.7, 40, 1); impact(B.x + rr(-24, 24), B.y - rr(10, 60), 1); snd("hit", B.x, 0.7); }
@@ -2009,7 +2021,7 @@ function updBoss(dt) {
     B.y = B.hy;
     if (!k.dead && inArena(k.x)) {
       B.awake = true; ST.bossOn = true; ST.bossT = 0; gates(true); snd("roar", B.x); G.shake(0.6); music("boss");
-      G.zoomOn(1.22, clamp(B.x - cam.x, 120, VW - 120), clamp(B.y - 30 - cam.y, 90, VH - 60), 5); later(1.3, () => G.zoomOn(1));
+      leanIn(1.22, clamp(B.x - cam.x, 120, VW - 120), clamp(B.y - 30 - cam.y, 90, VH - 60), 5); later(1.3, () => G.zoomOn(1));
       banner = { t: 0, title: B.name, boss: true };
       B.st = "wait"; B.t = 0;
     }
@@ -2113,7 +2125,7 @@ function updBoss(dt) {
         }
         break;
       case "orbs":
-        if (B.t > 0.6 && !B.f) { B.f = 1; for (let i = 0; i < (p2 ? 4 : 3); i++) { const ox = B.x - B.face * 30, oy = B.y - 56, a = Math.atan2(k.y - 14 - oy, k.x - ox) + (i - 1) * 0.35; shoot("orb", ox, oy, Math.cos(a) * 72, Math.sin(a) * 72, { home: 0.6, life: 5, r: 5 }); } snd("bolt", B.x); }
+        if (B.t > 0.6 && !B.f) { B.f = 1; for (let i = 0; i < (p2 ? 4 : 3); i++) { const ox = clamp(B.x - B.face * 30, A.x0 + 24, A.x1 - 24), oy = B.y - 56, a = Math.atan2(k.y - 14 - oy, k.x - ox) + (i - 1) * 0.35; shoot("orb", ox, oy, Math.cos(a) * 72, Math.sin(a) * 72, { home: 0.6, life: 5, r: 5 }); } snd("bolt", B.x); }
         if (B.t > 1.3) { B.st = "drift"; B.t = 0; }
         break;
       case "swing":
@@ -2230,13 +2242,13 @@ function drawKnight(g, cx, cy) {
   const s = knightNow(k), f = kfN, x = k.x - cx, y = k.y - cy;
   if (k.dashT > 0 || k.ghostT > 0) { g.globalCompositeOperation = "lighter"; for (let i = 1; i < 6; i += 2) { g.globalAlpha = 0.34 - i * 0.05; L2.put(g, S.k_ghost, 0, k.tx[i] - cx, k.ty[i] - cy, k.face, false); } g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; }
   drawCloak(g, cx, cy, k.face);
-  L2.put(g, s, f, x, y, k.face, k.stunT > 0 && (G.frame & 2));
+  L2.put(g, s, f, x, y, k.atkT > 0 && k.dashT <= 0 ? k.atkFace : k.face, k.stunT > 0 && (G.frame & 2));
   if (k.shieldOn) L2.put(g, S.ward, (G.time * 12) & 3, x + k.face * 3, y - 13, k.face, k.wardT > 0);
 }
 function drawSlash(g, cx, cy) {                      // the stroke itself, over the dark: fire lights itself
   const k = KN; if (k.dead || k.strokeT <= 0) return;
   const f = Math.min(4, ((0.17 - k.strokeT) / 0.034) | 0), a = k.atkKind === "u" ? S.slashU : k.atkKind === "d" ? S.slashD : k.atkN === 3 ? S.slash3 : k.atkN === 2 ? S.slash2 : S.slash1;
-  L2.put(g, a, f, (k.atkKind === "f" ? k.x + k.face * 5 : k.x) - cx, k.y - (k.atkKind === "u" ? 24 : k.atkKind === "d" ? 5 : 14) - cy, k.face, false);
+  L2.put(g, a, f, (k.atkKind === "f" ? k.x + k.atkFace * 5 : k.x) - cx, k.y - (k.atkKind === "u" ? 24 : k.atkKind === "d" ? 5 : 14) - cy, k.atkFace, false);
 }
 const EYES = { cinderling: [5, -9, 1, "#ffd27a"], ashbat: [2, -6, 1, "#ff8a3c"], husk: [3, -24, 2, "#ff9a3c"], grub: [4, -5, 2, "#ffd27a"], shardback: [11, -8, 1, "#ff6a7a"], shade: [3, -26, 2, "#d8c0ff"] };
 function drawFoe(g, f, cx, cy) {
@@ -2353,8 +2365,8 @@ function drawWorld(g) {
     for (const f of ST.foes) if (f.on && f.x > cx - 60 && f.x < cx + VW + 60) { if (f.kind === "wisp") spot(q, SPOT.cold, f.x, f.y - 5, 0.95); else if (f.kind === "cinderling" || f.kind === "grub") spot(q, SPOT.small, f.x, f.y - 6, 0.55); }
     for (const it of ST.items) if (!it.got && it.k === "shard") spot(q, SPOT.small, it.x, it.y, 0.9);
     if (B && B.on && B.awake) { if (B.kind === "charhorn") spot(q, SPOT.fire, B.x + B.face * 20, B.y - 58, 0.9); else if (B.kind === "brickmaw") spot(q, SPOT.big, B.x + B.face * (B.st === "breath" ? 50 : 0), B.y - 30, B.st === "breath" && B.t > 0.5 ? 1 : 0.5); else if (B.kind === "wyrm" && !B.under) spot(q, SPOT.cold, B.x, B.y, 1); else if (B.kind === "snuffer") spot(q, SPOT.violet, B.x, B.y - 52, 0.9); }
-    for (const p of light.P) if (p.on) spot(q, SPOT.big, p.x, p.y, 1 - p.t / p.life);
-    if (k.strokeT > 0) spot(q, SPOT.fire, k.x + k.face * 16, up, k.strokeT * 5);
+    for (const p of light.P) if (p.on) { const u = 1 - p.t / p.life, r = p.r * (0.4 + 0.6 * u); q.globalAlpha = u; q.drawImage(SPOT.big.c, p.x - r, p.y - r, r * 2, r * 2); q.globalAlpha = 1; }
+    if (k.strokeT > 0) spot(q, SPOT.fire, k.x + k.atkFace * 16, up, k.strokeT * 5);
     q.globalAlpha = 1; SH.end(g);
   } else {                                           // the dark, with a hole for each light
     light.begin(DARK[REG][night], true);
@@ -2596,9 +2608,10 @@ function buy(u) {
 function newJourney(i) { SAVE.slots[i] = freshSlot(); SAVE.slot = i; slot = SAVE.slots[i]; store.save(); menu.hide(); setMode("intro"); music("title"); }
 function pickSlot(i) { if (!SAVE.slots[i]) { newJourney(i); return; } SAVE.slot = i; slot = SAVE.slots[i]; store.save(); menu.hide(); toMap(); }
 function toMap() {
-  if (menu.at) menu.hide(); pausedFrom = null; G.zoomOn(1);   // (a pause opened as the stage faded goes with it) G.zoom = 1;
+  if (menu.at) menu.hide(); pausedFrom = null;       // (a pause opened as the stage faded goes with it)
+  G.zoomOn(1); G.zoom = 1;
   MV = movesOf(slot); mapAt = Math.min(slot.reached, R.STAGES.length - 1); if (slot.last != null && slot.last <= slot.reached) mapAt = slot.last;
-  walkFrom = mapAt; walk = 0; ST = null; REG = 0; parts.clear(); air.clear(); LATER.length = 0;
+  walkFrom = mapAt; walk = 0; if (ST) ST.map.free(); ST = null; REG = 0; parts.clear(); air.clear(); LATER.length = 0;
   setMode("map"); music(R.STAGES[mapAt].region);
 }
 function toTitle() { pausedFrom = null; menu.show("title"); setMode("title"); music("title"); ST = null; }
@@ -2615,7 +2628,7 @@ function resume() { menu.hide(); setMode(pausedFrom || "play"); pausedFrom = nul
 function leaveStage() { if (slot && ST) { slot.time += ST.time - (ST.saved || 0); ST.saved = ST.time; persist(); } G.fade(toMap); }
 function stageClear() {
   ST.cleared = true; snd("exit"); light.pulse(ST.exit.x, ST.exit.y - 20, 160, 1.2, GL.big);
-  G.zoomOn(1.18, clamp(ST.exit.x - cam.x, 100, VW - 100), clamp(ST.exit.y - 24 - cam.y, 80, VH - 60), 3);
+  leanIn(1.18, clamp(ST.exit.x - cam.x, 100, VW - 100), clamp(ST.exit.y - 24 - cam.y, 80, VH - 60), 3);
   if (DEMO) { G.fade(demoNext); return; }
   const i = ST.i, s = slot, was = s.best[R.STAGES[i].id];
   s.clear[i] = true; s.reached = Math.max(s.reached, Math.min(R.STAGES.length - 1, i + 1)); if (i === R.STAGES.length - 1) s.done = true;
@@ -2759,7 +2772,7 @@ function leaveTally(again) { if (tallyT < 2.2) { tallyT = 2.2; tallySeen = 4; re
 // ---------------------------------------------------------------- the story, in three pictures, and the end
 const INTRO = ["THE HEARTH WENT COLD", "ONE EMBER STILL BURNS", "CARRY IT UP"]; let END = [];
 function endInit() { END = [String(shardCount(slot)), U.time(slot.time).replace(/\.\d$/, ""), String(slot.deaths)]; }
-function spireAt(g, x, y, sc, lit) { const w = Math.round(70 * sc), h = Math.round(150 * sc); if (lit) { g.globalCompositeOperation = "lighter"; g.globalAlpha = lit; g.drawImage(GL.big, x + (w >> 1) - 80, y - 74); g.drawImage(GL.hot, x + (w >> 1) - 54, y - 50); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; } g.drawImage(NIGHTSPIRE, x, y, w, h); }
+function spireAt(g, x, y, sc, lit) { const w = Math.round(70 * sc), h = Math.round(150 * sc), was = g.globalAlpha; if (lit) { g.globalCompositeOperation = "lighter"; g.globalAlpha = lit; g.drawImage(GL.big, x + (w >> 1) - 80, y - 74); g.drawImage(GL.hot, x + (w >> 1) - 54, y - 50); g.globalAlpha = was; g.globalCompositeOperation = "source-over"; } g.drawImage(NIGHTSPIRE, x, y, w, h); }
 function drawIntro(g, t) {
   const n = Math.min(2, (t / 2.6) | 0), u = t - n * 2.6, a = Math.min(1, u * 2) * (n < 2 ? clamp((2.6 - u) * 3, 0, 1) : 1), b = backdrop(n === 1 ? 0 : 3), sp = Math.round(t * 4);
   g.fillStyle = "#050308"; g.fillRect(0, 0, VW, VH); g.globalAlpha = a;
@@ -2892,13 +2905,13 @@ function onTier(G2, t) {                             // the tier changed: the li
 // ================================================================ #demo: it plays by itself (the games check measures it)
 // The knight runs on through the first stage of each region in turn with every move, jumping walls and gaps, striking
 // what's in its way; it can't be harmed, and nothing is kept.
-const DM = { i: 0, t: 0, best: 0, stuck: 0, hold: 0, list: [0, 4, 8, 12], next: 0 };
+const DM = { i: 0, t: 0, best: 0, stuck: 0, hold: 0, down: false, list: [0, 4, 8, 12] };
 function demoStart() {
   window.SofaStats.demo = true;
   slot = freshSlot(); slot.learned = { double: true, dash: true, climb: true, shield: true };
   DM.i = 0; demoGo();
 }
-function demoGo() { G.zoomOn(1); G.zoom = 1; loadStage(DM.list[DM.i % DM.list.length]); MV = { double: true, dash: true, climb: true, shield: true }; setMode("play"); ST.title = 1; DM.t = 0; DM.best = KN.x; DM.stuck = 0; hudDirty = true; music(REG); }
+function demoGo() { G.zoomOn(1); G.zoom = 1; loadStage(DM.list[DM.i % DM.list.length]); MV = { double: true, dash: true, climb: true, shield: true }; setMode("play"); ST.title = 1; DM.t = 0; DM.best = KN.x; DM.stuck = 0; DM.down = false; hudDirty = true; music(REG); }
 function demoNext() { DM.i++; demoGo(); }
 function demoTick(dt) {
   if (mode !== "play" || !ST) return;
@@ -2927,7 +2940,8 @@ function demoInput(inp) {
     if (!below && k.air2) { inp.jump = true; DM.hold = 0.35; }
     else if (!below && !k.dashUsed && MV.dash) inp.dash = true;
   }
-  if (k.cling) { inp.x = k.cling; inp.y = -1; }
+  if (k.cling) { inp.x = k.cling; inp.y = -1; if (k.vy === 0) DM.down = true; }
+  if (DM.down) { if (k.ground) DM.down = false; else { inp.x = 0; inp.y = 1; inp.jump = inp.dash = false; } }   // (a wall with a roof over it: down again)
   // stuck a while: a little way on (the demo shows the stages, not a puzzle)
   if (k.x > DM.best + 6) { DM.best = k.x; DM.stuck = 0; } else DM.stuck += dt;
   if (DM.stuck > 2.2 && k.ground) {
@@ -2938,7 +2952,7 @@ function demoInput(inp) {
 
 // ================================================================ the start: the art, then the title (or the demo)
 function ready() {
-  sounds(); knightSheet(); foeSheets(); bossSheets(); propSheets(); hitSheets(); hudArt(); glows(); titleArt(); makeLogo(); strokes(); for (let r = 0; r < 4; r++) backdrop(r);
+  sounds(); knightSheet(); foeSheets(); bossSheets(); propSheets(); hitSheets(); hudArt(); glows(); titleArt(); makeLogo(); strokes(); backdrop(0);
   cloakReset(Object.assign(KN, { x: 266, y: 236, face: -1 }));
   onTier(G, G.tier);
   G.options(SAVE.opts);
