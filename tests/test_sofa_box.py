@@ -1721,8 +1721,11 @@ class BoxBrowser(unittest.TestCase):
                f = fresh('punk', 22); NB.attack(p); run(9, hold(f, p.x + 22)); ask.a = 1; run(1); out.into = p.act; f = fresh('punk', 150); NB.attack(p); run(9, hold(f, p.x + 150)); ask.a = 1; run(1); out.not = p.act;
                f = fresh('punk', 150); p.mx = -1; NB.attack(p); out.turned = p.face; p.mx = 0;
                f = fresh('punk', 22); f.attacking = true; f.act = 'atk'; f.windup = 9; NB.hitFoe(p, f, 5, null, 0, { name: 'jab' }); out.turn = f.attacking;
-               f = fresh('punk', 14); p.x = NB.camX + 440; f.x = p.x + 14; NB.grab(p, f); NB.throwFoe(p, f, 1); run(90); out.edge = f.x <= NB.camX + 480 - 10; p.pad = pad; NB.FO.length = 0; return JSON.stringify(out); })()"""))
-        self.assertEqual(feel, {"air": [True, True], "lunge": True, "into": "jump", "not": "attack", "turned": -1, "turn": False, "edge": True})
+               f = fresh('punk', 14); p.x = NB.camX + 440; f.x = p.x + 14; NB.grab(p, f); NB.throwFoe(p, f, 1); run(90); out.edge = f.x <= NB.camX + 480 - 10;
+               f = fresh('drone', 60); NB.kill(p, f); run(240); out.drone = NB.FO.includes(f); f = fresh('punk', 14); f.hp = 5; NB.grab(p, f); ask.x = 1; run(240); out.knee = [NB.FO.includes(f), !p.grabbing];
+               f = fresh('punk', 24); const g = NB.spawn('punk', p.x + 32, 220); g.inside = true; g.cd = 99; g.hp = g.max = 500; NB.leap(p, 0, 0); run(8); ask.x = 1; run(12); out.both = [f.hp, g.hp].map(h => h === 487);
+               f = fresh('punk', 20); f.act = 'fall'; f.z = 1; f.vz = 90; NB.hitFoe(p, f, 5, null, 0, { name: 'jab' }); out.down = f.act; p.pad = pad; NB.FO.length = 0; return JSON.stringify(out); })()"""))
+        self.assertEqual(feel, {"air": [True, True], "lunge": True, "into": "jump", "not": "attack", "turned": -1, "turn": False, "edge": True, "drone": False, "knee": [False, True], "both": [True, True], "down": "fall"})
         # the first boss: once, and beating it clears the stage and the next one starts
         js("""(() => { NB.FO.forEach(f => { f.hp = 0; f.dead = true; f.deadT = 9; }); const z = NB.STAGES[0].zones; NB.zone = z.length - 1; NB.camX = z[z.length - 1].at - 1;
                NB.P[0].x = NB.camX + 100; return 1; })()""")

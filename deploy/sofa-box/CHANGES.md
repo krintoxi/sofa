@@ -14,11 +14,14 @@ GitHub builds the card and makes the release by itself.
 **Neon Brawler: blows that flow, and a city with its lights on.** The sixth game of the round.
 
 - **One move into the next.** A blow that lands can go straight into a jump, or a full meter's special. Each blow of a chain
-  goes the way you're holding. A jump kick hits for as long as it's out (it had one instant), and the running lunge lunges.
+  goes the way you're holding. A jump kick hits for as long as it's out (it had one instant), and the running lunge lunges:
+  both go through everyone in the way, once each.
 - **Weight.** A star where the blow lands, the one who's hit shudders, a hard fall bounces, and a foe thrown at the edge of the
   screen comes back off it instead of leaving.
 - **Fair fights.** A foe hit in the middle of its attack gives up its turn; it used to keep it, and the others stood and
   waited. A ! shows over a foe before it strikes, red when it's a heavy one.
+- **The beaten stay beaten.** A drone knocked out of the air never fell: it followed you and went on zapping, and nothing could
+  touch it. A foe finished off by a knee stood frozen where it was. Both go down now, and nobody drifts off the screen.
 - **The screen in pictures.** Your fighter's face, bars whose white end shows what you just lost, the button for a full meter,
   what's in your hand and how long it will last, a count of blows with the time left for the next. A foe you've hit shows
   what it has left, and the button comes up over something you can pick up.
