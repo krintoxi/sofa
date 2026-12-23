@@ -9,6 +9,7 @@ import gc
 import hashlib
 import importlib.util
 import json
+import ntpath
 import os
 import shutil
 import socket
@@ -331,6 +332,11 @@ class FirstRun(unittest.TestCase):
             self.assertEqual(config.get("shows"), os.path.join(media_dir, "Shows"))
             self.assertTrue(os.path.isdir(os.path.join(media_dir, "Inbox")))
             self.assertFalse(winapp.set_library(os.path.join(root, "Elsewhere")))     # settings there already: kept
+            os.remove(config.CONFIG_PATH)
+            with open(os.path.join(root, "a file"), "w"):
+                pass
+            self.assertFalse(winapp.set_library(os.path.join(root, "a file")))         # can't be made: the usual one stays
+            self.assertFalse(os.path.exists(config.CONFIG_PATH))
         config.load()                                                                  # (the tests' own settings back)
 
 
@@ -470,6 +476,19 @@ class TheIconsMenu(unittest.TestCase):
             self.app.tick()
         self.assertEqual([title for title, _text in self.said], ["Sofa couldn't start"] * 2)
 
+    def test_a_library_on_a_drive_that_isnt_there_is_named(self):
+        self.app.keeper.state, self.app.keeper.stops = "failing", [1, 2, 3, 4, 5]
+        with mock.patch.object(winapp, "missing_drive", lambda: "E:\\Media"):
+            self.app.tick()
+        self.assertEqual(self.said[-1][0], "Sofa can't find your library")
+        self.assertIn("E:\\Media", self.said[-1][1])
+        with mock.patch.object(winapp, "settings", lambda: {"shows": "E:\\Media\\Shows"}), \
+                mock.patch.object(os.path, "splitdrive", ntpath.splitdrive), \
+                mock.patch.object(os.path, "dirname", ntpath.dirname):
+            for there, says in ((False, "E:\\Media"), (True, None)):
+                with mock.patch.object(os.path, "isdir", lambda _path: there):
+                    self.assertEqual(winapp.missing_drive(), says)
+
     def test_an_inbox_on_a_drive_that_isnt_there(self):
         self.fail = True
         with mock.patch.object(winapp, "inbox_folder", lambda: "E:\\Media\\Inbox"), \
@@ -591,7 +610,8 @@ class TheInstallersPages(unittest.TestCase):
 
     def test_the_library_box_has_a_name_and_a_failure_is_said(self):
         self.assertNotIn("LibraryPage.Add('')", self.iss)                 # (a screen reader reads it)
-        self.assertIn("Sofa couldn''t make its folders in ", self.iss)
+        self.assertIn("Sofa can''t make its folders in ", self.iss)       # (on the page, where another can be chosen)
+        self.assertIn("Sofa couldn''t make its folders in ", self.iss)    # (and after it, if the drive went meanwhile)
 
     def test_the_firewall_rules(self):
         """Private networks may reach Sofa; public ones may not, and Windows is told, so it doesn't ask about Python;
