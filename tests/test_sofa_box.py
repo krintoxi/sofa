@@ -1253,10 +1253,6 @@ class BoxBrowser(unittest.TestCase):
         self.assertEqual(state["errs"], [])
         self.assertEqual((state["state"], state["levels"]), ("play", 9))
         self.assertGreater(state["marks"], 0)
-        boss = json.loads(js("(() => { IM.startLevel(8, false); IM.P.hp = 1e6; const b = IM.foes[0]; b.st = 'chase'; const h0 = b.hp; IM.damage(b, 100, IM.P.x, IM.P.y);"
-                             " const shut = h0 - b.hp; b.open = 3; const h1 = b.hp; IM.damage(b, 100, IM.P.x, IM.P.y); const open = h1 - b.hp;"
-                             " b.open = 3; IM.damage(b, b.hp - b.max * 0.45, IM.P.x, IM.P.y); b.call = 0; return JSON.stringify({ shut, open }); })()"))
-        self.assertLess(boss["shut"], 20)                                 # (its core shut)
         # the hand and the hit: a press a moment early is kept, two bumper presses are two weapons, going back brings the
         # same one up, the slow guns share a recovery; a hit throws a creature back (not a great one), and lights it up
         # three times a second at most
@@ -1278,6 +1274,10 @@ class BoxBrowser(unittest.TestCase):
         self.assertTrue(hand["thrown"][0] > hand["thrown"][1] > 0.02 and hand["thrown"][2] == 0, hand)
         self.assertTrue(all(0.5 < r < 1.3 for r in hand["round"]), hand)   # (going round the guns, quick ones too, isn't the way to win)
         self.assertTrue(4 <= hand["lit"] <= 6, hand)                      # (in two seconds)
+        boss = json.loads(js("(() => { IM.startLevel(8, false); IM.P.hp = 1e6; const b = IM.foes[0]; b.st = 'chase'; const h0 = b.hp; IM.damage(b, 100, IM.P.x, IM.P.y);"
+                             " const shut = h0 - b.hp; b.open = 3; const h1 = b.hp; IM.damage(b, 100, IM.P.x, IM.P.y); const open = h1 - b.hp;"
+                             " b.open = 3; IM.damage(b, b.hp - b.max * 0.45, IM.P.x, IM.P.y); b.call = 0; return JSON.stringify({ shut, open }); })()"))
+        self.assertLess(boss["shut"], 20)                                 # (its core shut)
         self.assertEqual(boss["open"], 100)
         time.sleep(1.5)
         self.assertGreater(js("IM.foes.filter(f => f.k === 'drone').length"), 0)
