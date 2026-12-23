@@ -25,6 +25,9 @@ GitHub builds the card and makes the release by itself.
 - **The screen in pictures.** Your fighter's face, bars whose white end shows what you just lost, the button for a full meter,
   what's in your hand and how long it will last, a count of blows with the time left for the next. A foe you've hit shows
   what it has left, and the button comes up over something you can pick up.
+- **No more hitches in Void Drifter.** Every kind of ship was painted, all round, the moment it first came: on a slow box the
+  fight stood still for up to a third of a second, and the hangar took longer to open. They're painted a little at a time
+  now, before they're needed. A ship you've just won shows in its colours in the hangar at once.
 - **The city**, on boxes that can (the box picks by how fast it draws). The wet road gives back the signs, the lamps and the
   people. Every sign glows in its own colour, and one in four flickers. Steam rises from the drains and the stalls,
   searchlights sweep behind the tower, the foundry burns behind the docks, and station lights cross the train.

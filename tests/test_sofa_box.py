@@ -2092,6 +2092,11 @@ class BoxBrowser(unittest.TestCase):
                for (let c = 0; c < 5; c++) for (const s of M[c]) if (reach.has(c + ',' + s.i)) for (const j of s.next) reach.add((c + 1) + ',' + j);
                return [M.length, M[5][0].type, M.flat().every(s => reach.has(s.c + ',' + s.i)), M.flat().some(s => s.type === 'shop')]; }))"""))
         self.assertEqual(maps, [[6, "boss", True, True]] * 4)
+        # the ships' pictures are painted away from the fight, a little each frame, and none's left to paint when they come
+        self.assertTrue(until("Object.keys(VD.FOES).every(k => VD.SHEETS['f' + k] && !VD.SHEETS['f' + k].left)"))
+        early = json.loads(js("""(() => { for (const k in VD.SHEETS) if (k[0] === 'f') delete VD.SHEETS[k]; VD.start('vagrant', [{ pad: 0 }]); VD.RUN.zone = 2; VD.fly('fight');
+               const a = VD.SEC.waves.flat().every(k => VD.SHEETS['f' + k] && !VD.SHEETS['f' + k].left); VD.fly('boss'); return JSON.stringify([a, ['scout', 'dart'].every(k => !VD.SHEETS['f' + k].left)]); })()"""))
+        self.assertEqual(early, [True, True])
         once = json.loads(js("""(() => { VD.start('vagrant', [{ pad: 0 }]); VD.openMap(); VD.RUN.map[0].forEach(s => s.type = 'fight'); VD.goNode(VD.nextNodes()[0]); VD.goNode(0); return JSON.stringify([VD.RUN.col, VD.mode]); })()"""))
         self.assertEqual(once, [0, "fading"])                          # (a sector chosen once, however often it's pressed while the screen fades)
         fight = json.loads(js("""(() => { VD.start('vagrant', [{ pad: 0, bot: true }]); VD.RUN.weapons = [{ id: 'missile', lvl: 3 }]; VD.PL[0].hull = VD.PL[0].max = 2000; VD.fly('fight'); VD.sim(360); const a = VD.mode;

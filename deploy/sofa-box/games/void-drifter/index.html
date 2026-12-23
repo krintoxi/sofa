@@ -95,32 +95,48 @@ const EVENTS = [
 // ---------------------------------------------------------------- sprites: every angle, a pixel at a time
 const ANG = 32, SHEETS = {};
 function polyIn(p, x, y) { let ins = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) ins = !ins; return ins; }
-function shipSheet(key, shape, col, trim, size) {
-  if (SHEETS[key]) return SHEETS[key];
-  const S = size || 24, c = mk(S * ANG, S), g = g2(c), id = g.createImageData(S * ANG, S), out = new Uint32Array(id.data.buffer);
-  const P = h => { const c2 = rgb(h); return ((255 << 24) | (c2[2] << 16) | (c2[1] << 8) | c2[0]) >>> 0; };
-  const pal = [0, P(col), P(trim), P("#1a2a48"), P("#ffb04a")], hi = P(shade(col, 1.35)), lo = P(shade(col, 0.6)), OUT = P("#06040c"), canHi = P("#7ab8f0");
-  const code = new Uint8Array(S * S), sc = S / 24;
-  for (let a = 0; a < ANG; a++) {
-    const th = a / ANG * TAU, co = Math.cos(th), si = Math.sin(th);
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-      const cnt = [0, 0, 0, 0, 0];
-      for (const [ox, oy] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) {
-        const dx = (x + ox - S / 2) / sc, dy = (y + oy - S / 2) / sc, u = dx * co + dy * si, v = -dx * si + dy * co;
-        let k = 0; for (const [part, poly] of shape) if (polyIn(poly, u, v)) k = part; cnt[k]++;
-      }
-      let best = 0, bn = 0; for (let k = 1; k < 5; k++) if (cnt[k] > bn) { bn = cnt[k]; best = k; }
-      code[y * S + x] = bn >= 2 ? best : 0;
-    }
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-      const k = code[y * S + x], o = y * S * ANG + a * S + x, at = (xx, yy) => xx < 0 || yy < 0 || xx >= S || yy >= S ? 0 : code[yy * S + xx];
-      if (!k) { if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) out[o] = OUT; continue; }
-      let cc = pal[k]; if (k === 1) { if (!at(x - 1, y - 1) || !at(x, y - 1)) cc = hi; else if (!at(x + 1, y + 1) || !at(x, y + 1)) cc = lo; }
-      if (k === 3 && at(x - 1, y - 1) !== 3) cc = canHi; out[o] = cc;
-    }
+// A sheet is painted an angle at a time: all at once it held a slow box up for a third of a second, in the middle of a
+// fight, whenever a kind of ship came for the first time. `some`: only what's asked of it, with turn(sh, angle).
+const boxOf = p => [Math.min(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[0])), Math.max(...p.map(q => q[1]))];
+function shipSheet(key, shape, col, trim, size, some) {
+  let sh = SHEETS[key];
+  if (!sh) {
+    const S = size || 24, c = mk(S * ANG, S), P = h => { const c2 = rgb(h); return ((255 << 24) | (c2[2] << 16) | (c2[1] << 8) | c2[0]) >>> 0; };
+    sh = SHEETS[key] = { c, S, g: g2(c), hit: null, left: ANG, done: new Uint8Array(ANG), parts: shape.map(([k, p]) => [k, p, boxOf(p)]),
+      pal: [0, P(col), P(trim), P("#1a2a48"), P("#ffb04a")], hi: P(shade(col, 1.35)), lo: P(shade(col, 0.6)) };
   }
-  g.putImageData(id, 0, 0);
-  return (SHEETS[key] = { c, S, hit: null });
+  if (!some) for (let a = 0; sh.left; a++) turn(sh, a);
+  return sh;
+}
+const OUT = 0xff0c0406, CANHI = 0xfff0b87a;          // (the outline, the glass's light: #06040c, #7ab8f0)
+function turn(sh, a) {                               // one angle of it, painted once
+  if (sh.done[a]) return; sh.done[a] = 1; sh.left--;
+  const S = sh.S, id = sh.g.createImageData(S, S), out = new Uint32Array(id.data.buffer), code = new Uint8Array(S * S), sc = S / 24, cnt = [0, 0, 0, 0, 0];
+  const th = a / ANG * TAU, co = Math.cos(th), si = Math.sin(th);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    cnt[1] = cnt[2] = cnt[3] = cnt[4] = 0;
+    for (let q = 0; q < 4; q++) {
+      const dx = (x + (q & 1 ? 0.75 : 0.25) - S / 2) / sc, dy = (y + (q & 2 ? 0.75 : 0.25) - S / 2) / sc, u = dx * co + dy * si, v = -dx * si + dy * co;
+      let k = 0; for (let i = 0; i < sh.parts.length; i++) { const p = sh.parts[i], b = p[2]; if (u >= b[0] && u <= b[2] && v >= b[1] && v <= b[3] && polyIn(p[1], u, v)) k = p[0]; } cnt[k]++;
+    }
+    let best = 0, bn = 0; for (let k = 1; k < 5; k++) if (cnt[k] > bn) { bn = cnt[k]; best = k; }
+    code[y * S + x] = bn >= 2 ? best : 0;
+  }
+  const at = (xx, yy) => xx < 0 || yy < 0 || xx >= S || yy >= S ? 0 : code[yy * S + xx];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const k = code[y * S + x], o = y * S + x;
+    if (!k) { if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) out[o] = OUT; continue; }
+    let cc = sh.pal[k]; if (k === 1) { if (!at(x - 1, y - 1) || !at(x, y - 1)) cc = sh.hi; else if (!at(x + 1, y + 1) || !at(x, y + 1)) cc = sh.lo; }
+    if (k === 3 && at(x - 1, y - 1) !== 3) cc = CANHI; out[o] = cc;
+  }
+  sh.g.putImageData(id, a * S, 0);
+}
+const foeSheet = (k, some) => shipSheet("f" + k, FOE_SHAPES[k], FOES[k].col, "#d8d8e0", k === "layer" || k === "turret" ? 26 : 22, some);
+const hangarSheet = id => { const own = SAVE.ships[id]; return shipSheet((own ? "h" : "l") + id, SHIPS[id].shape, own ? SHIPS[id].col : "#3a3a46", own ? SHIPS[id].trim : "#2a2a34", 48, true); };
+// Away from the fight, an angle each frame of what's to come: the hangar's ships as they hang there, then every foe.
+function ahead() {
+  for (const id of SHIP_IDS) { const sh = hangarSheet(id); for (let a = 22; a < 27; a++) if (!sh.done[a]) return turn(sh, a); }
+  for (const k in FOES) { const sh = foeSheet(k, true); if (sh.left) return turn(sh, sh.done.indexOf(0)); }
 }
 const hitSheet = sh => sh.hit || (sh.hit = { c: L2.silhouette(sh.c, "#fff"), S: sh.S });   // (the same shape in white, for the moment it's hit)
 const FOE_SHAPES = {
@@ -205,6 +221,7 @@ function enterSector(type, extra) {
   } else if (type === "mine") { SEC.waves.push(["scout", "scout"]); SEC.mineT = 32; }
   else if (type === "boss") spawnBoss(z);
   if (extra && extra.storm) SEC.storm = 1;
+  for (const k of SEC.waves.flat().concat(type === "mine" ? "scout" : type === "boss" ? ["scout", "dart"] : [])) foeSheet(k);   // (what isn't painted yet, while the screen's dark)
   if (SEC.waves.length) spawnWave();
   synth.song(Object.assign({}, ZONES[z].music, type === "boss" ? { tempo: ZONES[z].music.tempo + 14 } : {}));
   camX = 0; camY = clamp(AH / 2 - VH / 2, 0, AH - VH);
@@ -220,7 +237,7 @@ function spawnWave() {
 }
 function spawnFoe(k, x, y) {
   const F = FOES[k], z = SEC.z, sc = 1 + z * 0.35;
-  const f = { k, F, x, y, vx: 0, vy: 0, a: Math.PI, hp: Math.round(F.hp * sc), max: Math.round(F.hp * sc), r: F.r, t: rnd() * 3, flash: 0, gunT: 1 + rnd() * 2, sheet: shipSheet("f" + k, FOE_SHAPES[k], F.col, "#d8d8e0", k === "layer" || k === "turret" ? 26 : 22) };
+  const f = { k, F, x, y, vx: 0, vy: 0, a: Math.PI, hp: Math.round(F.hp * sc), max: Math.round(F.hp * sc), r: F.r, t: rnd() * 3, flash: 0, gunT: 1 + rnd() * 2, sheet: foeSheet(k) };
   FO.push(f); return f;
 }
 function spawnBoss(z) {
@@ -610,6 +627,7 @@ function zoneArt() {                                 // each zone's sky, made on
   });
 }
 function draw(g) {
+  if (mode !== "play") ahead();
   const z = RUN ? RUN.zone : 0, Bk = BG[z];
   g.drawImage(Bk.sky, 0, 0);
   const cx = Math.round(camX) + G.ox, cy = Math.round(camY) + G.oy;
@@ -757,7 +775,7 @@ function drawHangar(g) {
     const S = SHIPS[id], x = 14 + k * 116, y = 40, own = SAVE.ships[id], who = HG.p.filter(s => s.i === k);
     px(g, x, y, 108, 180, who.length ? "#1c1830" : "#120e1e");
     who.forEach((s, j) => { px(g, x, y + j * 3, 108, 2, s.done ? "#7ae07a" : j ? "#ff8a5a" : "#5ad8ff"); font.text(g, "P" + (HG.p.indexOf(s) + 1) + (s.done ? " READY" : ""), x + 4, y + 6 + j * 9, HG.p.indexOf(s) ? 6 : 4); });
-    const sh = shipSheet("h" + id, S.shape, own ? S.col : "#3a3a46", own ? S.trim : "#2a2a34", 48); g.drawImage(sh.c, frameOf(-Math.PI / 2 + Math.sin(G.time + k) * 0.3) * 48, 0, 48, 48, x + 30, y + 26, 48, 48);
+    const sh = hangarSheet(id), fr = frameOf(-Math.PI / 2 + Math.sin(G.time + k) * 0.3); turn(sh, fr); g.drawImage(sh.c, fr * 48, 0, 48, 48, x + 30, y + 26, 48, 48);
     font.center(g, S.name, x + 54, y + 80, own ? 0 : 1, 1);
     if (own) { [["HULL", S.hull / 150], ["SPEED", S.speed / 190]].forEach((b, i) => { font.text(g, b[0], x + 6, y + 96 + i * 10, 1); bar(g, x + 44, y + 97 + i * 10, 58, b[1], S.col); });
       font.text(g, WEAPONS[S.weapon].name, x + 6, y + 118, 4); font.wrap(S.about, 100).forEach((l, i) => font.text(g, l, x + 4, y + 132 + i * 9, 1)); }
@@ -894,7 +912,7 @@ function ready() {
 // for the checks: the sector flown ahead in steps, as fast as it goes
 function sim(secs) { const n = Math.round(secs / DT); for (let i = 0; i < n && mode === "play"; i++) { update(DT); G.steps++; } return mode; }
 if (G.test) window.VD = { get mode() { return mode; }, set mode(v) { mode = v; }, get RUN() { return RUN; }, get PL() { return PL; }, get FO() { return FO; }, get RO() { return RO; }, get ORE() { return ORE; }, get BOSS() { return BOSS; }, get SEC() { return SEC; }, get EVT() { return EVT; }, set EVT(v) { EVT = v; }, get SHOP() { return SHOP; },
-  get B() { return B; }, get EB() { return EB; }, SHIPS, WEAPONS, MODULES, BOSSES, ZONES, EVENTS, FOES, SAVE, store, menu, G, newRun, fitStats, enterSector, openMap, goNode, nextNodes, zoneMap, sim, spawnFoe, damageThing, hurtPilot, botPilot, nearestTarget, leadAt, bomb, eventChoice, openShop, runOver, openHangar, onButton, leaveSector,
+  get B() { return B; }, get EB() { return EB; }, SHIPS, WEAPONS, MODULES, BOSSES, ZONES, EVENTS, FOES, SAVE, store, menu, G, newRun, fitStats, enterSector, openMap, goNode, nextNodes, zoneMap, sim, SHEETS, foeSheet, ahead, spawnFoe, damageThing, hurtPilot, botPilot, nearestTarget, leadAt, bomb, eventChoice, openShop, runOver, openHangar, onButton, leaveSector,
   start(ship, players) { menu.hide(); newRun(ship || "vagrant", players || [{ pad: 0 }]); fitStats(); for (const p of PL) p.hull = p.max; return RUN; }, fly(type) { mode = "play"; modeT = 0; RUN.col = Math.max(0, RUN.col); RUN.row = Math.max(0, RUN.row); enterSector(type); return SEC; } };
 G.start();
 })();

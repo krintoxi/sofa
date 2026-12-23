@@ -1263,7 +1263,7 @@ function onButton(b, how, who) {
 }
 function ready() {
   sounds(); things(); titleArt(); light = new L2.Light(G); puffs = new L2.Puffs(90, ["#b8b0c8", "#ffcaa0", "#7a84a8"]); onTier(G, G.tier); G.options(SAVE.opts);
-  for (const F of FIGHTERS) sheetOf(F.id, F.spec, F.fin);
+  for (const F of FIGHTERS) sheetOf(F.id, F.spec, F.fin); starOf(0); starOf(1);
   if (DEMO) { window.SofaStats.demo = true; picks = [0]; joinedPads = [0]; P = [{ padN: 0, lives: 3 }]; start(0); setInterval(() => { if (mode === "play" || mode === "intro") botThink(1 / 30); }, 33); return; }
   toTitle();
 }
