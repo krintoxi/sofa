@@ -1772,7 +1772,8 @@ const HOUSES = [{ plaster: 0xb8a88c, timber: 0x3a2a20, roof: [0x6e342c, 0x5a2a26
 // the plain pieces are wanted (the light look, the 2D look)
 function hallPiece(m, name, x, y, z, yaw, s, sy, cols) {
   const g = rich() && model(name); if (!g) return false;
-  m.at(x, y, z, yaw, s, sy, s); g.into(m, { tint: c => cols[c >> 16] == null ? cols[0] : cols[c >> 16] }); return true;
+  const a0 = m.alpha; if (name.startsWith("hrock")) m.alpha = L3.Mesh.STONE;   // (rock all over: its top doesn't wear the floor's paving)
+  m.at(x, y, z, yaw, s, sy, s); g.into(m, { tint: c => cols[c >> 16] == null ? cols[0] : cols[c >> 16] }); m.alpha = a0; return true;
 }
 function decoMesh(w, d, m, glowM) {
   const st = w.st, y = w.h(d.x, d.z), fancy = (name, cols, k) => hallPiece(m, name, d.x, y, d.z, d.seed % 628 / 100, d.s * (k || 1), d.s * (k || 1), cols);
