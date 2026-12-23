@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 import tests  # noqa: F401  (sets Sofa up for the tests)
 
@@ -484,6 +485,85 @@ console.log(JSON.stringify(out)); })();
         self.assertEqual((out["down"], out["music"]), (4, 5))
         self.assertEqual(out["at"], "title")
         self.assertEqual(out["got"], ["choose opts", "game 240 135"])
+
+    MENU2D = r"""
+const L2 = window.Low2D, wait = ms => new Promise(r => setTimeout(r, ms)), got = [];
+// a picture that takes drawing and says nothing, over the phone's page: 693 x 390 of its pixels for 480 x 270
+const g2 = new Proxy({}, { get: (o, k) => k in o ? o[k] : () => ({ addColorStop() {} }), set: (o, k, v) => { o[k] = v; return true; } });
+document.createElement = () => Object.assign(node(), { width: 0, height: 0, getContext: () => g2 });
+const cv = { width: 0, height: 0, style: {}, getContext: () => g2, getBoundingClientRect: () => ({ left: 75, top: 0, width: 693, height: 390 }) };
+const G = L2.game({ id: "menu-test", canvas: cv, update() {}, draw() {}, tap: (x, y) => { got.push("game " + Math.round(x) + " " + Math.round(y)); return true; } });
+const many = Array.from({ length: 12 }, (_, i) => ({ t: "BOARD " + (i + 1), act: "b" + i }));
+const menu = new L2.Menu(G, { top: "title", screens: { title: { y: 108, items: [{ t: "PLAY", act: "play" }, { t: "OPTIONS", act: "opts" }, { t: "SHUT", act: "shut", off: true }] },
+  options: { title: "OPTIONS", back: "title", items: L2.optionItems() }, boards: { title: "BOARDS", back: "title", items: many } }, choose: it => got.push("choose " + it.act) });
+const page = (x, y) => [75 + x * 693 / 480, y * 390 / 270], css = G => G.scale / devicePixelRatio;
+const mouse = (type, x, y, more) => { const [X, Y] = page(x, y); (on[type] || []).forEach(f => f(Object.assign({ type, pointerType: "mouse", pointerId: 1, button: 0, clientX: X, clientY: Y, movementX: 1, movementY: 0, target: {} }, more))); };
+const click = (x, y) => { mouse("pointerdown", x, y); mouse("pointerup", x, y); };
+const see = name => { menu.show(name); menu.render(); return { lh: menu.lh, row: menu.lh * css(G), top: menu.box.y, foot: menu.box.y + menu.box.h, back: menu.backAt && menu.backAt.h * css(G) }; };
+"""
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_menu_on_a_phone_has_rows_for_a_finger(self):
+        """Low2D's menus on a touch screen: rows 44 of the page's pixels high where the picture has room for them, never
+        less than they were, Back as high; the panel stays on the picture, and without a touch screen nothing moves."""
+        out = self.node(self.MENU2D + r"""
+(async () => {
+T.layout({ stick: "stick", buttons: [["a", "GO"]], tilt: false });
+G.start(); G.menu = menu; await wait(40); frames(4, 1000 / 60);
+out.tv = see("options").lh;
+T.show(); out.title = see("title"); out.options = see("options"); out.boards = see("boards");
+const b = menu.box; click(b.x + 20, menu.itemsY + menu.lh * 2 + 4); click(b.x + b.w - 20, menu.itemsY + menu.lh * 5 + 4); out.got = got;
+console.log(JSON.stringify(out)); })();
+""", "pad.js", "low3d.js", "low2d.js")
+        self.assertEqual(out["tv"], 12)
+        self.assertGreaterEqual(out["title"]["row"], 43)
+        self.assertGreaterEqual(out["title"]["top"], 100)                  # (under the game's name still)
+        self.assertGreaterEqual(out["options"]["row"], 43)
+        self.assertGreaterEqual(out["options"]["back"], 43)
+        self.assertGreaterEqual(out["boards"]["row"], 43)                   # (twelve: two columns of six)
+        self.assertEqual(out["got"], ["choose b2", "choose b11"])
+        for k in ("title", "options", "boards"):
+            self.assertGreaterEqual(out[k]["top"], 4, k)
+            self.assertLessEqual(out[k]["foot"], 266, k)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_mouse_works_the_menus_and_the_game(self):
+        """A computer's mouse: moved over a menu's rows it chooses, a click is a tap (on a row, on Back, on the game),
+        a click isn't one when it was dragged, and a finger isn't taken for a mouse."""
+        out = self.node(self.MENU2D + r"""
+(async () => {
+T.layout({ stick: "stick", buttons: [["a", "GO"]], tilt: false });
+G.start(); G.menu = menu; await wait(40); frames(4, 1000 / 60); see("title");
+const row = k => menu.itemsY + menu.lh * k + 4;
+mouse("pointermove", 240, row(1)); out.over = [menu.i, cv.style.cursor];
+mouse("pointermove", 240, row(0), { movementX: 0 }); out.still = menu.i;       // (a list made again under a still mouse)
+mouse("pointermove", 240, row(2)); out.off = cv.style.cursor;
+mouse("pointermove", 20, 20); out.away = cv.style.cursor;
+click(240, row(1)); mouse("pointerdown", 240, row(0)); mouse("pointerup", 300, row(0));   // (dragged off: nothing)
+mouse("pointerdown", 240, row(0), { button: 2 }); mouse("pointerup", 240, row(0), { button: 2 });
+see("options"); click(menu.backAt.x + 4, menu.backAt.y + 4); out.back = menu.at; out.touch = T.on;
+menu.hide(); click(100, 50); mouse("pointermove", 100, 50); out.play = cv.style.cursor; out.got = got;
+console.log(JSON.stringify(out)); })();
+""", "pad.js", "low3d.js", "low2d.js")
+        self.assertEqual(out["over"], [1, "pointer"])
+        self.assertEqual(out["still"], 1)
+        self.assertEqual((out["off"], out["away"], out["play"]), ("default", "default", ""))
+        self.assertEqual(out["got"], ["choose opts", "game 100 50"])
+        self.assertEqual((out["back"], out["touch"]), ("title", False))
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_less_motion_starts_with_the_shake_off(self):
+        """A device set to reduce motion: a new save has the screen's shake off, a choice already made is kept; and every
+        game that shakes the picture asks the device."""
+        ask = 'stored["had"] = JSON.stringify({ opts: { shake: 1 } }); const L2 = window.Low2D, S = id => new L2.Store(id, () => ({ opts: { shake: 2 } })).data.opts.shake;' \
+              ' out.new = S("new"); out.had = S("had"); console.log(JSON.stringify(out));'
+        self.assertEqual(self.node(ask, "pad.js", "low3d.js", "low2d.js"), {"new": 2, "had": 1})
+        with mock.patch.dict(globals(), TOUCH_JS=TOUCH_JS.replace(": false }));", ": /reduced-motion/.test(q) }));")):
+            self.assertEqual(self.node(ask, "pad.js", "low3d.js", "low2d.js"), {"new": 0, "had": 1})
+        for g in CATALOG["games"]:
+            html = self.read(g["id"], "index.html")
+            if g["id"] != "wyrd" and re.search(r"\bshake\b", html) and "low2d.js" not in html:
+                self.assertTrue("prefers-reduced-motion: reduce" in html, g["id"])
 
     def layouts(self):
         """Each page on the box's list: the layout it gives SofaPad.touch.layout(), read by running that block in node."""

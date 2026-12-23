@@ -696,7 +696,7 @@ function draw(g) {
 
 // ---------------------------------------------------------------- the panel beside the field
 function hud(g) {
-  if (mode === "title" || mode === "boot") { font.center(g, "RUNE", VW / 2, 34, 2, 5); font.center(g, "TACTICS", VW / 2, 72, 4, 4); font.center(g, "FIFTEEN BATTLES · FIVE HEROES · ONE OR TWO PLAYERS", VW / 2, 106, 1, 1); return; }
+  if (mode === "title" || mode === "boot") { font.center(g, "RUNE", VW / 2, 34, 2, 5); font.center(g, "TACTICS", VW / 2, 72, 4, 4); font.center(g, "FIFTEEN BATTLES · FIVE HEROES · ONE OR TWO PLAYERS", VW / 2, 106, 0, 1); return; }
   if (mode === "map") return mapHud(g);
   if (!BT) return;
   // the top: where, which round, whose turn

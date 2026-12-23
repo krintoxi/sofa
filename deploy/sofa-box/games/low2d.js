@@ -116,7 +116,9 @@ Governor.prototype.judge = function (now, iv) {
 // names: a b x y lb rb lt rt start select up down left right, and back (a remote's Back, Escape, Backspace).
 const BASEKEYS = { Enter: "a", NumpadEnter: "a", Escape: "back", Backspace: "back", BrowserBack: "back", GoBack: "back",
   ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
-const DEFAULTS = { music: 6, sound: 8, rumble: 1, shake: 2, fx: "auto", pace: "auto" };
+// (a device set to show less motion: a game nobody has set up yet starts with the shake off; Options turns it on)
+const CALM = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+const DEFAULTS = { music: 6, sound: 8, rumble: 1, shake: CALM ? 0 : 2, fx: "auto", pace: "auto" };
 const BOX = "sofa:box";                              // (what the box is and its test, shared by every game on the engine)
 function game(o) {
   const H = location.hash || "", W = o.w || 480, HH = o.h || 270;
@@ -144,7 +146,7 @@ function game(o) {
     let s = Math.floor(fit); if (s < 1 || s * HH < sh * 0.8 && s * W < sw * 0.8) s = fit;
     const w = W * s / d, h = HH * s / d;
     Object.assign(cv.style, { width: w + "px", height: h + "px", left: Math.round((iw - w) / 2) + "px", top: Math.round((innerHeight - h) / 2) + "px" });
-    G.scale = s;
+    G.scale = s; if (G.menu) G.menu.dirty = true;
   };
   // the box's tuning: what the browser is (Low3D's probe) and the processor test, once per box and browser for every game
   // on the engine (kept as "sofa:box"); each game keeps where its own governor settled
@@ -314,9 +316,18 @@ function game(o) {
     if (t.kind === "swipe" && o.swipe) return o.swipe(t.dx * kx, t.dy * ky, x, y, G) !== false;
     return false;
   };
+  // a mouse, on a computer: moved over a menu it chooses (its click is a tap, from pad.js: on a menu, or for the game's own tap)
+  G.mouse = () => {
+    const mine = e => e.pointerType === "mouse" && G.ready && !G.demo;
+    addEventListener("pointermove", e => {
+      if (!mine(e) || !(e.movementX || e.movementY)) return;
+      const r = cv.getBoundingClientRect(), menu = G.menu && G.menu.at;
+      cv.style.cursor = menu ? G.menu.hover((e.clientX - r.left) * W / r.width, (e.clientY - r.top) * HH / r.height) ? "pointer" : "default" : "";
+    });
+  };
   G.start = () => {
     G.fit(); addEventListener("resize", G.fit);
-    if (TOUCH()) { TOUCH().attach(cv); TOUCH().onTap(G.tapped); }
+    if (TOUCH()) { TOUCH().attach(cv); TOUCH().onTap(G.tapped, { mouse: true }); }
     G.probe = L3.probe();
     const go = () => {
       G.governor();
@@ -329,6 +340,7 @@ function game(o) {
     else L3.bench(null, r => { G.bench = r; if (!G.demo) keep(BOX, { key: G.probe.key, bench: r }); go(); });
     document.addEventListener("visibilitychange", () => { if (document.hidden && o.hidden) o.hidden(); });
     addEventListener("pointerdown", () => G.synth.start());
+    G.mouse();
     requestAnimationFrame(frame);
     return G;
   };
@@ -890,14 +902,23 @@ Menu.prototype = {
     const g = this.g, G = this.G, S = this.o.screens[this.at]; if (!g) return;
     g.clearRect(0, 0, G.w, G.h);
     const T = TOUCH(), touch = !!(T && T.on);
-    const w = S.w || 236, items = this.list, extra = S.lines ? S.lines.length * 10 + 6 : 0;
+    let w = S.w || 236; const items = this.list, extra = S.lines ? S.lines.length * 10 + 6 : 0;
     const title = S.title || "", sub = S.sub || "", hint = typeof S.hint === "function" ? S.hint() : S.hint;
     const subLines = sub ? font.wrap(sub, w - 24) : [];
-    const h0 = 14 + (title ? 20 : 0) + subLines.length * 10 + (subLines.length ? 4 : 0) + extra + 22;
-    // (rows a finger can hit on a touch screen, where they fit)
-    const lh = touch && h0 + items.length * 17 <= G.h - 8 ? 17 : 12, h = h0 + items.length * lh;
+    // (on a touch screen: rows 44 of the page's pixels high, a finger's size, or as near as the picture has room for; a
+    // foot for a Back button of 30)
+    const k = (G.scale || 1) / (window.devicePixelRatio || 1), finger = touch ? 44 / k : 0, foot = !touch ? 22 : S.back ? Math.round(clamp(30 / k, 22, 34)) : 6;
+    const h0 = 14 + (title ? 20 : 0) + subLines.length * 10 + (subLines.length ? 4 : 0) + extra + foot;
+    const high = n => Math.floor(clamp((G.h - 4 - (S.y != null ? S.y : 4) - h0) / Math.max(1, n), 12, Math.max(12, Math.ceil(finger))));
+    // (too many for that one under another: two columns, where what they say fits)
+    let rows = items.length, lh = high(rows); this.cols = 1;
+    if (touch && lh * k < 36 && rows > 4 && items.every(it => !it.k && !it.gap)) {
+      const two = 2 * (30 + Math.max(...items.map(it => font.width(it.t) + (it.sub != null ? 12 + font.width(String(it.sub)) : 0))));
+      if (two <= G.w - 12) { w = Math.max(w, two); this.cols = 2; rows = Math.ceil(rows / 2); lh = high(rows); }
+    }
+    this.rows = rows; const h = h0 + rows * lh, cw = w / this.cols;
     this.lh = lh; this.touch = touch; this.backAt = null;
-    const x = (G.w - w) >> 1, y = S.y != null ? S.y : Math.max(6, (G.h - h) >> 1);
+    const x = (G.w - w) >> 1, y = S.y != null ? Math.max(4, Math.min(S.y, G.h - 4 - h)) : Math.max(4, (G.h - h) >> 1);
     this.box = { x, y, w, h };
     g.fillStyle = "rgba(12,8,18,0.93)"; g.fillRect(x + 2, y, w - 4, h); g.fillRect(x, y + 2, w, h - 4); g.fillRect(x + 1, y + 1, w - 2, h - 2);
     g.fillStyle = "#3a2c44"; g.fillRect(x + 2, y, w - 4, 1); g.fillRect(x + 2, y + h - 1, w - 4, 1); g.fillRect(x, y + 2, 1, h - 4); g.fillRect(x + w - 1, y + 2, 1, h - 4);
@@ -908,25 +929,27 @@ Menu.prototype = {
     if (subLines.length) cy += 4;
     if (S.lines) { for (const l of S.lines) { font.text(g, l[0], x + 14, cy, 1); if (l[1] != null) font.text(g, String(l[1]), x + w - 14 - font.width(String(l[1])), cy, l[2] == null ? 0 : l[2]); cy += 10; } cy += 6; }
     this.itemsY = cy;
+    const left = x;
     items.forEach((it, k) => {
-      const on = k === this.i && !it.gap, ty = cy + k * lh;
-      if (it.gap) { if (it.t) font.text(g, it.t, x + 14, ty + 2, 1); return; }
+      const x = left + Math.floor(k / rows) * cw, w = cw;     // (its column's)
+      const on = k === this.i && !it.gap, ty = cy + (k % rows) * lh;
       const dy = (lh - 12) >> 1;
+      if (it.gap) { if (it.t) font.text(g, it.t, x + 14, ty + dy + 2, 1); return; }
       if (on) { g.fillStyle = "rgba(255,154,60,0.16)"; g.fillRect(x + 6, ty - 2, w - 12, lh - 1); g.fillStyle = this.accent; g.fillRect(x + 6, ty - 2, 2, lh - 1); }
       const col = it.off ? 1 : on ? 2 : 0;
       font.text(g, it.t, x + 14, ty + dy, col);
       if (it.k) { const v = "◀ " + this.valueText(it) + " ▶"; font.text(g, v, x + w - 14 - font.width(v), ty + dy, on ? 2 : 1); }
-      else if (it.sub != null) { const s = String(it.sub); font.text(g, s, x + w - 14 - font.width(s), ty + dy, it.subCol != null ? it.subCol : 1); }
+      else if (it.sub != null) { const s = String(it.sub); font.text(g, s, x + w - 14 - font.width(s), ty + dy, it.subCol != null ? it.subCol : on ? 0 : 1); }
     });
     // what the buttons do here
     let hx = x + 12; const hy = y + h - 14;
     const cur = items[this.i];
     if (touch) {                                     // (a touch screen: tap a row; ◀ BACK, or a tap outside, goes back)
-      font.text(g, cur && cur.k ? "TAP ◀ ▶ TO CHANGE" : "TAP TO CHOOSE", hx, hy + 1, 1);
-      if (S.back) { const bw = font.width("◀ BACK") + 10, bx = x + w - 8 - bw; g.fillStyle = "#2a2236"; g.fillRect(bx, hy - 3, bw, 13); font.text(g, "◀ BACK", bx + 5, hy, 2); this.backAt = { x: bx - 4, y: hy - 8, w: bw + 8, h: 22 }; }
+      if (S.back) font.text(g, cur && cur.k ? "TAP ◀ ▶ TO CHANGE" : "TAP TO CHOOSE", hx, hy + 1, 1);
+      if (S.back) { const bw = font.width("◀ BACK") + 14, bx = x + w - 6 - bw, bh = foot - 6, by = y + h - 4 - bh; g.fillStyle = "#2a2236"; g.fillRect(bx, by, bw, bh); font.text(g, "◀ BACK", bx + 7, by + ((bh - 7) >> 1), 2); this.backAt = { x: bx - 6, y: by - 2, w: bw + 14, h: Math.max(foot, Math.ceil(finger)) }; }
     } else if (cur && cur.k) { font.text(g, "◀ ▶", hx, hy + 1, 1); hx += font.width("◀ ▶") + 4; font.text(g, "CHANGE", hx, hy + 1, 1); hx += font.width("CHANGE") + 10; }
     else { hx = badge(g, G, "a", hx, hy, 2); font.text(g, "CHOOSE", hx, hy + 1, 1); hx += font.width("CHOOSE") + 10; }
-    if (!touch && S.back) { hx = badge(g, G, "b", hx, hy, 2); font.text(g, "BACK", hx, hy + 1, 1); hx += font.width("BACK") + 10; }
+    if (!touch && S.back) { const bx = hx; hx = badge(g, G, "b", hx, hy, 2); font.text(g, "BACK", hx, hy + 1, 1); hx += font.width("BACK") + 10; this.backAt = { x: bx - 4, y: hy - 5, w: hx - bx - 2, h: 18 }; }
     if (hint && !touch) font.text(g, hint, hx, hy + 1, 1);
     this.dirty = false; this.pad = G.input.pad();
   },
@@ -937,7 +960,21 @@ Menu.prototype = {
     g.drawImage(this.c, 0, 0);
     // the marker: an ember that flickers beside the chosen item
     const it = this.list[this.i];
-    if (it && !it.gap) { const f = (this.G.frame >> 3) & 1, lh = this.lh || 12, ty = this.itemsY + this.i * lh + ((lh - 12) >> 1); g.fillStyle = f ? "#ffd27a" : "#ff9a3c"; g.fillRect(this.box.x + 9, ty + 2, 2, 3); }
+    if (it && !it.gap) { const f = !CALM && (this.G.frame >> 3) & 1, lh = this.lh || 12, two = this.cols > 1, ty = this.itemsY + (two ? this.i % this.rows : this.i) * lh + ((lh - 12) >> 1); g.fillStyle = f ? "#ffd27a" : "#ff9a3c"; g.fillRect(this.box.x + 9 + (two && this.i >= this.rows ? this.box.w / 2 : 0), ty + 2, 2, 3); }
+  },
+  // the row at x y (-1: none)
+  rowAt(x, y) {
+    const r = Math.floor((y - this.itemsY + 2) / (this.lh || 12)); if (!(this.cols > 1)) return r;
+    return r < 0 || r >= this.rows ? -1 : r + (x > this.box.x + this.box.w / 2 ? this.rows : 0);
+  },
+  // a mouse at x y: the row under it is the one chosen; true over anything a click works
+  hover(x, y) {
+    if (!this.at) return false;
+    const b = this.box, B = this.backAt; if (B && x >= B.x && x <= B.x + B.w && y >= B.y && y <= B.y + B.h) return true;
+    if (x < b.x || x > b.x + b.w) return false;
+    const k = this.rowAt(x, y), it = this.list[k]; if (!it || it.gap) return false;
+    if (this.i !== k) { this.i = k; this.dirty = true; }
+    return !it.off;
   },
   // a tap at x y (the picture's pixels): a row is chosen (the left half of an option's value goes back one, the rest on); ◀ BACK,
   // or a tap outside the panel, goes back
@@ -946,7 +983,7 @@ Menu.prototype = {
     const S = this.o.screens[this.at], b = this.box, B = this.backAt;
     if (B && x >= B.x && x <= B.x + B.w && y >= B.y && y <= B.y + B.h) { this.back(); return true; }
     if (x < b.x || x > b.x + b.w || y < b.y || y > b.y + b.h) { if (S.back) this.back(); return true; }
-    const lh = this.lh || 12, k = Math.floor((y - this.itemsY + 2) / lh), it = this.list[k];
+    const k = this.rowAt(x, y), it = this.list[k];
     if (!it || it.gap) return true;
     if (this.i !== k) { this.i = k; this.dirty = true; }
     if (it.k && !it.act) { const v = "◀ " + this.valueText(it) + " ▶", r = b.x + b.w - 14, vx = r - font.width(v); this.change(it, x >= vx - 6 && x < (vx + r) / 2 ? -1 : 1, true); return true; }
@@ -976,10 +1013,10 @@ function tiltItems() {
 // Store(id, fresh): data (fresh() with what was saved laid over it, a level deep), save() (nothing in #demo), and
 // wipe(). A game's own fields are its own; opts holds the engine's options.
 function Store(id, fresh) {
-  this.id = id; this.fresh = fresh; this.demo = /(^|[#&-])demo\b/.test(location.hash || "");
+  this.id = id; this.fresh = () => { const d = fresh(); if (CALM && d.opts && d.opts.shake) d.opts.shake = 0; return d; }; this.demo = /(^|[#&-])demo\b/.test(location.hash || "");
   let saved = null;
   if (!this.demo) { try { saved = JSON.parse(localStorage.getItem(id) || "null"); } catch (e) { saved = null; } }
-  this.data = fresh();
+  this.data = this.fresh();
   if (saved && typeof saved === "object") for (const k in saved) {
     const a = this.data[k], b = saved[k];
     this.data[k] = a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a) ? Object.assign(a, b) : b;

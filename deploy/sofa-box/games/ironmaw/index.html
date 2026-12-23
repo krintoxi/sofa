@@ -6,7 +6,9 @@
      their own with nothing behind them (the picture under a menu is darkened in the canvas). On a Pi 3 the browser puts
      every pixel of the page that's over the canvas together again at the TV's size, every frame. */
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d10; color: #efe6d2; font: 700 16px/1.25 ui-monospace, "DejaVu Sans Mono", "SFMono-Regular", Menlo, Consolas, monospace; }
-  #view { position: absolute; overflow: hidden; background: #0b0d10; --u: 5.4px; --ink: #0b0d10; --bone: #efe6d2; --green: #39ff88; --pink: #ff2e88; }
+  /* --s: the smallest anything is written: 23 lines of a TV's 1080, 12 px on a phone on its side */
+  #view { position: absolute; overflow: hidden; background: #0b0d10; --u: 5.4px; --ink: #0b0d10; --bone: #efe6d2; --green: #39ff88; --pink: #ff2e88;
+    --s: max(calc(var(--u) * 2.15), min(12px, calc(var(--u) * 3.1))); }
   #view canvas.world { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; }
   #view.smooth canvas.world { image-rendering: auto; }
   .hidden { display: none !important; }
@@ -15,47 +17,53 @@
   .screen > * { will-change: transform; }
   h1.logo { margin: 0; padding: 0 calc(var(--u) * 2); font-size: calc(var(--u) * 14); font-weight: 900; letter-spacing: .16em; color: var(--bone); line-height: 1;
     text-shadow: calc(var(--u) * .7) calc(var(--u) * .7) 0 var(--pink); border-bottom: calc(var(--u) * .6) solid var(--green); }
-  .tag { margin: 0; padding: calc(var(--u) * .4) calc(var(--u) * 1.4); font-size: calc(var(--u) * 2.2); letter-spacing: .08em; max-width: calc(var(--u) * 130); text-align: center; background: rgba(11, 13, 16, .7); }
+  .tag { margin: 0; padding: calc(var(--u) * .4) calc(var(--u) * 1.4); font-size: max(calc(var(--u) * 2.2), var(--s)); letter-spacing: .08em; max-width: calc(var(--u) * 130); text-align: center; background: rgba(11, 13, 16, .7); }
   h2 { margin: 0 0 calc(var(--u) * .5); padding: 0 calc(var(--u) * 1.5); font-size: calc(var(--u) * 5); font-weight: 900; letter-spacing: .1em; border-left: calc(var(--u) * 1.2) solid var(--pink); }
   .menu { display: flex; flex-direction: column; gap: calc(var(--u) * .9); min-width: calc(var(--u) * 46); }
-  .item { box-sizing: border-box; padding: calc(var(--u) * 1.1) calc(var(--u) * 3); font-size: calc(var(--u) * 2.9); background: rgba(11, 13, 16, .82);
-    border: calc(var(--u) * .3) solid rgba(239, 230, 210, .22); color: inherit; text-align: center; }
+  .item { box-sizing: border-box; padding: calc(var(--u) * 1.1) calc(var(--u) * 3); font-size: max(calc(var(--u) * 2.9), var(--s)); background: rgba(11, 13, 16, .82);
+    border: calc(var(--u) * .3) solid rgba(239, 230, 210, .22); color: inherit; text-align: center; cursor: pointer; }
   .item.on { background: var(--green); color: var(--ink); border-color: var(--bone); box-shadow: calc(var(--u) * .7) calc(var(--u) * .7) 0 var(--pink); }
-  .item.row { display: flex; justify-content: space-between; gap: calc(var(--u) * 4); text-align: left; min-width: calc(var(--u) * 78); font-size: calc(var(--u) * 2.6); }
+  .item.row { display: flex; justify-content: space-between; gap: calc(var(--u) * 4); text-align: left; min-width: calc(var(--u) * 78); font-size: max(calc(var(--u) * 2.6), var(--s)); }
   .item.row b { font-weight: 800; }
-  .item small { display: block; font-size: .62em; font-weight: 600; opacity: .8; margin-top: .2em; text-transform: none; letter-spacing: 0; }
-  .item.locked { opacity: .4; }
+  .item small { display: block; font-size: var(--s); font-weight: 600; opacity: .8; margin-top: .2em; text-transform: none; letter-spacing: 0; }
+  .item.locked { opacity: .62; }
   /* the two lists of options: a good many rows, so each is slim */
   #options .menu, #picture .menu { gap: calc(var(--u) * .55); }
-  #options .item, #picture .item { padding: calc(var(--u) * .55) calc(var(--u) * 2.4); font-size: calc(var(--u) * 2.3); border-width: calc(var(--u) * .25); min-width: calc(var(--u) * 92); }
+  #options .item, #picture .item { padding: calc(var(--u) * .55) calc(var(--u) * 2.4); font-size: max(calc(var(--u) * 2.3), var(--s)); border-width: calc(var(--u) * .25); min-width: calc(var(--u) * 92); }
   #options h2, #picture h2 { font-size: calc(var(--u) * 4); }
-  .note { margin: 0; padding: calc(var(--u) * .3) calc(var(--u) * 1.4); font-size: calc(var(--u) * 1.9); max-width: calc(var(--u) * 140); text-align: center; text-transform: none; letter-spacing: 0; background: rgba(11, 13, 16, .7); color: var(--green); }
+  .note { margin: 0; padding: calc(var(--u) * .3) calc(var(--u) * 1.4); font-size: var(--s); max-width: calc(var(--u) * 140); text-align: center; text-transform: none; letter-spacing: 0; background: rgba(11, 13, 16, .7); color: var(--green); }
   #levelList { flex-direction: row; gap: calc(var(--u) * 3); min-width: 0; align-items: flex-start; }
   #levelList .ep { display: flex; flex-direction: column; gap: calc(var(--u) * .9); width: calc(var(--u) * 62); }
-  #levelList .eph { font-size: calc(var(--u) * 2.2); letter-spacing: .16em; color: var(--green); text-align: center; margin-bottom: calc(var(--u) * .3); }
-  #levelList .item { font-size: calc(var(--u) * 2.4); padding: calc(var(--u) * .8) calc(var(--u) * 2); }
-  .hint { position: absolute; bottom: calc(var(--u) * 3); left: 50%; transform: translateX(-50%); margin: 0; padding: calc(var(--u) * .5) calc(var(--u) * 1.6); white-space: nowrap; font-size: calc(var(--u) * 2.1); background: rgba(11, 13, 16, .7); }
+  #levelList .eph { font-size: max(calc(var(--u) * 2.2), var(--s)); letter-spacing: .16em; color: var(--green); text-align: center; margin-bottom: calc(var(--u) * .3); }
+  #levelList .item { font-size: max(calc(var(--u) * 2.4), var(--s)); padding: calc(var(--u) * .8) calc(var(--u) * 2); }
+  .hint { position: absolute; bottom: calc(var(--u) * 3); left: 50%; transform: translateX(-50%); margin: 0; padding: calc(var(--u) * .5) calc(var(--u) * 1.6); white-space: nowrap; font-size: var(--s); background: rgba(11, 13, 16, .7); }
   kbd { display: inline-block; min-width: 1.4em; padding: 0 .4em; background: var(--bone); color: var(--ink); font: inherit; font-weight: 900; text-align: center; }
-  table.box { border-collapse: collapse; font-size: calc(var(--u) * 2.1); max-width: calc(var(--u) * 156); text-transform: none; letter-spacing: 0; }
+  table.box { border-collapse: collapse; font-size: var(--s); max-width: calc(var(--u) * 156); text-transform: none; letter-spacing: 0; }
   table.box td { padding: calc(var(--u) * .35) calc(var(--u) * 1.6); vertical-align: top; }
   table.box td:first-child { color: var(--green); white-space: nowrap; text-align: right; text-transform: uppercase; }
   table.box td:last-child { font-weight: 700; word-break: break-word; }
-  table.results { border-collapse: collapse; font-size: calc(var(--u) * 2.6); min-width: calc(var(--u) * 60); background: rgba(11, 13, 16, .78); }
+  table.results { border-collapse: collapse; font-size: max(calc(var(--u) * 2.6), var(--s)); min-width: calc(var(--u) * 60); background: rgba(11, 13, 16, .78); }
   table.results td, table.results th { padding: calc(var(--u) * .5) calc(var(--u) * 1.8); text-align: right; }
   table.results td:first-child { text-align: left; }
-  table.results th { font-size: .7em; color: var(--green); font-weight: 700; }
+  table.results th { font-size: var(--s); color: var(--green); font-weight: 700; }
   table.results tr.me td { background: rgba(255, 46, 136, .22); }
-  table.results small { opacity: .7; font-size: .7em; }
+  table.results small { opacity: .7; font-size: var(--s); }
   #arena .item.row { min-width: calc(var(--u) * 84); }
-  .joins { font-size: calc(var(--u) * 2.1); margin: 0; padding: calc(var(--u) * .3) calc(var(--u) * 1.4); background: rgba(11, 13, 16, .7); text-transform: none; letter-spacing: 0; }
+  .joins { font-size: var(--s); margin: 0; padding: calc(var(--u) * .3) calc(var(--u) * 1.4); background: rgba(11, 13, 16, .7); text-transform: none; letter-spacing: 0; }
   .tally { font-size: calc(var(--u) * 3.2); display: grid; grid-template-columns: auto auto; gap: calc(var(--u) * .8) calc(var(--u) * 4); padding: calc(var(--u) * 1.5) calc(var(--u) * 4); background: rgba(11, 13, 16, .78); }
   .tally b { text-align: right; color: var(--green); font-variant-numeric: tabular-nums; }
   .row-buttons { display: flex; gap: calc(var(--u) * 2); }
-  .controls { font-size: calc(var(--u) * 2); text-align: center; line-height: 1.6; max-width: calc(var(--u) * 150); font-weight: 600; text-transform: none; letter-spacing: 0; padding: calc(var(--u) * .5) calc(var(--u) * 1.6); background: rgba(11, 13, 16, .7); }
+  .controls { font-size: var(--s); text-align: center; line-height: 1.6; max-width: calc(var(--u) * 150); font-weight: 600; text-transform: none; letter-spacing: 0; padding: calc(var(--u) * .5) calc(var(--u) * 1.6); background: rgba(11, 13, 16, .7); }
   #loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 3); background: #0b0d10; text-transform: uppercase; letter-spacing: .1em; }
   #loading .bar { width: calc(var(--u) * 50); height: calc(var(--u) * 1.1); background: rgba(239, 230, 210, .16); overflow: hidden; }
   #loading .bar i { display: block; height: 100%; width: 0; background: var(--green); transition: width .2s; }
-  #loading p { margin: 0; font-size: calc(var(--u) * 2.4); }
+  #loading p { margin: 0; font-size: max(calc(var(--u) * 2.4), var(--s)); }
+  /* a touch screen in use: things to tap a finger's 44 px, the options two to a row, and no line of a controller's buttons */
+  .sofa-fingers .item { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: min(44px, calc(var(--u) * 11.3)); }
+  .sofa-fingers .item.row { flex-direction: row; justify-content: space-between; min-width: 0; }
+  .sofa-fingers #optList, .sofa-fingers #picList, .sofa-fingers #arenaList { display: grid; grid-template-columns: repeat(2, calc(var(--u) * 84)); gap: calc(var(--u) * 1.1); }
+  .sofa-fingers #options .item, .sofa-fingers #picture .item, .sofa-fingers #arena .item { min-width: 0; }
+  .sofa-fingers .hint:not(#optionsHint) { display: none; }
 </style></head><body>
 <div id="view">
   <canvas id="gl" class="world hidden"></canvas>
@@ -108,7 +116,9 @@ const L3 = window.Low3D, U = L3.U, TAU = U.TAU, clamp = U.clamp, lerp = U.lerp, 
 
 // ---------------------------------------------------------------- what's kept on the box
 const SAVE = "ironmaw";
-function fresh() { return { v: 1, reached: 1, skill: 1, best: {}, opts: { turn: 6, look: 1, assist: 1, invert: 0, rumble: 1, bob: 1, shake: 1, music: 5, sound: 8, crisp: 1, cores: "auto",
+// (a device set to show less motion starts with the shake and the head bob off; Options turns them on)
+const CALM = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+function fresh() { return { v: 1, reached: 1, skill: 1, best: {}, opts: { turn: 6, look: 1, assist: 1, invert: 0, rumble: 1, bob: CALM ? 0 : 1, shake: CALM ? 0 : 1, music: 5, sound: 8, crisp: 1, cores: "auto",
     // the picture: quality "auto" (the light set on a slow box, the full one on the rest), "light", "full", or "own" (what's set below)
     quality: "auto", lines: 0, rate: 0, glow: 1, lights: 1, debris: 2, marks: 2, weather: 2, vig: 1, fps: 0 } }; }
 let save = fresh();

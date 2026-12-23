@@ -16,6 +16,7 @@ SofaPad.touch.layout({ stick: "lr", buttons: [["a", "GO"]], pause: false, tilt: 
 (function () {
   "use strict";
   const VW = 480, VH = 270;
+  const CALM = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);   // (a device set to show less motion: no shake)
   const cv = document.getElementById("c"), ctx = cv.getContext("2d", { alpha: false });
   function fit() {
     // (measured with the picture folded away: on a phone held upright its own width would widen the page; Low2D's G.fit)
@@ -324,7 +325,7 @@ SofaPad.touch.layout({ stick: "lr", buttons: [["a", "GO"]], pause: false, tilt: 
     }
     changeLane((t.kind === "swipe" ? t.dx : x - VW / 2) < 0 ? -1 : 1);
     return true;
-  });
+  }, { mouse: true });
 
   // Main loop
   let lastTime = performance.now();
@@ -408,8 +409,8 @@ SofaPad.touch.layout({ stick: "lr", buttons: [["a", "GO"]], pause: false, tilt: 
   }
 
   function draw() {
-    const sx = Math.round((Math.random() - 0.5) * shakeX);
-    const sy = Math.round((Math.random() - 0.5) * shakeY);
+    const sx = CALM ? 0 : Math.round((Math.random() - 0.5) * shakeX);
+    const sy = CALM ? 0 : Math.round((Math.random() - 0.5) * shakeY);
     ctx.fillStyle = "#07070c";
     ctx.fillRect(0, 0, VW, VH);
 
@@ -474,7 +475,7 @@ SofaPad.touch.layout({ stick: "lr", buttons: [["a", "GO"]], pause: false, tilt: 
     if (state === "playing") {
       drawText(ctx, Math.floor(score), VW - 60, 10, "#f2c14e", 2);
       if (hiScore > 0) {
-        drawText(ctx, "HI", 10, 10, "#5a5468", 1);
+        drawText(ctx, "HI", 10, 10, "#9a94a8", 1);
         drawText(ctx, hiScore, 24, 10, "#9a94a8", 1);
       }
       // Speed bar
@@ -483,7 +484,7 @@ SofaPad.touch.layout({ stick: "lr", buttons: [["a", "GO"]], pause: false, tilt: 
       ctx.fillRect(10, VH - 14, barW, 6);
       ctx.fillStyle = speed > 350 ? "#c8303a" : (speed > 250 ? "#ee8a3a" : "#7ad8f0");
       ctx.fillRect(10, VH - 14, Math.floor(barW * barFill), 6);
-      drawText(ctx, "SPD", 10, VH - 24, "#5a5468", 1);
+      drawText(ctx, "SPD", 10, VH - 24, "#9a94a8", 1);
     }
 
     if (state === "title") drawTitle();

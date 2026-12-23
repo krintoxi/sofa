@@ -8,7 +8,7 @@
 <script src="../pad.js"></script>
 <script>/* touch: a phone's or tablet's controls, drawn on the picture (pad.js, SofaPad.touch; ENGINE.md, "Touch") */
 SofaPad.touch.layout({ stick: "stick", buttons: [["a", "ATTACK"], ["b", "ROLL"], ["x", "SKILL"], ["y", "SKILL"], ["rt", "SKILL"], ["lt", "DRINK"], ["rb", "BELT"]], top: [["select", "GEAR"]], tilt: "xy",
-  sets: { menu: { buttons: [["a", "OK"], ["b", "BACK"], ["lb", "PAGE"], ["rb", "PAGE"]], top: [] } } });
+  sets: { menu: { buttons: [["a", "OK"], ["b", "BACK"], ["lb", "PAGE"], ["rb", "PAGE"]], top: [], pause: false } } });
 </script>
 <script>
 /* Gloamwell: an action-RPG dungeon crawler for Sofa Box OS. The village of Wickhollow sits over a well; the Great
@@ -582,7 +582,7 @@ const FONT = { A: [14, 17, 17, 31, 17, 17, 17], B: [30, 17, 17, 30, 17, 17, 30],
   "\x0c": [0, 0, 31, 14, 4, 0, 0], "\x10": [0, 17, 10, 4, 10, 17, 0], "\x11": [0, 14, 17, 17, 17, 14, 0], "\x12": [0, 31, 17, 17, 17, 31, 0],
   "\x13": [0, 4, 4, 10, 10, 31, 0] };
 const LEFT = "\x01", RIGHT = "\x02", DOT = "\x05", UP = "\x0b", DOWN = "\x0c";
-const FC = ["#ece8f4", "#8e88a0", "#f2c14e", "#ff6a5a", "#6ea8ff", "#7fd36a", "#ee8a3a", "#0d0b14", "#c79bff", "#4a4458", "#7ad8f0", "#f48fb1"];
+const FC = ["#ece8f4", "#a8a2ba", "#f2c14e", "#ff6a5a", "#6ea8ff", "#7fd36a", "#ee8a3a", "#0d0b14", "#c79bff", "#8a84a0", "#7ad8f0", "#f48fb1"];
 const C_W = 0, C_GREY = 1, C_GOLD = 2, C_RED = 3, C_BLUE = 4, C_GREEN = 5, C_ORANGE = 6, C_BLACK = 7, C_PURP = 8, C_DARK = 9, C_CYAN = 10, C_PINK = 11;
 const GI = new Int16Array(256).fill(-1);
 let GX, GW;
@@ -941,7 +941,7 @@ function moveVec() {
 
 // ---------------------------------------------------------------- sound: effects and music, all made here with Web Audio
 // Quiet unless turned up: the effects start at 4 of 10 and the music at 3. Both go through one gentle limiter.
-const OPT = { sfx: 4, mus: 3, shake: true, rumble: true, minimap: true, fx: 0 };
+const OPT = { sfx: 4, mus: 3, shake: !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches), rumble: true, minimap: true, fx: 0 };
 let AC = null, NB = null, sfxBus = null, musBus = null;
 const sLast = new Float64Array(40);
 function volCurve(v) { return v <= 0 ? 0 : Math.pow(v / 10, 1.6); }
@@ -1123,6 +1123,7 @@ function musicTick() {
 const TPad = window.SofaPad && window.SofaPad.touch, TR = 16, trX = new Float32Array(TR), trY = new Float32Array(TR), trW = new Float32Array(TR), trH = new Float32Array(TR), trI = new Int8Array(TR);
 let trN = 0, trSel = 0, trAcross = false, trMode = -1, touchVer = -1;
 const TQN = 32, TQ = new Int8Array(TQN); let tqH = 0, tqN = 0;
+const fingers = () => !!(TPad && TPad.on);           // (a touch screen in use: a menu's rows stand further apart)
 function trBegin(sel, across) { trN = 0; trSel = sel; trAcross = across; trMode = mode; }
 function trRow(x, y, w, h, i) { if (trN < TR) { trX[trN] = x; trY[trN] = y; trW[trN] = w; trH[trN] = h; trI[trN] = i; trN++; } }
 function tq(a) { if (tqN < TQN) { TQ[(tqH + tqN) % TQN] = a; tqN++; } }
@@ -1140,7 +1141,7 @@ if (TPad) TPad.onTap(t => {
   if (mode === M_OPTS && OPTN[i] === TILTN) { optSel = i; TPad.tilt(!TPad.wanted()).then(() => { dirty = true; }); dirty = true; sfx(SND_MENU); return true; }   // (asked here: it's a tap)
   const d = i - trSel; for (let n = Math.abs(d); n > 0; n--) tq(trAcross ? (d > 0 ? A_RIGHT : A_LEFT) : (d > 0 ? A_DOWN : A_UP));
   tq(A_A); return true;
-});
+}, { mouse: true });
 // a controller's rumble, where the browser and the controller can
 function rumble(strong, ms) {
   const pad = seatN === 1 ? IN[1].pad : p1Pad >= 0 ? p1Pad : padUsed;
@@ -5139,15 +5140,15 @@ function hudBelt(side) {          // the board's first task, the hunt, the belt 
   const p = hudPanel("B" + side, R ? VW - pw : 0, top, pw, (thumbs ? by + 24 : VH) - top);
   if (p.redraw) {
     const x0 = R ? VW - 226 : 6;                 // (where the belt's LB badge stands)
-    if (q) { if (!R) { ctx.drawImage(S.ic.scroll, 4, by - 27); text(ctx, H.qS, 18, by - 24, C_GREY); } else { const w = textW(H.qS); text(ctx, H.qS, VW - 18 - w, by - 24, C_GREY); ctx.drawImage(S.ic.scroll, VW - 16, by - 27); } }
-    if (hl) { if (!R) { ctx.drawImage(S.ic.claw, 4, by - 41); text(ctx, H.hS, 18, by - 38, C_PINK); } else { const w = textW(H.hS); text(ctx, H.hS, VW - 18 - w, by - 38, C_PINK); ctx.drawImage(S.ic.claw, VW - 16, by - 41); } }
+    if (q) { if (!R) { ctx.drawImage(S.ic.scroll, 4, by - 27); stext(ctx, H.qS, 18, by - 24, C_W); } else { const w = textW(H.qS); stext(ctx, H.qS, VW - 18 - w, by - 24, C_W); ctx.drawImage(S.ic.scroll, VW - 16, by - 27); } }
+    if (hl) { if (!R) { ctx.drawImage(S.ic.claw, 4, by - 41); stext(ctx, H.hS, 18, by - 38, C_PINK); } else { const w = textW(H.hS); stext(ctx, H.hS, VW - 18 - w, by - 38, C_PINK); ctx.drawImage(S.ic.claw, VW - 16, by - 41); } }
     for (let k = 0; k < 3; k++) {
       const x = x0 + 16 + k * 20; slot(x, by, S.ic[BELT[k].ic], k === P.sel ? "#f2c14e" : "#4a4458");
       if (P.belt[k] < 10) stext(ctx, DIG[P.belt[k]], x + 13, by + 10, P.belt[k] ? C_W : C_RED);
     }
     text(ctx, T_LB, x0, by + 5, C_W); text(ctx, T_RB, x0 + 78, by + 5, C_W);
     stext(ctx, BELT[P.sel].n, x0 + 16, by - 10, C_W); stext(ctx, USE_HINT, x0 + 22 + textW(BELT[P.sel].n), by - 10, C_GREY);
-    if (mh) { if (!side) text(ctx, mh, 126, by + 5, C_GREY); else text(ctx, mh, R ? VW - 6 - textW(mh) : 6, by - 52, C_GREY); }
+    if (mh) { if (!side) stext(ctx, mh, 126, by + 5, C_GREY); else stext(ctx, mh, R ? VW - 6 - textW(mh) : 6, by - 52, C_GREY); }
   }
   hudDone(p);
 }
@@ -5188,7 +5189,7 @@ function hudPlace(coop) {         // where you are (and, alone, your gold), the 
     stext(ctx, WS.depS, rx - textW(WS.depS), top + 6, C_W); stext(ctx, WS.zoneS, rx - textW(WS.zoneS), top + 15, C_GREY);
     if (!coop) { ctx.drawImage(S.coin, rx - 6, 25); stext(ctx, H.goldS, rx - 9 - textW(H.goldS), 25, C_GOLD); }
     if (os) stext(ctx, os, rx - textW(os), low, OMENS[omen].c);
-    if (hint) text(ctx, hint, VW - 6 - textW(hint), low, C_GREY);
+    if (hint) stext(ctx, hint, VW - 6 - textW(hint), low, C_W);
   }
   hudDone(p);
   if (mm) {
@@ -5310,9 +5311,9 @@ function updTitle(dt) {
 function drawTitle() {
   ctx.drawImage(titleBg, 0, 0); camX = camY = 0; drawParts();
   const items = TITLE_ITEMS;
-  trBegin(titleSel, false);
+  trBegin(titleSel, false); const dy = !fingers() ? 16 : items.length > 3 ? 19 : 22;
   for (let i = 0; i < items.length; i++) {
-    const sel = i === titleSel, y = 110 + i * 16; trRow(VW / 2 - 90, y - 4, 180, 16, i);
+    const sel = i === titleSel, y = 110 + i * dy; trRow(VW / 2 - 90, y + 4 - (dy >> 1), 180, dy, i);
     if (sel) { ctx.fillStyle = "rgba(242,193,78,0.15)"; ctx.fillRect(VW / 2 - 80, y - 3, 160, 13); }
     cstext(ctx, items[i], VW / 2, y, sel ? C_GOLD : C_W);
     if (sel) { ctx.drawImage(S.torch[((gameTime * 8) | 0) % 3], VW / 2 - 76, y); ctx.drawImage(S.torch[((gameTime * 8) | 0) % 3], VW / 2 + 72, y); }
@@ -5371,14 +5372,16 @@ function drawClass() {
     panel(x, y, 144, 214); if (sel) { ctx.fillStyle = "#f2c14e"; ctx.fillRect(x, y, 144, 2); ctx.fillRect(x, y + 212, 144, 2); }
     const step = sel ? ((gameTime * 6) | 0) & 3 : 0;
     if (!classDolls[i]) { classDolls[i] = []; for (let f = 0; f < 4; f++) classDolls[i].push(previewDoll(i, DEFLOOK[i], f)); }
-    ctx.drawImage(S.shadowB, x + 72 - 18, y + 56, 36, 6); ctx.drawImage(classDolls[i][step], x + 72 - DW, y + 12, DW * 2, DH * 2);
-    ctext(ctx, c.name, x + 72, y + 64, sel ? C_GOLD : C_W);
-    for (let k = 0; k < c.bl.length; k++) ctext(ctx, c.bl[k], x + 72, y + 76 + k * 9, C_GREY);
+    ctx.drawImage(S.shadowB, x + 72 - 18, y + 52, 36, 6); ctx.drawImage(classDolls[i][step], x + 72 - DW, y + 8, DW * 2, DH * 2);
+    ctext(ctx, c.name, x + 72, y + 60, sel ? C_GOLD : C_W);
+    for (let k = 0; k < c.bl.length; k++) ctext(ctx, c.bl[k], x + 72, y + 71 + k * 9, C_GREY);
     text(ctx, c.stat, x + 8, y + 100, C_W);
-    for (let k = 0; k < 3; k++) {
-      const sk = c.sk[k], yy = y + 114 + k * 33;
+    for (let k = 0, yy = y + 112; k < 3; k++) {       // (each as tall as what it says)
+      const sk = c.sk[k];
       ctx.drawImage(S.ic[sk.ic], x + 6, yy - 2); text(ctx, sk.label, x + 22, yy, k === 2 ? C_GREY : C_W);
-      for (let j = 0; j < sk.dl.length && j < 2; j++) text(ctx, sk.dl[j], x + 22, yy + 10 + j * 9, k === 2 ? C_DARK : C_GREY);
+      if (k === 2) rtext(ctx, "LEVEL " + sk.lv, x + 139, yy, C_GOLD);
+      for (let j = 0; j < sk.dl.length; j++) text(ctx, sk.dl[j], x + 22, yy + 10 + j * 8, C_GREY);
+      yy += 13 + sk.dl.length * 8;
     }
   }
   hints(CLASS_HINT);
@@ -5388,7 +5391,7 @@ const HELP = [[T_MOVE, "WALK"], [T_A, "ATTACK, OR TALK AND USE WHAT'S NEAR"], [T
 function updHelp() { if (hit[A_B] || hit[A_A]) { mode = helpBack; dirty = true; sfx(SND_MENU); } }
 function drawHelp() {
   if (helpBack === M_TITLE) { ctx.drawImage(titleBg, 0, 0); dim(0.75); } else { ctx.drawImage(frozen, 0, 0); dim(0.5); }
-  panel(50, 14, 380, 242); cstext(ctx, "HOW TO PLAY", VW / 2, 22, C_GOLD, 2);
+  panel(36, 14, 408, 242); cstext(ctx, "HOW TO PLAY", VW / 2, 22, C_GOLD, 2);
   for (let i = 0; i < HELP.length; i++) { const y = 44 + i * 13; rtext(ctx, HELP[i][0], 176, y, C_W); text(ctx, HELP[i][1], 186, y, C_GREY); }
   cstext(ctx, "GO DOWN THE WELL, FLOOR BY FLOOR. EVERY FOURTH FLOOR, A GUARDIAN", VW / 2, 178, C_W);
   cstext(ctx, "SEALS THE STAIR. EACH LEVEL GIVES A TALENT POINT TO SPEND.", VW / 2, 188, C_W);
@@ -5422,12 +5425,12 @@ function updPause() {
   }
 }
 function drawPause() {
-  const items = pauseItems(), n = items.length, h = 76 + n * 17, y0 = Math.round((VH - h) / 2) - 6;
+  const items = pauseItems(), n = items.length, dy = fingers() ? 24 : 17, h = 76 + n * dy, y0 = Math.round((VH - h) / 2) - 6;
   ctx.drawImage(frozen, 0, 0); dim(0.55); panel(130, y0, 220, h); cstext(ctx, "PAUSED", VW / 2, y0 + 10, C_GOLD, 2);
   if (PL[1]) cstext(ctx, P.name || CLS[P.cls].name, VW / 2, y0 + 28, PLC[cur]);
   trBegin(pauseSel, false);
   for (let i = 0; i < n; i++) {
-    const sel = i === pauseSel, y = y0 + 40 + i * 17; trRow(138, y - 4, 204, 16, i);
+    const sel = i === pauseSel, y = y0 + 40 + i * dy; trRow(138, y + 4 - (dy >> 1), 204, dy, i);
     if (sel) { ctx.fillStyle = "rgba(242,193,78,0.15)"; ctx.fillRect(138, y - 4, 204, 15); }
     cstext(ctx, items[i], VW / 2, y, sel ? C_GOLD : C_W);
   }
@@ -5457,10 +5460,11 @@ function updOpts() {
 function drawOpts() {
   if (optBack === M_TITLE) { ctx.drawImage(titleBg, 0, 0); dim(0.75); } else { ctx.drawImage(frozen, 0, 0); dim(0.55); }
   tiltRow();
-  panel(110, 46, 260, 170 + (OPTN.length - 7) * 19); cstext(ctx, "SOUND AND OPTIONS", VW / 2, 56, C_GOLD, 2);
+  const dy = fingers() ? 23 : 19, y0 = fingers() ? 16 : 46;
+  panel(110, y0, 260, 37 + OPTN.length * dy); cstext(ctx, "SOUND AND OPTIONS", VW / 2, y0 + 10, C_GOLD, 2);
   trBegin(optSel, false);
   for (let i = 0; i < OPTN.length; i++) {
-    const sel = i === optSel, y = 84 + i * 19; trRow(118, y - 5, 244, 19, i);
+    const sel = i === optSel, y = y0 + 38 + i * dy; trRow(118, y + 4 - (dy >> 1), 244, dy, i);
     if (sel) selRow(118, y - 5, 244, 17);
     text(ctx, OPTN[i], 126, y, sel ? C_GOLD : C_W);
     if (i < 2) {
@@ -6381,7 +6385,7 @@ function init() {
   loadOpts(); migrate();
   for (let i = 0; i < CLS.length; i++) {
     const c = CLS[i]; c.bl = wrap(c.blurb, 132); c.stat = "HP " + c.hp + "   WICK " + c.mp;
-    for (let k = 0; k < 3; k++) { const sk = c.sk[k]; sk.label = [T_X, T_Y, T_RT][k] + " " + sk.name; sk.dl = wrap(sk.desc + (k === 2 ? " (FROM LEVEL " + sk.lv + ")" : ""), 116); }
+    for (let k = 0; k < 3; k++) { const sk = c.sk[k]; sk.label = [T_X, T_Y, T_RT][k] + " " + sk.name; sk.dl = wrap(sk.desc, 119); }
   }
   setTitle(); fit(); addEventListener("resize", fit); wakeAudio();
   if (TPad) TPad.attach(cv);
