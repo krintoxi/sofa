@@ -1480,7 +1480,10 @@ function nextAttract() { if (DEMO) { attractI = (attractI + 1) % TRACKS.length; 
 function onButton(b, how, who) {
   if (how !== "press") return;
   if (mode === "garage" && sel && flowKind !== "trial") {
-    if ((b === "a" || b === "start") && who && sel.length < 4 && (sel.length === 1 || !sel.some(s => s.pad === who))) { const first = G.joins(who); if (first == null) return; if (sel[0].pad !== first) { sel[0].pad = first; sel[0].ctl = null; } let ci = 0, colI = 0; while (sel.some(s => s.colI === colI)) colI++; sel.push({ pad: who, ci, colI, done: false }); play("ok"); return true; }
+    if ((b === "a" || b === "start") && who && sel.length < 4 && (sel.length === 1 || !sel.some(s => s.pad === who))) {
+      const lost = sel.length > 1 && sel.find(s => s.pad > 0 && !G.here(s.pad));   // (one of them has no controller any more: this is theirs)
+      if (lost) { lost.pad = who; lost.ctl = null; G.sit(sel.map(s => s.pad)); play("ok"); return true; }
+      const first = G.joins(who); if (first == null) return; if (sel[0].pad !== first) { sel[0].pad = first; sel[0].ctl = null; } let ci = 0, colI = 0; while (sel.some(s => s.colI === colI)) colI++; sel.push({ pad: who, ci, colI, done: false }); play("ok"); return true; }
     return;
   }
   if (mode === "play" && (b === "start" || b === "back")) pause();

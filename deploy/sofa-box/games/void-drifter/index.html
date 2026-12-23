@@ -868,7 +868,7 @@ function toTitle() { mode = "title"; RUN = null; SEC = null; synth.song({ seed: 
 function onButton(b, how, who) {
   if (how !== "press") return;
   if (mode === "hangar" && HG && who && HG.p.length < 2 && (b === "a" || b === "start")) { const first = G.joins(who); if (first == null) return; HG.p[0].pad = first; HG.p.push({ pad: who, i: SHIP_IDS.findIndex((k, i) => SAVE.ships[k] && i !== HG.p[0].i) >= 0 ? SHIP_IDS.findIndex((k, i) => SAVE.ships[k] && i !== HG.p[0].i) : 0, done: false }); play("ok"); return true; }
-  const first = (mode === "play" || mode === "map") && b === "start" && who && PL.length === 1 && !PL[0].bot ? G.joins(who, mode === "play" ? 20000 : 0) : null;
+  const first = (mode === "play" || mode === "map") && b === "start" && who && PL.length === 1 && !PL[0].bot ? G.joins(who, 20000) : null;
   if (first != null) {                               // a second ship joins mid-run
     PL[0].pad = first; PL[0].ctl = ctlOf(first); const q = newPilot(1, who, false, RUN.ship); PL.push(q); fitStats(); q.hull = q.max; q.x = PL[0].x; q.y = PL[0].y; banner("A SECOND SHIP JOINS", 2); play("ok"); return true; }
   if (mode === "play" && (b === "start" || b === "back")) pause();

@@ -546,7 +546,7 @@ function finishBattle() {
 }
 
 // ---------------------------------------------------------------- your turn: the cursor, the choices
-const padOf = s => { const p = BT.pads, own = p[s], other = p[1 - s]; return own != null && (own === 0 || G.here(own)) ? own : other != null ? other : p[0]; };   // (their controller's gone, or there's one: it's passed round)
+const padOf = s => { const p = BT.pads, on = q => q === 0 || (q != null && G.here(q)); return on(p[s]) ? p[s] : on(p[1 - s]) ? p[1 - s] : p[0]; };   // (their controller's gone, or there's one: it's passed round)
 function dirPress(c, b) {                            // a press, then held: again every 0.08 s after a moment
   if (c.take(b, 200)) { rep[b] = performance.now() + 260; return true; }
   if (c.held(b) && rep[b] && performance.now() > rep[b]) { rep[b] = performance.now() + 80; return true; }
