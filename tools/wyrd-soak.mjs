@@ -27,6 +27,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { guard, SIGNALS } from "./browser-guard.mjs";
 
 const args = process.argv.slice(2), HERE = path.dirname(fileURLToPath(import.meta.url));
 const opt = (n, d) => { const i = args.indexOf("--" + n); return i < 0 ? d : args[i + 1]; };
@@ -56,9 +57,10 @@ await new Promise(r => srv.listen(0, "127.0.0.1", r));
 const origin = "http://127.0.0.1:" + srv.address().port, profile = fs.mkdtempSync(path.join(os.tmpdir(), "soak-"));
 const child = spawn(findChrome(), ["--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--headless=new", ...(process.platform === "darwin" ? ["--use-angle=metal"] : []), "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio",
   "--autoplay-policy=no-user-gesture-required", "--js-flags=--expose-gc", "--window-size=960,540", "about:blank"], { stdio: "ignore" });
+guard(child, profile);
 let done = false;
 const end = async code => { if (done) return; done = true; child.kill(); srv.close(); await sleep(600); try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch (e) { /* the system clears it */ } process.exit(code); };
-for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => end(130));
+for (const s of SIGNALS) process.on(s, () => end(130));
 
 // what's alive on the GPU, counted from before the page's own scripts
 const HOOK = `(() => {

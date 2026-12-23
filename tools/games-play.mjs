@@ -44,6 +44,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn, execFileSync } from "node:child_process";
+import { guard, SIGNALS } from "./browser-guard.mjs";
 
 const args = process.argv.slice(2);
 if (args.includes("--help") || args.includes("-h")) { const me = fs.readFileSync(new URL(import.meta.url), "utf8"); console.log(me.slice(me.indexOf("/*") + 3, me.indexOf("*/")).replace(/^ {3}/gm, "")); process.exit(0); }
@@ -87,8 +88,9 @@ function findChrome() {
 let child = null;
 function stop() { try { if (child) child.kill("SIGKILL"); } catch (e) { /* gone */ } for (let i = 0; i < 20; i++) { try { fs.rmSync(profile, { recursive: true, force: true }); break; } catch (e) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); } } }
 process.on("exit", stop);
-for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => process.exit(130));
+for (const sig of SIGNALS) process.on(sig, () => process.exit(130));
 child = spawn(findChrome(), ["--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--headless=new", "--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio", "--autoplay-policy=no-user-gesture-required", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--window-size=960,540", "about:blank"], { stdio: "ignore" });
+guard(child, profile);
 let port = 0; for (let i = 0; i < 600 && !port; i++) { try { port = +fs.readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch (e) {} await sleep(100); }
 
 // the virtual gamepad, put into every page before its scripts
