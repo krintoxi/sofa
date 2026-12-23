@@ -1307,10 +1307,10 @@ function drawTitle(g) {
 }
 let sel = null, flowKind = "quick";
 function openGarage(kind) {
-  flowKind = kind; const pads = G.input.players(), first = pads[0] || 0;
-  const was = P[0];
+  flowKind = kind;
+  const was = P[0], rest = kind === "trial" ? [] : P.slice(1).filter(p => G.here(p.pad)), first = rest.length ? was.pad : G.lead;
   sel = [{ pad: first, ci: was ? was.ci : 0, colI: was ? COLS.indexOf(was.col) : 0, done: false }];
-  if (kind !== "trial") P.slice(1).forEach(p => { if (pads.includes(p.pad)) sel.push({ pad: p.pad, ci: p.ci, colI: COLS.indexOf(p.col), done: false }); });
+  rest.forEach(p => sel.push({ pad: p.pad, ci: p.ci, colI: COLS.indexOf(p.col), done: false })); G.sit(sel.map(s => s.pad));
   menu.hide(); setMode("garage");
 }
 const unlocked = ci => !CLASSES[ci].lock || SAVE.unlocked.bolt;
@@ -1324,7 +1324,7 @@ function garageUpdate() {
       if (c.take("up", 200) || c.take("down", 200)) { const d = c.y() < 0 ? -1 : 1; do s.colI = (s.colI + d + COLS.length) % COLS.length; while (sel.some(o => o !== s && o.colI === s.colI)); play("move"); }
       if (c.take("a", 200) || c.take("start", 200)) { s.done = true; play("ok"); }
     } else if (c.take("b", 200) || c.take("back", 200)) { s.done = false; play("move"); }
-    else if (s !== sel[0] && c.take("x", 200)) { sel.splice(sel.indexOf(s), 1); play("move"); return; }
+    else if (s !== sel[0] && c.take("x", 200)) { sel.splice(sel.indexOf(s), 1); G.sit(sel.map(q => q.pad)); play("move"); return; }
   }
   const s0 = sel[0], c0 = s0.ctl;
   if (!s0.done && c0 && (c0.take("b", 200) || c0.take("back", 200))) { sel = null; toTitle(); return; }
@@ -1480,7 +1480,7 @@ function nextAttract() { if (DEMO) { attractI = (attractI + 1) % TRACKS.length; 
 function onButton(b, how, who) {
   if (how !== "press") return;
   if (mode === "garage" && sel && flowKind !== "trial") {
-    if ((b === "a" || b === "start") && who && !sel.some(s => s.pad === who) && sel.length < 4) { let ci = 0, colI = 0; while (sel.some(s => s.colI === colI)) colI++; sel.push({ pad: who, ci, colI, done: false }); play("ok"); }
+    if ((b === "a" || b === "start") && who && sel.length < 4 && (sel.length === 1 || !sel.some(s => s.pad === who))) { const first = G.joins(who); if (first == null) return; if (sel[0].pad !== first) { sel[0].pad = first; sel[0].ctl = null; } let ci = 0, colI = 0; while (sel.some(s => s.colI === colI)) colI++; sel.push({ pad: who, ci, colI, done: false }); play("ok"); return true; }
     return;
   }
   if (mode === "play" && (b === "start" || b === "back")) pause();

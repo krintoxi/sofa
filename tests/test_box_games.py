@@ -2132,8 +2132,8 @@ G2.pressAt[0].b = performance.now() - 300; out.stale = c.take("b", 120);
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_a_press_and_a_push_are_what_the_player_did(self):
-        """A stick leans as far as it's pushed, a menu's press isn't the game's, a press keeps through a hit's pause, and
-        the keys and a controller are one player's until two are playing."""
+        """A stick leans as far as it's pushed (the D-pad and the keys before a worn stick), a menu's press isn't the
+        game's, a press keeps through a hit's pause."""
         out = self.node(r"""
 location.hash = "#tier=full&pace=60";
 const heard = [], G = L2.game({ id: "c1", canvas: canvas(), keys: { z: "a", x: "b", ArrowLeft: "left", ArrowRight: "right" }, on: (b, how) => { if (how === "press") heard.push(b); }, update() {}, draw() {} });
@@ -2143,7 +2143,7 @@ key("ArrowLeft"); out.arrow = any.x(); key("ArrowLeft", true);
 pads[0] = mk(0, XBOX); pads[0].buttons[0].pressed = true; frames(3); pads[0].buttons[0].pressed = false; frames(20);
 const c = G.control(1), push = v => { pads[0].axes[0] = v; frames(2); return Math.round(c.x() * 100) / 100; };
 out.lean = [0.1, 0.35, 0.5, 0.65, 0.8, 1, -0.5].map(push); pads[0].axes[0] = 0; frames(2);
-pads[0].buttons[15].pressed = true; frames(2); out.dpad = [c.x()]; frames(3); out.dpad.push(any.x()); frames(3); pads[0].buttons[15].pressed = false; frames(2);
+pads[0].buttons[15].pressed = true; frames(2); out.dpad = [c.x()]; out.dpad.push(any.x()); pads[0].axes[0] = -0.35; frames(2); out.dpad.push(c.x()); pads[0].axes[0] = 0; frames(2); pads[0].buttons[15].pressed = false; frames(2);
 // player 1 with a controller in: the keys are heard too, held and pressed
 frames(20); key("z"); out.keys = [c.held("a"), c.take("a", 200), c.take("a", 200)]; key("z", true);
 // a press on a menu
@@ -2153,10 +2153,6 @@ key("z"); out.after = [heard.join(), c.take("a", 500)]; key("z", true); frames(2
 // a press as a hit holds the world
 G.stop(120); frames(1, 1000 / 60); key("x"); key("x", true); frames(8, 1000 / 60); out.through = c.take("b", 60);
 key("x"); key("x", true); frames(8, 1000 / 60); out.stale = c.take("b", 60);
-// a player at the keys and one with a controller, both read every frame
-const both = () => { any.x(); c.x(); frame(16); any.x(); c.x(); }; for (let i = 0; i < 4; i++) both();
-key("z"); out.atKeys = [any.held("a"), c.held("a"), any.take("a", 200), c.take("a", 200)]; key("z", true); both();
-pads[0].buttons[0].pressed = true; both(); both(); out.atPad = [any.held("a"), c.held("a"), any.take("a", 200), c.take("a", 200)]; pads[0].buttons[0].pressed = false; both();
 // a small knock is a pixel, and it ends
 G.opts.shake = 2; let most = 0; G.shake(0.12); for (let i = 0; i < 6; i++) { frames(1, 1000 / 60); most = Math.max(most, Math.abs(G.ox), Math.abs(G.oy)); } frames(30, 1000 / 60); out.knock = [most, G.ox, G.oy];
 G.opts.shake = 0; G.shake(1); frames(1, 1000 / 60); out.off = [G.ox, G.oy];
@@ -2166,15 +2162,57 @@ G.opts.shake = 0; G.shake(1); frames(1, 1000 / 60); out.off = [G.ox, G.oy];
         self.assertTrue(0 < out["lean"][1] < out["lean"][2] < out["lean"][3] < 1, out["lean"])
         self.assertEqual(out["lean"][4:6], [1, 1])                           # (all the way from three quarters: a worn stick runs as well)
         self.assertEqual(out["lean"][6], -out["lean"][2])
-        self.assertEqual(out["dpad"], [1, 1])
+        self.assertEqual(out["dpad"], [1, 1, 1])
         self.assertEqual(out["keys"], [True, True, False])
         self.assertEqual(out["menu"], [None, False, False, 0])
         self.assertEqual(out["after"], ["a", True])
         self.assertEqual((out["through"], out["stale"]), (True, False))
-        self.assertEqual(out["atKeys"], [True, False, True, False])
-        self.assertEqual(out["atPad"], [False, True, False, True])
         self.assertEqual(out["knock"], [1, 0, 0])
         self.assertEqual(out["off"], [0, 0])
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_who_is_playing(self):
+        """One player is heard on whatever's in their hand; two each on their own, the other out of play or not. Someone
+        who opened the game with the remote and picks up the controller is still one player; a press that joins is felt
+        once, by nobody else."""
+        out = self.node(r"""
+location.hash = "#tier=full&pace=60";
+let first = "none", ms, joining = false;
+const G = L2.game({ id: "c2", canvas: canvas(), keys: { z: "a" }, on: (b, how, who) => { if (joining && how === "press" && who) { first = G.joins(who, ms); return first != null; } }, update() {}, draw() {} });
+G.start(); await wait(40); frames(4, 1000 / 60);
+const key = (k, up) => (on[up ? "keyup" : "keydown"] || []).forEach(f => f({ key: k, code: k, preventDefault() {}, target: {} })), tap = k => { key(k); key(k, true); };
+const press = (i, b = 0) => { pads[i].buttons[b].pressed = true; frames(3); pads[i].buttons[b].pressed = false; frames(3); };
+const K = G.control(0), A = G.control(1), B = G.control(2), ear = c => [K, A, B].map(c => c.take("a", 500)).join();
+// the remote chose to play; then the controller's picked up: the same player, and the game hears it
+tap("z"); out.lead0 = G.lead; G.sit([G.lead]); ear(); joining = true;
+pads[0] = mk(0, XBOX); press(0); out.same = [first, K.take("a", 500)]; pads[0].axes[0] = 1; frames(3); out.steers = K.x(); pads[0].axes[0] = 0; frames(3);
+// and a second controller: a second player; the first is the one with controller 1
+ear(); pads[1] = mk(1, XBOX); press(1); out.second = [first, G.seats.join(), A.take("a", 500), B.take("a", 500), K.take("a", 500)]; joining = false;
+press(0); out.one = ear(); press(1); out.two = ear(); tap("w"); tap("z"); out.keysFirst = ear();
+// a player at the keys, a friend with a controller: each their own, whether or not the other's controls are read
+G.sit([0]); tap("z"); ear(); joining = true; first = "none"; press(0); out.friend = [first, G.seats.join(), K.take("a", 500), A.take("a", 500)]; joining = false; frames(400);
+pads[0].axes[0] = 1; pads[0].axes[2] = 1; pads[0].buttons[1].pressed = true; frames(3); out.apart = [K.x(), K.held("b"), K.take("b", 500), K.stick2().x, A.x(), A.held("b"), A.take("b", 500), A.stick2().x > 0.9];
+pads[0].axes[0] = pads[0].axes[2] = 0; pads[0].buttons[1].pressed = false; frames(3); key("a"); out.keysOwn = [K.x(), A.x()]; key("a", true);
+// one player on the keys a while ago, then Start on a controller: them, pausing
+G.sit([0]); tap("z"); joining = true; ms = 40; frames(10); first = "none"; press(0, 9); out.pauses = first; ms = undefined; joining = false;
+// a first controller wrongly taken for the same player: the keys are used, and it asks again
+G.sit([0]); joining = true; press(0); const a1 = first; tap("z"); press(0); out.again = [a1, first, G.seats.join()]; joining = false;
+// one seat, another controller in hand; and the title clears it
+G.sit([1]); press(1); out.other = [A.take("a", 500), G.lead];
+const menu = new L2.Menu(G, { top: "t", screens: { t: { items: [{ t: "PLAY", act: "p" }] } }, choose() {} }); G.sit([1, 2]); menu.show("t"); out.title = G.seats.length;
+""")
+        self.assertEqual(out["lead0"], 0)
+        self.assertEqual(out["same"], [None, True])
+        self.assertEqual(out["steers"], 1)
+        self.assertEqual(out["second"], [1, "1,2", False, False, False])
+        self.assertEqual((out["one"], out["two"], out["keysFirst"]), ("false,true,false", "false,false,true", "true,true,false"))
+        self.assertEqual(out["friend"], [0, "0,1", False, False])
+        self.assertEqual(out["apart"], [0, False, False, 0, 1, True, True, True])
+        self.assertEqual(out["keysOwn"], [-1, 0])
+        self.assertIsNone(out["pauses"])
+        self.assertEqual(out["again"], [None, 0, "0,1"])
+        self.assertEqual(out["other"], [True, 2])
+        self.assertEqual(out["title"], 0)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_tiles_particles_and_saves(self):
