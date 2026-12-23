@@ -3067,6 +3067,41 @@ out.clips = L3.Rig.clips({ a10: {}, a2: {}, a0: {}, roar: {}, b1: {} });
         self.assertEqual(out["clips"], {"a": ["a0", "a2", "a10"], "roar": ["roar"], "b": ["b1"]})
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_body_in_motion_has_no_jump_in_it(self):
+        """Moves: a timed movement stands in its poses at their times, and a change of what's done sets out from what showed."""
+        out = self.node(r"""
+const M = new L3.Moves(), P = { a: { armR: [0, 0, 0] }, b: { armR: [1, 0, 0] }, c: { armR: [3, 0, 0], y: 1 } }, x = q => +q.armR[0].toFixed(3), K = [[0, "a"], [0.4, "b", 1], [0.8, "c", 2], [1, "c"]];
+out.clip = [0, 0.4, 0.8, 1].map(p => x(M.clip(K, P, p))); out.thrown = x(M.clip(K, P, 0.2)); out.gathered = x(M.clip(K, P, 0.6));
+out.first = x(M.to(P.b, "stand", 1, 0.1)); out.change = [2, 2.05, 2.1, 2.5].map(t => x(M.to(P.c, "run", t, 0.1)));
+let last = 3, most = 0; for (let t = 2.5; t < 3; t += 1 / 60) { const v = x(M.to(t < 2.6 ? P.a : P.c, t < 2.6 ? "hit" : "run", t, 0.12)); most = Math.max(most, Math.abs(v - last)); last = v; } out.most = most;
+M.reset(); out.reset = x(M.to(P.a, "new", 9, 0.1));
+""")
+        self.assertEqual(out["clip"], [0, 1, 3, 3])
+        self.assertEqual([out["thrown"], out["gathered"]], [0.875, 1.5])       # thrown: most of the way by half time; gathered: a quarter
+        self.assertEqual(out["first"], 1)
+        self.assertEqual(out["change"], [1, 2, 3, 3])
+        self.assertLess(out["most"], 0.7)                                      # (3 from end to end; turned round half way too)
+        self.assertEqual(out["reset"], 0)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_wyrds_rings_on_the_ground_face_the_eye(self):
+        """A flat ring or arc (a warning, a target) is wound to face up: the other way it's culled, and WYRD's were, unseen, to 1.1.125."""
+        with open(os.path.join(BOX, "games", "wyrd", "index.html"), encoding="utf-8") as f:
+            page = f.read()
+        fns = "".join(re.search(r"\nfunction %s\(.*?\n}" % n, page, re.S).group(0) for n in ("fxDisc", "fxRing", "fxGround"))
+        out = self.node(r"""
+const F0 = new Function("TAU", "W", B.fx.text + "; return { fxDisc, fxRing, fxGround };");
+const up = draw => { const v = [], m = { s: [0, 0, 0], n: 0, cap: 999, v() { v.push(this.s.slice()); this.n++; } }; draw(m); let n = 0;
+  for (let i = 0; i < v.length; i += 3) { const [a, b, c] = [v[i], v[i + 1], v[i + 2]]; if ((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0) n++; } return [n, v.length / 3]; };
+const F = F0(Math.PI * 2, { h: (x, z) => x * 0.3 });
+out.laid = up(m => F.fxGround(m, 0, 0, 0, 3.2, 1, 1, 1, 1, 0, 8)); { const m = { s: [0, 0, 0], n: 0, cap: 999, off: 0, v() { this.off = Math.max(this.off, Math.abs(this.s[1] - this.s[0] * 0.3 - 0.09)); this.n++; } }; F.fxGround(m, 2, 1, 0.4, 4, 1, 1, 1, 1, 0, 6, 1, 2); out.off = m.off; }
+out.disc = up(m => F.fxDisc(m, 0, 0, 0, 1, 1, 1, 1, 1, 0, 8)); out.ring = up(m => F.fxRing(m, 0, 0, 0, 1, 2, 1, 1, 1, 1, 0, 8)); out.arc = up(m => F.fxRing(m, 3, 0, 1, 0.5, 2, 1, 1, 1, 1, 0, 6, 2, 3.5));
+""", {"fx": {"text": fns, "attrs": {}}})
+        self.assertEqual([out["disc"], out["ring"], out["arc"]], [[8, 8], [16, 16], [12, 12]])
+        self.assertEqual(out["laid"], [40, 40])                                # (three steps out, the first of one triangle each)
+        self.assertLess(out["off"], 1e-9)                                      # laid along the slope, not cut by it
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_wyrds_bodies_from_its_marked_blocks(self):
         """What WYRD marks for the maker runs on its own (only Low3D and the blocks before it): its walk is one step and
         its mirror, every look bakes every pose, and the rig is Low3D's."""
@@ -3224,7 +3259,7 @@ out.far = far; out.counts = counts; out.checked = looks.length;
         out = self.node(r"""
 const g3 = { made: 0, live: 0, upload() { this.made++; this.live++; return { live: true }; }, free(h) { if (!h.live) throw new Error("freed twice"); h.live = false; this.live--; }, update() {} };
 const E = { mode: "gl", g3 }, D = { style: null }, G = { t: 1 };
-const W = new Function("L3", "E", "D", "G", "let PLAYED = 0; const PI = Math.PI, clamp = (v, a, b) => v < a ? a : v > b ? b : v, delverStyle = (d, tool) => Object.assign({}, d.style, { tool: tool || null }), workTool = () => D.tool || null, W = { folk: null }, BODIES = new Map(), H = { walkT: 0.3 }, WALK = ['walk0', 'walk1', 'walk2', 'walk3'];\n" +
+const W = new Function("L3", "E", "D", "G", "let PLAYED = 0; const PI = Math.PI, clamp = (v, a, b) => v < a ? a : v > b ? b : v, delverStyle = (d, tool) => Object.assign({}, d.style, { tool: tool || null }), workTool = () => D.tool || null, W = { folk: null }, BODIES = new Map(), H = { walkT: 0.3 }, S = { kind: 'blade' }, SHOW = null, workOf = () => D.tool || null, rich = () => true, WALK = ['walk0', 'walk1', 'walk2', 'walk3'];\n" +
   B.models.text + B.poses.text + B.bodies.text + B.bake.text + B.flat.text + "\nfunction bake8(m) { return [m.n]; }\n" +
   "return { FOLK, BODIES, BAKES, MOVE, heroBody, heroMoves, bodyOf, poseOf, bakeStep, bodiesFrame, FOE_POSES, POSES, put: putBodiesBy, key: () => heroKey, keep: KEPT, played: n => { PLAYED = n; }, near: f => { W.folk = f; }, now: bodyNow, stale: () => { heroStale = true; } };")(L3, E, D, G);
 const base = W.FOLK[Object.keys(W.FOLK)[0]], look = i => Object.assign({}, base, { bulk: 1 + i / 100 });
