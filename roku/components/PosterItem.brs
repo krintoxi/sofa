@@ -17,7 +17,7 @@ sub onContent()
     end if
     m.tile.width = 240
     m.tile.height = 360
-    m.tile.color = "0x1B2030FF"
+    m.tile.color = "0x18181EFF"
     m.mark.visible = false
     m.poster.width = 240
     m.poster.height = 360

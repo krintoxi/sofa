@@ -129,10 +129,10 @@ sub Main()
     check("deep link, nothing", deepLinkOf(invalid) = invalid, true)
 
     ' words on a Live TV channel's own colour
-    check("ink on yellow", inkOn("0xFDD835FF"), "0x0A0E1AFF")
-    check("ink on orange", inkOn("0xE2862FFF"), "0x0A0E1AFF")
-    check("ink on blue", inkOn("0x3949ABFF"), "0xF5F1E8FF")
-    check("ink on a tile without a colour", inkOn("0x1B2030FF"), "0xF5F1E8FF")
+    check("ink on yellow", inkOn("0xFDD835FF"), "0x0D0D10FF")
+    check("ink on orange", inkOn("0xE2862FFF"), "0x0D0D10FF")
+    check("ink on blue", inkOn("0x3949ABFF"), "0xF6F6F8FF")
+    check("ink on a tile without a colour", inkOn("0x18181EFF"), "0xF6F6F8FF")
 
     if m.failed = 0 then print "PASS "; m.passed else print "FAILED "; m.failed; " of "; m.passed + m.failed
 end sub

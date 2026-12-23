@@ -4,9 +4,13 @@ The channel's version is in `manifest` (major, minor, build). Sofa serves the ch
 `/roku.zip`, so a Sofa that has updated hands out the newest one; a Roku gets it when it's installed again
 (roku/README.md, steps 2 and 3).
 
-## 1.3.1 (2026-12-22)
+## 1.4.0 (2026-12-22)
 
-Every screen, looked at as it's drawn (in brs-node) and measured.
+Sofa's Street look, and every screen looked at as it's drawn (in brs-node) and measured.
+
+- **The channel is in Street, Sofa's own look**, like the web app, the Sofa Box and the Fire TV app: hot pink on
+  near-black instead of gold on navy, Sofa's word in slanted capitals with its yellow shadow, and white words on a deeper
+  pink. The icon on Roku's home screen, the start-up picture and the spinner match.
 
 - **The pairing code and Sofa's name are drawn.** Their font was named in a way Roku's documents don't have (a Font
   node takes only a font file of the channel's own), and in brs-node neither was there at all: the pairing screen had
@@ -20,7 +24,7 @@ Every screen, looked at as it's drawn (in brs-node) and measured.
 - **Words that read on any picture.** A Live TV channel's name is dark or light by its colour (white was under 3:1 on
   18 of the 39 colours Sofa's own channels use). "Watched" and how far you got sit on a dark strip (over a pale
   picture they were 1.8:1).
-- **The menu and the address keyboard are in the channel's colours**, with the choice you're on in gold.
+- **The menu and the address keyboard are in the channel's colours**, with the choice you're on in pink.
 
 ## 1.3.0 (2026-12-22)
 

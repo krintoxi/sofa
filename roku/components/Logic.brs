@@ -260,8 +260,8 @@ end function
 ' The colour of words on `colour` ("0x3355AAFF"): the light or the dark one, whichever reads better.
 function inkOn(colour as string) as string
     light = 0.2126 * lit(Val(Mid(colour, 3, 2), 16)) + 0.7152 * lit(Val(Mid(colour, 5, 2), 16)) + 0.0722 * lit(Val(Mid(colour, 7, 2), 16))
-    if light > 0.175 then return "0x0A0E1AFF"       ' (where the two are equally readable)
-    return "0xF5F1E8FF"
+    if light > 0.18 then return "0x0D0D10FF"       ' (where the two are equally readable)
+    return "0xF6F6F8FF"
 end function
 
 function lit(part as integer) as float

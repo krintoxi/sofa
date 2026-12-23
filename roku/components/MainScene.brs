@@ -44,7 +44,6 @@ sub init()
     m.showTitle = m.top.findNode("showTitle")
     m.episodes = m.top.findNode("episodes")
     m.video = m.top.findNode("video")
-    m.top.findNode("brand").font.size = 56
     m.pairCode.font.size = 160
     m.top.palette = dialogColours()
     m.spinner = m.top.findNode("spinner")
@@ -148,7 +147,7 @@ end sub
 ' The line at the top. A problem is in the colour of titles, so it isn't taken for the usual grey hint.
 sub say(text as string, problem = false as boolean)
     m.status.text = text
-    if problem then m.status.color = "0xF5F1E8FF" else m.status.color = "0x9AA3B8FF"
+    if problem then m.status.color = "0xF6F6F8FF" else m.status.color = "0x9C9CA8FF"
     if text <> "" then print "[sofa] "; text
 end sub
 
@@ -182,16 +181,16 @@ end sub
 function dialogColours() as object
     p = CreateObject("roSGNode", "RSGPalette")
     p.colors = {
-        DialogBackgroundColor: "0x1B2030FF",
-        DialogTextColor: "0xF5F1E8FF",
-        DialogItemColor: "0xF5F1E8FF",
-        DialogSecondaryTextColor: "0xB9BFCFFF",
-        DialogSecondaryItemColor: "0xB9BFCF66",
-        DialogFocusColor: "0xF4B740FF",
-        DialogFocusItemColor: "0x1A1405FF",
-        DialogInputFieldColor: "0x0A0E1AFF",
-        DialogKeyboardColor: "0x0A0E1AFF",
-        DialogFootprintColor: "0x9AA3B866"
+        DialogBackgroundColor: "0x18181EFF",
+        DialogTextColor: "0xF6F6F8FF",
+        DialogItemColor: "0xF6F6F8FF",
+        DialogSecondaryTextColor: "0xBFBFC9FF",
+        DialogSecondaryItemColor: "0xBFBFC966",
+        DialogFocusColor: "0xDE1A72FF",
+        DialogFocusItemColor: "0xFFFFFFFF",
+        DialogInputFieldColor: "0x0D0D10FF",
+        DialogKeyboardColor: "0x0D0D10FF",
+        DialogFootprintColor: "0x9C9CA866"
     }
     return p
 end function
@@ -597,7 +596,7 @@ sub addChannel(row as object, c as object)
     it.addFields({ sofaId: "live:" + c.id, wide: true })
     it.title = strOf(c.name)
     it.HDPosterUrl = logoUrl(m.base, c.logo)
-    it.ShortDescriptionLine1 = colorOf(c.color, "0x1B2030FF")
+    it.ShortDescriptionLine1 = colorOf(c.color, "0x18181EFF")
     under = strOf(c.name)
     if it.HDPosterUrl = "" then                      ' (the name is on the tile already: what's on, or its group, under it)
         under = strOf(c.now)
