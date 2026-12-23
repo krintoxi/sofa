@@ -1298,7 +1298,7 @@ function center(html, secs) {
   centerT = secs || 2; hudVer++;
 }
 function hud() { if (P.human) hudVer++; }
-let hitT = 0, hitKill = false;
+let hitT = 0, killT = 0;
 const dmgs = [{ a: 0, t: 0 }, { a: 0, t: 0 }, { a: 0, t: 0 }]; let dmgI = 0;
 function damageFrom(x, y) {                         // an arc towards where it came from
   if (!P.human || (arena && arena.split)) return;
@@ -1318,7 +1318,7 @@ function wrapText(t, k, w) {
 // one player's numbers in x y w h of the canvas (the whole of it, or a split screen's view); small: a quarter of the
 // screen. How far down they reach, when a touch screen's thumbs have sent them to the top (else 0).
 function hudNumbers(F, x, y, w, h, s, split) {
-  const k1 = Math.max(1, s - 1), k2 = s, k4 = split ? s + (h > 150 * s ? 1 : 0) : s * 2, kg = split ? k1 : Math.max(1, s - 2), m = Math.round(Math.min(w, h) * 0.045), at = inHand(F), W = WEAPONS[at];
+  const k1 = Math.max(1, s - 1), k2 = s, k4 = split ? s + (h > 150 * s ? 1 : 0) : s * 2, kg = split ? k1 : s >= 3 ? Math.max(2, s - 2) : 1, m = Math.round(Math.min(w, h) * 0.045), at = inHand(F), W = WEAPONS[at];
   // (a touch screen's thumbs and buttons are in the bottom corners: the numbers go along the top instead)
   const thumbs = !split && window.SofaPad && SofaPad.touch.on;
   const hp = Math.max(0, Math.ceil(F.hp)), ar = Math.ceil(F.armor), bw = 17 * k4, bar = Math.max(2, s);
@@ -1341,11 +1341,12 @@ function hudNumbers(F, x, y, w, h, s, split) {
   if (split) art(W.id, rx - 17 * kg, gy, kg, GREEN, 1, INK);
   else {
     const cw = 17 * kg + 2 * s, keys = !thumbs && !input.pad();
+    ui.rect(rx - NW * (cw + s) - s, gy - 2 * s, NW * (cw + s) + s, 7 * kg + 4 * s, INK, 0.5);   // (one dark strip behind them all, not a shadow each)
     for (let i = 0; i < NW; i++) {
       const cx = rx - (NW - i) * (cw + s), on = i === at, own = F.owned[i], dry = WEAPONS[i].ammo && F.ammo[WEAPONS[i].ammo] < (WEAPONS[i].cost || 1);
       if (on) ui.rect(cx, gy - s, cw, 7 * kg + 2 * s, GREEN, 1);
-      art(WEAPONS[i].id, cx + s, gy, kg, on ? INK : BONE, on ? 1 : !own ? 0.2 : dry ? 0.45 : 1, on ? null : INK);
-      if (keys) ui.text(i + 1, cx + cw / 2, gy - 3 * s - 7 * kg, kg, on ? GREEN : BONE, on || own ? 1 : 0.28, 0.5, INK);   // (at the keys: the number that picks it)
+      art(WEAPONS[i].id, cx + s, gy, kg, on ? INK : BONE, on ? 1 : !own ? 0.2 : dry ? 0.45 : 1, null);
+      if (keys) ui.text(i + 1, cx + cw / 2, gy - 3 * s - 7 * k1, k1, on ? GREEN : BONE, on || own ? 1 : 0.28, 0.5, INK);   // (at the keys: the number that picks it)
     }
     let n = 0; for (const k in F.keys) n++;         // the keys you hold, in the middle
     let kx = x + (w - n * 11 * k2 + 2 * k2) / 2;
@@ -1377,7 +1378,7 @@ function hudStill(W, H) {
     let y = under ? under + 4 * s : m;                  // what was just said, top left (under the numbers, when they're there)
     for (const e of msgs) { let x = m; if (e.pic) x += art(e.pic, x, y, k2, e.col, 1, INK) + 3 * k2; ui.text(e.t, x, y, fitK(e.t, k2, W * 0.62), BONE, 1, 0, INK); y += 7 * k2 + 3 * s; }
     said = y;
-    if (boss && !A) { const g = bossAt(W, H, s); ui.text(boss.K.name, W / 2, g.y - 7 * k1 - 2 * s, k1, BONE, 1, 0.5, INK); ui.rect(g.x - s, g.y - s, g.w + 2 * s, g.h + 2 * s, INK, 0.7); }
+    if (boss && !A && !mapOn) { const g = bossAt(W, H, s); ui.text(boss.K.name, W / 2, g.y - 7 * k1 - 2 * s, k1, BONE, 1, 0.5, INK); ui.rect(g.x - s, g.y - s, g.w + 2 * s, g.h + 2 * s, INK, 0.7); }
   }
   if (A) {                                          // the score, what happened, the board
     let k = k2; while (k > 1 && runsWidth(A.runs, k) > W * (A.split ? 0.44 : 0.6)) k--;
@@ -1449,11 +1450,11 @@ function drawHud(now) {
   if (on && !dark) {
     if (split) for (const v of views) { const F = v.F; DN[n++] = F.alive ? 1 : 0; DN[n++] = F.tintT > 0 ? Math.round(F.tintA * F.tintT / 0.35 * 24) + F.tintC * 32 : 0; }
     else {
-      DN[n++] = P.alive !== false && target(0.035) ? 1 : 0; DN[n++] = hitT > 0 ? (hitKill ? 2 : 1) : 0;
+      DN[n++] = P.alive !== false && target(0.035) ? 1 : 0; DN[n++] = hitT > 0 ? (killT > 0 ? 2 : 1) : 0;
       DN[n++] = P.tintT > 0 ? Math.round(P.tintA * P.tintT / 0.35 * 24) + P.tintC * 32 : 0;
       DN[n++] = P.chill > 0 ? Math.round(Math.min(1, P.chill * 0.6) * 10) : 0;
       for (const d of dmgs) DN[n++] = d.t > 0 ? Math.round(d.t / 0.9 * 12) + Math.round(d.a * 20) * 16 : 0;
-      DN[n++] = boss && !A ? Math.ceil(boss.hp / boss.max * 200) + (bossShut() ? 1000 : 0) : -1;
+      DN[n++] = boss && !A && !mapOn ? Math.ceil(boss.hp / boss.max * 200) + (bossShut() ? 1000 : 0) : -1;
       if (mapOn && !A) { DN[n++] = Math.round(P.x * 8); DN[n++] = Math.round(P.y * 8); DN[n++] = Math.round(P.a * 16); }
     }
   }
@@ -1481,8 +1482,8 @@ function drawHud(now) {
         for (let k = -2; k < 2; k++) { const a0 = d.a + k * 0.11, a1 = a0 + 0.11; ui.line(W / 2 + Math.sin(a0) * r, H / 2 - Math.cos(a0) * r, W / 2 + Math.sin(a1) * r, H / 2 - Math.cos(a1) * r, 3 * s, PINK, al); }
       }
       if (state !== "dead") cross(W / 2, H / 2, s, DN[2] ? GREEN : BONE, 0.85);
-      if (hitT > 0) { const c = hitKill ? PINK : 0xffffff, a = 3 * s, b = 7 * s; for (let k = 0; k < 4; k++) { const dx = k & 1 ? 1 : -1, dy = k & 2 ? 1 : -1; ui.line(W / 2 + dx * a, H / 2 + dy * a, W / 2 + dx * b, H / 2 + dy * b, s, c, 1); } }
-      if (boss && !A) { const g = bossAt(W, H, s), c = bossShut() ? ICE : PINK; ui.rect(g.x, g.y, Math.round(g.w * clamp(boss.hp / boss.max, 0, 1)), g.h, c, 1); }   // (cold: its core's shut, little gets through)
+      if (hitT > 0) { const c = killT > 0 ? PINK : 0xffffff, a = 3 * s, b = 7 * s; for (let k = 0; k < 4; k++) { const dx = k & 1 ? 1 : -1, dy = k & 2 ? 1 : -1; ui.line(W / 2 + dx * a, H / 2 + dy * a, W / 2 + dx * b, H / 2 + dy * b, s, c, 1); } }
+      if (boss && !A && !mapOn) { const g = bossAt(W, H, s), c = bossShut() ? ICE : PINK; ui.rect(g.x, g.y, Math.round(g.w * clamp(boss.hp / boss.max, 0, 1)), g.h, c, 1); }   // (cold: its core's shut, little gets through)
       if (mapOn && !A && mapGeo) ui.arrow(mapGeo.ox + P.x * mapGeo.c, mapGeo.oy + P.y * mapGeo.c, Math.max(3, mapGeo.c * 0.9), P.a + Math.PI / 2, GREEN, 1);
     }
   }
@@ -1674,8 +1675,8 @@ function footstep(hard) {                          // the sound of the floor you
 const TAKES = { c: ["rivets", 20], e: ["shells", 8], k: ["cells", 40], r: ["slag", 4] };
 function take(it) {
   const c = it.c; let t = "", pic = "", col = BONE;
-  if (c === "+" || c === "m") { if (P.hp >= 100) return; const h0 = Math.ceil(P.hp); P.hp = Math.min(100, P.hp + (c === "m" ? 40 : 15)); t = "+" + (Math.ceil(P.hp) - h0); pic = "heart"; col = PINK; }
-  else if (c === "a") { if (P.armor >= 100) return; const a0 = Math.ceil(P.armor); P.armor = 100; t = "+" + (100 - a0); pic = "plate"; col = GREEN; }
+  if (c === "+" || c === "m") { if (Math.ceil(P.hp) >= 100) return; const h0 = Math.ceil(P.hp); P.hp = Math.min(100, P.hp + (c === "m" ? 40 : 15)); t = "+" + (Math.ceil(P.hp) - h0); pic = "heart"; col = PINK; }
+  else if (c === "a") { if (Math.ceil(P.armor) >= 100) return; const a0 = Math.ceil(P.armor); P.armor = 100; t = "+" + (100 - a0); pic = "plate"; col = GREEN; }
   else if (TAKES[c]) {
     const k = TAKES[c][0], a0 = P.ammo[k]; if (a0 >= AMMO[k]) return;
     P.ammo[k] = Math.min(AMMO[k], a0 + (c === "c" && it.drop ? 10 : TAKES[c][1])); t = "+" + (P.ammo[k] - a0); pic = AMMOART[k];
@@ -1683,7 +1684,7 @@ function take(it) {
   else if (/[34567]/.test(c)) {
     const wi = +c - 1, w = WEAPONS[wi], first = !P.owned[wi], a0 = P.ammo[w.ammo];
     P.owned[wi] = 1; P.ammo[w.ammo] = Math.min(AMMO[w.ammo], a0 + { rivets: 40, shells: 8, cells: 60, slag: 4 }[w.ammo]);
-    t = first ? "The " + w.name.toLowerCase() + "!" : "+" + (P.ammo[w.ammo] - a0); pic = first ? w.id : AMMOART[w.ammo]; if (first) { col = GREEN; pick(wi); } if (P.human) synth.play("gun");
+    const got = P.ammo[w.ammo] - a0; t = first ? "The " + w.name.toLowerCase() + "!" : got ? "+" + got : w.name; pic = first || !got ? w.id : AMMOART[w.ammo]; if (first) { col = GREEN; pick(wi); } if (P.human) synth.play("gun");
   }
   else if (c === "q" || c === "u" || c === "y") {
     P.keys[c] = 1; t = "The " + KEYNAME[c] + " key"; pic = "key"; col = KEYHEX[c]; synth.play("secret");
@@ -1744,7 +1745,7 @@ function hitF(F, n, how, kind) {                  // a fighter hit by whoever's 
 }
 function hitMark(F, kill) {                       // the cross's mark: F hit something (a kill's colour isn't lost to a hit after it)
   if (!F || !F.human || (arena && arena.split)) return;
-  hitKill = kill || (hitT > 0 && hitKill); hitT = 0.14;
+  hitT = 0.14; if (kill) killT = 0.14;
 }
 function gunSound(name) { if (P.human) synth.play(name); else snd(name, P.x, P.y, 1.6); }
 function aimZ(d) { return P.z + BODY.eye + P.pitch * pic.h * d / (ray.core.f || 1); }   // where the cross is, that far off
@@ -1752,7 +1753,7 @@ function fire() {
   const w = WEAPONS[P.weapon], cost = w.cost || 1;
   if (w.ammo && P.ammo[w.ammo] < cost) { P.cool = 0.25; P.want = 0; if (P.human) synth.play("click"); const b = bestWeapon(); if (b !== P.weapon) pick(b); return; }
   P.want = 0; P.recoil = Math.min(0.05, P.recoil + (w.kick || 0) * 0.002);
-  for (let i = 0; i < NW; i++) if (i === P.weapon || w.heavy) P.ready[i] = Math.max(P.ready[i], P.tm + w.rate * (i === P.weapon || WEAPONS[i].heavy ? 1 : 0.45));   // (after a slow one, a quick one is ready in half its time)
+  for (let i = 0; i < NW; i++) P.ready[i] = Math.max(P.ready[i], P.tm + w.rate * (w.heavy && !WEAPONS[i].heavy ? 0.75 : 1));   // (after a slow one, a quick one is ready a quarter sooner; no more than that, or going round the guns beats using any)
   P.cool = w.rate; P.fireAnim = Math.min(0.12, w.rate * 0.8); P.kick += w.kick || 4; P.flash = w.melee ? 0 : 0.06;
   if (w.ammo) P.ammo[w.ammo] -= cost;
   if (w.rumble) rumble(w.rumble[0], w.rumble[1], w.id === "arc" || w.id === "nail" ? 50 : 110);
@@ -1829,9 +1830,10 @@ function speck(x, y, z, ramp, n, full) {
 // most: a nailstorm isn't a strobe), and it's thrown away from the shot, the light ones further. A great one doesn't
 // move. shut: a plate or a closed core took it, which rings instead.
 const FLASH = pal.remap(RAMPS.map((_, i) => i), RAMPS.map(() => 0)); for (let i = 1; i < 256; i++) FLASH.px[i] = 11 + ((i & 15) >> 2);
+let thudN = 0, thudW = 0;                          // (one blast through a pack is two thuds, not ten on top of each other)
 function struck(f, fx, fy, push, shut) {
   const K = f.K, big = push > 1;
-  if (f.thudT <= 0) { f.thudT = 0.09; snd(shut ? "clang" : K.flesh ? big ? "thudBig" : "thud" : big ? "clankBig" : "clank", f.x, f.y, big ? 1.5 : 1); }
+  if (f.thudT <= 0) { f.thudT = 0.09; if (thudN === 0) thudW = 0.04; if (thudN++ < 2) snd(shut ? "clang" : K.flesh ? big ? "thudBig" : "thud" : big ? "clankBig" : "clank", f.x, f.y, big ? 1.5 : 1); }
   if (shut) return;
   if (f.flashW <= 0) { f.flashT = 0.07; f.flashW = 0.36; }
   if (K.boss || !push || fx == null) return;
@@ -1843,6 +1845,7 @@ function struck(f, fx, fy, push, shut) {
 function thrown(f, dt) {                            // sliding back: not through a wall, nor off a ledge
   const x = f.x, y = f.y, z = f.z, k = Math.exp(-12 * dt);
   if (f.K.fly && f.dead) lv.m.move(f, f.kx * dt, f.ky * dt, f.K.r, 0.1, 0.4); else walk(f, f.kx * dt, f.ky * dt);
+  if (f.K.fly && f.dead) f.z = Math.min(f.z, lv.m.floorAt(f.x, f.y, f.K.r * 0.5));   // (a wreck over an edge falls)
   if (!f.K.fly && z - f.z > 0.4) { f.x = x; f.y = y; f.z = z; f.kx = f.ky = 0; return; }
   f.kx *= k; f.ky *= k; if (Math.abs(f.kx) + Math.abs(f.ky) < 0.05) f.kx = f.ky = 0;
 }
@@ -2168,7 +2171,7 @@ function demoNext() { demoT = 0; demo = { goal: null, t: 0, flowT: 0, df: null, 
 function update(dt) {
   if (state !== "play" && state !== "dead" && state !== "done") return;
   if (arena) {
-    if (!arena.over) arenaUpdate(dt);
+    if (!arena.over) arenaUpdate(dt); else { for (const q of fighters) if (q.flashT > 0) q.flashT -= dt; for (const f of foes) if (f.flashT > 0) f.flashT -= dt; }   // (nobody's left lit through the ending)
     curFoe = null; stepShots(dt); stepWorld(dt); P = arena.me;
     for (const v of views) if (v.F.tintT > 0) v.F.tintT -= dt;
     hudStep(dt); return;
@@ -2183,7 +2186,7 @@ function update(dt) {
 }
 function hudStep(dt) {                             // the HUD's own clocks
   if (centerT > 0) { centerT -= dt; if (centerT <= 0) hudVer++; }
-  hitT = Math.max(0, hitT - dt);
+  hitT = Math.max(0, hitT - dt); killT = Math.max(0, killT - dt); if (thudW > 0 && (thudW -= dt) <= 0) thudN = 0;
   for (let i = 0; i < 3; i++) if (dmgs[i].t > 0) dmgs[i].t -= dt;
 }
 const PRJ = new Float32Array(3); let hudAt = 0;
