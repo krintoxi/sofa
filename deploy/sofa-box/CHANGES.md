@@ -18,10 +18,10 @@ bouncing, and your best height is still there.
   the stars, each with its own light and its own ground to land on. The land falls away under you as you go.
 - **Something to do in the air.** Stars fill up to three hops: press A in the air to spend one, which saves many a fall.
   Down or B dives, for a harder landing and a higher bounce.
-- **The sky is alive.** Clouds and cracked stones hold once, mushrooms throw you, some platforms slide, a balloon carries
+- **The sky is alive.** Clouds and cracked stones hold once and come back a moment later, mushrooms throw you, some platforms slide, a balloon carries
   you a while. Birds are shown at the edge before they come: land on one and you're thrown up, fly into one and you're
   dizzy. In the storm, lightning shows where it will strike a second before.
-- **It gets harder as you climb**, and the next platform is never out of reach. The frog answers the stick in a tenth of a
+- **It gets harder as you climb**, and there's always a way up. The frog answers the stick in a tenth of a
   second, and a toe on the edge counts.
 - **Your best is a flag in the sky**, with your climb down the right side. A menu, how to play, records, options and a
   pause, as the other games have.

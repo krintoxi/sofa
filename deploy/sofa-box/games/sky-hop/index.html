@@ -191,7 +191,7 @@ function landOn(p) {
   const X = R.x;
   if (p.kind === "shroom") { play("shroom", X); feel(0.25, 0.5, 120); G.shake(0.12); burst(X, R.y, z, 12); }
   else if (p.kind === "cloud") { play("soft", X); p.gone = 0.001; for (let k = 0; k < 6; k++) puffs.emit(p.x + (k + 0.5) * p.w / 6, p.y + 2, { c: z === 3 ? 1 : 0, r: 5, to: 13, life: 0.6, vx: (k - 2.5) * 9, vy: 14, a: 0.6 }); }
-  else if (p.kind === "crack") { play("crack", X); p.gone = 0.001; p.vy = 40; feel(0.2, 0.2, 60); parts.emit(X, R.y + 4, 14, { c: [4, 5], v: 90, life: 0.7, g: 420 }); }
+  else if (p.kind === "crack") { play("crack", X); p.gone = 0.001; p.y0 = p.y; p.vy = 40; for (const s of R.S) if (s.p === p) { s.x = p.x + p.w / 2; s.y += p.y; s.p = null; } feel(0.2, 0.2, 60); parts.emit(X, R.y + 4, 14, { c: [4, 5], v: 90, life: 0.7, g: 420 }); }
   else { play("bounce", X); burst(X, R.y, z, 5); }
   if (deep) { play("deep", X); G.shake(0.25); G.stop(35); feel(0.45, 0.4, 110); for (let k = 0; k < 8; k++) puffs.emit(X, R.y, { c: z === 3 ? 1 : 0, r: 3, to: 9, life: 0.4, vx: (k - 3.5) * 34, vy: -10, a: 0.5 }); }
 }
@@ -200,9 +200,18 @@ function hurt(vx) {
   R.dizzy = 0.45; R.dive = false; R.vx = vx; R.vy = Math.max(R.vy, 60); play("hurt", R.x); feel(0.8, 0.6, 200); G.shake(0.5); G.stop(60);
   parts.emit(R.x, R.y - 8, 14, { c: [1, 3], v: 90, life: 0.8, g: 60, drag: 2 });
 }
+// what the player asks for. A stick that's mostly sideways is steering, however far up or down it leans; and a button that
+// closed the pause isn't a dive until it's been let go
+let noDive = false;
+function hands() {
+  const s = ctl.stick(), steer = Math.abs(s.x) * 1.5 > Math.abs(s.y), up = ctl.take("up", 140) && !steer, down = ctl.held("b") || ctl.held("x") || (ctl.held("down") && !steer);
+  if (!down) noDive = false;
+  return { x: ctl.x(), hop: ctl.take("a", 140) || ctl.take("y", 140) || up, dive: down && !noDive };
+}
+const BACK = 2.5;                                    // (how long a spent cloud or stone is gone: there's always a way up)
 function step(dt) {
   R.t += dt; const h = R.h;
-  const inp = DEMO || R.auto ? pilot() : { x: ctl.x(), hop: ctl.take("a", 140) || ctl.take("up", 140) || ctl.take("y", 140), dive: ctl.held("b") || ctl.held("down") || ctl.held("x") };
+  const inp = DEMO || R.auto ? pilot() : hands();
   // across: full pace in a tenth of a second, and it stops as fast
   if (R.dizzy > 0) { R.dizzy -= dt; R.vx *= Math.exp(-2 * dt); } else { const want = inp.x * PACE, k = 2300 * dt; R.vx += clamp(want - R.vx, -k, k); if (Math.abs(inp.x) > 0.15) R.face = inp.x < 0 ? -1 : 1; }
   R.x = ((R.x + (R.vx + wind) * dt) % VW + VW) % VW;
@@ -219,7 +228,7 @@ function step(dt) {
   for (const p of R.P) {
     p.t += dt; if (p.k > 0) p.k = Math.max(0, p.k - dt * 5);
     if (p.swing) p.x = clamp(p.x0 + Math.sin(p.t * 1.3) * p.swing, 4, VW - p.w - 4);
-    if (p.gone) { p.gone += dt; if (p.vy) { p.vy += 700 * dt; p.y += p.vy * dt; } }
+    if (p.gone) { p.gone += dt; if (p.vy) { p.vy += 700 * dt; p.y += p.vy * dt; } if (p.gone > BACK) { p.gone = 0; p.k = 1; if (p.vy) { p.y = p.y0; p.vy = 0; } puffs.emit(p.x + p.w / 2, p.y + 4, { c: p.z === 3 ? 1 : 0, r: 6, to: 16, life: 0.5, a: 0.5 }); } }
   }
   if (R.vy > 0 && R.lift <= 0) {
     let best = null; for (const p of R.P) if (!p.gone && y0 <= p.y + 2 && R.y >= p.y && (!best || p.y < best.y)) { const dx = wrapDx(R.x, p.x + p.w / 2); if (Math.abs(dx) < p.w / 2 + 6) best = p; }   // (the feet's edge counts: a toe is enough)
@@ -227,8 +236,7 @@ function step(dt) {
   }
   // stars, and a balloon to hang from
   for (const s of R.S) {
-    s.t += dt; if (s.got) continue; const sx = s.p ? s.p.x + s.p.w / 2 : s.x + Math.sin(s.t) * 8, sy = s.p ? s.p.y + s.y : s.y; s.X = sx; s.Y = sy;
-    if (s.p && s.p.gone && s.p.vy) { s.y -= s.p.vy * dt; }
+    s.t += dt; if (s.got) continue; const sx = s.p ? s.p.x + s.p.w / 2 : s.x + (s.balloon ? Math.sin(s.t) * 8 : 0), sy = s.p ? s.p.y + s.y : s.y; s.X = sx; s.Y = sy;
     if (Math.abs(wrapDx(R.x, sx)) < 16 && Math.abs(R.y - 8 - sy) < 18) {
       s.got = true;
       if (s.balloon) { R.lift = 2.4; R.dive = false; R.dizzy = 0; play("balloon", sx); feel(0.1, 0.3, 160); }
@@ -243,7 +251,7 @@ function step(dt) {
   if (R.zoneT > 0) R.zoneT -= dt; if (R.pipT > 0) R.pipT -= dt;
   if (!R.beat && R.start > 0 && R.h > R.start) { R.beat = true; play("best"); feel(0.2, 0.6, 260); for (let k = 0; k < 3; k++) parts.emit(R.x, R.y - 10, 14, { c: [0, 1, 3, 2], v: 130, life: 1, g: 90, bright: 1 }); }
   while (R.P.reduce((a, p) => p.main && p.y < a ? p.y : a, 1e9) > R.cam - 120) nextPlat();
-  const low = R.cam + VH + 60; if (G.steps % 30 === 0) { R.P = R.P.filter(p => p.y < low && !(p.gone > 0.5 && !p.vy)); R.S = R.S.filter(s => !s.got && (s.Y == null || s.Y < low)); }
+  const low = R.cam + VH + 60; if (G.steps % 30 === 0) { R.P = R.P.filter(p => (p.vy ? p.y0 : p.y) < low); R.S = R.S.filter(s => !s.got && (s.Y == null || s.Y < low)); }
   // nothing to land on, and a hop to spend: the button's shown
   if (R.vy > 120 && R.hops > 0) { let near = false; for (const p of R.P) if (!p.gone && p.y > R.y && p.y < R.cam + VH && Math.abs(wrapDx(R.x, p.x + p.w / 2)) < p.w / 2 + 30 + (p.y - R.y) * 0.5) { near = true; break; } R.tip = near ? 0 : R.tip + dt; } else if (R.vy < 0) R.tip = 0;
   if (R.y > R.cam + VH + 26) die();
@@ -271,9 +279,15 @@ function storm(dt) {
 }
 function die() {
   mode = "fall"; modeT = 0; play("fall"); feel(0.7, 0.5, 320); G.shake(0.5); synth.stopSong(); wind = 0;
-  const h = Math.floor(R.h); R.best = h > hi && h > 0; if (R.best) keepHi(h);
-  if (!DEMO) { SAVE.runs++; SAVE.stars += R.starN; SAVE.birds += R.birdN; SAVE.zone = Math.max(SAVE.zone, R.zone); store.save(); }
+  bank();
 }
+// a climb kept, once: at the fall, or when it's left from the pause; and its height alone whenever the game may be closed
+function bank() {
+  if (!R || R.kept) return; R.kept = true; const h = Math.floor(R.h); R.best = h > R.start; if (h > hi) keepHi(h); if (DEMO) return;
+  SAVE.runs++; SAVE.stars += R.starN; SAVE.birds += R.birdN; SAVE.zone = Math.max(SAVE.zone, R.zone); store.save();
+}
+function peek() { if (R && !R.kept && (mode === "play" || mode === "pause") && R.h >= hi + 1) keepHi(Math.floor(R.h)); }
+addEventListener("pagehide", peek);
 // the demo (and the checks): it makes for the next one up that it can reach
 function pilot() {
   let best = null; const up = R.vy < 0 ? R.vy * R.vy / (2 * PULL) : 0, top = R.y - up;
@@ -381,8 +395,9 @@ const menu = new L2.Menu(G, {
   },
   choose(it) {
     const a = it.act;
+    if ((a === "again" || a === "quit") && pausedFrom === "play") bank();
     if (a === "go" || a === "again") { menu.hide(); pausedFrom = null; mode = "wait"; G.fade(() => newRun(), 6); }
-    else if (a === "how") { menu.o.screens.how.lines = [["THE FROG BOUNCES BY ITSELF. YOU STEER.", null], ["OUT AT ONE SIDE IS IN AT THE OTHER.", null], [G.label("a") + " HOPS IN THE AIR, FOR ONE STAR.", null], [G.label("b") + " OR DOWN DIVES: A HARDER, HIGHER BOUNCE.", null], ["CLOUDS AND CRACKED STONES HOLD ONCE.", null], ["LAND ON BIRDS. DON'T FLY INTO THEM.", null]]; menu.show("how"); }
+    else if (a === "how") { menu.o.screens.how.lines = [["THE FROG BOUNCES BY ITSELF. YOU STEER.", null], ["OUT AT ONE SIDE IS IN AT THE OTHER.", null], [G.label("a") + " HOPS IN THE AIR, FOR ONE STAR.", null], [G.label("b") + " OR DOWN DIVES: A HARDER, HIGHER BOUNCE.", null], ["CLOUDS AND CRACKED STONES HOLD FOR ONE BOUNCE.", null], ["LAND ON BIRDS. DON'T FLY INTO THEM.", null]]; menu.show("how"); }
     else if (a === "records") { menu.o.screens.records.lines = [["BEST HEIGHT", String(Math.floor(hi / 10))], ["HIGHEST SKY", SAVE.runs || hi ? ZONES[Math.max(SAVE.zone, zoneAt(hi)[0])].name : "-"], ["CLIMBS", SAVE.runs], ["STARS", SAVE.stars], ["BIRDS LANDED ON", SAVE.birds]]; menu.show("records"); }
     else if (a === "options") menu.show("options");
     else if (a === "back") menu.back();
@@ -396,8 +411,8 @@ function overScreen() {
   mode = "over"; modeT = 0; const S = menu.o.screens.over; S.title = R.best ? "NEW BEST: " + Math.floor(R.h / 10) : String(Math.floor(R.h / 10)); S.lines = [["BEST", String(Math.floor(hi / 10))], ["STARS", R.starN], ["BIRDS", R.birdN]];
   if (R.best) play("best"); menu.show("over");
 }
-function pause() { if (mode !== "play" || menu.at || DEMO) return; pausedFrom = mode; mode = "pause"; menu.show("pause"); }
-function resume() { menu.hide(); mode = pausedFrom || "play"; pausedFrom = null; G.gov.hold(800); }
+function pause() { if (mode !== "play" || menu.at || DEMO) return; pausedFrom = mode; mode = "pause"; peek(); menu.show("pause"); }
+function resume() { noDive = true; menu.hide(); mode = pausedFrom || "play"; pausedFrom = null; G.gov.hold(800); }
 function toTitle() { newRun(5); mode = "title"; modeT = 0; synth.song({ seed: 5, root: 57, tempo: 96, calm: true }); menu.show("title"); }
 function onButton(b, how) { if (how !== "press") return; if (mode === "play" && (b === "start" || b === "back")) { pause(); return true; } }
 function ready() {
@@ -410,7 +425,7 @@ function ready() {
 }
 // for the checks: ahead in steps, with nothing drawn
 function sim(secs) { for (let i = 0; i < secs * 60 && mode === "play"; i++) { step(1 / 60); G.steps++; } return mode; }
-if (G.test) window.HOP = { get mode() { return mode; }, get R() { return R; }, get hi() { return hi; }, SAVE, store, menu, G, ZONES, newRun, landOn, zoneAt, step, sim, hurt, die, PLATS: () => R.P, birds };
+if (G.test) window.HOP = { get mode() { return mode; }, get R() { return R; }, get hi() { return hi; }, SAVE, store, menu, G, ctl, ZONES, hands, pause, resume, newRun, landOn, zoneAt, step, sim, hurt, die, PLATS: () => R.P, birds };
 G.start();
 })();
 </script></body></html>
