@@ -1882,6 +1882,32 @@ class BoxBrowser(unittest.TestCase):
         js("ND.R.n = 9e6; ND.crash(); 1")
         self.assertEqual(js("[localStorage.getItem('neonDodgeHi'), localStorage.getItem('neon-dodge')]"), saved)
 
+    def test_pair_ups_next_board(self):
+        """Pair Up in the box's browser: once the next board (or the same one again) is chosen, the results stay down while the
+        screen fades, so a second press can't reach them, and that board comes up."""
+        self.post("/box/api/open", {"url": self.base + "/box/games/pair-up/#test"})
+        js = lambda e: self.page_value("/box/games/pair-up", e)
+
+        def until(expr, secs=15):
+            end = time.time() + secs
+            while time.time() < end:
+                try:
+                    if js(expr):
+                        return True
+                except (StopIteration, OSError, KeyError):
+                    pass
+                time.sleep(0.2)
+            return False
+        self.assertTrue(until("typeof PU === 'object' && PU.mode === 'title'", 30))
+        js("window.errs = []; addEventListener('error', e => errs.push(String(e.message))); 1")
+        for act, board in (("next", 1), ("again", 1)):
+            js("(() => { PU.menu.hide(); if (!PU.GAME) PU.startGame({ kind: 'ladder', board: 0 }); window.was = PU.GAME; was.ended = true; was.endT = 2; return 1; })()")
+            self.assertTrue(until("PU.menu.at === 'done'"), act)
+            up = js("(() => { PU.menu.o.choose({ act: '%s' }); PU.sim(0.1); return PU.menu.at || ''; })()" % act)
+            self.assertEqual(up, "", act)
+            self.assertTrue(until("PU.GAME && PU.GAME !== was && PU.mode === 'play'"), act)
+            self.assertEqual(js("[PU.GAME.o.board, PU.menu.at || '', errs.length]"), [board, "", 0], act)
+
     def test_micro_drifters_plays(self):
         """Micro Drifters in the box's browser: twelve tracks in four settings, four cars, five cups. The bots get round
         every track (and over every gap); a held drift lets go as a boost; a wall keeps a car on the road; skid marks stay

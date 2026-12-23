@@ -26,6 +26,8 @@ that now runs away to the horizon, in time with the music. Best scores are kept,
 - It has a menu, how to play, records, options and a pause like the other games. A swipe on a phone answers before the finger
   lifts, and a stick held near its middle no longer jumps two lanes.
 
+**Pair Up:** the results came back up for a moment as the next board faded in, and a second press then could stop the game.
+
 ## 1.1.136
 
 **Neon Brawler: blows that flow, and a city with its lights on.** The sixth game of the round.
