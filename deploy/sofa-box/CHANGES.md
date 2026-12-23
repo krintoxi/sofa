@@ -9,7 +9,7 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
-## 1.1.137
+## 1.1.138
 
 **Neon Dodge, made again.** The seventh game of the round: still three lanes, the pink jet and the yellow blocks, on a road
 that now runs away to the horizon, in time with the music. Best scores are kept, and count the same.
