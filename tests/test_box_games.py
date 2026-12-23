@@ -3186,7 +3186,7 @@ out.far = far; out.counts = counts; out.checked = looks.length;
         out = self.node(r"""
 const g3 = { made: 0, live: 0, upload() { this.made++; this.live++; return { live: true }; }, free(h) { if (!h.live) throw new Error("freed twice"); h.live = false; this.live--; }, update() {} };
 const E = { mode: "gl", g3 }, D = { style: null }, G = { t: 1 };
-const W = new Function("L3", "E", "D", "G", "const PI = Math.PI, clamp = (v, a, b) => v < a ? a : v > b ? b : v, delverStyle = (d, tool) => Object.assign({}, d.style, { tool: tool || null }), workTool = () => D.tool || null, PLAYED = 0, W = { folk: null }, BODIES = new Map(), H = { walkT: 0.3 }, WALK = ['walk0', 'walk1', 'walk2', 'walk3'];\n" +
+const W = new Function("L3", "E", "D", "G", "let PLAYED = 0; const PI = Math.PI, clamp = (v, a, b) => v < a ? a : v > b ? b : v, delverStyle = (d, tool) => Object.assign({}, d.style, { tool: tool || null }), workTool = () => D.tool || null, W = { folk: null }, BODIES = new Map(), H = { walkT: 0.3 }, WALK = ['walk0', 'walk1', 'walk2', 'walk3'];\n" +
   B.models.text + B.poses.text + B.bodies.text + B.bake.text + B.flat.text + "\nfunction bake8(m) { return [m.n]; }\n" +
   "return { FOLK, BODIES, BAKES, MOVE, heroBody, heroMoves, bodyOf, poseOf, bakeStep, bodiesFrame, FOE_POSES, POSES, put: putBodiesBy, key: () => heroKey, keep: KEPT, played: n => { PLAYED = n; }, near: f => { W.folk = f; }, now: bodyNow, stale: () => { heroStale = true; } };")(L3, E, D, G);
 const base = W.FOLK[Object.keys(W.FOLK)[0]], look = i => Object.assign({}, base, { bulk: 1 + i / 100 });
@@ -3328,13 +3328,13 @@ const svg = E.fire.svg(0xff2e88); out.svg = [svg.startsWith('<svg class="emblem"
 const slot = new L3.Slots({ show: () => ({ title: "A mantle", kind: "mantle", col: 0xb06cff, emblem: E.summon }) }).cell({}, 0, null);
 out.slot = slot.includes('<svg class="emblem"') && slot.includes("#b06cff");
 """, b)
-        self.assertEqual(out["keys"], ["mine", "smith", "wood", "fire", "summon"])
+        self.assertEqual(out["keys"], ["mine", "smith", "wood", "fire", "weave", "summon"])
         self.assertTrue(out["kind"] and out["inside"] and out["oneWay"])
-        self.assertEqual(out["unique"], 5)                                     # no two alike
-        self.assertEqual(out["fills"], [True] * 5)                             # each fills its square: it reads small
-        self.assertEqual(out["sewn"], [[1] * 5, [2] * 5, [1] * 5])             # signal, shard (both sides), pyre
-        self.assertEqual(out["running"], [1] * 5)
-        self.assertEqual(out["hud"], [True] * 5)
+        self.assertEqual(out["unique"], 6)                                     # no two alike
+        self.assertEqual(out["fills"], [True] * 6)                             # each fills its square: it reads small
+        self.assertEqual(out["sewn"], [[1] * 6, [2] * 6, [1] * 6])             # signal, shard (both sides), pyre
+        self.assertEqual(out["running"], [1] * 6)
+        self.assertEqual(out["hud"], [True] * 6)
         self.assertTrue(out["banner"] and out["slot"])
         self.assertEqual(out["svg"], [True, 2, True, True])
         with open(os.path.join(BOX, "games", "wyrd", "index.html"), encoding="utf-8") as f:
