@@ -34,7 +34,7 @@ import threading
 import time
 import uuid
 
-from . import config, fileops, media, naming, store
+from . import config, fileops, media, naming, places, store
 
 LEAVE_OUT = re.compile(r"facetime|built-?in|isight|desk view|iphone|ipad|capture screen|screen \d|integrated|webcam|"
                        r"virtual|obs |snap camera|continuity", re.I)
@@ -267,7 +267,7 @@ def start(device, name, year="", minutes=0, who="someone"):
     with _lock:
         if _job.get("state") == "working":
             raise ValueError("Something is being recorded already.")
-        os.makedirs(folder, exist_ok=True)
+        places.make(folder)
         stage = os.path.join(folder, ".sofa-capture-%s.mkv" % uuid.uuid4().hex[:8])
         cmd = [media.tool("ffmpeg"), "-v", "error", "-y"] + _inputs(device, found.get("audio")) + ["-map", "0:v:0"]
         cmd += ["-map", "1:a:0"] if device == TEST or (found.get("audio") or "").startswith("alsa:") else (["-map", "0:a:0?"])
