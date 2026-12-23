@@ -189,7 +189,7 @@ class WyrdMenus(unittest.TestCase):
         # what's hit hangs on the blow a moment, and so does the delver
         self.p.value("WY.go(1); 1")
         self.until("WY.W.kind !== 'town' && WY.G.foes.length > 0")
-        hit = self.p.value("""(() => { const H = WY.H, f = WY.G.foes.find(f => f.st !== "dead" && !f.boss && !f.fly); f.hp = f.hpMax = 9999; H.x = f.x; H.z = f.z + 1.5; H.act = null; WY.startAttack();
+        hit = self.p.value("""(() => { const H = WY.H, f = WY.G.foes.find(f => f.st !== "dead" && !f.boss && !f.fly); WY.G.foes.length = 0; WY.G.foes.push(f); f.hp = f.hpMax = 9999; H.x = f.x; H.z = f.z + 1.5; H.act = null; WY.startAttack();
           let held = 0, both = 0; for (let i = 0; i < 40; i++) { WY.sim(1 / 60); if (H.stop > 0) held++; if (H.stop > 0 && f.stop > 0) both++; } return [f.hp < 9999, held, both]; })()""")
         self.assertTrue(hit[0])
         self.assertTrue(1 <= hit[2] and hit[1] <= 8, hit)
