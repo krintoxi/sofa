@@ -302,6 +302,35 @@ final class WindowTests: XCTestCase {
         }
     }
 
+    /// When asked: the window left open. Every look at the disks and the burners it would make in N x 100 x 3 seconds of
+    /// "On a DVD", without the waiting: SOFA_IMAGER_LONG_RUN=20 swift test --filter WindowTests/testLeftOpen
+    func testLeftOpenItHoldsOnToNothing() async throws {
+        guard let n = ProcessInfo.processInfo.environment["SOFA_IMAGER_LONG_RUN"].flatMap({ Int($0) }), n > 0 else {
+            throw XCTSkip("set SOFA_IMAGER_LONG_RUN to how many hundred looks to take")
+        }
+        func held() -> Int64 {
+            var info = task_vm_info_data_t()
+            var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+            _ = withUnsafeMutablePointer(to: &info) {
+                $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+            }
+            return Int64(info.phys_footprint)
+        }
+        var disks: [Int64] = [], burners: [Int64] = []
+        for _ in 0..<n {
+            for _ in 0..<100 { autoreleasepool { _ = DiskList.snapshot() } }
+            disks.append(held())
+        }
+        for _ in 0..<n {
+            for _ in 0..<100 { autoreleasepool { _ = BurnerList.snapshot() } }
+            burners.append(held())
+        }
+        print("LONG RUN looks: \(n * 100) at the disks, held \(disks[0] / 1024) KB after 100 and \(disks[n - 1] / 1024) KB after the last; "
+              + "\(n * 100) at the burners, \(burners[0] / 1024) KB and \(burners[n - 1] / 1024) KB")
+        XCTAssertLessThan(disks[n - 1] - disks[0], 8 << 20)
+        XCTAssertLessThan(burners[n - 1] - burners[0], 8 << 20)
+    }
+
     /// Draws each screen to a PNG, to look at: SOFA_IMAGER_SNAPSHOTS=<folder> swift test --filter WindowTests
     func testDrawTheWindow() throws {
         guard let folder = ProcessInfo.processInfo.environment["SOFA_IMAGER_SNAPSHOTS"], !folder.isEmpty else {

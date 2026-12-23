@@ -19,6 +19,8 @@ here. Until 0.3.0 its changes were written up with Sofa Box OS's, in `deploy/sof
 - **The keyboard's place has a ring round it**, on every button, choice, menu and disk (with Keyboard navigation on in
   System Settings). Not yet seen working: the tests can't press Tab in a window that isn't in front.
 - **Reduce Motion** is followed: the waiting bar stands still, and nothing slides or shrinks.
+- **The window left open holds on to nothing**: 2,400 looks at the disks and as many at the DVD burners (two hours of
+  On a DVD) added no memory. The check is `WindowTests/testLeftOpen`, run when asked.
 
 ## 0.8.0
 
