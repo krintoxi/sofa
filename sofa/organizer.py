@@ -277,16 +277,25 @@ def pending():
     return out
 
 
+_for_adult = set()                           # what's in the Inbox for the Adult folder while that one's drive is away
+
+
 def process_inbox():
     """Handle every settled inbox entry. Returns how many videos were filed."""
     if config.demo_on():                     # the public demo has no Inbox: its library comes from the seed tool alone
         return 0
-    if places.away():                        # what's in it waits until all of the library is there to file it into
+    gone = places.away()
+    if set(gone) - {"adult"}:                # what's in it waits until all of the library is there to file it into
         return 0
+    if not gone:
+        _for_adult.clear()
     inbox = config.path("inbox")
-    places.make(inbox)
-    for folder in ("Music", "Music Videos", "XXX"):
-        places.make(os.path.join(inbox, folder))
+    try:
+        places.make(inbox)
+        for folder in ("Music", "Music Videos", "XXX"):
+            places.make(os.path.join(inbox, folder))
+    except OSError:                          # (it can't be made: places.make_main said so)
+        return 0
     entries = []
     for name in sorted(os.listdir(inbox)):
         if name.startswith("."):
@@ -299,6 +308,8 @@ def process_inbox():
             entries.append((os.path.join(inbox, name), None))
     filed = 0
     for entry, hint in entries:
+        if gone and (hint == "adult" or entry in _for_adult):
+            continue                         # (the Adult folder's drive isn't there: when it is)
         if _still_arriving(entry):
             _seen.pop(entry, None)
             continue
@@ -462,6 +473,10 @@ def _handle(entry, hint=None):
                 filed += 1 if _file_music_video(v, entry) else 0
             elif not is_audio:
                 filed += 1 if _file_video(v, entry, adult=hint == "adult", collection=collection) else 0
+        except places.Away:                                # (for the Adult folder, whose drive isn't there: process_inbox)
+            if not places.main_away():
+                _for_adult.add(entry)
+            return filed
         except OSError as exc:
             if hint == "adult":
                 store.log_private("review", "Couldn't move a private file (%s)" % exc.strerror, {"file": v, "error": str(exc)})
@@ -951,11 +966,13 @@ def tidy_library():
     * Show folders named like downloads ("The.Sopranos.S01-S06.1080p") become "The Sopranos".
     Nothing is deleted, and watch progress stays (it isn't tied to file names).
     """
-    if not config.get("tidy_library") or places.away():
+    gone = places.away()
+    if not config.get("tidy_library") or set(gone) - {"adult"}:
         return 0
     done = 0
     try:
-        done += _adopt_adult_folders()
+        if not gone:
+            done += _adopt_adult_folders()
         for _ak, root in places.roots("movies"):
             done += _tidy_movies(root)
         for _ak, root in places.roots("shows"):

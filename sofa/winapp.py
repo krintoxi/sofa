@@ -174,11 +174,6 @@ def set_library(folder):
     return True
 
 
-def library_folder():
-    """The folder with the library's folders in it."""
-    return os.path.dirname(os.path.abspath(os.path.expanduser(settings().get("shows") or "~/Entertainment/Shows")))
-
-
 def inbox_folder():
     folder = settings().get("inbox") or "~/Entertainment/Inbox"
     return os.path.abspath(os.path.expanduser(folder))
@@ -890,8 +885,9 @@ class TrayApp:
         if state == "running" and not self.welcome and self.library_away != self.library_told:
             self.library_told = self.library_away              # (once each time it goes, not at every restart)
             if self.library_away:
-                self.balloon("Sofa can't find your library", "Its drive isn't connected. Sofa runs without it, and what's on "
-                             "it comes back by itself once you connect it. The library: %s" % library_folder(), warning=True)
+                self.balloon("Sofa can't find your library", "All or part of it is somewhere Sofa can't get to: a drive that "
+                             "isn't connected, most likely. Sofa runs without it, and it comes back by itself. "
+                             "Which folder it is: Server, Overview.", warning=True)
         if state == "silent" and before != "silent":
             self.balloon("Sofa isn't answering", "It's still running, but hasn't answered for a few minutes. If it stays "
                          "that way, right-click the Sofa icon: Restart Sofa.", warning=True)

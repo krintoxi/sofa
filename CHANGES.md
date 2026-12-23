@@ -15,11 +15,13 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 - **Nothing is made at an empty mount point.** On Linux, where a drive's folder can stay when the drive is gone, Sofa made a
   second, empty library there, on the system's disk. It notes where the library's folders are (`data/library-folders.json`)
   and tells a drive that's away from a folder that was deleted, which it makes again, as before.
+  A drive that isn't coming back: Server → Storage, Go on without that drive.
 - **Nothing is forgotten meanwhile.** The library's saved lists, seek-bar pictures, hover previews, details of files,
   copies made ahead and the conversion queue are kept however long the drive is away. The Inbox, uploads and downloads
   wait for it, and a recording that ends meanwhile is kept and filed when it's back.
-- **Sofa for Windows says it too.** One notification names the library's folder, and says that Sofa runs without it until its
-  drive is connected.
+- **A recording that can't be moved to the Inbox** (a full disk) is kept and tried again, and Recordings says why.
+- **Sofa for Windows says it too**, in one notification: that Sofa runs without the library, or a part of it, until its drive
+  is connected.
 
 ## 1.5.67 (2026-12-22)
 

@@ -449,6 +449,16 @@ def explain(error):
     return error
 
 
+def _into(folder, dest):
+    """fileops.move for a finished download, also when an earlier try had moved some of its files: the rest go beside them."""
+    if not os.path.isdir(dest):
+        fileops.move(folder, dest)
+        return
+    for name in os.listdir(folder):
+        fileops.move(os.path.join(folder, name), os.path.join(dest, name))
+    shutil.rmtree(folder, ignore_errors=True)
+
+
 def _run_one(job):
     job = dict(job)
     folder = os.path.join(STAGING, str(job["id"]))
@@ -498,22 +508,28 @@ def _run_one(job):
         if job.get("title") and len(videos) == 1:       # (a title it was queued with: the file, its details, its name)
             _own_name(folder, videos[0], job["title"], json.loads(job.get("extra") or "null") or {})
         inbox = os.path.join(config.path("inbox"), "XXX") if job["adult"] else config.path("inbox")
-        while places.blocked(inbox):                    # (the library's drive went meanwhile: what's saved waits for it)
-            if _current.get("cancelled"):
-                raise InterruptedError()
-            loops.moving(within=loops.WORK)
-            time.sleep(AWAY_WAIT)
-        places.make(inbox)
         title = store.q1("SELECT title FROM downloads WHERE id = ?", job["id"])["title"] or "Download %d" % job["id"]
         base = naming.safe_filename(title)[:100] or "Download"
         if job["adult"] and base.lower() in naming.ADULT_CATEGORIES:
             base += " (video)"                          # (a folder named like a category, "Erotic", becomes one)
-        dest = os.path.join(inbox, base)
-        n = 2
-        while os.path.exists(dest):
-            dest = "%s (%d)" % (os.path.join(inbox, base), n)
-            n += 1
-        fileops.move(folder, dest)
+        dest = None
+        while True:                                     # (the library's drive is away, or goes now: what's saved waits)
+            if _current.get("cancelled"):
+                raise InterruptedError()
+            loops.moving(within=loops.WORK)
+            try:
+                places.make(inbox)
+                if dest is None:
+                    dest, n = os.path.join(inbox, base), 2
+                    while os.path.exists(dest):
+                        dest = "%s (%d)" % (os.path.join(inbox, base), n)
+                        n += 1
+                _into(folder, dest)
+                break
+            except OSError:
+                if not places.blocked(inbox):
+                    raise
+                time.sleep(AWAY_WAIT)
         if store.no_logs():                   # no history of what was saved, nor from where
             store.ex("DELETE FROM downloads WHERE id = ?", job["id"])
         else:

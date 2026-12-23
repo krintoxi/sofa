@@ -108,6 +108,7 @@ MADE = ("shows", "movies", "music", "musicvideos", "inbox")      # the main fold
 SEEN = os.path.join(config.DATA_DIR, "library-folders.json")     # where each main folder was when it was last there
 _seen = {"folders": None, "since": None}    # SEEN: {folder: {"mount", "drive"}}, and when the library went away
 _cant = {"why": {}}                         # a main folder that couldn't be made -> why
+_last = {"gone": {}, "status": None}        # what look() found last: for pages, which never wait on a drive that hangs
 
 
 class Away(OSError):
@@ -157,12 +158,20 @@ def _mount_of(path):
 
 def _own_disk(path):
     """Is `path` (or where it would be) on a disk Sofa can't be running without: the system's, or the one with its data?"""
-    def disk(p):
-        try:
-            return os.stat(p).st_dev
-        except OSError:
-            return None
-    return disk(_nearest(path)) in {disk(p) for p in (config.DATA_DIR, os.path.expanduser("~"), os.sep)}
+    return _device(_nearest(path)) in {_device(p) for p in (config.DATA_DIR, os.path.expanduser("~"), os.sep)}
+
+
+def _device(path):
+    try:
+        return os.stat(path).st_dev
+    except OSError:
+        return None
+
+
+def _where(path):
+    """Which drive a main folder is on now."""
+    mount = _mount_of(path)
+    return {"mount": mount, "drive": mount != os.sep and not _own_disk(path)}
 
 
 def _has_files(folder):
@@ -173,13 +182,31 @@ def _has_files(folder):
     return False
 
 
-def _there(key, path):
-    """Is this main folder there, and the real one? A folder that was on a drive and is now an empty one on the system's
-    disk is what was made at the drive's mount point while it was away (an older Sofa did)."""
-    if not os.path.isdir(path):
+def _still_has(folder):
+    """Is most of what Sofa has read in this folder there now (forty of the files asked)? None: it has read nothing there."""
+    inside = os.path.join(folder, "")
+    read = [r["path"] for r in store.q("SELECT path FROM probes WHERE path >= ? AND path < ?", inside, inside + "\U0010ffff")]
+    read = read[::max(1, len(read) // 40)]
+    return sum(os.path.exists(p) for p in read) * 2 > len(read) if read else None
+
+
+def _drive_there(mount, folders):
+    """Main folders ({key: folder}) were on the drive at `mount`: is it there, and theirs? When it can't be told, no:
+    the library then waits (Server → Storage can end that), where a wrong yes would write an empty one over it."""
+    now = {k: _where(p) for k, p in folders.items() if os.path.isdir(p)}
+    on = [k for k, w in now.items() if w["drive"] and w["mount"] == mount]
+    if on:                                         # (one folder of that name can be on any drive put in its place)
+        return "shows" not in folders or "shows" in on or 2 * len(on) >= len(folders)
+    if not now:                                    # the only one on it, and the drive's there: somebody deleted it
+        return len(folders) == 1 and _is_drive(mount) and os.path.isdir(mount)
+    if all(w["drive"] and not _within(mount, w["mount"]) for w in now.values()):
+        return True                                # on another drive now (a link that was changed)
+    # On the disk the drive's mount point is on: what an older Sofa, or a person, put there while it was away; or the
+    # whole library, moved off the drive to the same place. Then what Sofa knows of it is there.
+    if not any(_has_files(folders[k]) for k in now if k != "inbox"):
         return False
-    seen = _known().get(path)
-    return not (seen and seen["drive"] and _own_disk(path) and (key == "inbox" or not _has_files(path)))
+    has = [_still_has(p) for k, p in folders.items() if k != "inbox"]
+    return True in has and False not in has
 
 
 def _never_seen_away(path):
@@ -190,7 +217,9 @@ def _never_seen_away(path):
         # (a Mac's own /Volumes may look like a mount point itself; a container's /mnt can be one)
         if _within(real, top) and (not _within(mount, top) or (mount == os.path.realpath(top) and platform.system() == "Darwin")):
             return True
-    if _within(real, os.path.expanduser("~")) or not _own_disk(real):
+    base = os.path.dirname(real)
+    left = os.path.isdir(base) and not os.listdir(base)          # (an empty folder where it was, as a mount point is)
+    if (_within(real, os.path.expanduser("~")) and not left) or not _own_disk(real):
         return False                               # (in the home folder; or on a drive that's there: a new library)
     prefix = os.path.join(path, "")                # Sofa has read files there: they were on something that's gone
     return store.q1("SELECT 1 FROM probes WHERE substr(path, 1, ?) = ? LIMIT 1", len(prefix), prefix) is not None
@@ -202,36 +231,46 @@ def away(cant=None):
     if config.demo_on():
         return {}                                  # (the public demo's library is read-only and never moves)
     cant = _cant["why"] if cant is None else cant
-    paths = {k: config.path(k) for k in MADE + ("adult",)}
-    seen, there = _known(), {k for k, p in paths.items() if _there(k, p)}
-    here = {seen[paths[k]]["mount"] for k in there if paths[k] in seen}         # drives some of its folders are on
-    beside = {os.path.dirname(paths[k]) for k in there}
-    out = {}
+    paths, seen = {k: config.path(k) for k in MADE + ("adult",)}, _known()
+    drives, out = {}, {}
     for k, p in paths.items():
-        if k in there:
-            continue
-        if p in cant:
-            gone = True
-        elif p in seen:
-            gone = seen[p]["drive"] and seen[p]["mount"] not in here
-        else:
-            gone = k in MADE and os.path.dirname(p) not in beside and _never_seen_away(p)
-        if gone:
+        if p in seen and seen[p]["drive"]:
+            drives.setdefault(seen[p]["mount"], {})[k] = p
+    for mount, folders in drives.items():
+        if not _drive_there(mount, folders):
+            out.update(folders)
+    there = {k for k, p in paths.items() if k not in out and os.path.isdir(p)}
+    beside = {os.path.dirname(paths[k]) for k in there}
+    for k, p in paths.items():
+        if k in out or k in there or os.path.dirname(p) in beside:
+            continue                               # (one that's missing, or can't be made, beside ones that are there)
+        if p in cant or (p not in seen and k in MADE and _never_seen_away(p)):
             out[k] = p
     gone_with = {os.path.dirname(p) for p in out.values()} - beside
     out.update({k: paths[k] for k in MADE if k not in there and os.path.dirname(paths[k]) in gone_with})    # (what was beside them)
     return out
 
 
-def away_status():
+def main_away():
+    """away() without the Adult folder: what the rest of Sofa waits for. (That one alone on a drive that's away: its
+    titles drop out, what's for it waits, and nothing about it is forgotten.)"""
+    return {k: p for k, p in away().items() if k != "adult"}
+
+
+def away_status(gone=None):
     """For the Server page and the log: None, or {"folder", "why" (it couldn't be made; None: its drive isn't
-    connected), "since"}."""
-    gone = away()
-    if not gone:
+    connected), "since"}. The Adult folder isn't named here: these are read by people who may not see it."""
+    gone = away() if gone is None else gone
+    first = next((k for k in MADE if k in gone), None)
+    if not first:
         return None
-    first = next(k for k in MADE + ("adult",) if k in gone)
     folder = os.path.dirname(gone[first]) if first == "shows" else gone[first]
     return {"folder": folder, "why": _cant["why"].get(gone[first]), "since": int(_seen["since"]) if _seen["since"] else None}
+
+
+def last_status():
+    """away_status() as of the last look (a few seconds ago), without touching a drive: for what must answer at once."""
+    return _last["status"]
 
 
 def away_words(st=None):
@@ -255,8 +294,9 @@ def blocked(path):
         return True
     if any(_within(path, config.path(k)) for k in MADE + ("adult",) if k not in gone):
         return False
-    # beside them: Needs Review, Deleted, Converted Originals
-    return any(_within(path, base) and not _within(config.DATA_DIR, base) for base in {os.path.dirname(f) for f in gone.values()})
+    # beside them: Needs Review, Deleted, Converted Originals (not beside one that's there)
+    bases = {os.path.dirname(f) for f in gone.values()} - {os.path.dirname(config.path(k)) for k in MADE if k not in gone}
+    return any(_within(path, base) and not _within(config.DATA_DIR, base) for base in bases)
 
 
 def make(folder):
@@ -279,6 +319,8 @@ def make_main():
             os.makedirs(folder, exist_ok=True)
         except OSError as exc:                     # (the public demo's library is mounted read-only: that's fine)
             cant[folder] = exc.strerror or str(exc)
+    for folder in set(cant) - set(_cant["why"]):
+        print("Couldn't make the library's folder %s: %s" % (folder, cant[folder]), flush=True)
     _cant["why"] = cant
     return away() if cant else gone
 
@@ -287,29 +329,58 @@ def look():
     """Is the main library's drive there? Looked at as Sofa starts serving and every few seconds after. Makes what's
     missing when it is, notes where the folders are, and says it once when the drive goes and when it's back.
     Returns ("away" or "back" when that has just changed, else None; how many seconds it was away)."""
-    gone = make_main()
+    make_main()
     if config.demo_on():
         return None, 0
     main = {k: config.path(k) for k in MADE + ("adult",)}
     known, before, now = {p: r for p, r in _known().items() if p in main.values()}, _seen["since"], time.time()
+    where = {p: _where(p) for p in main.values() if os.path.isdir(p)}
+    gone = away()                                  # (asked after: a drive pulled out just now isn't noted as the system's)
     for k, p in main.items():
-        if k not in gone and os.path.isdir(p):
-            where = {"mount": _mount_of(p), "drive": not _own_disk(p)}
-            if _there(k, p):                       # (asked after: a drive pulled out just now isn't noted as the system's)
-                known[p] = where
+        if k not in gone and p in where:
+            known[p] = where[p]
+        elif k not in gone:
+            known.pop(p, None)                     # (deleted: no drive is waited for)
     _remember(known, (before or now) if gone else None)
+    status = away_status(gone)
+    changed = bool(status) != bool(_last["status"])
+    _last.update(gone=gone, status=status)
     first = not _looked
     _looked[:] = [True]
-    if gone and (first or not before):
-        words = away_words()
+    if status and (first or changed):
+        words = away_words(status)
         print("%s Sofa runs without it; its titles come back by themselves when it does." % words, flush=True)
         store.log("error", "%s Its titles come back by themselves when it does; nothing about them is forgotten." % words)
         return "away", 0
-    if before and not gone:
-        print("The library's drive is back.", flush=True)
-        store.log("library", "The library's drive is back (%s)" % main_base())
-        return "back", max(0, now - before)
+    if set(gone) == {"adult"} and (first or not before):
+        store.log_private("error", "The Adult section's drive went away. Its titles come back by themselves when it does.", {"folder": gone["adult"]})
+        return "away", 0
+    if (before and not gone) or (changed and not status):
+        if changed or first:
+            print("The library's drive is back.", flush=True)
+            store.log("library", "The library's drive is back (%s)" % main_base())
+        return "back", max(0, now - (before or now))
     return None, 0
+
+
+def start_here():
+    """Someone says the main library's drive isn't coming back (or that what's in its place now is the library): Sofa
+    uses the folders as they are, and makes the ones that aren't there."""
+    gone = away()
+    known = {p: r for p, r in _known().items() if p not in gone.values()}
+    for k, p in gone.items():
+        if k in MADE:
+            try:
+                os.makedirs(p, exist_ok=True)
+            except OSError as exc:
+                raise ValueError("Sofa can't make %s (%s)." % (p, exc.strerror or exc))
+            known[p] = _where(p)
+    _cant["why"] = {}
+    _remember(known, None)
+    if gone:
+        store.log("settings", "The library starts again at %s, without the drive it was on" % main_base())
+    _last.update(gone={}, status=None)
+    look()
 
 
 _looked = []                                       # (has this Sofa looked yet: a start says it again)
@@ -588,16 +659,17 @@ def permission_help():
 def status(library):
     """Every place with its space and what's on it, for Server → Storage."""
     counts = library.place_counts() if hasattr(library, "place_counts") else {}
-    gone = away_status()
+    gone, st = _last["gone"], last_status() or {}
     try:
-        if gone:
-            raise Away(away_words(gone))           # (the disk with its empty mount point isn't the library's)
+        if "shows" in gone:
+            raise Away(away_words(st))             # (the disk with its empty mount point isn't the library's)
         du = shutil.disk_usage(main_base())
         main_space = {"total": du.total, "free": du.free}
     except OSError:
         main_space = {}
-    out = [dict({"id": "", "name": "This computer", "path": main_base(), "connected": not gone, "main": True,
-                 "why": (gone or {}).get("why"), "counts": counts.get("", {})}, **main_space)]
+    out = [dict({"id": "", "name": "This computer", "path": main_base(), "connected": "shows" not in gone, "main": True,
+                 "why": st.get("why"), "counts": counts.get("", {}),
+                 "gone": [] if "shows" in gone else [gone[k] for k in MADE if k in gone]}, **main_space)]
     for p in extra():
         d = {"id": p["id"], "name": p["name"], "path": p["path"], "connected": connected(p), "counts": counts.get(p["id"], {}),
              "usb": bool(p.get("drive"))}
@@ -639,8 +711,8 @@ def move(folder, key, to_pid, title, private=False):
         raise ValueError("Sofa uses that drive as it is: it doesn't move things on or off it.")
     if dest_place and not connected(dest_place):
         raise ValueError("%s isn't plugged in." % dest_place["name"])
-    if not dest_place and away():
-        raise ValueError(away_words())
+    if not dest_place and blocked(section(key)):
+        raise ValueError(away_words() or "That folder's drive isn't connected.")
     if (src_place or {}).get("id") == (dest_place or {}).get("id"):
         raise ValueError("It's already there.")
     src_root = section(key, src_place)

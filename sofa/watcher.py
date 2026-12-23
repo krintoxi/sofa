@@ -30,6 +30,7 @@ def look():
     change, seconds = places.look()
     if change == "back":
         upkeep.came_back(seconds)
+        ahead.came_back(seconds)
         for failed in (trickplay._failed, previews._failed, LIBRARY._art_failed):
             failed.clear()                        # (what couldn't be read as the drive went)
         optimize._wake.set()

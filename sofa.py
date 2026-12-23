@@ -213,7 +213,7 @@ def main(argv):
         return 0
     cmd, rest = argv[0], argv[1:]
     config.load()
-    if cmd in ("scan", "inbox") and places.make_main():
+    if cmd in ("scan", "inbox") and places.make_main() and places.main_away():
         print(places.away_words())                # (what these do needs the library; the rest goes on without it)
         return 1
 

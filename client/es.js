@@ -63,6 +63,9 @@
     "The library's drive isn't connected": "El disco de la biblioteca no está conectado",
     "The shows and movies on it come back by themselves when it is. Nothing you've watched is forgotten.":
       "Sus series y películas vuelven solas cuando se conecte. No se olvida nada de lo que has visto.",
+    "Sofa can't get to the library's folder": "Sofa no puede abrir la carpeta de la biblioteca",
+    "The shows and movies in it come back by themselves when it can. Nothing you've watched is forgotten.":
+      "Sus series y películas vuelven solas cuando pueda. No se olvida nada de lo que has visto.",
     "It just started. Your shows and movies appear here in a moment, by themselves.": "Acaba de empezar. Tus series y películas aparecerán aquí en un momento, solas.",
     "Nothing shared yet": "Aún no hay nada compartido", "Nothing to watch yet": "Aún no hay nada que ver",
     "Open the Server page": "Abrir la página del servidor",

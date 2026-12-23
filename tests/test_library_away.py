@@ -88,15 +88,19 @@ class OnADrive(unittest.TestCase):
 
     def forget(self):
         """As a Sofa that has just been installed: nothing noted about where the library is."""
-        places._seen.update(folders=None, since=None)
-        places._cant["why"], places._looked[:] = {}, []
+        self.new_process()
         if os.path.exists(places.SEEN):
             os.remove(places.SEEN)
 
+    def new_process(self):
+        places._seen.update(folders=None, since=None)
+        places._last.update(gone={}, status=None)
+        places._cant["why"], places._looked[:] = {}, []
+        organizer._for_adult.clear()
+
     def start_again(self):
         """What a new start of Sofa knows: what's on the disk, nothing in memory."""
-        places._seen.update(folders=None, since=None)
-        places._cant["why"], places._looked[:] = {}, []
+        self.new_process()
         LIB.generated, LIB.from_saved, LIB.signature, LIB.whole = 0, False, None, True
         LIB.shows, LIB.movies, LIB.items = [], [], {}
 
@@ -406,6 +410,7 @@ class NothingForgotten(OnADrive):
         dvr._finish(dvr.get(rid), {"parts": [part], "restarts": 1})
         row = next(r for r in dvr.listing()["recordings"] if r["id"] == rid)
         self.assertEqual((row["state"], row["waiting"]), ("done", True))
+        self.assertNotIn(rid, dvr._held)                 # (nothing went wrong: it waits)
         dvr.take_over()                                  # (Sofa starts again meanwhile)
         dvr._deliver_kept()
         self.assertEqual(self.left_there(), [])
@@ -417,6 +422,133 @@ class NothingForgotten(OnADrive):
         self.assertTrue(os.path.getsize(os.path.join(self.base, "Inbox", row["inbox"])))
         self.assertIn("broke off", row["why"])
         self.assertFalse(os.path.exists(os.path.join(dvr.folder(), "%d.ts" % rid)))
+
+    def recorded(self, title, start=1000):
+        """A recording that has ended, with its part on this computer's disk."""
+        rid = dvr._insert({"id": "c1", "name": "One"}, start, start + 1000, title)
+        os.makedirs(dvr.folder(), exist_ok=True)
+        part = os.path.join(dvr.folder(), "%d-1.ts" % rid)
+        with open(part, "wb") as f:
+            f.write(b"%d " % rid * 1000)
+        self.addCleanup(lambda: [os.remove(os.path.join(dvr.folder(), n)) for n in os.listdir(dvr.folder()) if n.startswith("%d" % rid)])
+        return rid, {"parts": [part], "restarts": 0}
+
+    def recordings(self):
+        dvr._table()
+        dvr._held.clear()
+        dvr._leave.clear()
+        for table in ("recordings", "recording_rules"):
+            store.ex("DELETE FROM " + table)
+            self.addCleanup(store.ex, "DELETE FROM " + table)
+        self.addCleanup(dvr._held.clear)
+        self.addCleanup(dvr._leave.clear)
+
+    def in_the_inbox(self):
+        return sorted(n for n in os.listdir(os.path.join(self.base, "Inbox")) if n.endswith(".ts"))
+
+    def test_a_recording_that_cant_be_moved_doesnt_stop_the_others(self):
+        self.recordings()
+        now = int(time.time())
+        full, p = self.recorded("Too Big")
+        due = dvr._insert({"id": "c1", "name": "One"}, now - 10, now + 1000, "Due Now")
+        moves = []
+
+        def move(src, _dest):
+            moves.append(src)
+            raise OSError(28, "No space left on device")
+        with mock.patch.object(dvr.fileops, "move", move), mock.patch.object(dvr, "plan"), mock.patch.object(dvr, "expand"), \
+                mock.patch.object(dvr, "_stop_when_full"), mock.patch.object(dvr, "_begin") as begin:
+            dvr._finish(dvr.get(full), p)
+            for i in range(3):
+                dvr.tick(now + i)
+            self.assertEqual([c.args[0]["id"] for c in begin.call_args_list], [due] * 3)
+            self.assertEqual(len(moves), 1)              # gigabytes aren't copied again every fifteen seconds
+            row = next(r for r in dvr.listing()["recordings"] if r["id"] == full)
+            self.assertEqual((row["held"], row.get("waiting")), ("No space left on device", None))
+            dvr.tick(now + 100)
+            self.assertEqual((len(moves), dvr._held[full]["wait"]), (2, 120))
+        self.assertEqual(len(self.activity("can't be moved")), 1)
+        with mock.patch.object(dvr, "_begin"):
+            dvr._deliver_kept(now + 9999)                # room again
+        self.assertEqual((len(self.in_the_inbox()), dvr._held), (1, {}))
+
+    def test_what_was_kept_goes_one_at_a_time_after_whats_due(self):
+        self.recordings()
+        now = int(time.time())
+        self.unplug()
+        places.look()
+        for n in range(3):
+            rid, p = self.recorded("Kept %d" % n, 1000 + n)
+            dvr._finish(dvr.get(rid), p)
+        dvr._insert({"id": "c1", "name": "One"}, now - 10, now + 1000, "Due Now")
+        self.plug_in()
+        places.look()
+        with mock.patch.object(dvr, "plan"), mock.patch.object(dvr, "expand"), mock.patch.object(dvr, "_stop_when_full"), \
+                mock.patch.object(dvr, "_begin", side_effect=lambda *_a: self.assertEqual(len(self.in_the_inbox()), n)):
+            for n in range(3):
+                dvr.tick(now)
+        self.assertEqual(len(self.in_the_inbox()), 3)
+
+    def test_a_copy_that_cant_be_removed_here_isnt_delivered_twice(self):
+        self.recordings()
+        rid, p = self.recorded("Held Open")
+        other, p2 = self.recorded("Held Open", 2000)     # (another showing with the same name and length)
+        with mock.patch.object(dvr.fileops.os, "rename", side_effect=OSError(18, "Cross-device link")), \
+                mock.patch.object(dvr.fileops.os, "unlink", side_effect=PermissionError(13, "in use")), \
+                mock.patch.object(dvr.os, "remove", side_effect=PermissionError(13, "in use")):
+            dvr._finish(dvr.get(rid), p)
+            dvr._deliver_kept()
+            self.assertEqual(len(self.in_the_inbox()), 1)
+        self.assertTrue(dvr._leave)
+        dvr._leave.clear()                               # Sofa starts again
+        dvr.take_over()
+        for joined in list(dvr._leave):
+            dvr._left(joined)
+        self.assertFalse(os.path.exists(os.path.join(dvr.folder(), "%d.ts" % rid)))
+        with mock.patch.object(dvr, "_again_that_day", lambda _r: False):
+            dvr._finish(dvr.get(other), p2)
+        self.assertEqual(len(self.in_the_inbox()), 2)
+
+    def test_a_long_name_fits_on_the_disk(self):
+        self.recordings()
+        rid, p = self.recorded("東京" * 90)
+        store.ex("UPDATE recordings SET season = 3, episode = 7, sub = ? WHERE id = ?", "物語" * 90, rid)
+        dvr._finish(dvr.get(rid), p)
+        name, = self.in_the_inbox()
+        self.assertLess(len((dvr.fileops._partial(name)).encode()), 255)
+        self.assertIn("S03E07", name)
+
+    def test_copies_made_ahead_stay_as_the_drive_goes_and_as_it_comes_back(self):
+        ahead._table()
+        store.ex("DELETE FROM ahead")
+        self.addCleanup(store.ex, "DELETE FROM ahead")
+        episodes = [i for i in LIB.items.values() if "Severance" in i["path"]]
+        self.assertEqual(len(episodes), 2)
+        now = int(time.time())
+        for i, state in zip(episodes, ("ready", "queued")):
+            st = os.stat(i["path"])
+            store.ex("INSERT INTO ahead (item, path, size, mtime, height, state, added, used, finished) VALUES (?,?,?,?,720,?,?,?,?)",
+                     i["id"], i["path"], st.st_size, int(st.st_mtime), state, now, now, now)
+        with mock.patch.object(ahead, "watched", lambda _i: False), mock.patch.object(ahead, "make") as make:
+            def both():
+                ahead.sweep(LIB)
+                ahead.run_once(LIB)
+                self.assertEqual(store.q1("SELECT COUNT(*) AS n FROM ahead WHERE state IN ('ready', 'queued')")["n"], 2)
+            self.unplug()
+            both()                                       # gone, and the library not read again yet
+            places.look()
+            LIB.scan("away")
+            both()
+            make.assert_not_called()
+            self.plug_in()
+            ahead.sweep(LIB)                             # back, and not read again yet
+            self.assertEqual(store.q1("SELECT COUNT(*) AS n FROM ahead")["n"], 2)
+        store.ex("UPDATE ahead SET used = ?, finished = ?", now - 20 * 86400, now - 20 * 86400)
+        with mock.patch.object(places, "look", lambda: ("back", 18 * 86400)):
+            watcher.look()
+        LIB.scan("back")
+        ahead.sweep(LIB)
+        self.assertEqual(store.q1("SELECT COUNT(*) AS n FROM ahead WHERE state = 'ready'")["n"], 1)
 
     def test_a_series_that_keeps_its_last_few_doesnt_let_go_of_what_it_cant_reach(self):
         dvr._table()
@@ -451,6 +583,243 @@ class NothingForgotten(OnADrive):
             fetch._loop()
         fetch._current.clear()
         self.assertEqual(waits, [True])
+
+    def test_a_download_the_drive_goes_during_is_kept(self):
+        fetch._table()
+        store.ex("DELETE FROM downloads")
+        self.addCleanup(store.ex, "DELETE FROM downloads")
+        jid = store.ex("INSERT INTO downloads (url, title, state, adult, added) VALUES ('https://example.com/v', 'Two Parts', 'queued', 0, 1)").lastrowid
+        real, moved = fetch.fileops.move, []
+
+        def saves(cmd, **_k):
+            for n in ("a.mp4", "b.mp4"):
+                with open(os.path.join(fetch.STAGING, str(jid), n), "wb") as f:
+                    f.write(b"video")
+            return mock.Mock(stdout=[], wait=lambda: 0)
+
+        def move(src, dest):
+            moved.append(src)
+            if len(moved) == 1:                          # one file is there, and the drive goes
+                os.makedirs(dest)
+                real(os.path.join(src, "a.mp4"), os.path.join(dest, "a.mp4"))
+                self.unplug()
+                raise OSError(5, "Input/output error")
+            return real(src, dest)
+
+        def sleep(_s):
+            self.assertEqual(self.left_there(), [])
+            self.plug_in()
+        with mock.patch.object(fetch, "_command", lambda *_a: []), mock.patch.object(fetch.subprocess, "Popen", saves), \
+                mock.patch.object(fetch, "_own_name"), mock.patch.object(fetch.fileops, "move", move), \
+                mock.patch.object(fetch.fileops, "has_room", lambda *_a: True), mock.patch.object(fetch, "time", Clock(sleep)):
+            fetch._run_one(dict(store.q1("SELECT * FROM downloads WHERE id = ?", jid)))
+        self.assertEqual(store.q1("SELECT state FROM downloads WHERE id = ?", jid)["state"], "done")
+        there = [sorted(files) for d, _s, files in os.walk(os.path.join(self.base, "Inbox")) if files]
+        self.assertEqual(there, [["a.mp4", "b.mp4"]])
+        self.assertFalse(os.path.exists(os.path.join(fetch.STAGING, str(jid))))
+
+
+class WhichDrive(OnADrive):
+    """Whether the library's drive is there, asked of disks as the computer has them: each folder here that's "mounted"
+    is a disk of its own. What's judged there is noted, made and saved over; what isn't, waits."""
+
+    def setUp(self):
+        super().setUp()
+        mock.patch.stopall()
+        self.mounts = {self.drive: 7}                    # {mount point: which disk}
+        self.home = os.path.join(self.mnt, "home")
+        os.makedirs(self.home)
+        for name, fake in (("_is_drive", lambda p: p == os.sep or p in self.mounts), ("_device", self.device)):
+            mock.patch.object(places, name, fake).start()
+        mock.patch.dict(os.environ, {"HOME": self.home, "USERPROFILE": self.home}).start()
+        mock.patch("builtins.print").start()
+
+    def device(self, path):
+        real = os.path.realpath(path)
+        on = [m for m in self.mounts if places._within(real, m)]
+        return self.mounts[max(on, key=len)] if on else 1
+
+    def read(self, *paths):
+        for p in paths:
+            video(p)
+            store.ex("INSERT OR REPLACE INTO probes (path, size, mtime, info) VALUES (?,1,1,'{}')", p)
+
+    def film(self, name, base=None):
+        return os.path.join(base or self.base, "Movies", name, name + ".mp4")
+
+    def library(self):
+        self.assertEqual(places.look(), (None, 0))
+        self.read(self.film("Ronin (1998)"), self.film("Alien (1979)"), self.film("Heat (1995)"),
+                  os.path.join(self.base, "Shows", "Severance", "Season 1", "Severance S01E01.mp4"))
+        self.assertEqual(places.look(), (None, 0))
+        self.noted = dict(places._known())
+        self.assertEqual({(r["mount"], r["drive"]) for r in self.noted.values()}, {(self.drive, True)})
+
+    def looks(self, *away):
+        """What's away, at this look, the next ones and after a start; and what's noted of it stays."""
+        for again in range(3):
+            places.look()
+            self.assertEqual(set(places.away()), set(away))
+            if again == 1:
+                self.new_process()
+        for k in away:
+            self.assertEqual(places._known()[config.path(k)], self.noted[config.path(k)])
+
+    def test_the_computers_own_disk_and_a_drive_are_told_apart(self):
+        self.library()
+        self.assertFalse(places._own_disk(self.base))
+        self.assertTrue(places._own_disk(self.home))
+        os.makedirs(os.path.join(self.home, "Music"))
+        config.update({"music": os.path.join(self.home, "Music")})
+        places.look()
+        self.assertFalse(places._known()[config.path("music")]["drive"])
+        self.drop()
+        self.assertTrue(places._own_disk(self.base))     # (where it would be: the empty mount point)
+        self.looks("shows", "movies", "musicvideos", "inbox")
+        self.assertEqual(self.left_there(), [])
+
+    def drop(self):
+        super().unplug()
+        self.mounts.pop(self.drive)
+
+    def test_a_library_moved_to_the_computers_own_disk(self):
+        self.library()
+        self.mounts.clear()                              # everything's at the same place, without the drive
+        self.looks()
+        self.assertFalse(places._known()[config.path("inbox")]["drive"])
+        self.assertFalse(places.blocked(config.path("inbox")))
+
+    def test_a_library_half_moved_waits(self):
+        self.library()
+        self.mounts.clear()
+        shutil.rmtree(os.path.join(self.base, "Movies"))
+        os.makedirs(os.path.join(self.base, "Movies"))
+        self.looks("shows", "movies", "music", "musicvideos", "inbox")
+        self.read(self.film("Ronin (1998)"), self.film("Alien (1979)"))      # (most of them: the rest was let go)
+        self.looks()
+
+    def test_a_film_left_at_the_mount_point(self):
+        self.library()
+        self.drop()
+        store.ex("DELETE FROM probes WHERE path LIKE '%Severance%'")
+        self.read(self.film("Stray (2001)"), self.film("Ronin (1998)"))      # (and one the library has too)
+        before = self.left_there()
+        self.looks("shows", "movies", "music", "musicvideos", "inbox")
+        self.assertEqual(self.left_there(), before)
+        self.assertEqual(self.activity("drive is back"), [])
+
+    def test_a_drive_inside_another_drive(self):
+        inner = os.path.join(self.base, "Movies")
+        self.mounts[inner] = 8
+        self.assertEqual(places.look(), (None, 0))
+        self.read(self.film("Ronin (1998)"))
+        places.look()
+        self.noted = dict(places._known())
+        self.assertEqual(self.noted[inner], {"mount": inner, "drive": True})
+        self.mounts.pop(inner)
+        shutil.rmtree(inner)
+        os.makedirs(inner)
+        self.looks("movies")
+        with self.assertRaises(places.Away):
+            places.make(os.path.join(inner, "New (2026)"))
+        self.assertFalse(places.blocked(os.path.join(self.base, "Needs Review")))     # (beside the ones that are there)
+        st = places.status(LIB)["places"][0]
+        self.assertEqual((st["connected"], st["gone"]), (True, [inner]))
+
+    def test_a_folder_on_a_drive_of_its_own(self):
+        other = os.path.join(self.mnt, "SECOND")
+        self.mounts[other] = 9
+        for key, name, made in (("music", "Music", True), ("inbox", "Inbox", True), ("adult", "Adult", False)):
+            with self.subTest(key):
+                os.makedirs(os.path.join(other, name))
+                self.mounts[other] = 9
+                config.update({key: os.path.join(other, name)})
+                places.look()
+                self.noted = dict(places._known())
+                shutil.rmtree(os.path.join(other, name))         # deleted, the drive's there
+                self.looks()
+                self.assertEqual(os.path.isdir(os.path.join(other, name)), made)
+                os.makedirs(os.path.join(other, name), exist_ok=True)
+                places.look()
+                self.noted = dict(places._known())
+                self.mounts.pop(other)                           # and its drive unplugged
+                shutil.rmtree(os.path.join(other, name))
+                self.looks(key)
+                self.assertFalse(os.path.isdir(os.path.join(other, name)))
+                config.update({key: os.path.join(self.base, KEYS[key])})
+
+    def test_another_drive_in_its_place(self):
+        self.library()
+        self.drop()
+        self.mounts[self.drive] = 11
+        os.makedirs(os.path.join(self.base, "Music"))
+        self.looks("shows", "movies", "music", "musicvideos", "inbox")
+        self.assertEqual(sorted(os.listdir(self.base)), ["Music"])
+
+    def test_going_on_without_the_drive(self):
+        self.library()
+        self.drop()
+        self.looks("shows", "movies", "music", "musicvideos", "inbox")
+        self.assertFalse(places.status(LIB)["places"][0]["connected"])
+        places.start_here()
+        self.assertEqual(sorted(os.listdir(self.base)), sorted(KEYS[k] for k in places.MADE))
+        self.looks()
+        self.assertIsNone(places.last_status())
+        self.assertEqual(self.activity("drive is back"), [])
+
+    def test_a_first_start_with_its_mount_point_in_the_home_folder(self):
+        base = os.path.join(self.home, "media")
+        os.makedirs(base)
+        config.update({k: os.path.join(base, v) for k, v in KEYS.items()})
+        config.update({"drive_folders": [os.path.join(self.mnt, "none")]})
+        store.ex("INSERT OR REPLACE INTO probes (path, size, mtime, info) VALUES (?,1,1,'{}')", self.film("Ronin (1998)", base))
+        places.look()
+        self.assertEqual((set(places.away()), os.listdir(base)), (set(places.MADE), []))
+
+    def test_only_the_adult_folders_drive(self):
+        """The rest goes on: filing, and nobody else is told. What's for it waits, and nothing about it is let go."""
+        self.library()
+        other = os.path.join(self.mnt, "SECOND")
+        self.mounts[other] = 9
+        os.makedirs(os.path.join(other, "Adult"))
+        config.update({"adult": os.path.join(other, "Adult")})
+        places.look()
+        self.noted = dict(places._known())
+        shutil.rmtree(os.path.join(other, "Adult"))
+        self.mounts.pop(other)
+        self.looks("adult")
+        self.assertEqual((places.last_status(), self.activity("isn't connected"), places.main_away()), (None, [], {}))
+        self.assertTrue(self.activity("Adult section's drive"))
+        self.assertEqual(self.activity(other), [])       # (no folder of it where every admin reads)
+        film, private = os.path.join(self.base, "Inbox", "Casino (1995).mp4"), os.path.join(self.base, "Inbox", "XXX", "Something.mp4")
+        video(film)
+        video(private)
+        with mock.patch.object(organizer, "_still_arriving", lambda _p: False), mock.patch.object(organizer, "SETTLE_SECONDS", -1), \
+                mock.patch.object(organizer, "_handle", wraps=organizer._handle) as handle:
+            self.assertEqual([organizer.process_inbox() for _ in range(3)], [0, 1, 0])
+        self.assertEqual([c.args[0] for c in handle.call_args_list], [film])
+        self.assertTrue(os.path.exists(private))
+        LIB.scan("without it")
+        self.assertFalse(LIB.whole)
+        self.drop()                                      # now the library's own drive goes too, and comes back
+        self.assertEqual(places.look()[0], "away")
+        self.assertEqual(len(self.activity("isn't connected")), 1)
+        shutil.rmtree(self.drive)
+        shutil.move(self.mnt + "-away", self.drive)
+        self.mounts[self.drive] = 7
+        self.assertEqual(places.look()[0], "back")
+
+    def test_pages_dont_wait_on_a_drive_that_hangs(self):
+        self.library()
+        self.drop()
+        places.look()
+
+        def hangs(*_a):
+            raise AssertionError("a page looked at the drive")
+        with mock.patch.object(places, "away", hangs):
+            self.assertEqual(places.last_status()["folder"], self.base)
+            self.assertTrue(Starting.healthz(self)["library_away"])
+            self.assertFalse(places.status(LIB)["places"][0]["connected"])
 
 
 if __name__ == "__main__":

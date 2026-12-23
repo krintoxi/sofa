@@ -138,7 +138,7 @@ def build(admin_name, include_private=False):
         add("%s = %s" % (k, json.dumps(v)))
 
     section("Folders")
-    if places.away():
+    if places.away_status():
         add(places.away_words())
     for key in ("inbox", "shows", "movies", "adult", "music", "musicvideos", "review", "originals"):
         add(_folder(key, config.path(key)))

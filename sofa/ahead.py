@@ -377,15 +377,16 @@ def _read(library):
     return bool(getattr(library, "generated", 1)) and getattr(library, "from_saved", False) is not True
 
 
-def _gone(row, item, now):
+def _gone(row, item, now, whole=True):
     """This row's episode has left: it isn't in the library while its file is still there, or the original changed.
-    A file that can't be reached at all (a USB drive asleep or unplugged) isn't taken for gone, for two weeks."""
+    A file that can't be reached at all (a USB drive asleep or unplugged) isn't taken for gone, for two weeks.
+    `whole`: the library was last read with its main drive there (back a moment ago, its episodes aren't in it yet)."""
+    if places.blocked(row["path"]):
+        return False                                 # (the drive it's on isn't there: kept, however long)
     if item:
         return not _fresh(row, item)
     if os.path.exists(row["path"]):
-        return True
-    if places.blocked(row["path"]):
-        return False                                 # (the drive it's on isn't there: kept, however long)
+        return whole
     return now - max(row["used"] or 0, row["finished"] or 0, row["added"] or 0) > UNUSED_DAYS * 86400
 
 
@@ -413,7 +414,7 @@ def sweep(library, now=None):
             continue
         item = library.item(row["item"]) if hasattr(library, "item") else library.items.get(row["item"])
         stale = row["state"] == "ready" and not places.blocked(row["path"]) and now - max(row["used"] or 0, row["finished"] or 0) > UNUSED_DAYS * 86400
-        if _gone(row, item, now) or watched(row["item"]) or stale:
+        if _gone(row, item, now, getattr(library, "whole", True)) or watched(row["item"]) or stale:
             _drop(row["item"])
             gone += row["state"] == "ready"
     known = {os.path.basename(file_of(r["item"])) for r in store.q("SELECT item FROM ahead WHERE state = 'ready'")}
@@ -434,6 +435,16 @@ def _label(item):
     return item.get("title") or os.path.basename(item["path"])
 
 
+def came_back(seconds):
+    """The main library's drive was away this long: its copies couldn't be played meanwhile, so the time doesn't count."""
+    _table()
+    now = int(time.time())
+    for row in store.q("SELECT item, path, used, finished FROM ahead WHERE state = 'ready'"):
+        if places.place_of(row["path"]) is None:
+            store.ex("UPDATE ahead SET used = ? WHERE item = ?",
+                     min(now, int(max(row["used"] or 0, row["finished"] or 0) + seconds)), row["item"])
+
+
 def run_once(library, busy=None):
     """The next copy that has room, made now. Returns the item id made (or that failed), or None."""
     _table()
@@ -441,10 +452,10 @@ def run_once(library, busy=None):
         return None
     for row in store.q("SELECT * FROM ahead WHERE state = 'queued' ORDER BY added, rowid"):
         item = library.item(row["item"]) if hasattr(library, "item") else library.items.get(row["item"])
-        if _gone(row, item, time.time()) or watched(row["item"]):
+        if _gone(row, item, time.time(), getattr(library, "whole", True)) or watched(row["item"]):
             _drop(row["item"])
             continue
-        if not item:                                 # (its drive is away: later)
+        if not item or places.blocked(row["path"]):  # (its drive is away: later)
             continue
         info = media.probe(item["path"]) or {}
         if not room_for(_estimate(info, row["height"])):
@@ -458,6 +469,9 @@ def run_once(library, busy=None):
             if label:
                 store.log("convert", "A copy of %s is ready for TVs that can't play it as it is" % label)
         except Exception as exc:
+            if places.blocked(row["path"]):          # its drive went meanwhile: again when it's back
+                store.ex("UPDATE ahead SET state = 'queued', started = NULL WHERE item = ?", row["item"])
+                return None
             store.ex("UPDATE ahead SET state = 'failed', finished = ?, error = ? WHERE item = ?", int(time.time()), str(exc)[:200], row["item"])
             if _label(item):
                 store.log("error", "Couldn't make a copy of %s for the TV: %s" % (_label(item), exc))

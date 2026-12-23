@@ -480,35 +480,29 @@ class TheIconsMenu(unittest.TestCase):
     def test_a_library_on_a_drive_that_isnt_there_is_named(self):
         """Sofa runs without it (sofa/places.py): said once each time it goes, not at every restart meanwhile."""
         self.app.start_server()
-        with mock.patch.object(winapp, "library_folder", lambda: "E:\\Media"):
-            self.answers()
-            self.assertEqual(self.said, [])
-            self.app.library_away = self.app.welcome = True
-            self.app.network = None
+        self.answers()
+        self.assertEqual(self.said, [])
+        self.app.library_away = self.app.welcome = True
+        self.app.network = None
+        self.app.tick()
+        self.assertEqual(self.said, [])                                              # (after the welcome, not over it)
+        self.app.welcome = False
+        for _ in range(3):
             self.app.tick()
-            self.assertEqual(self.said, [])                                              # (after the welcome, not over it)
-            self.app.welcome = False
-            for _ in range(3):
-                self.app.tick()
-            self.app.start_server()                                                      # (Restart, with it still away)
+        self.app.start_server()                                                      # (Restart, with it still away)
+        self.app.tick()
+        self.answers()
+        self.assertEqual([title for title, _text in self.said], ["Sofa can't find your library"])
+        self.assertIn("Sofa runs without it", self.said[0][1])
+        for away in (False, True):                                                   # back, and gone again
+            self.app.library_away = away
             self.app.tick()
-            self.answers()
-            self.assertEqual([title for title, _text in self.said], ["Sofa can't find your library"])
-            self.assertIn("E:\\Media", self.said[0][1])
-            self.assertIn("Sofa runs without it", self.said[0][1])
-            for away in (False, True):                                                   # back, and gone again
-                self.app.library_away = away
-                self.app.tick()
         self.assertEqual(len(self.said), 2)
 
     def test_a_sofa_that_keeps_stopping_isnt_blamed_on_the_drive(self):
         self.app.keeper.state, self.app.keeper.stops, self.app.library_away = "failing", [1, 2, 3, 4, 5], True
         self.app.tick()
         self.assertEqual([title for title, _text in self.said], ["Sofa keeps stopping"])
-
-    def test_the_librarys_folder(self):
-        with mock.patch.object(winapp, "settings", lambda: {"shows": os.path.join(os.sep, "Media", "Shows")}):
-            self.assertEqual(winapp.library_folder(), os.path.abspath(os.path.join(os.sep, "Media")))
 
     def test_an_inbox_on_a_drive_that_isnt_there(self):
         self.fail = True
