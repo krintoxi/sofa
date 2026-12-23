@@ -3138,7 +3138,9 @@ const F = new L3.Model(B.flat), g = new L3.Mesh(4); g.at(2, 0, 0); F.into(g, { t
         models = json.loads(re.search(r"\nconst MODELS = (\{.*?\});\s*/\* maker: end \*/", page, re.S).group(1))
         with open(os.path.join(os.path.dirname(os.path.dirname(BOX)), "tools", "blender", "wyrd_creatures.json"), encoding="utf-8") as f:
             made = json.load(f)
-        self.assertEqual({k for k, m in models.items() if m.get("v") == 2}, set(made))
+        with open(os.path.join(os.path.dirname(os.path.dirname(BOX)), "tools", "blender", "wyrd_people.json"), encoding="utf-8") as f:
+            parts = json.load(f)
+        self.assertEqual({k for k, m in models.items() if m.get("v") == 2}, set(made) | set(parts))
         want = ["idle0", "idle1", "walk0", "walk1", "walk2", "walk3", "wind", "strike", "hurt", "dead"]
         out = self.node(r"""
 for (const k in B) { const M = new L3.Model(B[k]), m = new L3.Mesh(8), f = new L3.Mesh(8); m.at(0, 0, 0); M.into(m, {}); f.at(0, 0, 0); M.into(f, { fine: true }); let far = 0, low = 9; for (const s of M.names) { const P = M.shapes[s]; for (let i = 0; i < P.length; i += 3) { far = Math.max(far, Math.hypot(P[i], P[i + 2])); if (s === "idle0") low = Math.min(low, P[i + 1]); } } let odd = 0; for (let i = 0; i < f.n * 5; i++) if (i % 5 < 3 && !isFinite(f.f[i])) odd++; out[k] = { names: M.names, tris: m.n / 3, fine: f.n / 3, far, low, odd }; }

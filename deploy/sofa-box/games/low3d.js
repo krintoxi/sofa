@@ -484,7 +484,7 @@ varying vec3 vCol; varying vec4 vFog;
 void main() {
   vec3 p = aPos;
 #ifdef DEEP
-  vP = aPos; vOwn = aNor.w; vN = vec4(aNor.xyz, (1.0 - aNor.w) * step(0.986, aCol.a));   // (w: does it have relief? not grass, nor a light of its own)
+  vP = aPos; vOwn = aNor.w; vN = vec4(aNor.xyz, (1.0 - aNor.w) * step(0.986, aCol.a) * (1.0 + step(0.99, aCol.a) * step(aCol.a, 0.9945)));   // (w: does it have relief? 0 not: grass, or a light of its own; 1 the ground's; 2 dressed stone's, Mesh.STONE)
 #endif
 #ifdef WIND
   float give = (1.0 - aCol.a) * step(aCol.a, 0.986) * uWind.y;   // (a vertex's alpha: 252/255 and over stand still, less gives way: Mesh.sway, Mesh.LAID)
@@ -522,10 +522,11 @@ void main() {
   vec3 n = normalize(vN.xyz), e_ = normalize(uEye - vP);
   if (vN.w > 0.5) {
     vec3 w = abs(n); w = w * w * w * w; w /= w.x + w.y + w.z; vec3 q = vP * uDeep.x;
-    vec4 a = texture2D(uTop, q.xz), b = texture2D(uSide, q.xy), d = texture2D(uSide, q.zy), wide = texture2D(uTop, q.xz * 0.137 + 0.31);
+    float st = step(1.5, vN.w);
+    vec4 a = mix(texture2D(uTop, q.xz), texture2D(uSide, q.xz * 1.7 + 0.2), st), b = texture2D(uSide, q.xy), d = texture2D(uSide, q.zy), wide = texture2D(uTop, q.xz * 0.137 + 0.31);
     vec4 m = a * w.y + b * w.z + d * w.x; vec2 ta = a.rg - 0.5, tb = b.rg - 0.5, td = d.rg - 0.5;
     float near = 1.0 - 0.75 * vFog.a;                 // (far off, the relief is let go: it would only shimmer)
-    vec3 bump = vec3(ta.x, 0.0, ta.y) * w.y + vec3(tb.x, tb.y, 0.0) * w.z + vec3(0.0, td.y, td.x) * w.x, n2 = normalize(n - bump * uDeep.y * near);
+    vec3 bump = vec3(ta.x, 0.0, ta.y) * w.y + vec3(tb.x, tb.y, 0.0) * w.z + vec3(0.0, td.y, td.x) * w.x, n2 = normalize(n - bump * uDeep.y * near * (1.0 - 0.45 * st));
     vec3 l0 = lightOn(n), own = c / max(l0, vec3(0.16));
     c *= clamp(lightOn(n2) / max(l0, vec3(0.05)), 0.35, 2.2);
     c *= 1.0 + ((m.a - 0.5) * 1.3 + (wide.a - 0.5) * 0.9) * uDeep.z; c *= mix(1.0, 0.62 + 0.62 * m.b, near * min(1.0, uDeep.y));   // (stained; and dark in the cracks)
@@ -583,7 +584,6 @@ void main() {
 }`;
 // (and a pixel at a time, on the deep look: round where the body is round, a lamp's light on the side that faces it)
 const MOVE_FS = `
-precision mediump float;
 uniform float uCap; varying vec3 vCol; varying vec4 vFog; varying float vRim;
 void main() {
   vec3 n = normalize(vN.xyz), e = normalize(uEye - vP), h = normalize(uSun + e); float rim = clamp(1.0 - dot(n, e), 0.0, 1.0), s = pow(max(dot(n, h), 0.0), 20.0);
@@ -1703,9 +1703,9 @@ Mesh.prototype.sway = function (y0, y1, k) {
   return this;
 };
 // A still mesh's vertex alpha, all it means: 255 stands still; 254 is its own light (Mesh.light turns it into glow);
-// 253 is kept for later; 252 (Mesh.LAID) is a shadow laid on the ground (Kit.cast), and stands still; 251 and less
+// 253 (Mesh.STONE) is dressed stone in a deep picture (GL.deep: paving on grass has stone's relief, not the grass's); 252 (Mesh.LAID) is a shadow laid on the ground (Kit.cast), and stands still; 251 and less
 // give way to the wind, the less the more (Mesh.sway). The wind's shader moves nothing at 252 and over.
-Mesh.LAID = 252;
+Mesh.LAID = 252; Mesh.STONE = 253;
 // Every face of this mesh lit as if it faced one way (up, by default): for grass and leaves, whose blades face every
 // way and would be lit bright and black by turns. Before its light is worked out.
 Mesh.prototype.facing = function (nx, ny, nz) {
@@ -2482,10 +2482,11 @@ const Kit = {
       else { const c = cell(C_, u, v, 1), peb = c[2] > 0.66 ? 1 - Math.min(1, c[0] / (0.18 + c[2] * 0.2)) : 0, d = Math.sqrt(Math.max(0, peb)); h = 0.3 + fbm(8, u0, v0, 5) * 0.42 + d * 0.26; s = 0.4 + (fbm(5, u0, v0, 4) - 0.5) * 0.8 + d * 0.16; }
       H[i] = h; S[i] = s;
     }
-    const K = n / 34, b8 = v => v < 0 ? 0 : v > 255 ? 255 : v | 0; let lo = 9, hi = -9, sm = 0; for (let i = 0; i < H.length; i++) { if (H[i] < lo) lo = H[i]; if (H[i] > hi) hi = H[i]; sm += S[i]; } sm /= S.length;
+    let hm = 0; for (let i = 0; i < H.length; i++) hm += H[i]; hm /= H.length;   // (every kind as light as the next, on the whole: its middle height is drawn at 0.6)
+    const K = n / 34, b8 = v => v < 0 ? 0 : v > 255 ? 255 : v | 0; let lo = 9, hi = -9, sm = 0; for (let i = 0; i < H.length; i++) { if (H[i] < lo) lo = H[i]; if (H[i] > hi) hi = H[i]; sm += S[i]; } sm /= S.length; const lift = Math.log(0.6) / Math.log(Math.max(0.05, Math.min(0.95, (hm - lo) / (hi - lo))));
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
       const i = y * n + x, o = i * 4, gx = H[y * n + (x + 1) % n] - H[y * n + (x + n - 1) % n], gy = H[(y + 1) % n * n + x] - H[(y + n - 1) % n * n + x];
-      px[o] = b8(128 + gx * K * 127 * 0.5); px[o + 1] = b8(128 + gy * K * 127 * 0.5); px[o + 2] = b8((H[i] - lo) / (hi - lo) * 255); px[o + 3] = b8((S[i] - sm + 0.5) * 255);
+      px[o] = b8(128 + gx * K * 127 * 0.5); px[o + 1] = b8(128 + gy * K * 127 * 0.5); px[o + 2] = b8(Math.pow((H[i] - lo) / (hi - lo), lift) * 255); px[o + 3] = b8((S[i] - sm + 0.5) * 255);
     }
     return px;
   },

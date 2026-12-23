@@ -1,0 +1,16 @@
+{
+  "btrunk": {"src": "btrunk.json"},
+  "bskirt": {"src": "bskirt.json"},
+  "barm": {"src": "barm.json"},
+  "bfore": {"src": "bfore.json"},
+  "bthigh": {"src": "bthigh.json"},
+  "bshin": {"src": "bshin.json"},
+  "bfoot": {"src": "bfoot.json"},
+  "sribs": {"src": "sribs.json"},
+  "spelvis": {"src": "spelvis.json"},
+  "sskull": {"src": "sskull.json"},
+  "supper": {"src": "supper.json"},
+  "slower": {"src": "slower.json"},
+  "sthigh": {"src": "sthigh.json"},
+  "sshin": {"src": "sshin.json"}
+}
