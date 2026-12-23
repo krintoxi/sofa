@@ -4,8 +4,9 @@
 // Windows and Linux.
 import PackageDescription
 
-// On Windows and Linux the shared core, its tests and the command line (edgeflash, which reads only so far) are built:
-// the disk side and the window there are still to come (see README, "On Windows and Linux").
+// On Windows and Linux the shared core, its tests and the command line (edgeflash) are built. On Linux it lists and
+// writes disks (ImagerLinux, CLinuxDisk); on Windows it only reads so far, and there is no window on either yet (see
+// README, "On Windows and Linux").
 #if os(macOS)
 let targets: [Target] = [
     // Spawns /usr/libexec/authopen and receives the disk's file descriptor from it (C: SCM_RIGHTS needs the CMSG macros).
@@ -30,10 +31,21 @@ let targets: [Target] = [
 ]
 let products: [Product] = [.executable(name: "EdgeFlash", targets: ["EdgeFlash"])]
 #else
-let targets: [Target] = [
+#if os(Linux)
+let system: [Target] = [
+    // Opening a disk alone and past the cache, unmounting, ejecting: ioctls Swift doesn't see.
+    .target(name: "CLinuxDisk"),
+    .target(name: "ImagerLinux", dependencies: ["ImagerKit", "CLinuxDisk"]),
+]
+let commandNeeds: [Target.Dependency] = ["ImagerKit", "ImagerLinux"]
+#else
+let system: [Target] = []
+let commandNeeds: [Target.Dependency] = ["ImagerKit"]
+#endif
+let targets: [Target] = system + [
     .target(name: "ImagerKit"),
-    // The command line: what EdgeFlash is on Windows and Linux so far (it reads only; see README).
-    .executableTarget(name: "edgeflash", dependencies: ["ImagerKit"], path: "Sources/CommandLine"),
+    // The command line: what EdgeFlash is on Windows and Linux so far.
+    .executableTarget(name: "edgeflash", dependencies: commandNeeds, path: "Sources/CommandLine"),
     .testTarget(name: "ImagerKitTests", dependencies: ["ImagerKit"], resources: [.copy("Fixtures")]),
 ]
 let products: [Product] = [.library(name: "ImagerKit", targets: ["ImagerKit"]),

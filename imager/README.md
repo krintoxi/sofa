@@ -13,12 +13,11 @@ universal imager: **other Linux systems** from their projects' own sites ([below
 **EdgeFlash was called Sofa Box Imager until 0.6.0.** Same app, new name, because it writes much more than Sofa Box
 cards now ([what kept the old name, and why](#the-name)).
 
-**Where it stands (version 0.7.0, 2026-12-11):**
+**Where it stands (version 0.8.0, 2026-12-22):**
 
-- The app is macOS only, 13 or newer, Apple silicon and Intel. On Windows and Linux there is a program, `edgeflash`,
-  that so far only reads (what our systems are, our list, what an image file is, the other systems' newest releases):
-  it's built and tried on GitHub's machines, and not published yet. Writing disks there comes next
-  (see [On Windows and Linux](#on-windows-and-linux)).
+- The app is macOS only, 13 or newer, Apple silicon and Intel. **On Linux** there is a program, `edgeflash`, that lists
+  the sticks and cards it may write and writes them, tried in a virtual PC only. **On Windows** the same program so far
+  only reads. Neither is published yet (see [On Windows and Linux](#on-windows-and-linux)).
 - **One real USB stick so far, and it worked.** On 2026-11-15 the owner wrote Microsoft's Windows 11 ISO to a 62 GB
   USB stick with it, on a Mac with an Intel Core i5-2400S on macOS 13.7.8 (the password prompt, the write, the
   read-back and the eject all on real hardware), and installed Windows from that stick on a laptop: "it worked, tested
@@ -385,16 +384,17 @@ from anywhere the list says, because it's checked against the list's SHA-256.
 
 ## What's tested, and where
 
-`swift test` runs 178 tests on a Mac; seven more run only when asked. None writes a disk it didn't attach itself: the
+`swift test` runs 214 tests on a Mac; nine more run only when asked. None writes a disk it didn't attach itself: the
 tests that write attach a RAM disk, check with DiskArbitration that the device they got is a disk image of
 exactly the size they asked for, and only then touch it. On Linux and on Windows `swift test` runs the shared core's tests
-(`ImagerKitTests`, 138), all but three: the check that makes the test disks afresh with macOS's own tools (it needs
-macOS, and runs on the Macs), and the speed test and the disks' maker, which run only when asked.
+(`ImagerKitTests`), all but the check that makes the test disks afresh with macOS's own tools (it needs macOS, and runs
+on the Macs) and the three that run only when asked: the speed test, the disks' maker and the long run. The rules for a
+Linux disk are tested on Linux and the Mac.
 
 | What | Tests | How |
 |---|---|---|
 | Which disks may be written | `ImagerKitTests/DiskPolicyTests` (22) | Made-up disks. This Mac's internal SSD, APFS container and a RAM disk are copied from what macOS really said; the card readers are written from Apple's documented values. Every combination of inside / removable / ejectable / card / image / APFS is checked against the rule. |
-| On a DVD | `ImagerKitTests/BurningTests` (2), `ImagerMacTests/BurnTests` (6) | Which burner and disc can take it (no disc, a CD, a disc that isn't blank, too small); hdiutil's progress lines; DiscRecording's own dictionaries for a drive, with and without a disc; the whole `BurnJob` with a stand-in for hdiutil: downloaded, checked, burned with exactly `burn FILE -device PATH -noaddpmap -nooptimizeimage -verifyburn -eject -puppetstrings`, a second burn not downloading again; a download that isn't the list's is never burned; no burner, no disc, and a failed burn each say so; an ISO from this Mac burned where it is with the same arguments (no download, no copy), and refused when it changed since it was chosen, is gone, or is bigger than the disc. |
+| On a DVD | `ImagerKitTests/BurningTests` (2), `ImagerMacTests/BurnTests` (8) | Which burner and disc can take it (no disc, a CD, a disc that isn't blank, too small); hdiutil's progress lines; DiscRecording's own dictionaries for a drive, with and without a disc; the whole `BurnJob` with a stand-in for hdiutil: downloaded, checked, burned with exactly `burn FILE -device PATH -noaddpmap -nooptimizeimage -verifyburn -eject -puppetstrings`, a second burn not downloading again; a download that isn't the list's is never burned; no burner, no disc, and a failed burn each say so; an ISO from this Mac burned where it is with the same arguments (no download, no copy), and refused when it changed since it was chosen, is gone, or is bigger than the disc. |
 | Our systems, EdgeVenture OS, test builds | `ImagerKitTests/OurSystemsTests` (10) | Each system has its own name and one line, and the table covers every Sofa Box OS choice and both EdgeVenture OS chips. A test build is told by its name's end, in any case, and nothing else is (`TEST.img`, `contest.img`, an `.iso`). Made-up disks with an EdgeVenture OS image's shape: read for each chip, the version from the name; a name and a disk that disagree, another Linux's GPT, an MBR disk, noise and a disk cut short are each refused; a test build's name refuses a perfectly good disk before it's read; a packed one (made by the real `xz`, `scripts/edgeventure-os-fixture.py`) read through our unpacker. GUIDs as a disk keeps them, and a table that points past what was read gives nothing. In a list: only its own tags, a test build left out of every list, and Sofa Box OS's choices never showing it. |
 | The list | `ImagerKitTests/CardListTests` (12) | A list made by `tools/sofa-box-imager-list.py`'s own `build()` and `check()` (1.1.54's sizes and SHA-256 are the real card's, the other versions invented); the list as it was first published on 2026-11-10; and one opening with a stable version, followed by two "(testing)" ones; one with a PC's images, read for a Pi and for a PC; one with a DVD's `.iso`, read for a DVD only. |
 | Unpacking | `ImagerKitTests/XZDecoderTests` (15) | Each test on each unpacker: ours everywhere, and Apple's on the Mac. Files made by `xz -T0 -6` as the box's card is: one stream of 9 blocks, and two streams with zero padding between. Files made by `xz` 5.8.4 with each of its options (`scripts/xz-fixtures.py`): CRC32, CRC64, SHA-256 and no check; `lc=1,lp=3,pb=4`; a 4 KiB dictionary; ten blocks; `-9e`; chunks stored as they are, with and without a dictionary reset; streams with different checks back to back. Damage, a short file, bad padding and trailing junk are all caught; an x86 filter is named and refused; a bit flipped 1,286 ways (643 places, two bits each, across four files) never gives other bytes without an error; CRC32's and CRC64's check values. |
@@ -405,7 +405,7 @@ macOS, and runs on the Macs), and the speed test and the disks' maker, which run
 | Writing and checking | `ImagerKitTests/CardWriterTests` (14) | A plain file as the disk. Only whole-sector writes at megabyte offsets; the first megabyte last; nothing past the card but the disk's last megabyte; a wrong download, a card that reads back wrong, Stop and a card that never answers each leave the first megabyte blank. Our unpacker's pieces (up to 2 MiB) written in one call or in odd sizes give the same card. |
 | Saying where a read-back went wrong | `ImagerKitTests/ReadBackTests` (11) | Stand-in disks: a bit flipped in the first megabyte (written last), in a middle one and in the zero padding after the image's end is each found in its own megabyte, with or without a SHA-256 to check against; a fake card that drops what goes past its real end is named from that point on; one that wraps around is named with how much it really holds, and megabytes of zeros (written more than once) never suggest a wrap; nothing coming back is said as such; a stick that goes away after a difference still says where, and one that goes away before any is a read error as before; the words for each; any one changed word changes a megabyte's mark. Every failure leaves the disk blank. |
 | The reports, on every system | `ImagerKitTests/ReportsTests` (6) | `--versions` from a list file for a Pi and a PC, and a list that isn't there; EdgeVenture OS with and without a list; `--inspect` on a packed EdgeVenture OS image, a test build (refused, said straight after its size), noise and a missing file; the command line read the same everywhere (`--list`, `--for`, the environment, `~`); the version is `VERSION`'s; every core error has words. |
-| Downloading | `ImagerKitTests/DownloadTests` (9) | A web server inside the test: a whole download, carrying on after a drop, a server that ignores or mangles the range, the wrong size, giving up, and download-to-checked-card in one go. |
+| Downloading | `ImagerKitTests/DownloadTests` (10) | A web server inside the test: a whole download, carrying on after a drop, a server that ignores or mangles the range, the wrong size, giving up, and download-to-checked-card in one go. |
 | Finding disks | `ImagerMacTests/DiskListTests` (7) | The Mac running the tests: its startup disk is found and refused; a RAM disk is seen as a disk image and refused; the volumes on a disk are found, unmounted, and refused a mount while a write is on; `authopen` with no one to type a password opens nothing. |
 | The whole write | `ImagerMacTests/WriteJobTests` (8), `RealEdgeVentureOSTests` (1, when asked) | An EdgeVenture OS image from a file, through the app's own job onto a bigger RAM disk: what's on the disk is the file. A test build is never written, as an EdgeVenture OS image, as an image of the owner's own or from a list: each job stops before anything is unmounted and the disk keeps its volume. A file that changed since it was chosen writes nothing. When asked (`SOFA_IMAGER_EDGEVENTURE_OS_IMAGE=<the .img>`, and `SOFA_IMAGER_EDGEVENTURE_OS_SHA256` for its known sum): a real image written to a plain file attached as a disk 1 GB bigger, then compared byte for byte by a reader apart from the writer. And as before: The app's own `WriteJob` on a RAM disk with a volume on it: unmount, open the raw device, write, read back, eject. Two things differ from the app: the RAM disk is opened directly (it belongs to the user, so no password), and the policy is told to accept that one RAM disk. Also: a disk that changed since it was confirmed, a disk that turns out to be another once open, and the real policy refusing the RAM disk before anything is unmounted. |
 | The password hand-over | `ImagerMacTests/AuthOpenTests` (6) | A stand-in for `authopen` (`Tests/FakeAuthOpen`) that takes its arguments and sends back an open file as `authopen` does: the 32-byte authorization arrives whole, the file opens for reading and writing, a helper that fails after opening isn't trusted, and the helper inherits nothing of the app's but its three standard streams. |
@@ -415,6 +415,8 @@ macOS, and runs on the Macs), and the speed test and the disks' maker, which run
 | What a file is | `ImagerKitTests/ImageInspectorTests` (6) | An ISO with an isohybrid MBR or a GPT, one without (a DVD's only), MBR and GPT disk images and a bare boot sector, noise, packed `.img.xz` (its unpacked size from the xz index), Windows. |
 | The Linux list | `ImagerKitTests/CatalogTests` (5) | Each project's own files as they read on 2026-11-14, cut down: SHA256SUMS in its three shapes, Ubuntu's meta-release-lts, a folder listing, Fedora's releases.json (a beta is never chosen), Raspberry Pi's list. Every entry turns into the right address, size and SHA-256, every address asked for is https, and answers that don't add up are refused. A pattern matches a whole file name or nothing, on Linux as on the Mac. |
 | Images written whole | `ImagerKitTests/RawPlanTests` (4) | An ISO written whole and checked against its SHA-256; an image with none must read back as what was streamed; an ISO that isn't the one listed never gets its first megabyte; a layout streams as it reads. |
+| Disks on Linux | `ImagerKitTests/LinuxDisksTests` (6), `LinuxWriteJobTests` (9) | Made-up `/sys`, `/proc` and `/run` folders, as a real Linux writes them: a stick and a card are offered, and everything else is refused with its reason, the system's own stick among them (a live system, btrfs by its own number, swap, LUKS and LVM). The write with a stand-in for the system: the inner mount goes first; a disk that changed since it was shown, or that isn't the one that opened, gets not a byte; stopped before and during. |
+| A long run | `ImagerKitTests/LongRunTests` (2, when asked) | `SOFA_IMAGER_LONG_RUN=30 swift test --filter LongRunTests`: thirty writes of 256 MB on a stand-in disk that keeps nothing, and 300 downloads. Memory read before and after may not grow by 8 MB. On 2026-12-22: under 20 MB held while writing, nothing added by the writes, about 6 KB by each download. |
 | A real stick | `ImagerMacTests/RealStickTests` (1, when asked) | `SOFA_IMAGER_STICK_OUT=<file>` and one of `SOFA_IMAGER_WINDOWS_ISO=<iso>` (with `SOFA_IMAGER_WIN11_SKIP_CHECKS=1`, `SOFA_IMAGER_WIN11_ACCOUNT=<name>`), `SOFA_IMAGER_SYSTEM=<debian, ubuntu…>` or `SOFA_IMAGER_OWN_IMAGE=<file>`. Writes a stick through the raw device with the app's own `WriteJob` and leaves the image behind, to start in a virtual PC. |
 | The test disks | `ImagerKitTests/DiskFixtureTests` (3, one when asked) | Every committed disk puts back to the SHA-256 macOS's tools gave it, and a folder with one file changed can't pass for it. On the Mac, Windows 11 and 7 ISOs and an `efisys.bin` made afresh with `hdiutil` and `newfs_msdos` read exactly as the committed ones do, so they can't drift from what macOS makes. And the maker itself (`scripts/disk-fixtures.sh`). |
 | A real card | `ImagerMacTests/RealCardTests` (2, when asked) | `SOFA_IMAGER_REAL_LIST=<list> swift test --filter RealCardTests`. Downloads the newest card from GitHub and writes it to a disk image through the raw device with `WriteJob` (about 1.4 GB down, 6 GB of disk for a few minutes), and checks that a download dropped on purpose carries on through GitHub's redirect. |
@@ -592,9 +594,8 @@ the Mac. Asked how (2026-11-15), the owner chose:
 - **An unsigned beta first on Windows** (SmartScreen asks: More info, then Run anyway), signing once the owner has a
   certificate.
 
-**Where it stands (0.7.0): a program, `edgeflash`, runs the reading commands on Windows and Linux.** The reports
-that were inside the Mac app are part of the shared core now (`Reports` in `Sources/ImagerKit/Reports.swift`), and
-`edgeflash` (`Sources/CommandLine`) is a small program built from it:
+**Where it stands (0.8.0): `edgeflash` lists disks and writes them on Linux; on Windows it only reads.** It's a small
+program (`Sources/CommandLine`) built from the shared core:
 
 ```
 edgeflash --ours                    our systems, and what each is written to
@@ -604,7 +605,51 @@ edgeflash --systems                 the other Linux systems' newest releases, fr
 edgeflash --version, --help
 ```
 
-It opens no disk and writes nothing; `--disks` and `--write` say they aren't in this version. GitHub builds it on
+and on Linux:
+
+```
+edgeflash --disks                   the USB sticks and SD cards it would write, and why not the others
+sudo edgeflash --write WHAT --to /dev/sdX
+```
+
+`WHAT` is a file (an `.img`, an `.img.xz`, a Linux or Windows ISO) or something fetched as it's written: `sofa-box`
+(`--for pc` for a PC, `sofa-box:1.1.107` for one version), or a system from the Linux list by its short name
+(`debian`, `ubuntu`…; `--help` has them). It shows the disk and what's on it and asks for the disk's name to be typed;
+`--yes` doesn't ask, for scripts. `--windows11-skip-checks` and `--windows11-account NAME` are the app's two Windows 11
+switches. It ends with 0 when the disk was written and read back right, 1 when not, 2 when it didn't understand the
+line (a word it doesn't know stops it, instead of being passed over), 130 when stopped.
+
+**Which disks it may write on Linux** (`LinuxDiskPolicy`, in `Sources/ImagerKit/LinuxDisks.swift`): a removable disk on
+USB, or an SD card in a card slot, that isn't in use. Read from the kernel's own files (`/sys/block`,
+`/proc/self/mountinfo`, `/proc/swaps`), never from a name alone, and what the kernel doesn't say counts against the disk.
+Refused, each with its reason: a disk inside the computer, eMMC, a hard drive or SSD on USB (it doesn't say it's
+removable), anything over 520 GB, read-only, one with a volume mounted anywhere but `/media`, `/run/media` or `/mnt`
+(so the stick a live system runs from), swap, a disk LVM, LUKS or RAID is built on, and the disk that holds the image.
+
+**How it writes there.** The facts are read again right before, and the disk must be the one shown (the kernel's own
+count of disks, `diskseq`, tells a swapped stick with the same name). Its volumes are unmounted, never by force. It's
+opened alone (`O_EXCL`: the kernel refuses a disk in use, and nobody can mount it while it's written) and past the cache
+(`O_DIRECT`), so the read-back comes from the disk and not from memory. The rest is the Mac's own engine: the first
+megabyte last, every byte read back, left blank when it fails or is stopped. Then it's ejected; a card slot that can't
+eject is said so. It needs root, by `sudo`; it installs nothing and leaves no file behind.
+
+**Tried on Linux so far: a virtual PC only** (Ubuntu 24.04 on Arm in QEMU, 2026-12-23, with the program GitHub built).
+`scripts/try-linux-write.sh`, run inside it, ends "30 right, 0 wrong": what's listed and refused, a whole write to a USB
+stick and to a card in an SD slot, the volumes unmounted first, nobody able to mount the stick meanwhile, the eject, Ctrl-C
+half-way, and nothing left behind. Debian's installer was also downloaded and written there. The script stops unless the
+machine is QEMU's and the disks are too. The machine wants a stick and a USB hard drive:
+
+```
+-device qemu-xhci,id=xhci
+-drive if=none,id=stick,file=stick.img,format=raw -device usb-storage,bus=xhci.0,drive=stick,removable=on,serial=GOOD1
+-drive if=none,id=fixed,file=fixed.img,format=raw -device usb-storage,bus=xhci.0,drive=fixed,removable=off,serial=FIXED1
+-device sdhci-pci -drive if=none,id=card,file=card.img,format=raw -device sd-card,drive=card
+```
+
+(8 GB for the stick, a power of two for the card.) No real stick or card has been written on Linux, nor a Windows stick
+made there, and Intel Linux has run only the tests and the reading commands.
+
+GitHub builds it on
 every change for Linux (Intel and Arm, in the Swift project's image, with Swift's own libraries linked into the
 program, `--static-swift-stdlib`; from the system it needs only glibc, libstdc++ and curl, which Foundation downloads
 with: on Ubuntu and Debian the `libcurl4t64` package) and Windows (Intel and Arm, with the Swift runtime's DLLs put beside it), and then

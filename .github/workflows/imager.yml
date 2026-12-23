@@ -1,7 +1,7 @@
 name: EdgeFlash
 
 # Builds EdgeFlash (imager/; formerly Sofa Box Imager) and runs its tests on GitHub's Macs, and runs the shared core's tests (ImagerKit) on
-# Linux and on Windows, where it also builds the edgeflash program (it reads only, so far), tries it on a machine without
+# Linux and on Windows, where it also builds the edgeflash program (on Windows it reads only, so far), tries it on a machine without
 # Swift and keeps it as an artifact: it is not published anywhere yet. Unsigned: no certificate or key is used here. imager/README.md ("Signing") says what a signed, notarised build
 # needs, and "On Windows and Linux" where the other systems stand.
 
@@ -112,7 +112,12 @@ jobs:
           ./edgeflash --ours
           ./edgeflash --versions
           ./edgeflash --versions --for pc
-          ./edgeflash --disks && exit 1 || echo "--disks says it isn't here yet, as it should"
+          ./edgeflash --disks
+          echo "And it won't write what isn't a stick or a card:"
+          fails() { "$@" && { echo "::error::that should have been refused"; exit 1; } || echo "refused, as it should be"; }
+          fails ./edgeflash --write debian --to /dev/null --yes
+          fails ./edgeflash --write debian --to /dev/sda1 --yes
+          fails ./edgeflash --write debian --yes --too /dev/sdb
 
   windows:
     # The shared core and its tests on GitHub's Windows machines, on Intel and Arm, with the Swift project's own

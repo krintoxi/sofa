@@ -125,6 +125,36 @@ final class BurnTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("cache/sofa-box-os-9.9.9-pc-dvd.iso").path))
     }
 
+    private func cached() -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: dir.appendingPathComponent("cache").path)) ?? []).sorted()
+    }
+
+    func testAStoppedOrWrongDownloadLeavesNoFile() throws {
+        let d = try disc()
+        let j = job(d, burner: ready, hdiutil: try fakeHdiutil(), sources: Counter())
+        XCTAssertThrowsError(try j.run { if case .downloading = $0 { j.cancel() } }) { XCTAssertEqual($0 as? BurnError, .cancelled) }
+        XCTAssertEqual(cached(), [])
+        let wrong = try disc(sha: String(repeating: "00", count: 32))
+        XCTAssertThrowsError(try job(wrong, burner: ready, hdiutil: try fakeHdiutil(), sources: Counter()).run { _ in })
+        XCTAssertEqual(cached(), [])
+    }
+
+    func testTheCacheIsTidied() throws {
+        let cache = dir.appendingPathComponent("cache")
+        try FileManager.default.createDirectory(at: cache.appendingPathComponent("folder.iso"), withIntermediateDirectories: true)
+        let day: TimeInterval = 24 * 3600
+        for (name, days) in [("old.iso", 8.0), ("new.iso", 6.0), ("half.iso.part", 0.0), ("notes.txt", 400.0)] {
+            let f = cache.appendingPathComponent(name)
+            try Data("x".utf8).write(to: f)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -days * day)], ofItemAtPath: f.path)
+        }
+        BurnJob.tidy(cache)
+        XCTAssertEqual(cached(), ["folder.iso", "new.iso", "notes.txt"], "a week for a disc's file, and nothing that isn't ours")
+        BurnJob.tidy(cache, keeping: "new.iso", olderThan: 0)
+        XCTAssertEqual(cached(), ["folder.iso", "new.iso", "notes.txt"])
+        BurnJob.tidy(dir.appendingPathComponent("not there"))
+    }
+
     func testNoBurnerNoDiscOrAFailedBurnSaySo() throws {
         let d = try disc()
         XCTAssertThrowsError(try job(d, burner: nil, hdiutil: try fakeHdiutil(), sources: Counter()).run { _ in }) { e in
