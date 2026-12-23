@@ -84,6 +84,67 @@ final class WindowTests: XCTestCase {
         XCTAssertTrue(SofaFonts.loaded)
     }
 
+    /// Words are 4.5:1 or more against every colour they're drawn on, and what rings a control 3:1 against what's round it.
+    func testEverythingCanBeSeen() {
+        typealias C = (red: Double, green: Double, blue: Double)
+        func light(_ c: C) -> Double {
+            func f(_ v: Double) -> Double { v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+            return 0.2126 * f(c.red) + 0.7152 * f(c.green) + 0.0722 * f(c.blue)
+        }
+        func contrast(_ a: C, _ b: C) -> Double {
+            let (hi, lo) = (max(light(a), light(b)), min(light(a), light(b)))
+            return (hi + 0.05) / (lo + 0.05)
+        }
+        func over(_ a: C, _ b: C, _ o: Double) -> C {
+            (a.red * o + b.red * (1 - o), a.green * o + b.green * (1 - o), a.blue * o + b.blue * (1 - o))
+        }
+        let ink = SofaTheme.rgb(SofaTheme.ink), slate = SofaTheme.rgb(SofaTheme.slate), slate2 = SofaTheme.rgb(SofaTheme.slate2)
+        let slate3 = SofaTheme.rgb(SofaTheme.slate3), amber = SofaTheme.rgb(SofaTheme.amber), mist = SofaTheme.rgb(SofaTheme.mist)
+        // The room's two glows, where they're strongest.
+        let rooms = [ink, over(amber, ink, 0.16), over(slate3, ink, 0.55)]
+        for (name, words, grounds) in [("mist", SofaTheme.mist, rooms + [slate, slate2]), ("soft", SofaTheme.soft, rooms + [slate, slate2, slate3]),
+                                       ("paper", SofaTheme.paper, rooms + [slate, slate2, slate3]), ("alert", SofaTheme.alert, rooms + [slate]),
+                                       ("amber", SofaTheme.amber, rooms + [slate, slate2, slate3]), ("green", SofaTheme.green, [slate]),
+                                       ("amberInk", SofaTheme.amberInk, [amber, SofaTheme.rgb(SofaTheme.amberHi)]), ("ink", SofaTheme.ink, [SofaTheme.rgb(SofaTheme.alert)])] {
+            for g in grounds { XCTAssertGreaterThanOrEqual(contrast(SofaTheme.rgb(words), g), 4.5, "\(name) on \(g)") }
+        }
+        for room in rooms {
+            for fill in [slate2, over(SofaTheme.rgb(SofaTheme.paper), room, 0.12)] {
+                XCTAssertGreaterThanOrEqual(contrast(over(mist, fill, SofaTheme.controlLineOpacity), room), 3, "a control's outline on \(room)")
+            }
+        }
+        XCTAssertGreaterThanOrEqual(contrast(mist, slate), 3, "a disk's empty circle")
+    }
+
+    func testWhatVoiceOverSays() {
+        XCTAssertEqual(SofaProgress.spoken(0.424), "42%")
+        XCTAssertEqual(SofaProgress.spoken(1.2), "100%")
+        XCTAssertEqual(SofaProgress.spoken(nil), "in progress")
+        XCTAssertNil(ContentView.spoken(.choosing))
+        XCTAssertNil(ContentView.spoken(.running("Writing", 0.3)), "not each step on the way")
+        XCTAssertEqual(ContentView.spoken(.done(card: "Debian", disk: "SanDisk Ultra")), "Done. Debian is on SanDisk Ultra, read back and checked.")
+        XCTAssertEqual(ContentView.spoken(.failed("The card differs.")), "The card differs.")
+    }
+
+    /// More disks than the window holds: they scroll, and the window asks for no more height than it has.
+    func testManyDisksDontPushTheWindowApart() {
+        let m = windowsModel()
+        m.skipHardwareChecks = true
+        m.useLocalAccount = true
+        let host = NSHostingView(rootView: ContentView().environmentObject(m))
+        let few = host.fittingSize.height
+        m.offered = Self.manySticks
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(host.fittingSize.height, few, accuracy: 1)
+        XCTAssertLessThanOrEqual(few, 700)
+    }
+
+    static let manySticks: [DiskDescription] = (7...12).map { n in
+        var d = stick
+        d.bsdName = "disk\(n)"
+        return d
+    }
+
     func testPartsOfOtherDisksArentListedAsRefused() {
         XCTAssertTrue(ImagerModel.isQuietlySkipped(Self.backup, [.notPhysical, .insideTheMac]))
         XCTAssertFalse(ImagerModel.isQuietlySkipped(Self.backup, [.tooLarge(limit: 1)]))
@@ -295,6 +356,12 @@ final class WindowTests: XCTestCase {
             none.burners = []
             none.burnerID = nil
             try draw(ContentView().environmentObject(none), size, look, out.appendingPathComponent("13-dvd-no-burner.png"))
+            // more disks than fit
+            let many = windowsModel()
+            many.skipHardwareChecks = true
+            many.useLocalAccount = true
+            many.offered = Self.manySticks
+            try draw(ContentView().environmentObject(many), size, look, out.appendingPathComponent("30-many-disks.png"))
             // Linux, Windows, your own image
             try draw(ContentView().environmentObject(linuxModel()), size, look, out.appendingPathComponent("14-linux.png"))
             let w = windowsModel()
