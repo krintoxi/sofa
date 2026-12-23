@@ -18,7 +18,7 @@ import unittest
 
 from tests.test_box_speed import BOX, Page, chrome, free_port
 
-SIZES = {"tv": (960, 540, 2, False), "phone": (667, 375, 2, True)}
+SIZES = {"tv": (960, 540, 2, False), "phone": (667, 375, 2, True), "small": (240, 135, 1, False)}
 BAG = """(() => { const W = window.WY, D = W.D, kinds = ["weapon", "helm", "chest", "gloves", "boots", "ring", "charm"]; D.bag.length = 0;
   for (let i = 0; i < 24; i++) { const s = kinds[i % 7], it = W.makeItem(s, i % 6, 20 + i, i % 5, s === "weapon" ? "blade" : null); D.bag.push(i % 5 === 3 ? W.makeSetPiece(it) || it : it); }
   for (const s of kinds) D.gear[s] = W.makeItem(s, 3, 30, 2, s === "weapon" ? "blade" : null);
@@ -66,12 +66,16 @@ class WyrdMenus(unittest.TestCase):
             time.sleep(0.2)
         self.fail("never: " + what)
 
-    def open(self, size):
+    def open(self, size, full=False):
+        """full: the 3D way on its fuller look, asked for outright. Where there's no graphics card (GitHub's machines) the game draws
+        flat by itself, and has no such bodies; it can still be made to draw them, on a picture small enough for a processor."""
         w, h, scale, touch = SIZES[size]
         self.p.call("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": scale, "mobile": touch})
         self.p.call("Emulation.setTouchEmulationEnabled", {"enabled": touch, "maxTouchPoints": 5 if touch else 1})
-        self.p.call("Page.navigate", {"url": "http://127.0.0.1:%d/games/wyrd/index.html?%s#test" % (self.server.server_port, time.time())})
+        self.p.call("Page.navigate", {"url": "http://127.0.0.1:%d/games/wyrd/index.html?%s#test%s" % (self.server.server_port, time.time(), "&gl&rung=6" if full else "")})
         self.until("!!(window.WY && WY.E.ready && WY.W)")
+        if full:
+            self.assertEqual(self.p.value("[WY.E.mode, WY.E.rung.look, !!WY.E.g3]"), ["gl", 1, True])
         self.p.value("WY.begin()")
         self.until("WY.W.kind === 'town' && !document.querySelector('#view > .screen:not(.hidden)')")
         self.p.value("WY.level(34); 1")
@@ -242,7 +246,7 @@ class WyrdMenus(unittest.TestCase):
         """Every lair's power, on the fuller look, through a move it warns of: drawn back until it lands, then down (or off at a run, for the
         Devourer, whose one blow is a charge); it falls when
         it's beaten; and no error in the graphics all the while."""
-        self.open("tv")
+        self.open("small", full=True)
         for fi in (2, 5, 8, 11, 14, 17):
             out = self.p.value("""(async () => { const W = WY, frame = () => new Promise(r => requestAnimationFrame(r)); W.go(%d); for (let i = 0; i < 600 && !(W.W.fi === %d && W.G && W.G.foes.some(f => f.boss)); i++) await frame();
               const b = W.G.foes.find(f => f.boss), H = W.H, says = () => b.shows ? b.shows.fam : b.moves ? b.moves.fam : null; H.x = b.x; H.z = b.z + 5; W.S.hpMax = H.hp = 1e7; H.inv = 1e9; let back = 0, late = 0, down = 0, seen = "", moves = new Set();
@@ -255,11 +259,11 @@ class WyrdMenus(unittest.TestCase):
     def test_a_power_thats_hit_goes_on_fighting(self):
         """A blow between a power's moves doesn't stop it: it starts move after move, struck all the while; its body keeps the
         warning's time though blows hold it; and a body made for one look isn't kept for the other."""
-        self.open("tv")
+        self.open("small", full=True)
         for fi in (2, 5, 14):
             out = self.p.value("""(async () => { const W = WY, frame = () => new Promise(r => requestAnimationFrame(r)); W.go(%d); for (let i = 0; i < 600 && !(W.W.fi === %d && W.G && W.G.foes.some(f => f.boss)); i++) await frame();
               const b = W.G.foes.find(f => f.boss), H = W.H, begun = []; H.x = b.x; H.z = b.z + 3; W.S.hpMax = H.hp = 1e7; b.hp = b.hpMax = 1e8; W.sim(0.1); let was = b.step, hits = 0, off = 0, mine = null;
-              for (let i = 0; i < 1500; i++) { H.hp = 1e7; if (i %% 24 === 0) { H.x = b.x; H.z = b.z + 2.6; H.act = null; const hp = b.hp; W.startAttack(); } const hp = b.hp; W.sim(1 / 60); if (b.hp < hp) hits++; if (b.step !== was) { was = b.step; begun.push(b.move); mine = W.G.tele.find(t => t.owner === b && t.kind !== "wave" && t.t < 0.03); }
+              for (let i = 0; i < 1500; i++) { H.hp = 1e7; if (i %% 24 === 0) { H.x = b.x; H.z = b.z + 2.6; H.act = null; const hp = b.hp; W.startAttack(); } const hp = b.hp; W.sim(1 / 60); if (b.hp < hp) hits++; if (b.step !== was) { was = b.step; begun.push(b.move); mine = W.G.tele.find(t => t.owner === b && t.kind !== "wave" && !(t.kind === "cone" && t.r < 5) && t.t < 0.03); }   // (not a swipe begun the same moment)
                 const te = b.st === "move" && b.move !== "charge" && b.move !== "dive" && b.blow > 0 && mine; if (te && !te.done) off = Math.max(off, Math.abs(te.t - (b.t + b.lag) - (te.dur - b.blow))); }
               const heavy = b.bodyRef; await frame(); await frame(); const had = !!b.bodyRef, g = W.E.gov, at = g.rung, light = g.ladder.map(r => r.look || 0).lastIndexOf(0), full = g.ladder.map(r => r.look || 0).lastIndexOf(1), look = () => b.bodyRef.style ? !!b.bodyRef.style.fine : b.bodyRef.fine, looks = [];
               g.lock = true; for (const k of [full, light, full]) { g.set(k); for (let i = 0; i < 6; i++) await frame(); looks.push(look()); }
