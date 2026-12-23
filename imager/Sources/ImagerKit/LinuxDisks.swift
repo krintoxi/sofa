@@ -71,7 +71,9 @@ public struct LinuxDisk: Equatable, Sendable {
     public var devicePath: String { "/dev/" + name }
 
     public var displayName: String {
-        let n = DiskPolicy.printable([vendor, model].filter { !$0.isEmpty }.joined(separator: " "))
+        // Many sticks have their maker's name in both.
+        let maker = model.lowercased().hasPrefix(vendor.lowercased()) ? "" : vendor
+        let n = DiskPolicy.printable([maker, model].filter { !$0.isEmpty }.joined(separator: " "))
         return n.isEmpty ? name : n
     }
 

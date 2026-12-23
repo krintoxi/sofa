@@ -67,6 +67,8 @@ final class LinuxDisksTests: XCTestCase {
         let d = try XCTUnwrap(l.disks.first)
         XCTAssertEqual(d.devicePath, "/dev/sdb")
         XCTAssertEqual(d.displayName, "SanDisk Ultra")
+        XCTAssertEqual(LinuxDisk(name: "sdb", path: "", vendor: "SanDisk", model: "SanDisk 3.2Gen1").displayName, "SanDisk 3.2Gen1")
+        XCTAssertEqual(LinuxDisk(name: "sdb", path: "").displayName, "sdb")
         XCTAssertEqual(d.connection, .usb)
         XCTAssertEqual(d.sizeBytes, 62_000_000_000)
         XCTAssertEqual(d.sequence, 9)

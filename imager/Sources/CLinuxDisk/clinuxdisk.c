@@ -11,6 +11,10 @@
 #include <sys/sysmacros.h>
 #include <unistd.h>
 
+#ifndef SCSI_IOCTL_DOORUNLOCK
+#define SCSI_IOCTL_DOORUNLOCK 0x5381                            /* scsi/scsi_ioctl.h */
+#endif
+
 #ifndef BLKGETDISKSEQ
 #define BLKGETDISKSEQ _IOR(0x12, 128, __u64)
 #endif
@@ -46,6 +50,11 @@ int clinuxdisk_unmount(const char *at) {
 }
 
 int clinuxdisk_eject(int fd) {
-    return ioctl(fd, CDROMEJECT, 0) == 0 ? 0 : errno;
+    // Linux locks a removable disk in while it's open for writing, and then refuses to eject it: unlocked first. (A card
+    // slot has no lock, and can't eject either: the second call says so.)
+    ioctl(fd, SCSI_IOCTL_DOORUNLOCK, 0);
+    int r = ioctl(fd, CDROMEJECT, 0);
+    // A disk that says no gives a number above zero, with errno left as it was.
+    return r == 0 ? 0 : r < 0 ? errno : EIO;
 }
 #endif
