@@ -960,7 +960,8 @@ tap when it lifts. `touch.onTap(fn, {mouse: true})` hears a mouse's click as a t
 menus and pointer have a mouse of their own). Low2D passes them on in the picture's pixels: `tap(x, y, G)` and `swipe(dx, dy, x, y, G)`
 in `game({...})`, and `G.press(b)` presses a button for the fixed steps' `take()`. Rune Tactics: a tile in reach
 tapped is walked to, a foe tapped is aimed at and tapped again is struck, a finger that slides or rests moves the aim
-and strikes as it lifts; it draws three buttons of its own (back, the turn's end, the menu) and has `covered()` true. Cosmic Cascade: tap a column, swipe to
+and strikes as it lifts; it draws three buttons of its own (back, the turn's end, the menu) and has `covered()` true. Cinder Knight: on the road, in the forge
+and at a stage's end, what's tapped is chosen and tapped again it's done; `covered()` is true on each. Cosmic Cascade: tap a column, swipe to
 move, down to slam, up to hold. Neon Dodge: a tap goes towards the finger, and a swipe
 changes lane as soon as it's plainly one, before the finger lifts.
 
@@ -1124,7 +1125,7 @@ the game's, so the tests can play every stage in node with the game's own physic
   camX, camY, dark)` copies it and gives back a canvas to add what moves to, in world pixels, and `end(g)` lays it over the
   world. `fan(x, y, a, half, range, stop, past)` is how far light gets round a point before a wall stops it, and `pool(g,
   x, y, fan, r, [r, g, b], k)` fills that with light fading out. `corners(g, w, h, a)` darkens the picture's corners a
-  little. Keep a fan while what throws it stands still. Shadow Heist uses them; the light look keeps `Light` or its own.
+  little. Keep a fan while what throws it stands still. Shadow Heist and Cinder Knight use them; the light look keeps `Light` or its own.
 - `Puffs(max, colours)`: soft smoke, dust and steam (`emit(x, y, {c, r, to, life, vx, vy, a})`, `step`, `draw(g, cx, cy)`,
   `tier(t)`); `new Clouds(seed, cover).draw(g, x, y, a)`: the shadows of clouds over the ground, without a seam.
 - `pics({name: "rows"})` gives `pic(g, name, x, y, colour, alpha, scale)`: a HUD's small pictures from rows of characters
@@ -1153,7 +1154,7 @@ itself for 10 s, its work made 20 times as long). None lays anything of the page
 
 | | frames a second | late frames | work a frame at ×20, ms: median / 95th | its picture filled a frame, in screens (calls) |
 |---|---|---|---|---|
-| Cinder Knight | 60 | 0 of 602 | 4.1 / 8.1 | 5.26 (49) |
+| Cinder Knight (before it was made over) | 60 | 0 of 602 | 4.1 / 8.1 | 5.26 (49) |
 | Cosmic Cascade | 59 | 1 of 591 | 2.2 / 6.2 | 3.45 (111) |
 | Micro Drifters | 60 | 1 of 601 | 2.2 / 6.2 | 2.03 (29) |
 | Neon Brawler | 59.3 | 2 of 595 | 4.1 / 6.2 | 3.9 (158) |
@@ -1177,9 +1178,11 @@ fewer screens of its picture than five of the games above it. What the stand-in 
 drawing itself (the last column): that is for the Pi's own line to say.
 
 `#fps` shows the frame rate, the look, the pace and the work a frame; `#tier=light|full|rich` and `#pace=60|30` hold
-them; `#slow=N`, `#demo` and `#test` work as in Low3D. Cinder Knight on this Mac's headless Chrome (A18 Pro, no GPU):
-0.27 ms of script a frame on the full look, 0.6 ms on rich; on the light look with `#slow=20` (each frame's work 20
-times as long) 60 frames a second and none late. Micro Drifters, racing by itself: 0.16 ms on the light look,
+them; `#slow=N`, `#demo` and `#test` work as in Low3D. Cinder Knight (made over, on an M4
+with a GPU): 0.5 ms a frame on the light look, 0.7 on full; as a stand-in Pi 3 it holds the light look at 60, none
+of 720 late, 4.1 ms of work a frame (8 to 12 at the 95th; the page before it 8 to 10, on the same computer the same day),
+4.87 screens filled in 63 calls (5.25 in 52). Its worst moments are the bosses: about 0.15 ms of script a frame on the
+light look, 0.5 at the 95th. A stage is painted as it loads, 3 to 9 ms there, behind the fade. Micro Drifters, racing by itself: 0.16 ms on the light look,
 0.25 ms on full and rich; with `#slow=20` it holds 60 on the light look, 3.6 ms of work a frame on a day track,
 5.6 ms in the night's storm (lamps and headlights in the light map) and 8.2 ms in the blizzard. A track is painted
 as it loads (about 0.1 s here; longer on a Pi 3, not yet timed on one, behind the fade).

@@ -570,13 +570,13 @@ const rnd = Math.random, rr = (a, b) => a + rnd() * (b - a), ri = n => (rnd() * 
 
 // ---------------------------------------------------------------- the four regions
 const REGIONS = [
-  { name: "THE SOOTWOOD", boss: "OLD CHARHORN",
+  { name: "THE SOOTWOOD",
     song: { seed: 11, root: 50, tempo: 96, prog: [9, 5, 0, 7] } },
-  { name: "THE SUNKEN KILNS", boss: "BRICKMAW",
+  { name: "THE SUNKEN KILNS",
     song: { seed: 23, root: 48, tempo: 104, prog: [0, 5, 9, 7] } },
-  { name: "THE GLASSWATER DEEP", boss: "THE SHARD WYRM",
+  { name: "THE GLASSWATER DEEP",
     song: { seed: 37, root: 52, tempo: 88, prog: [9, 7, 5, 7] } },
-  { name: "THE HEARTHSPIRE", boss: "THE SNUFFER",
+  { name: "THE HEARTHSPIRE",
     song: { seed: 51, root: 46, tempo: 112, prog: [9, 5, 2, 4] } }
 ];
 const MOVES = {
@@ -584,10 +584,10 @@ const MOVES = {
 };
 // the forge: each upgrade's levels, in shards and embers
 const FORGE = [
-  { k: "blade", name: "BLADE", cost: [[3, 60], [5, 150], [7, 300]] },
-  { k: "heart", name: "HEART", cost: [[2, 50], [4, 120], [6, 240]] },
-  { k: "glow", name: "GLOW", cost: [[4, 80], [6, 200]] },
-  { k: "flask", name: "DRAUGHT", cost: [[5, 100], [6, 220]] }
+  { k: "blade", name: "BLADE", what: "HITS HARDER", cost: [[3, 60], [5, 150], [7, 300]] },
+  { k: "heart", name: "HEART", what: "ONE MORE HEART", cost: [[2, 50], [4, 120], [6, 240]] },
+  { k: "glow", name: "GLOW", what: "A WIDER LIGHT, A STRONGER SHIELD", cost: [[4, 80], [6, 200]] },
+  { k: "flask", name: "DRAUGHT", what: "ONE MORE DRAUGHT", cost: [[5, 100], [6, 220]] }
 ];
 
 // ---------------------------------------------------------------- what's kept on the box: three journeys, records, options
@@ -617,8 +617,8 @@ const G = L2.game({
   on: onButton, update, draw, hud: drawHudLayer, ready, tier: onTier, tap: (x, y) => tapAt(x, y), covered: () => mode !== "play" && mode !== "boot" || !!(banner && banner.learn), hidden: () => { if (mode === "play") pause(); }
 });
 const synth = G.synth, ctl = G.control(), DEMO = G.demo;
-let mode = "boot", modeT = 0;                        // boot title map forge play pause tally dead banner ending
-function setMode(m) { mode = m; modeT = 0; }
+let mode = "boot", modeT = 0;                        // boot title intro map forge play pause tally ending
+function setMode(m) { mode = m; modeT = 0; G.canvas.style.cursor = ""; }
 function rumble(s, w, ms) { G.rumble(s, w, ms); }
 function lbl(b) { return G.label(b); }
 
@@ -710,8 +710,8 @@ function modelled(c, lit, ink) {
 // ---------------------------------------------------------------- the knight: black iron, a visor and a heart that glow
 // like coals, a crest of flame. Posed by its joints, facing right in a 56×54 frame, feet at (24, 51); its cloak hangs on
 // it as it plays (drawCloak).
-const KC = { ink: "#07060c", i0: "#1b1a25", i1: "#2e2c3a", i2: "#48465a", i3: "#706d86", i4: "#b4b0cc", e0: "#6e2014", e1: "#c23e1c", e2: "#ff8a3c", e3: "#ffd27a", e4: "#fff4c8",
-  c0: "#2c0a12", c1: "#5c1622", c2: "#8a2834", c3: "#b8404a", s0: "#59627e", s1: "#aab4d0", s2: "#eef2ff", l0: "#3a2a1e", l1: "#7a5a40" };
+const KC = { ink: "#07060c", i0: "#1b1a25", i1: "#2e2c3a", i2: "#48465a", i3: "#706d86", i4: "#b4b0cc", e1: "#c23e1c", e2: "#ff8a3c", e3: "#ffd27a", e4: "#fff4c8",
+  c0: "#2c0a12", c1: "#5c1622", c2: "#8a2834", c3: "#b8404a", s1: "#aab4d0", s2: "#eef2ff", l0: "#3a2a1e", l1: "#7a5a40" };
 const KW = 56, KH = 54, KX = 24, KY = 51;
 // a leg or an arm from a to b, bent at its middle joint (l: each half's length, s: which way it bends)
 function bent(g, ax, ay, bx, by, l, s, w, c, lit) {
@@ -729,7 +729,7 @@ function knightFrame(p) {
   // the sword behind, when it's drawn back
   const sword = () => { if (p.sword == null) return; const hX = sx + (p.hand ? p.hand[0] : 5), hY = sy + (p.hand ? p.hand[1] : 6), a = p.sword, ux = Math.cos(a), uy = Math.sin(a), n = 17;
     limb(g, hX - ux * 3, hY - uy * 3, hX, hY, 2, 2, KC.l1); limb(g, hX - uy * 3, hY + ux * 3, hX + uy * 3, hY - ux * 3, 2, 2, KC.i3);
-    for (let i = 1; i <= n; i++) { const x = hX + ux * i, y = hY + uy * i, w = i > n - 3 ? 1 : 2; g.fillStyle = KC.s1; g.fillRect(Math.round(x - 0.5), Math.round(y - 0.5), w, w); if (i > 1 && i < n - 1) dot(g, Math.round(x - 0.5 + (uy > 0 ? 0 : 0)), Math.round(y - 0.5), i % 5 === 2 ? KC.e2 : KC.s2); } };
+    for (let i = 1; i <= n; i++) { const x = hX + ux * i, y = hY + uy * i, w = i > n - 3 ? 1 : 2; g.fillStyle = KC.s1; g.fillRect(Math.round(x - 0.5), Math.round(y - 0.5), w, w); if (i > 1 && i < n - 1) dot(g, Math.round(x - 0.5), Math.round(y - 0.5), i % 5 === 2 ? KC.e2 : KC.s2); } };
   if (p.behind) sword();
   // the near leg
   bent(g, hx + 1.5, hy, X + F[1][0], KY - 3 - F[1][1], 4.7, 1, 3.8, KC.i1, KC.i3); boot(F[1], KC.i1, KC.i3);
@@ -743,7 +743,7 @@ function knightFrame(p) {
   const u = Math.round(nx), v = Math.round(ny);
   px(g, u - 3, v + 4, 7, 2, KC.i0); poly(g, [u - 4, v + 5, u - 4, v - 1, u - 1, v - 4, u + 2, v - 4, u + 5, v - 1, u + 5, v + 3, u + 3, v + 5], KC.i2);
   px(g, u - 4, v, 2, 5, KC.i1); px(g, u - 1, v - 3, 4, 1, KC.i4); px(g, u + 4, v - 1, 1, 4, KC.i3); px(g, u, v, 6, 2, KC.ink); px(g, u + 1, v, 4, 1, p.visor || KC.e2); px(g, u + 3, v, 2, 1, KC.e3); px(g, u + 2, v + 3, 1, 2, KC.ink); px(g, u + 4, v + 3, 1, 1, KC.ink);
-  const fl = p.flame || 0, fb = (p.blow || 0); for (const [i, h, col] of [[0, 7, KC.e1], [1, 5, KC.e2], [2, 3, KC.e3]]) for (let q = 0; q < h; q++) dot(g, u - i * 0 - Math.round(q * (0.25 + fb)) + ((fl + q) % 3 === 0 ? 1 : 0), v - 5 - q, col), dot(g, u + 1 - Math.round(q * (0.25 + fb)), v - 5 - q, i === 2 ? KC.e4 : col), i < 2 && q < h - 2 && dot(g, u - 1 - Math.round(q * (0.25 + fb)), v - 5 - q, col);
+  const fl = p.flame || 0, fb = (p.blow || 0); for (const [i, h, col] of [[0, 7, KC.e1], [1, 5, KC.e2], [2, 3, KC.e3]]) for (let q = 0; q < h; q++) dot(g, u - Math.round(q * (0.25 + fb)) + ((fl + q) % 3 === 0 ? 1 : 0), v - 5 - q, col), dot(g, u + 1 - Math.round(q * (0.25 + fb)), v - 5 - q, i === 2 ? KC.e4 : col), i < 2 && q < h - 2 && dot(g, u - 1 - Math.round(q * (0.25 + fb)), v - 5 - q, col);
   // the near shoulder, the arm, the sword (or the shield, or the flask)
   if (!p.behind) sword();
   const hX = p.hand ? p.hand[0] : 5, hY = p.hand ? p.hand[1] : 6; bent(g, sx + 1, sy + 2, sx + hX, sy + hY, 4.4, p.elbow || -1, 3, KC.i2, KC.i4); px(g, Math.round(sx + hX - 1), Math.round(sy + hY - 1), 3, 3, KC.i3);
@@ -855,7 +855,7 @@ function foeSheets() {
 // ---------------------------------------------------------------- the four bosses
 function bossSheets() {
   const make = (name, n, w, h, ax, ay, fn, lit, ink) => { S[name] = L2.sheet(Array.from({ length: n }, (_, f) => modelled(frameOf(w, h, fn, f), lit, ink || KC.ink)), null, { ax, ay }); };
-  // Old Charhorn: a great stag of burnt wood, fire down its back and in its antlers: standing, walking, head down, rearing
+  // Old Charhorn: a great stag of burnt wood, fire down its back and in its antlers: standing, walking, head down, rearing, and two of its run
   make("charhorn", 6, 104, 98, 54, 96, (g, f) => { g.translate(0, 14);
     const run = f === 4 || f === 5, low = f === 2 || run, rear = f === 3, O = "#1a0e0c", B0 = "#33201a", B1 = "#513528", B2 = "#7c5840", up = rear ? -9 : 0;
     const legs = rear ? [[26, 0, 24, 0], [34, 0, 36, 0], [58, 1, 66, 22], [63, 1, 74, 16]] : run ? (f === 4 ? [[25, 0, 14, 4], [33, 0, 26, 8], [58, 0, 72, 5], [64, 0, 80, 9]] : [[25, 0, 36, 1], [33, 0, 42, 0], [58, 0, 52, 2], [64, 0, 60, 0]]) : [[26, 0, 25 + (f & 1) * 3, 0], [34, 0, 36 - (f & 1) * 3, 0], [58, 0, 58 + (f & 1) * 3, 0], [64, 0, 67 - (f & 1) * 3, 0]];
@@ -872,7 +872,7 @@ function bossSheets() {
     for (const t of T) { const b = R2(t[2], t[3]), x = Math.round(b[0]), y = Math.round(b[1]), h = 3 + ((f + (t[2] & 3)) % 3); for (let q = 0; q < h; q++) px(g, x - (q < 2 ? 1 : 0), y - q, q < 2 ? 3 : 1, 1, q === 0 ? "#fff4c8" : q < 2 ? "#ffd27a" : q < 4 ? "#ff8a3c" : "#c23e1c"); }
     for (let k = 0; k < 13; k++) { const x = 20 + k * 4, y = 35 + up * k / 13 + (k < 3 ? 4 - k : 0), h = 3 + ((k * 7 + f * 3) % 5); for (let q = 0; q < h; q++) px(g, x - (run ? q >> 1 : 0), Math.round(y) - q, q < 2 ? 3 : 1, 1, q < 1 ? "#ffd27a" : q < 3 ? "#ff8a3c" : "#c23e1c"); }
   }, "#e0b890");
-  // Brickmaw: a kiln that walks, a furnace for a belly: standing, stepping, its mouth open, its arms up to slam
+  // Brickmaw: a kiln that walks, a furnace for a belly: standing, stepping, its mouth open, its arms up to slam, and down
   make("brickmaw", 5, 88, 78, 44, 77, (g, f) => {
     const open = f === 2, slam = f === 3, down = f === 4, st = f & 1, dy = down ? 5 : slam ? -2 : 0;
     const brick = (x, y, w, h, s) => { px(g, x, y, w, h, "#2e100b"); for (let r = 0; r * 4 < h; r++) for (let c = -1; c * 7 < w; c++) { const a = Math.max(0, c * 7 + (r & 1) * 3), b = Math.min(w, c * 7 + (r & 1) * 3 + 6), n = noise2(c + x, r + y, 77); if (b > a) { px(g, x + a, y + r * 4, b - a, Math.min(3, h - r * 4), n < 0.3 ? "#6a2c1e" : n < 0.8 ? "#8a3e2a" : "#a85234"); px(g, x + a, y + r * 4, b - a, 1, n < 0.3 ? "#7c3826" : "#b8643e"); } } if (s) for (let q = 0; q < s; q++) { g.globalAlpha = 0.13; px(g, x, y + h - q * 4 - 4, w, 4, "#0a0202"); g.globalAlpha = 1; } };
@@ -958,12 +958,12 @@ function propSheets() {
   S.water = TILESETS.map((T, r) => { const P = T.pool; return { body: frameOf(352, 160, g => { for (let y = 0; y < 160; y++) px(g, 0, y, 352, 1, mixc(mixc(P[0], P[1], Math.max(0, 0.4 - y / 40)), "#03050a", Math.min(0.78, y / 130))); for (let k = 0; k < 130; k++) { const y = 6 + noise2(k, 1, r) * 120 | 0; px(g, noise2(k, 2, r) * 340 | 0, y, 3 + noise2(k, 3, r) * 14 | 0, r ? 1 : 2, r ? mixc(P[1], P[0], 0.25 + y / 170) : mixc("#2c1210", P[1], y > 50 ? 0.1 : 0.28)); } }),
     top: frameOf(368, 9, g => { for (let x = 0; x < 368; x++) { const h = Math.round(1.5 + Math.sin(x / 16 * Math.PI) * 0.8 + Math.sin(x / 8 * Math.PI + 1) * 0.6); px(g, x, h, 1, 9 - h, P[1]); dot(g, x, h, P[2]); if ((x >> 1) % 8 < 3) dot(g, x, h + 2, mixc(P[1], P[2], 0.55)); if (h < 2) dot(g, x, h + 1, P[2]); px(g, x, 7, 1, 2, mixc(P[1], P[0], 0.5)); } }) }; });
 }
-// glows for the light layer (added on top of the dark): warm, hot, gold, cold, violet, red
+// glows for the light layer (added on top of the dark): warm, hot, gold, cold, violet
 const GL = {}, SPOT = {};
 function glows() {
   GL.warm = L2.glowOf(44, [255, 150, 60], 0.4); GL.warmS = L2.glowOf(16, [255, 170, 80], 0.46); GL.hot = L2.glowOf(54, [255, 120, 46], 0.36);
   GL.gold = L2.glowOf(22, [255, 220, 120], 0.45); GL.cold = L2.glowOf(30, [110, 210, 255], 0.38); GL.coldS = L2.glowOf(12, [140, 230, 255], 0.5);
-  GL.violet = L2.glowOf(32, [160, 110, 255], 0.36); GL.red = L2.glowOf(22, [255, 70, 40], 0.36); GL.knight = L2.glowOf(62, [255, 146, 66], 0.24);
+  GL.violet = L2.glowOf(32, [160, 110, 255], 0.36); GL.knight = L2.glowOf(62, [255, 146, 66], 0.24);
   GL.big = L2.glowOf(80, [255, 140, 70], 0.24);
   // the same for the richer looks' own light (Shade): soft discs, at half their size
   const spot = (r, c) => { const s = Math.ceil(r), v = mk(s, s), g = g2(v); if (g && g.createRadialGradient) { const f = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); for (const [p, a] of [[0, 1], [0.18, 0.92], [0.4, 0.62], [0.62, 0.32], [0.82, 0.1], [1, 0]]) f.addColorStop(p, "rgba(" + c + "," + a + ")"); g.fillStyle = f; g.fillRect(0, 0, s, s); } return { c: v, r }; };
@@ -1025,7 +1025,7 @@ function paintTile(g, x, y, k, map, X, Y) {
     px(g, X, Y, 16, 16, F[0]);
     // what the ground's made of, from the tile's place (the same every time it's drawn)
     if (k === K.ALT) { px(g, X, Y, 16, 1, F[1]); px(g, X, Y + 8, 16, 1, F[1]); px(g, X, Y + 7, 16, 1, T.edge); px(g, X, Y + 15, 16, 1, T.edge); px(g, X + (y & 1 ? 4 : 11), Y, 1, 7, T.edge); px(g, X + (y & 1 ? 11 : 4), Y + 8, 1, 7, T.edge); dot(g, X + 2, Y + 3, F[2]); dot(g, X + 13, Y + 11, F[2]); }
-    else if (T.deco === "brick") for (let r = 0; r < 4; r++) { const o = ((y * 4 + r) & 1) * 4; for (let c = -1; c < 2; c++) { const bx = Math.max(0, c * 8 + o), be = Math.min(16, c * 8 + o + 7); if (be <= bx) continue; const v = noise2(x * 2 + c + ((y * 4 + r) & 1) * 0.5 | 0, y * 4 + r, 6 + (c * 8 + o < 0 ? 0 : 0)); px(g, X + bx, Y + r * 4, be - bx, 3, F[v < 0.33 ? 2 : v < 0.8 ? 0 : 1]); if (v > 0.55) px(g, X + bx, Y + r * 4, be - bx, 1, F[1]); if (be < 16 || c * 8 + o + 7 === 16) 0; px(g, X + be, Y + r * 4, 1, 3, T.edge); } px(g, X, Y + r * 4 + 3, 16, 1, T.edge); }
+    else if (T.deco === "brick") for (let r = 0; r < 4; r++) { const o = ((y * 4 + r) & 1) * 4; for (let c = -1; c < 2; c++) { const bx = Math.max(0, c * 8 + o), be = Math.min(16, c * 8 + o + 7); if (be <= bx) continue; const v = noise2(x * 2 + c + ((y * 4 + r) & 1) * 0.5 | 0, y * 4 + r, 6); px(g, X + bx, Y + r * 4, be - bx, 3, F[v < 0.33 ? 2 : v < 0.8 ? 0 : 1]); if (v > 0.55) px(g, X + bx, Y + r * 4, be - bx, 1, F[1]); px(g, X + be, Y + r * 4, 1, 3, T.edge); } px(g, X, Y + r * 4 + 3, 16, 1, T.edge); }
     else if (T.deco === "iron") {                    // great blocks, two tiles long, each its own cut
       const o = y & 1, s = (x + o) & 1; if (noise2((x + o) >> 1, y, 61) < 0.4) px(g, X, Y, 16, 16, F[noise2((x + o) >> 1, y, 62) < 0.5 ? 1 : 2]);
       px(g, X, Y, 16, 1, F[1]); px(g, X, Y + 15, 16, 1, T.edge); if (s) px(g, X + 15, Y, 1, 16, T.edge); else { px(g, X, Y, 1, 15, F[1]); dot(g, X + 3, Y + 3, T.rim); } for (let i = 0; i < 3; i++) px(g, X + (N(i, 1) * 13 | 0), Y + 3 + (N(i, 2) * 10 | 0), 2, 1, F[2]);
@@ -1149,7 +1149,7 @@ function dressStage(P, map) {
 }
 
 // ---------------------------------------------------------------- the backdrops: a sky and four layers a region (the
-// light look draws the two far ones), painted once, when a region is first come to. Far things are near the sky's own
+// light look draws the two far ones), painted once, all four at the start. Far things are near the sky's own
 // colour, near ones dark, with an edge lit from where the light is.
 const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const rgbOf = h => { const v = parseInt(h.slice(1), 16); return [v >> 16 & 255, v >> 8 & 255, v & 255]; };
@@ -1186,7 +1186,7 @@ function burntTree(g, x, y, len, w, c, lit, s, seed) {
   const grow = (x, y, a, len, w, d) => {
     const bx = x + Math.cos(a) * len, by = y + Math.sin(a) * len; limb(g, x, y, bx, by, w, Math.max(1, w * 0.62), c, d < 2 ? lit : null, s);
     if (d >= 5 || len < 5) return;
-    const n = d === 0 ? 3 : 2; for (let i = 0; i < n; i++) { const t = d === 0 ? 0.62 + i * 0.19 : 1, sd = i & 1 ? 1 : -1; grow(x + (bx - x) * t, y + (by - y) * t, a + sd * (0.32 + r() * 0.5) + (d === 0 && i === 2 ? 0 : 0), len * (0.5 + r() * 0.22), w * 0.55, d + 1); }
+    const n = d === 0 ? 3 : 2; for (let i = 0; i < n; i++) { const t = d === 0 ? 0.62 + i * 0.19 : 1, sd = i & 1 ? 1 : -1; grow(x + (bx - x) * t, y + (by - y) * t, a + sd * (0.32 + r() * 0.5), len * (0.5 + r() * 0.22), w * 0.55, d + 1); }
   };
   grow(x, y, -Math.PI / 2 + (r() - 0.5) * 0.16, len, w, 0);
 }
@@ -1525,7 +1525,7 @@ function strikeHits() {
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (ST.map.at(x, y) === K.CRACK) { breakCrack(x, y); landed = 1; }
   if (landed) {
     if (down) { k.vy = INP.held ? -320 : -280; k.air2 = MV.double; k.dashUsed = false; k.held = false; k.atkCD = Math.min(k.atkCD, 0.08); k.soft = Math.max(k.soft, 0.12); k.pogo++; snd("pogo"); rum(0.15, 0.4, 50); }
-    else if (landed === 1 && k.atkKind === "f") { shove(-k.atkFace * (w === 3 ? 2 : 3), 0.05); rum(w === 3 ? 0.5 : 0.2, w === 3 ? 0.6 : 0.35, w === 3 ? 130 : 60); }
+    else if (landed === 1) { if (k.atkKind === "f") shove(-k.atkFace * (w === 3 ? 2 : 3), 0.05); rum(w === 3 ? 0.5 : 0.2, w === 3 ? 0.6 : 0.35, w === 3 ? 130 : 60); }
   }
 }
 function breakCrack(x, y) {
@@ -1536,7 +1536,7 @@ function breakCrack(x, y) {
 function burnVeil(x, y) {
   let a = y, b = y; while (ST.map.at(x, a - 1) === K.VEIL) a--; while (ST.map.at(x, b + 1) === K.VEIL) b++;
   for (let yy = a; yy <= b; yy++) { ST.map.set(x, yy, K.AIR); burst(x * TS + 8, yy * TS + 8, 8, [PC.steam, PC.water, PC.crystal], 50, 0.8, 30, 1); puff(x * TS + 8, yy * TS + 8, 0, 0); }
-  snd("veil", x * TS); light.pulse(x * TS + 8, (a + b) * 8 + 8, 70, 0.6, GL.cold); KN.glow = Math.max(0, KN.glow - 10);
+  learnt("hintVeil"); snd("veil", x * TS); light.pulse(x * TS + 8, (a + b) * 8 + 8, 70, 0.6, GL.cold); KN.glow = Math.max(0, KN.glow - 10);
 }
 function crumble(x, y) {
   const i = y * ST.w + x;
@@ -1697,6 +1697,7 @@ function tell(g, name, x, y, t, dur, face, red) {
 function drawTells(g, cx, cy) {
   for (const h of HITS) if (h.on) L2.put(g, S.hits[h.s], h.t < 0.03 ? 0 : h.t < 0.07 ? 1 : 2, h.x - cx, h.y - cy, 1, false);
   for (const f of ST.foes) {
+    if (f.on && f.kind === "shardback" && f.stun > 0 && (G.frame & 8)) { const x = Math.round(f.x - cx), y = Math.round(f.y - cy); px(g, x - 5, y - 31, 2, 2, "#ffd27a"); px(g, x + 4, y - 33, 2, 2, "#ffd27a"); }   // (dazed: its front is open)
     if (!f.on || f.reel > 0 || f.x < cx - 20 || f.x > cx + VW + 20) continue; const x = f.x - cx, y = f.y - cy;
     if (f.kind === "husk" && f.st === 1) tell(g, "thrust", x, y - 34, f.t, 0.45, f.face); else if (f.kind === "shardback" && f.st === 1) tell(g, "ram", x, y - 30, f.t, 0.45, f.face); else if (f.kind === "shade" && f.st === 2) tell(g, "cut", x, y - 40, f.t, 0.62, f.face);
     else if (f.kind === "spouter" && f.st === 1) tell(g, "fall", x, y - 30, f.t, 0.35, 1); else if (f.kind === "ashbat" && f.st === 3) tell(g, "thrust", x, y - 18, f.t, 0.2, f.face);
@@ -1931,7 +1932,7 @@ function updShots(dt) {
     if (s.k === "wave") {                            // a wave of fire along the floor
       const gy = groundBelow(s.x, s.y); if (gy == null || ST.map.solidAt(s.x + sgn(s.vx) * 6, s.y - 6)) { s.on = false; continue; } s.y = gy;
       if ((G.frame & 1) === 0) parts.emit(s.x, s.y - 4, 1, { c: EMB, v: 30, a: -Math.PI / 2, sp: 0.8, life: 0.4, bright: 1 });
-    } else if (s.k !== "steam" && ST.map.solidAt(s.x, s.y)) {
+    } else if (ST.map.solidAt(s.x, s.y)) {
       s.on = false; parts.emit(s.x, s.y, 5, { c: s.k === "drop" ? [PC.steam, PC.water] : s.k === "orb" ? [PC.shade, PC.violet] : s.k === "brick" ? [PC.brick, PC.ash] : [PC.crystal, PC.white], v: 50, life: 0.35, g: 120 });
       if (s.k === "brick") { snd("land", s.x, 0.6); dust(s.x, s.y, 3); }
       continue;
@@ -1939,10 +1940,10 @@ function updShots(dt) {
     if (s.t > s.life || s.y > ST.h * TS + 40) { s.on = false; continue; }
     if (s.k === "ring") continue;
     if (!s.mine) {
-      const hx = s.k === "steam" ? 8 : s.r, hy0 = s.k === "steam" ? 40 : s.r;
+      const hx = s.r, hy0 = s.r;
       if (!k.dead && k.x + 4 > s.x - hx && k.x - 4 < s.x + hx && k.y > s.y - hy0 && k.y - k.h < s.y + s.r) {
         const r = hurtKnight(s.dmg, s.x - s.vx * 0.01);
-        if (r === "block" && s.k !== "wave" && s.k !== "steam" && s.k !== "brick") { s.mine = true; s.right = k.right; s.vx = -s.vx * (k.right ? 1.7 : 1.3); s.vy = -Math.abs(s.vy) * 0.4 - 30; s.g *= 0.3; s.home = 0; s.life = s.t + 2; snd("block", s.x); }
+        if (r === "block" && s.k !== "wave" && s.k !== "brick") { s.mine = true; s.right = k.right; s.vx = -s.vx * (k.right ? 1.7 : 1.3); s.vy = -Math.abs(s.vy) * 0.4 - 30; s.g *= 0.3; s.home = 0; s.life = s.t + 2; snd("block", s.x); }
         else if (r) s.on = false;
       }
     } else {                                         // turned by the shield: it hits what threw it
@@ -2340,7 +2341,7 @@ function drawWorld(g) {
     const y = p.y - cy, a = Math.max(0, p.x0 - cx), b = Math.min(VW, p.x0 - cx + p.w); if (b <= a || y < 0 || y > VH) continue;
     L2.reflect(g, a, y + 2, b - a, Math.min(p.d, 44), REG === 2 ? 0.18 : 0.11, G.time); L2.reflect(g, a, y + 2, b - a, Math.min(p.d, 22), REG === 2 ? 0.18 : 0.11, G.time);
   }
-  if (rich) { const s = airs(REG).shaft; g.globalCompositeOperation = "lighter"; for (const q of ST.shafts) { const x = Math.round(q[0] - cx * 1), y = q[1] - cy; if (x > VW || x < -150) continue; g.globalAlpha = 0.17 + 0.05 * Math.sin(G.time * 0.6 + q[0]); g.drawImage(s, 0, 0, 150, q[2], x, y, 150, q[2]); } g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; }
+  if (rich) { const s = airs(REG).shaft; g.globalCompositeOperation = "lighter"; for (const q of ST.shafts) { const x = Math.round(q[0] - cx), y = q[1] - cy; if (x > VW || x < -150) continue; g.globalAlpha = 0.17 + 0.05 * Math.sin(G.time * 0.6 + q[0]); g.drawImage(s, 0, 0, 150, q[2], x, y, 150, q[2]); } g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; }
   const flick = 1 + 0.04 * Math.sin(G.time * 11) * Math.sin(G.time * 7.3), kd = k.dead ? clamp(1 - k.deadT / 1.25, 0, 1) : k.dim * flick, wide = WIDE[Math.min(2, forge("glow"))], up = k.y - 14;
   if (rich) {                                        // lit in colour, the walls throwing shadows
     if (!ST.lit || ST.stale) bakeLight();
@@ -2357,7 +2358,7 @@ function drawWorld(g) {
     q.globalAlpha = 1; SH.end(g);
   } else {                                           // the dark, with a hole for each light
     light.begin(DARK[REG][night], true);
-    light.cut(k.x - cx, up - cy, wide, (0.5 + 0.45 * k.dim) * (k.dead ? kd : 1)); light.cut(k.x - cx, up - cy, 48, kd);
+    light.cut(k.x - cx, up - cy, wide + (k.shieldOn ? 26 : 0), (0.5 + 0.45 * k.dim) * (k.dead ? kd : 1)); light.cut(k.x - cx, up - cy, 48, kd);
     for (const t of ST.torches) if (!t.out) light.cut(t.x - cx, t.y - 16 - cy, t.boss ? 88 : 68, alive); else light.cut(t.x - cx, t.y - 12 - cy, 18, 0.7 * alive);
     for (const p of ST.cps) light.cut(p.x - cx, p.y - 16 - cy, p.lit ? 88 : 22, (p.lit ? 1 : 0.6) * alive);
     if (ST.exit) light.cut(ST.exit.x - cx, ST.exit.y - 24 - cy, 78, alive);
@@ -2393,7 +2394,7 @@ function drawWorld(g) {
 function drawHudLayer(g) {
   if (mode === "title") { if (G.ink.k) drawLogo(g, 26); else g.drawImage(logo, 0, 26); }   // (written here, over the lit scene, so its letters are the canvas's own)
   if (mode === "map") mapWords(g);
-  if (mode === "forge") { g.fillStyle = "rgba(5,3,8,0.6)"; g.fillRect(0, 0, VW, VH); drawForge(g); parts.draw(g, 0, 0, true); }   // (the road dimmed behind the forge, its words too)
+  if (mode === "forge") { g.fillStyle = "rgba(5,3,8,0.6)"; g.fillRect(0, 0, VW, VH); drawForge(g); parts.draw(g, 0, 0, true); }   // (the road dimmed behind the forge)
   if (mode === "intro") introWords(g, modeT); if (mode === "ending") endWords(g, modeT);
   if (ST && (mode === "play" || mode === "pause")) drawHUD(g);
   if (mode === "pause" && menu.at === "pause" && !onTouch()) drawMoves(g);
@@ -2445,7 +2446,7 @@ function drawHUD(g) {
     g.globalAlpha = Math.min(1, ST.title * 2.4); titleLbl.set(ST.def.name, 2); titleLbl.draw(g, (VW - titleLbl.w) / 2, 62);
     const w = Math.round(46 * Math.min(1, (1 - ST.title) * 5)); for (const d of [-1, 1]) for (let i = 10; i < w; i += 3) px(g, VW / 2 + d * i - (d < 0 ? 2 : 0), 88, 2, 1, i & 1 ? "#ff8a3c" : "#c23e1c"); g.drawImage(S.sign[REG], VW / 2 - 8, 80); g.globalAlpha = 1;
   }
-  drawBossBar(g);
+  if (mode !== "pause" || onTouch()) drawBossBar(g);
   if (ST.boss && ST.bossOn) for (const t of ST.torches) if (t.boss && t.out) { const p = at(t.x, t.y - 40); keyCap(g, "x", clamp(p[0], 20, VW - 20), p[1], ((G.time * 1.6) % 1) < 0.25); g.drawImage(S.ember[(G.time * 8 | 0) & 3], Math.round(clamp(p[0], 20, VW - 20) - 4), Math.round(p[1]) - 20); }
   if (due && mode === "play" && !banner) drawHint(g);
   if (banner) drawBanner(g);
@@ -2467,9 +2468,9 @@ function keyCap(g, b, x, y, down) {
   const s = keyOf(b), w = Math.max(13, font.width(s, 1) + 8), x0 = x - (w >> 1); px(g, x0 - 1, y - 12, w + 2, 15 - (down ? 1 : 0), "#0a0810"); px(g, x0, y - 11, w, 12, down ? "#ff9a3c" : "#3c3348"); px(g, x0, y - 11, w, 1, down ? "#ffd27a" : "#6a6078"); if (!down) px(g, x0, y + 1, w, 1, "#1a1422"); font.text(g, s, x0 + ((w - font.width(s, 1)) >> 1) + 1, y - 8, down ? 7 : 0, 1);
 }
 // what you're shown once a journey, over the knight, when it's first of use; gone as soon as you do it
-const HINTS = { hintStrike: ["x", "blade"], hintJump: ["a", "up"], hintHeal: ["lb", "flask"], hintDash: ["b", "dash"], hintClimb: ["way", "wall"], hintShield: ["y", "ward"] };
+const HINTS = { hintStrike: ["x", "blade"], hintJump: ["a", "up"], hintHeal: ["lb", "flask"], hintDash: ["b", "dash"], hintClimb: ["way", "wall"], hintShield: ["y", "ward"], hintVeil: ["y", "ward"] };
 let due = null, dueT = 0, dueOff = 0;
-const knows = h => { const s = slot; if (!s || DEMO) return true; if (s.learned && s.learned[h]) return true; const c = s.clear; return h === "hintStrike" || h === "hintJump" ? !!c[0] : h === "hintDash" ? !!c[4] : h === "hintClimb" ? !!c[8] : h === "hintShield" ? !!c[12] : s.reached > 3; };
+const knows = h => { const s = slot; if (!s || DEMO) return true; if (s.learned && s.learned[h]) return true; const c = s.clear; return h === "hintStrike" || h === "hintJump" ? !!c[0] : h === "hintDash" ? !!c[4] : h === "hintClimb" ? !!c[8] : h === "hintShield" || h === "hintVeil" ? !!c[12] : s.reached > 3; };
 function learnt(h) { if (due === h) due = null; if (slot && !DEMO && !knows(h)) { slot.learned = slot.learned || {}; slot.learned[h] = true; } }
 function lookForHint() {
   if (mode !== "play" || DEMO || !slot || KN.dead || banner || ST.bossOn || ST.cleared) { due = null; return; }
@@ -2481,7 +2482,8 @@ function lookForHint() {
   if (!h && !knows("hintHeal") && k.hp <= k.max - 2 && k.flasks > 0 && k.ground) { h = "hintHeal"; for (const q of ST.foes) if (q.on && Math.abs(q.x - k.x) < 90 && Math.abs(q.y - k.y) < 60) h = null; }
   if (!h && MV.dash && !knows("hintDash") && k.ground && !demoFooting(ST.map, k, k.x + 22 * f) && !demoFooting(ST.map, k, k.x + 60 * f)) h = "hintDash";
   if (!h && MV.climb && !knows("hintClimb") && demoSolid(ST.map, k.x + 14 * f, k.y - 6) && demoSolid(ST.map, k.x + 14 * f, k.y - 60)) h = "hintClimb";
-  if (!h && MV.shield && !knows("hintShield")) { if (tile(20, -8) === K.VEIL) h = "hintShield"; for (const s of SHOTS) if (s.on && !s.mine && s.warn <= 0 && Math.abs(s.x - k.x) < 100 && Math.abs(s.y - k.y) < 60) h = "hintShield"; }
+  if (!h && MV.shield && !knows("hintVeil") && tile(20, -8) === K.VEIL) h = "hintVeil";
+  if (!h && MV.shield && !knows("hintShield")) { for (const s of SHOTS) if (s.on && !s.mine && s.warn <= 0 && Math.abs(s.x - k.x) < 100 && Math.abs(s.y - k.y) < 60) h = "hintShield"; }
   if (h) { due = h; dueT = 0; }
 }
 function drawHint(g) {
@@ -2549,8 +2551,8 @@ const menu = new L2.Menu(G, {
     } },
     slots: { title: "JOURNEYS", back: "title", w: 300, hint: () => lbl("x") + " ERASE", items: () => SAVE.slots.map((s, i) => s
       ? { t: "JOURNEY " + (i + 1), act: "slot", n: i, sub: (s.done ? "DONE" : R.STAGES[Math.min(s.reached, 15)].id) + "  " + shardCount(s) + "★  " + U.time(s.time).replace(/\.\d$/, "") }
-      : { t: "JOURNEY " + (i + 1), act: "slot", n: i, sub: "NEW" }),
-      on: (b, it) => { if (b === "x" && it && SAVE.slots[it.n]) { erasing = it.n; menu.o.screens.erase.sub = "JOURNEY " + (it.n + 1) + " WILL BE GONE FOR GOOD"; menu.show("erase"); } } },
+      : { t: "JOURNEY " + (i + 1), act: "slot", n: i, sub: "NEW" }).concat(SAVE.slots.some(s => s) ? [{ t: wiping ? "KEEP THEM" : "ERASE ONE", act: "wipe" }] : []),
+      on: (b, it) => { if (b === "x" && it && SAVE.slots[it.n]) askErase(it.n); } },
     erase: { title: "ERASE IT?", sub: "JOURNEY " + 0, back: "slots", items: [{ t: "NO, KEEP IT", act: "keep" }, { t: "YES, ERASE IT", act: "erase" }] },
     options: { title: "OPTIONS", back: () => menu.show(pausedFrom ? "pause" : "title", 2), w: 280, items: L2.optionItems() },
     records: { title: "RECORDS", back: "title", w: 300, items: [{ t: "BACK", act: "back" }] },
@@ -2560,10 +2562,12 @@ const menu = new L2.Menu(G, {
     const a = it.act;
     if (a === "continue") pickSlot(lastSlot());
     else if (a === "new") { const i = SAVE.slots.findIndex(s => !s); newJourney(i < 0 ? 0 : i); }
-    else if (a === "slots") menu.show("slots");
+    else if (a === "slots") { wiping = false; menu.o.screens.slots.title = "JOURNEYS"; menu.show("slots"); }
+    else if (a === "wipe") { wiping = !wiping; menu.o.screens.slots.title = wiping ? "ERASE WHICH?" : "JOURNEYS"; menu.show("slots", wiping ? 0 : 3); }
     else if (a === "options") menu.show("options");
     else if (a === "records") { recordsLines(); menu.show("records"); }
     else if (a === "back") menu.back();
+    else if (a === "slot" && wiping) { if (SAVE.slots[it.n]) askErase(it.n); else snd("no"); }
     else if (a === "slot") { if (SAVE.slots[it.n]) pickSlot(it.n); else newJourney(it.n); }
     else if (a === "keep") menu.show("slots", erasing);
     else if (a === "erase") { SAVE.slots[erasing] = null; if (SAVE.slot === erasing) SAVE.slot = -1; store.save(); menu.show("slots", erasing); }
@@ -2574,8 +2578,9 @@ const menu = new L2.Menu(G, {
   changed(k, v) { G.options(SAVE.opts); store.save(); if (k === "music" && songOn == null && mode === "title") music("title"); }
 });
 G.menu = menu;
-let erasing = 0, pausedFrom = null, mapAt = 0, introT = 0;
+let erasing = 0, wiping = false, pausedFrom = null, mapAt = 0;
 function stageName(s) { const i = Math.min(s.reached, R.STAGES.length - 1); return s.done ? "THE HEARTH BURNS" : R.STAGES[i].id + " " + REGIONS[R.STAGES[i].region].name.replace("THE ", ""); }
+function askErase(i) { erasing = i; wiping = false; menu.o.screens.slots.title = "JOURNEYS"; menu.o.screens.erase.sub = "JOURNEY " + (i + 1) + " WILL BE GONE FOR GOOD"; menu.show("erase"); }
 function recordsLines() {
   const L = []; let total = 0, any = false;
   for (const s of R.STAGES) { const b = SAVE.best[s.id]; if (b) { total += b; any = true; } L.push([s.id + " " + s.name, b ? U.time(b) : "–", b ? 0 : 1]); }
@@ -2588,15 +2593,15 @@ function buy(u) {
   slot.spent += c[0]; slot.embers -= c[1]; slot.forge[u.k] = lv + 1; persist(); snd("forge"); G.shake(0.2); hitT = 0.25; rumble(0.4, 0.5, 120);
   burst(PLX(FORGE.indexOf(u)) + 48, 80, 26, EMB, 110, 0.8, 40, 1);
 }
-function newJourney(i) { SAVE.slots[i] = freshSlot(); SAVE.slot = i; slot = SAVE.slots[i]; store.save(); menu.hide(); setMode("intro"); introT = 0; music("title"); }
+function newJourney(i) { SAVE.slots[i] = freshSlot(); SAVE.slot = i; slot = SAVE.slots[i]; store.save(); menu.hide(); setMode("intro"); music("title"); }
 function pickSlot(i) { if (!SAVE.slots[i]) { newJourney(i); return; } SAVE.slot = i; slot = SAVE.slots[i]; store.save(); menu.hide(); toMap(); }
 function toMap() {
-  G.zoomOn(1); G.zoom = 1;
+  if (menu.at) menu.hide(); pausedFrom = null; G.zoomOn(1);   // (a pause opened as the stage faded goes with it) G.zoom = 1;
   MV = movesOf(slot); mapAt = Math.min(slot.reached, R.STAGES.length - 1); if (slot.last != null && slot.last <= slot.reached) mapAt = slot.last;
   walkFrom = mapAt; walk = 0; ST = null; REG = 0; parts.clear(); air.clear(); LATER.length = 0;
   setMode("map"); music(R.STAGES[mapAt].region);
 }
-function toTitle() { menu.show("title"); setMode("title"); music("title"); ST = null; }
+function toTitle() { pausedFrom = null; menu.show("title"); setMode("title"); music("title"); ST = null; }
 function startStage(i) {
   G.fade(() => {
     G.zoomOn(1); G.zoom = 1;
@@ -2606,7 +2611,7 @@ function startStage(i) {
   });
 }
 function pause() { if (mode !== "play" || DEMO) return; pausedFrom = mode; setMode("pause"); menu.show("pause"); music(null); }
-function resume() { menu.hide(); setMode(pausedFrom || "play"); pausedFrom = null; forget(); G.gov.hold(800); music(REG); }
+function resume() { menu.hide(); setMode(pausedFrom || "play"); pausedFrom = null; forget(); G.gov.hold(800); music(ST && ST.bossOn ? "boss" : REG); }
 function leaveStage() { if (slot && ST) { slot.time += ST.time - (ST.saved || 0); ST.saved = ST.time; persist(); } G.fade(toMap); }
 function stageClear() {
   ST.cleared = true; snd("exit"); light.pulse(ST.exit.x, ST.exit.y - 20, 160, 1.2, GL.big);
@@ -2618,7 +2623,7 @@ function stageClear() {
   if (!was || ST.time < was) s.best[R.STAGES[i].id] = ST.time;
   const g = SAVE.best[R.STAGES[i].id]; if (!g || ST.time < g) SAVE.best[R.STAGES[i].id] = ST.time;
   persist();
-  TL.best = s.best[R.STAGES[i].id]; TL.first = !was || ST.time < was; TL.end = (i & 3) === 3; tallyT = 0; tallySeen = 0;
+  TL.best = s.best[R.STAGES[i].id]; TL.first = !was || ST.time < was; TL.end = (i & 3) === 3; tallyT = 0; tallySeen = 0; tallyAt = 0;
   later(0.7, () => { setMode("tally"); music(null); });
 }
 
@@ -2686,7 +2691,7 @@ function paintCard() {                               // about the stage you're a
   const key = mapKey + mapAt; if (key === cardKey || !cg) return; cardKey = key; const s = R.STAGES[mapAt], n = shardsOf(slot, mapAt), T = TILESETS[s.region];
   cg.globalAlpha = 1; cg.clearRect(0, 0, 400, 54); px(cg, 0, 0, 400, 54, "#0a0810"); px(cg, 1, 1, 398, 52, "#140f1a"); px(cg, 0, 0, 400, 1, "#ff9a3c"); px(cg, 1, 47, 398, 6, T.stone[2]); px(cg, 1, 46, 398, 2, T.crust[1]); px(cg, 1, 46, 398, 1, T.crust[0]);
   for (let k = 0; k < 3; k++) cg.drawImage(n & (1 << k) ? S.gem : S.gemDim, 350 + k * 14, 6);
-  const seen = []; for (const row of s.rows) for (const c of row) { const f = R.FOES[c]; if (f && !seen.includes(f)) seen.push(f); } let x = (s.region + 1) && (mapAt & 3) === 3 ? 338 : 384;
+  const seen = []; for (const row of s.rows) for (const c of row) { const f = R.FOES[c]; if (f && !seen.includes(f)) seen.push(f); } let x = (mapAt & 3) === 3 ? 338 : 384;
   if ((mapAt & 3) === 3) cg.drawImage(S.heads[s.region][0], 366, 22, 28, 28);
   for (const f of seen) { const h = S[f]; x -= Math.min(44, h.w); cg.drawImage(h.l[0], x, 46 - h.ay + (f === "ashbat" || f === "wisp" ? -8 : 0)); }
 }
@@ -2733,18 +2738,19 @@ function drawForge(g) {
     if (c) { const L = forgeLbl[i] || (forgeLbl[i] = [new L2.Label(40), new L2.Label(40)]), a = shardsFree(slot) < c[0], b = slot.embers < c[1]; g.drawImage(S.gem, x + 26, y + 84); L[0].set(c[0], a ? 3 : 0); L[0].draw(g, x + 46 + (a ? o : 0), y + 87); g.drawImage(S.ember[0], x + 27, y + 103); L[1].set(c[1], b ? 3 : 0); L[1].draw(g, x + 46 + (b ? o : 0), y + 106); }
     else { g.drawImage(S.crown, 0, 0, 9, 6, x + 39, y + 92, 18, 12); }
   }
-  g.drawImage(S.gem, 176, 192, 16, 20); shardLbl.set(shardsFree(slot), 2); shardLbl.draw(g, 198, 199); g.drawImage(S.ember[(G.time * 8 | 0) & 3], 246, 192, 15, 18); wealthLbl.set(slot.embers, 2); wealthLbl.draw(g, 268, 199);
+  font.center(g, FORGE[forgeAt].what, VW / 2, 181, 1, 1);
+  g.drawImage(S.gem, 176, 194, 16, 20); shardLbl.set(shardsFree(slot), 2); shardLbl.draw(g, 198, 199); g.drawImage(S.ember[(G.time * 8 | 0) & 3], 246, 192, 15, 18); wealthLbl.set(slot.embers, 2); wealthLbl.draw(g, 268, 199);
   for (const [b, p, x] of [["a", S.hammer, 214], ["b", S.back, 262]]) { if (mapHasHint()) keyCap(g, b, x, 244, false); g.drawImage(p, x + 11, 234); }
 }
 // ---------------------------------------------------------------- a stage done: what you found, counted up
-const TL = { n: 0, best: 0, first: false, had: false, end: false }, tallyLbl = [new L2.Label(150, 20, 2), new L2.Label(90), new L2.Label(50), new L2.Label(50), new L2.Label(50)]; let tallyT = 0, tallySeen = 0;
+const TL = { best: 0, first: false, end: false }, tallyLbl = [new L2.Label(150, 20, 2), new L2.Label(90), new L2.Label(50), new L2.Label(50), new L2.Label(50)]; let tallyT = 0, tallySeen = 0, tallyAt = 0;
 function drawTally(g) {
   const t = tallyT, X = 120, Y = 50, e = v => clamp(v, 0, 1); px(g, X - 2, Y - 2, 244, 156, "#07060c"); px(g, X - 1, Y - 1, 242, 154, "#48465a"); px(g, X, Y, 240, 152, "#140f1a"); px(g, X, Y, 240, 1, "#ff9a3c"); px(g, X, Y + 151, 240, 1, "#ff9a3c");
   if (TL.end) { g.globalAlpha = 0.9; g.drawImage(S.heads[REG][0], VW / 2 - 14, Y - 22); g.globalAlpha = 1; } else g.drawImage(S.sign[REG], VW / 2 - 8, Y - 12);
   for (let i = 0; i < 3; i++) { const x = VW / 2 - 53 + i * 42, u = e((t - 0.2 - i * 0.25) * 5), had = ST.found & (1 << i); g.drawImage(S.gemDim, x, Y + 14, 22, 28); if (had && u > 0) { const q = 1 + (1 - u) * 1.2; g.globalAlpha = u; g.drawImage(S.gem, Math.round(x + 11 - 11 * q), Math.round(Y + 28 - 14 * q), Math.round(22 * q), Math.round(28 * q)); g.globalAlpha = 1; } }
   if (t > 0.9) { const v = ST.time * e((t - 0.9) / 0.6); tallyLbl[0].set(U.time(v), TL.first && t > 1.5 ? 2 : 0); g.drawImage(S.clock, VW / 2 - 58, Y + 56, 18, 18); tallyLbl[0].draw(g, VW / 2 - 32, Y + 58); if (t > 1.5) { if (TL.first) g.drawImage(S.crown, 0, 0, 9, 6, VW / 2 + 62, Y + 60, 18, 12); else { tallyLbl[1].set(U.time(TL.best), 1); tallyLbl[1].draw(g, VW / 2 - 32, Y + 78); } } }
   if (t > 1.7) { const k = e((t - 1.7) / 0.5), N = [ST.embers, ST.kills, ST.deaths], P = [S.ember[0], S.skull, S.helm]; for (let i = 0; i < 3; i++) { const x = X + 32 + i * 72; g.drawImage(P[i], x, Y + 95 + (i ? 0 : 1)); tallyLbl[2 + i].set(Math.round(N[i] * k), 0); tallyLbl[2 + i].draw(g, x + 18, Y + 98); } }
-  if (t > 2.2) for (const [b, p, x] of [["a", S.play, 196], ["x", S.again, 264]]) { if (mapHasHint()) keyCap(g, b, x, Y + 138, false); g.drawImage(p, x + 12, Y + 128); }
+  if (t > 2.2) for (const [b, p, x] of [["a", S.play, 196], ["x", S.again, 264]]) { if ((b === "x") === !!tallyAt) px(g, x - 8, Y + 143, 30, 1, "#ff9a3c"); if (mapHasHint()) keyCap(g, b, x, Y + 138, false); g.drawImage(p, x + 12, Y + 128); }
 }
 function updTally(dt) {
   tallyT += dt; const at0 = [0.2, 0.45, 0.7]; for (let i = 0; i < 3; i++) if (tallySeen === i && tallyT > at0[i]) { tallySeen++; if (ST.found & (1 << i)) synth.play("gem" + i); } if (tallySeen === 3 && tallyT > 1.5) { tallySeen = 4; if (TL.first) snd("heart"); }
@@ -2781,13 +2787,14 @@ function onButton(b, how, who) {
   if (DEMO) return;
   if (mode === "title" && !menu.at) { menu.show("title"); return; }
   if (mode === "play") {
-    if (banner && banner.learn) { if (banner.t > 0.8 && how === "press" && (b === "a" || b === "x" || b === "b" || b === "start")) banner = null; return true; }   // (the press that puts it away does nothing else)
+    if (banner && banner.learn) { if (banner.t > 0.8 && how === "press" && (b === "a" || b === "x" || b === "b" || b === "start" || b === "back")) banner = null; return true; }   // (the press that puts it away does nothing else)
     if ((b === "start" || b === "back" || b === "select") && how === "press") pause();
     return;
   }
   if (mode === "map") {
-    if (b === "right" || b === "down") { if (mapAt < Math.min(slot.reached, 15)) goTo(mapAt + 1); }
-    else if (b === "left" || b === "up") { if (mapAt > 0) goTo(mapAt - 1); }
+    if (b === "down") { if (how === "press") { snd("ok"); setMode("forge"); } }
+    else if (b === "right") { if (mapAt < Math.min(slot.reached, 15)) goTo(mapAt + 1); }
+    else if (b === "left") { if (mapAt > 0) goTo(mapAt - 1); }
     else if (how !== "press") return;
     else if (b === "a" || b === "start") { if (mapAt <= slot.reached) { snd("ok"); startStage(mapAt); } else snd("no"); }
     else if (b === "y" || b === "x") { snd("ok"); setMode("forge"); }
@@ -2799,7 +2806,7 @@ function onButton(b, how, who) {
     else if (how !== "press") return; else if (b === "a" || b === "x") buy(FORGE[forgeAt]); else if (b === "b" || b === "back" || b === "y" || b === "start") { snd("move"); setMode("map"); }
     return;
   }
-  if (mode === "tally") { if (how === "press") { if (b === "a" || b === "start" || b === "b" || b === "back") leaveTally(false); else if (b === "x") leaveTally(true); } return; }
+  if (mode === "tally") { if (how === "press") { if (b === "a" || b === "start") leaveTally(!!tallyAt); else if (b === "b" || b === "back") leaveTally(false); else if (b === "x") leaveTally(true); else if (b === "left" || b === "right") { tallyAt = b === "right" ? 1 : 0; snd("move"); } } return; }
   if ((mode === "intro" || mode === "ending") && how === "press" && (b === "a" || b === "start" || b === "b") && modeT > 2) {
     if (mode === "intro") toMap(); else { G.fade(toMap); }
   }
@@ -2814,7 +2821,7 @@ function tapAt(x, y) {
     if (at0 >= 0) { if (at0 === mapAt) onButton("a", "press"); else goTo(at0); return true; } return false;
   }
   if (mode === "forge") { for (let i = 0; i < 4; i++) if (x > PLX(i) - 4 && x < PLX(i) + 100 && y > 44 && y < 180) { if (i === forgeAt) buy(FORGE[i]); else { forgeAt = i; snd("move"); } return true; } if (near(222, 240, 22)) { buy(FORGE[forgeAt]); return true; } if (near(270, 240, 22)) { onButton("b", "press"); return true; } return false; }
-  if (mode === "tally") { leaveTally(x > VW / 2 && y > 160); return true; }
+  if (mode === "tally") { leaveTally(near(278, 183, 26)); return true; }
   if (mode === "intro" || mode === "ending") { onButton("a", "press"); return true; }
   if (mode === "play" && banner && banner.learn) { onButton("a", "press"); return true; }
   return false;
@@ -2850,7 +2857,7 @@ function updPlay(dt) {
 // each region's air (full and rich), behind the ground: ash and embers, soot, motes in the light, snow on the wind
 const WX = [[{ c: PC.ash, v: 16, a: Math.PI * 0.62, sp: 0.4, life: 6, g: 3 }, { c: EMB, v: 24, a: -Math.PI / 2, sp: 0.8, life: 4, bright: 1 }, 26], [{ c: [PC.smoke, PC.ash], v: 24, a: Math.PI / 2, sp: 0.1, life: 5, g: 10 }, { c: EMB, v: 30, a: -Math.PI / 2, sp: 0.6, life: 4, bright: 1 }, 18],
   [{ c: [PC.crystal, PC.white, PC.water], v: 5, sp: 6.3, life: 3.5, bright: 1 }, { c: PC.water, v: 60, a: Math.PI / 2, sp: 0.02, life: 3, g: 60 }, 16], [{ c: [PC.steam, PC.white], v: 150, a: Math.PI - 0.5, sp: 0.25, life: 3.4 }, { c: PC.steam, v: 210, a: Math.PI - 0.35, sp: 0.15, life: 2.6 }, 64]];
-let handSet = ""; function hands() { const T = window.SofaPad && SofaPad.touch, n = MV.shield ? "" : MV.dash ? "n1" : "n0"; if (T && T.use && n !== handSet) { handSet = n; T.use(n || null); } }   // (a phone's DASH and SHIELD come when they're learned)
+let handSet = ""; function hands() { const T = window.SofaPad && SofaPad.touch, n = MV.shield ? "" : MV.dash ? "n1" : "n0"; if (T && T.use && n !== handSet && !T.stick && !T.pad.buttons.some(b => b.pressed)) { handSet = n; T.use(n || null); } }   // (a phone's DASH and SHIELD come when they're learned)
 function weather(dt) {
   const w = WX[REG]; let n = dt * w[2] * G.tier.extras; if (REG === 3) n *= 0.7 + 0.5 * Math.sin(G.time * 0.4) * Math.sin(G.time * 1.3); n = Math.floor(n) + (rnd() < n % 1 ? 1 : 0);
   for (let i = 0; i < n; i++) { const b = rnd() < 0.45, x = cam.x + rr(-20, VW + (REG === 3 ? 260 : 20)); if (REG === 2) air.emit(x, b ? cam.y - 4 : cam.y + rnd() * VH, 1, w[b && rnd() < 0.3 ? 1 : 0]); else air.emit(x, REG < 2 && b ? cam.y + VH + 4 : cam.y - 4, 1, w[b ? 1 : 0]); }
@@ -2942,5 +2949,7 @@ if (G.test) window.CK = { get mode() { return mode; }, get ST() { return ST; }, 
   SAVE, store, R, G, menu, INP, cam, shown, impact, hazard, paintTile, die, setBanner: b => { banner = b; }, hitFoe, tapAt, onButton, get due() { return due; }, loadStage, startStage, toMap, newJourney, pickSlot, hurtKnight, hitBoss, learn, stageClear, buy, FORGE, shardCount, shardsFree, setMode,
   get SHOTS() { return SHOTS; }, parts, get light() { return light; }, DM };
 G.start();
+// a mouse on the screens the game draws itself: its pointer shows (the engine shows one over its own menus)
+addEventListener("pointermove", e => { if (e.pointerType === "mouse" && (e.movementX || e.movementY) && !menu.at && !DEMO) G.canvas.style.cursor = mode === "play" && !(banner && banner.learn) ? "" : "default"; });
 })();
 </script></body></html>

@@ -2580,12 +2580,16 @@ class BoxBrowser(unittest.TestCase):
         until("CK.mode === 'tally'", 6)
         js("CK.onButton('a', 'press'); CK.onButton('a', 'press'); 1")
         until("CK.mode === 'map'", 6)
+        # leaving a stage, then Back as it fades: the road all the same, and nothing stuck
+        js("CK.loadStage(0); CK.setMode('play'); CK.onButton('start', 'press'); CK.menu.o.choose({ act: 'leave' }, 'pause'); CK.onButton('back', 'press'); 1")
+        until("CK.mode === 'map' && !CK.menu.at", 6)
+        self.assertEqual(js("errs.length"), 0, js("JSON.stringify(errs)"))
         # a strike pressed while the last one's still ending is kept, and comes as soon as it can
         kept = json.loads(js("(() => { CK.loadStage(0); CK.setMode('play'); const k = CK.KN; k.swing = 0; k.atkCD = 0.1; k.bS = 0.2; k.bSK = 'f'; k.bSF = 1; return JSON.stringify(k.swing); })()"))
         self.assertEqual(kept, 0)
         until("CK.KN.swing === 1", 3)
         # one mistake costs one heart: a blow, and the thorns it threw you in; then the last safe ground again
-        js("(() => { const k = CK.KN; CK.loadStage(0); k.hp = 5; k.hitT = 0; k.x0 = k.x; CK.hurtKnight(1, k.x + 9); CK.hazard(false); return 1; })()")
+        self.assertTrue(js("(() => { const k = CK.KN; CK.loadStage(0); k.hp = 5; k.hitT = 0; k.x0 = k.x; CK.hurtKnight(1, k.x + 9); CK.hazard(false); return k.hazT > 0; })()"))
         time.sleep(0.8)
         hurt = json.loads(js("JSON.stringify({ hp: CK.KN.hp, back: Math.abs(CK.KN.x - CK.KN.x0) < 40, dead: CK.KN.dead })"))
         self.assertEqual(hurt, {"hp": 4, "back": True, "dead": False})
