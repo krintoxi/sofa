@@ -367,7 +367,8 @@ class WyrdMenus(unittest.TestCase):
         self.assertEqual(self.p.value("[document.title, document.querySelector('h1.logo').textContent]"), ["Kharrow", "Kharrow"])
         self.until("!!document.querySelector('[data-do=continue]')")
         self.assertEqual(self.p.value("document.querySelector('[data-do=continue]').textContent"), "ContinueOldhand, level 34")
-        self.p.value("document.querySelector('[data-do=continue]').click(); 1")
+        self.until("document.querySelector('[data-do=continue]').getBoundingClientRect().height > 0")
+        self.click("[data-do=continue]")
         self.until("WY.D && WY.D.name === 'Oldhand' && !document.querySelector('#view > .screen:not(.hidden)')")
         out = self.p.value("""(() => { const d = WY.D, s = JSON.parse(localStorage.getItem("wyrd"));
           return { same: JSON.stringify([d.name, d.level, d.coin, d.thread, d.bag, d.gear, d.sk, d.cloth, d.gates, d.well]) === sessionStorage.getItem("was"),
