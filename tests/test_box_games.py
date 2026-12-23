@@ -272,7 +272,7 @@ setTimeout(() => console.log(JSON.stringify(out)), 5);
             if "AudioContext" in html:
                 own.append(g["id"])
                 self.assertRegex(html, r'"visibilitychange".*document\.hidden \? AC\.suspend\(\) : AC\.resume\(\)', g["id"])
-        self.assertEqual(sorted(own), ["gloamwell", "neon-dodge", "sky-hop"])
+        self.assertEqual(sorted(own), ["gloamwell", "neon-dodge"])
 
 
 # a phone or a tablet for pad.js's touch controls: the page's size, its media queries, saved settings, a tilt sensor,

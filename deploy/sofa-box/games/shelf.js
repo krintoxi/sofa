@@ -95,7 +95,7 @@
       return n ? of(n, 6, "races run") : null;
     },
     "neon-dodge"(get) { const n = num(get, "neonDodgeHi"); return n ? { line: "Best: " + n } : null; },
-    "sky-hop"(get) { const n = num(get, "skyHopHi"); return n ? { line: "Best: " + n } : null; },
+    "sky-hop"(get) { const n = Math.floor(num(get, "skyHopHi") / 10); return n ? { line: "Best: " + n } : null; },
     "pair-up"(get) {                                                     // (twelve boards; before them, one: its best in turns)
       const s = obj(get, "pair-up"), n = s ? count(s.boards) : 0, best = num(get, "pairBest");
       return n ? of(n, 12, "boards cleared") : best ? { line: "Best: " + best + (best === 1 ? " turn" : " turns") } : null;
