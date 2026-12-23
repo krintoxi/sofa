@@ -22,7 +22,7 @@ import urllib.parse
 import urllib.request
 import uuid
 
-from . import config, fileops, naming, net, store
+from . import config, fileops, naming, net, places, store
 
 SEARCH = "https://archive.org/advancedsearch.php"
 META = "https://archive.org/metadata/"
@@ -452,7 +452,7 @@ def _fetch(job):
     stage = os.path.join(folder, ".sofa-free-%s%s" % (job["id"], os.path.splitext(dest)[1]))
     state, error = "done", None
     try:
-        os.makedirs(folder, exist_ok=True)
+        places.make(folder)
         req = urllib.request.Request(job["url"], headers={"User-Agent": UA})
         with net.urlopen(req, timeout=60, whole_internet=False) as r, open(stage, "xb") as out:
             while True:

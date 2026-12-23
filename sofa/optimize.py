@@ -273,6 +273,8 @@ def _next(rows):
     (their row says it), and wait."""
     keep = _keep_free()
     for r in rows:
+        if places.blocked(r.get("redo") or r["path"]) or places.blocked(r["path"]):
+            continue                                  # (its drive isn't there: when it is)
         free = _free(r["path"])
         if free is None or free - _need(r) >= keep:
             return r                                  # (its "not enough room" goes when it starts: _run_one)
@@ -445,7 +447,7 @@ def convert(path, item_id=None, source=None):
         return dest, how
     if config.get("keep_originals"):
         keep = _originals_dest(path)
-        os.makedirs(os.path.dirname(keep), exist_ok=True)
+        places.make(os.path.dirname(keep))
         fileops.move(path, keep)
     else:
         os.remove(path)
@@ -458,6 +460,8 @@ def convert(path, item_id=None, source=None):
 def _run_one(row):
     path, source = row["path"], row.get("redo")
     if not os.path.exists(source or path):
+        if places.blocked(source or path):
+            return
         store.ex("UPDATE conversions SET state = 'gone', finished = ? WHERE path = ?", int(time.time()), path)
         return
     before = os.path.getsize(source or path)
@@ -469,6 +473,9 @@ def _run_one(row):
         store.ex("DELETE FROM conversions WHERE path = ?", path)
         store.log("convert", "Stopped converting %s" % ("a private video" if row["title"] == PRIVATE else row["title"]))
     except Exception as exc:
+        if places.blocked(source or path):            # its drive went while it was converted: again when it's back
+            store.ex("UPDATE conversions SET state = 'queued', started = NULL WHERE path = ?", path)
+            return
         store.ex("UPDATE conversions SET state = 'failed', finished = ?, error = ?, tries = COALESCE(tries, 0) + 1, "
                  "tried_with = ? WHERE path = ?", int(time.time()), str(exc)[:400], VERSION, path)
         if row["title"] == PRIVATE:

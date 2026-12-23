@@ -31,7 +31,7 @@ import threading
 import time
 import uuid
 
-from . import cdaudio, config, dvd, fileops, iso9660, languages, media, naming, store
+from . import cdaudio, config, dvd, fileops, iso9660, languages, media, naming, places, store
 
 PROTECTED = ("This %s is copy-protected, so Sofa can't read its video. Already have it as a folder or a disc image? "
              "Save from a folder or disc image files it like any other.")
@@ -557,6 +557,8 @@ def _same_name(folder, name):
 
 
 def _room(folder, need):
+    if places.blocked(folder):
+        raise ValueError(places.away_words() or "That drive isn't plugged in.")
     at = folder
     while not os.path.isdir(at):
         at = os.path.dirname(at)
@@ -723,7 +725,7 @@ def _work(job, d, plan, who):
         for i, p in enumerate(plan):
             job.update(item=i + 1, step="Reading %s" % p["what"])
             folder = os.path.dirname(p["dest"]) if "files" not in p else config.path("inbox")
-            os.makedirs(folder, exist_ok=True)
+            places.make(folder)
             stage = os.path.join(folder, ".sofa-disc-%s" % job["id"])
             os.makedirs(stage, exist_ok=True)
             before = job["done"]

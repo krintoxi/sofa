@@ -27,6 +27,23 @@ struct ContentView: View {
         .font(SofaFonts.text(14))
         .preferredColorScheme(.dark)
         .sheet(isPresented: $model.confirming) { ConfirmView() }
+        .onChange(of: model.phase) { now in
+            // A write takes minutes, often with the window behind others: VoiceOver says how it ended.
+            guard let words = Self.spoken(now) else { return }
+            NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                                 userInfo: [.announcement: words, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        }
+    }
+}
+
+extension ContentView {
+    /// What VoiceOver says when a write ends; nothing for the steps on the way.
+    static func spoken(_ phase: ImagerModel.Phase) -> String? {
+        switch phase {
+        case .done(let card, let disk): return "Done. \(card) is on \(disk), read back and checked."
+        case .failed(let why): return why
+        case .choosing, .running: return nil
+        }
     }
 }
 
@@ -37,6 +54,7 @@ private struct Header: View {
                 .resizable()
                 .frame(width: 54, height: 54)
                 .shadow(color: .black.opacity(0.45), radius: 10, y: 4)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
                     Text("Edge").font(SofaFonts.display(30, .bold)).tracking(-0.9)
@@ -61,28 +79,38 @@ private struct ChooseView: View {
     @EnvironmentObject var model: ImagerModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            ModeSwitch()
-            if model.mode == .windows || model.mode == .file { MediumSwitch() }
-            switch model.mode {
-            case .sofaBox:
-                TargetSwitch()
-                Step(number: 1, title: "Sofa Box OS") { CardPicker() }
-            case .edgeventureOS:
-                Step(number: 1, title: "EdgeVenture OS") { OSPicker() }
-            case .linux:
-                Step(number: 1, title: "The system") { SystemPicker() }
-            case .windows:
-                Step(number: 1, title: "Your Windows ISO") { WindowsPicker() }
-            case .file:
-                Step(number: 1, title: "Your image") { OwnFilePicker() }
+        VStack(alignment: .leading, spacing: 0) {
+            // Several disks, or the ones not shown, can be more than the window holds: this part scrolls, and the button
+            // that writes stays where it is.
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 20) {
+                    ModeSwitch()
+                    if model.mode == .windows || model.mode == .file { MediumSwitch() }
+                    switch model.mode {
+                    case .sofaBox:
+                        TargetSwitch()
+                        Step(number: 1, title: "Sofa Box OS") { CardPicker() }
+                    case .edgeventureOS:
+                        Step(number: 1, title: "EdgeVenture OS") { OSPicker() }
+                    case .linux:
+                        Step(number: 1, title: "The system") { SystemPicker() }
+                    case .windows:
+                        Step(number: 1, title: "Your Windows ISO") { WindowsPicker() }
+                    case .file:
+                        Step(number: 1, title: "Your image") { OwnFilePicker() }
+                    }
+                    if model.burns {
+                        Step(number: 2, title: "The DVD burner") { BurnerPicker() }
+                    } else {
+                        Step(number: 2, title: "The \(model.word) to erase") { DiskPicker() }
+                    }
+                }
+                .padding(.horizontal, 28)                        // inside, so rings and the scroller aren't cut off
+                .padding(.vertical, 5)
+                .padding(.bottom, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if model.burns {
-                Step(number: 2, title: "The DVD burner") { BurnerPicker() }
-            } else {
-                Step(number: 2, title: "The \(model.word) to erase") { DiskPicker() }
-            }
-            Spacer(minLength: 0)
+            .padding(.horizontal, -28)
             HStack(alignment: .center) {
                 Text(footnote)
                     .font(SofaFonts.text(13))
@@ -94,6 +122,7 @@ private struct ChooseView: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(!model.canGo)
             }
+            .padding(.top, 14)
         }
     }
 
@@ -118,22 +147,15 @@ private struct ModeSwitch: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(Mode.allCases) { m in
-                let on = model.mode == m
                 Button { model.mode = m } label: {
                     HStack(spacing: 5) {
-                        Image(systemName: m.symbol).font(.system(size: 12, weight: .semibold))
-                        Text(m.choice).font(SofaFonts.text(13, .semibold)).lineLimit(1).fixedSize()
+                        Image(systemName: m.symbol).font(.system(size: 12, weight: .semibold)).accessibilityHidden(true)
+                        Text(m.choice).lineLimit(1).fixedSize()
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .foregroundStyle(on ? Color.amberInk : Color.soft)
-                    .background(Capsule().fill(on ? Color.amber : Color.slate2))
-                    .overlay(Capsule().stroke(on ? Color.clear : Color.line))
-                    .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ChoiceStyle(on: model.mode == m, strong: true))
                 .disabled(model.isWriting)
-                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityAddTraits(model.mode == m ? .isSelected : [])
             }
         }
     }
@@ -146,22 +168,16 @@ private struct MediumSwitch: View {
     var body: some View {
         HStack(spacing: 8) {
             ForEach([false, true], id: \.self) { disc in
-                let on = model.toDisc == disc
                 Button { model.toDisc = disc } label: {
                     HStack(spacing: 6) {
                         Image(systemName: disc ? "opticaldiscdrive" : "externaldrive").font(.system(size: 12, weight: .semibold))
-                        Text(disc ? "On a DVD" : "On a USB stick").font(SofaFonts.text(13, .semibold))
+                            .accessibilityHidden(true)
+                        Text(disc ? "On a DVD" : "On a USB stick")
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .foregroundStyle(on ? Color.amber : Color.soft)
-                    .background(Capsule().fill(on ? Color.slate3 : Color.slate2))
-                    .overlay(Capsule().stroke(on ? Color.amber : Color.line))
-                    .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ChoiceStyle(on: model.toDisc == disc))
                 .disabled(model.isWriting)
-                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityAddTraits(model.toDisc == disc ? .isSelected : [])
             }
         }
     }
@@ -184,32 +200,16 @@ private struct SystemPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
+            MenuPill(name: "System", value: model.systemEntry.name) {
                 Text(model.systemEntry.name).font(SofaFonts.text(15, .semibold)).foregroundStyle(Color.paper)
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Color.mist)
+            } items: {
+                Section("For a PC (a USB stick)") {
+                    ForEach(Catalog.entries.filter { $0.medium == .stick }) { e in Button(e.name) { model.systemID = e.id } }
+                }
+                Section("For a Raspberry Pi (an SD card)") {
+                    ForEach(Catalog.entries.filter { $0.medium == .sdCard }) { e in Button(e.name) { model.systemID = e.id } }
+                }
             }
-            .padding(.leading, 16)
-            .padding(.trailing, 14)
-            .padding(.vertical, 9)
-            .background(Capsule().fill(Color.slate2))
-            .overlay(Capsule().stroke(Color.line))
-            .overlay {
-                Menu {
-                    Section("For a PC (a USB stick)") {
-                        ForEach(Catalog.entries.filter { $0.medium == .stick }) { e in Button(e.name) { model.systemID = e.id } }
-                    }
-                    Section("For a Raspberry Pi (an SD card)") {
-                        ForEach(Catalog.entries.filter { $0.medium == .sdCard }) { e in Button(e.name) { model.systemID = e.id } }
-                    }
-                } label: { Color.clear }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .opacity(0.02)
-                    .accessibilityLabel("System")
-            }
-            .fixedSize()
             Text(model.systemEntry.summary).font(SofaFonts.text(13)).foregroundStyle(Color.mist)
             switch model.system {
             case .none, .finding:
@@ -301,9 +301,11 @@ private struct ElevenSwitches: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .background(RoundedRectangle(cornerRadius: 8).fill(Color.slate2))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.controlLine))
                     .frame(width: 150)
+                    .opacity(model.useLocalAccount ? 1 : 0.5)
                     .disabled(!model.useLocalAccount)
+                    .accessibilityLabel("The local account's name")
             }
             if let why = model.optionsProblem {
                 Text(why).font(SofaFonts.text(12)).foregroundStyle(Color.alert)
@@ -340,8 +342,9 @@ private struct OSPicker: View {
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(BareButtonStyle())
                     .disabled(model.isWriting)
+                    .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
             HStack(spacing: 10) {
@@ -438,23 +441,15 @@ private struct TargetSwitch: View {
     var body: some View {
         HStack(spacing: 8) {
             ForEach(CardTarget.allCases) { t in
-                let on = model.target == t
                 Button { model.target = t } label: {
-                    // A step below the row above it: smaller, and outlined rather than filled when chosen.
                     HStack(spacing: 6) {
-                        Image(systemName: t.symbol).font(.system(size: 12, weight: .semibold))
-                        Text(t.choice).font(SofaFonts.text(13, .semibold))
+                        Image(systemName: t.symbol).font(.system(size: 12, weight: .semibold)).accessibilityHidden(true)
+                        Text(t.choice)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .foregroundStyle(on ? Color.amber : Color.soft)
-                    .background(Capsule().fill(on ? Color.slate3 : Color.slate2))
-                    .overlay(Capsule().stroke(on ? Color.amber : Color.line))
-                    .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ChoiceStyle(on: model.target == t))
                 .disabled(model.isWriting)
-                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityAddTraits(model.target == t ? .isSelected : [])
             }
         }
     }
@@ -497,41 +492,22 @@ private struct CardPicker: View {
             }
         case .loaded(let list):
             VStack(alignment: .leading, spacing: 8) {
-                // The pill is drawn here; the menu itself lies over it unseen, so none of its stock frame shows.
-                HStack(spacing: 10) {
+                MenuPill(name: "Sofa Box OS version", value: model.card?.name ?? "none chosen") {
                     Text(model.card?.name ?? "Choose a version")
                         .font(SofaFonts.text(15, .semibold)).foregroundStyle(Color.paper)
                     if model.card != nil, model.card == list.newest { SofaPill(text: "Newest", color: .amber) }
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(Color.mist)
-                }
-                .padding(.leading, 16)
-                .padding(.trailing, 14)
-                .padding(.vertical, 9)
-                .background(Capsule().fill(Color.slate2))
-                .overlay(Capsule().stroke(Color.line))
-                .overlay {
-                    Menu {
-                        if let newest = list.newest {
-                            Button(newest.name + " (newest)") { model.card = newest }
-                        }
-                        ForEach(list.others) { c in Button(c.name) { model.card = c } }
-                        if !list.earlier.isEmpty {
-                            Divider()
-                            Section(list.earlierTitle) {
-                                ForEach(list.earlier) { c in Button(c.name) { model.card = c } }
-                            }
-                        }
-                    } label: {
-                        Color.clear
+                } items: {
+                    if let newest = list.newest {
+                        Button(newest.name + " (newest)") { model.card = newest }
                     }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .opacity(0.02)
-                    .accessibilityLabel("Sofa Box OS version")
+                    ForEach(list.others) { c in Button(c.name) { model.card = c } }
+                    if !list.earlier.isEmpty {
+                        Divider()
+                        Section(list.earlierTitle) {
+                            ForEach(list.earlier) { c in Button(c.name) { model.card = c } }
+                        }
+                    }
                 }
-                .fixedSize()
                 if let c = model.card {
                     Text(details(c)).font(SofaFonts.text(13)).foregroundStyle(Color.mist)
                     if c.isTesting {
@@ -542,7 +518,7 @@ private struct CardPicker: View {
                     }
                 }
                 if model.listIsLocal {
-                    Text("Using the list in \(model.listURL.path)").font(SofaFonts.text(11.5)).foregroundStyle(Color.mist)
+                    Text("Using the list in \(model.listURL.path)").font(SofaFonts.text(12)).foregroundStyle(Color.mist)
                 }
             }
         }
@@ -573,6 +549,7 @@ private struct CardPicker: View {
 private struct DiskPicker: View {
     @EnvironmentObject var model: ImagerModel
     @State private var showRefused = false
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -605,16 +582,18 @@ private struct DiskPicker: View {
                 .foregroundStyle(Color.mist)
                 .fixedSize(horizontal: false, vertical: true)
             if !model.refused.isEmpty {
-                Button { withAnimation(.easeOut(duration: 0.15)) { showRefused.toggle() } } label: {
+                Button { withAnimation(still ? nil : .easeOut(duration: 0.15)) { showRefused.toggle() } } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
                             .rotationEffect(.degrees(showRefused ? 90 : 0))
                         Text("Not shown (\(model.refused.count))").font(SofaFonts.text(13, .medium))
                     }
                     .foregroundStyle(Color.soft)
+                    .padding(.vertical, 4)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(BareButtonStyle())
+                .accessibilityValue(showRefused ? "open" : "closed")
                 if showRefused {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(model.refused, id: \.0.bsdName) { d, why in
@@ -664,6 +643,7 @@ private struct BurnerPicker: View {
                                         .frame(width: 28)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(b.name).font(SofaFonts.text(15, .semibold))
+                                            .foregroundStyle(ready ? Color.paper : Color.soft)
                                         Text(b.subtitle(needs: needs)).font(SofaFonts.text(12)).foregroundStyle(Color.mist)
                                             .fixedSize(horizontal: false, vertical: true)
                                     }
@@ -671,11 +651,11 @@ private struct BurnerPicker: View {
                                 }
                                 .padding(12)
                             }
-                            .opacity(ready ? 1 : 0.6)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(BareButtonStyle(corner: 14))        // doesn't fade the words that say what it needs
                         .disabled(!ready)
+                        .accessibilityAddTraits(b.id == model.burnerID && ready ? .isSelected : [])
                     }
                 }
             }
@@ -710,14 +690,15 @@ private struct DiskRow: View {
                         .foregroundStyle(Color.soft)
                     Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 18))
-                        .foregroundStyle(chosen ? Color.amber : Color.mist.opacity(0.6))
+                        .foregroundStyle(chosen ? Color.amber : Color.mist)
+                        .accessibilityHidden(true)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
             }
             .contentShape(RoundedRectangle(cornerRadius: 14))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BareButtonStyle(corner: 14))
         .onHover { hover = $0 }
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
