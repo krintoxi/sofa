@@ -227,6 +227,7 @@ h2.row-title small { margin-left: .6rem; font: 500 .85rem var(--text); color: va
 .add-site { display: flex; gap: .7rem; margin-top: 1rem; }
 .field { flex: 1; min-width: 0; padding: .8rem 1.1rem; border-radius: 99rem; border: 1px solid var(--line); background: var(--tile); color: var(--fg); font: inherit; }
 .field.f, .field:focus { box-shadow: 0 0 0 .18rem var(--a); }
+.field::placeholder { color: var(--mist); opacity: 1; }   /* (the browser's own grey is 3:1 here) */
 
 /* browser start page */
 /* The Browser's start: the search on top, the shield beside the title, then rows of sites like Home's */
@@ -354,7 +355,11 @@ html.lite .kb-key.f { transform: none; }
 .switch::after { content: ""; position: absolute; top: .25rem; left: .25rem; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--fg); transition: transform .2s; }
 .switch[aria-checked="true"] { background: var(--a); }
 .switch[aria-checked="true"]::after { transform: translateX(1.5rem); background: var(--a-ink); }
+.switch[aria-checked="false"] { outline: .12rem solid var(--mist); outline-offset: -.12rem; }   /* (its fill alone is 1.3:1 on a card) */
 .switch.f { box-shadow: 0 0 0 .18rem var(--fg); }
+.switch[aria-busy="true"], #shieldAllow [aria-busy="true"] { opacity: .6; }
+.card .said { min-height: 1.4em; margin: .6rem 0 0; font-size: .9rem; }
+.card .said.wrong { color: #ff6b6b; }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1.2rem; font-size: .9rem; }
 .facts dt { color: var(--mist); } .facts dd { margin: 0; }
 .applist { display: grid; gap: .35rem; }
