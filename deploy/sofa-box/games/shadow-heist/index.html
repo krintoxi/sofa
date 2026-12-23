@@ -841,7 +841,7 @@ function toTitle() { mode = "title"; sel = null; L = null; synth.song({ seed: 5,
 function onButton(b, how, who) {
   if (how !== "press") return;
   if (mode === "select" && sel && (b === "a" || b === "start") && who && sel.two == null) { const first = G.joins(who); if (first == null) return; sel.pad = first; sel.two = who; play("ok"); return true; }
-  const first = mode === "play" && b === "start" && who && PL.length === 1 && !PL[0].bot ? G.joins(who, 5000) : null;
+  const first = mode === "play" && b === "start" && who && PL.length === 1 && !PL[0].bot ? G.joins(who, 20000) : null;
   if (first != null) {                               // a second thief, mid-heist
     const p0 = PL[0]; p0.pad = first; p0.ctl = ctlOf(first); if (sel) { sel.pad = first; sel.two = who; } PL.push({ n: 1, pad: who, ctl: ctlOf(who), kind: "t2", x: p0.x, y: p0.y, a: p0.a, moving: false, pace: "walk", stepT: 0, caught: false, hold: null, sel: "noise", prize: false, msg: "", msgT: 0, vis: 0, flash: 1.5 });
     INV.smoke += L.gadgets.smoke; INV.noise += L.gadgets.noise; banner("A SECOND THIEF JOINS", 2); play("ok"); return true; }

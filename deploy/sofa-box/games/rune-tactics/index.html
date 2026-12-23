@@ -546,7 +546,7 @@ function finishBattle() {
 }
 
 // ---------------------------------------------------------------- your turn: the cursor, the choices
-const padOf = s => G.here(BT.pads[s]) ? BT.pads[s] : BT.pads[0];                // (their controller's gone, or there's one: it's passed round)
+const padOf = s => { const p = BT.pads, own = p[s], other = p[1 - s]; return own != null && (own === 0 || G.here(own)) ? own : other != null ? other : p[0]; };   // (their controller's gone, or there's one: it's passed round)
 function dirPress(c, b) {                            // a press, then held: again every 0.08 s after a moment
   if (c.take(b, 200)) { rep[b] = performance.now() + 260; return true; }
   if (c.held(b) && rep[b] && performance.now() > rep[b]) { rep[b] = performance.now() + 80; return true; }
@@ -754,7 +754,7 @@ function drawResult(g) {
 }
 function resultInput() {
   if (modeT < 1) return;
-  const c = ctlOf(BT.pads[0] || 0);
+  const c = ctlOf(padOf(0) || 0);
   if (DEMO) { if (modeT > 3) demoNext(); return; }
   const B = BT, won = B.winner === 0;
   if (c.take("a", 300) || c.take("start", 300)) {
@@ -856,9 +856,9 @@ function skirmish(seed) {
   G.fade(() => startBattle({ mode: "skirmish", name: "SKIRMISH · " + THEMES[th].name, theme: th, seed: s, heroes: HERO_IDS.map(id => ({ id, lvl: SAVE.opts.hlvl })), foes, foeLvl: Math.round(SAVE.opts.hlvl * 0.6), pads: [ctlPad()] }), 4);
 }
 function versus(demo) {
-  const s = (Math.random() * 1e6) | 0, themes = Object.keys(THEMES), th = themes[s % themes.length], p1 = G.lead, p2 = [1, 2, 3, 4].find(n => n !== p1 && G.here(n));
+  const s = (Math.random() * 1e6) | 0, themes = Object.keys(THEMES), th = themes[s % themes.length], two = G.pads().length > 1 ? G.pair() : [G.lead, null];
   G.fade(() => startBattle({ mode: demo ? "demo" : "versus", name: demo ? "DEMO · " + THEMES[th].name : "HEROES AGAINST THE WARBAND", theme: th, seed: s, heroes: ["kael", "lyra", "orin", "sefa", "vesk"].map(id => ({ id, lvl: 4 })),
-    foes: ["brute", "wolf", "wolf", "archer", "archer", "shaman", "imp", "golem", "bomber"], foeLvl: 2, pads: [p1, p2 || null] }), 4);
+    foes: ["brute", "wolf", "wolf", "archer", "archer", "shaman", "imp", "golem", "bomber"], foeLvl: 2, pads: two }), 4);
 }
 function toTitle() { mode = "title"; BT = null; synth.song({ seed: 9, root: 50, tempo: 88, calm: true }); menu.show("title"); }
 function onButton(b, how, who) {}

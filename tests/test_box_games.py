@@ -2194,13 +2194,33 @@ G.sit([0]); tap("z"); ear(); joining = true; first = "none"; press(0); out.frien
 pads[0].axes[0] = 1; pads[0].axes[2] = 1; pads[0].buttons[1].pressed = true; frames(3); out.apart = [K.x(), K.held("b"), K.take("b", 500), K.stick2().x, A.x(), A.held("b"), A.take("b", 500), A.stick2().x > 0.9];
 pads[0].axes[0] = pads[0].axes[2] = 0; pads[0].buttons[1].pressed = false; frames(3); key("a"); out.keysOwn = [K.x(), A.x()]; key("a", true);
 // one player on the keys a while ago, then Start on a controller: them, pausing
-G.sit([0]); tap("z"); joining = true; ms = 40; frames(10); first = "none"; press(0, 9); out.pauses = first; ms = undefined; joining = false;
+G.sit([]); G.sit([0]); tap("z"); joining = true; ms = 40; frames(10); first = "none"; press(0, 9); out.pauses = first; ms = undefined; joining = false;
 // a first controller wrongly taken for the same player: the keys are used, and it asks again
-G.sit([0]); joining = true; press(0); const a1 = first; tap("z"); press(0); out.again = [a1, first, G.seats.join()]; joining = false;
+G.sit([]); G.sit([0]); joining = true; press(0); const a1 = first; tap("z"); press(0); out.again = [a1, first, G.seats.join()]; joining = false;
 // one seat, another controller in hand; and the title clears it
 G.sit([1]); press(1); out.other = [A.take("a", 500), G.lead];
-const menu = new L2.Menu(G, { top: "t", screens: { t: { items: [{ t: "PLAY", act: "p" }] } }, choose() {} }); G.sit([1, 2]); menu.show("t"); out.title = G.seats.length;
+const menu = new L2.Menu(G, { top: "t", screens: { t: { items: [{ t: "PLAY", act: "p" }] } }, choose() {} }); G.sit([1, 2]); menu.show("t"); out.title = G.seats.length; menu.hide();
+// player 2 leaves (the first is still at the keys) and comes back
+const ask = (i, b) => { first = "none"; joining = true; press(i, b); joining = false; return first; };
+G.sit([]); G.sit([0]); tap("z"); ask(0); G.sit([0]); out.back = [ask(0), G.seats.join()];
+// in play: a player who's been still a while, or only holds a key, is still there; one who went over to the controller isn't
+ms = 20000; G.sit([0]); frames(600); out.still = ask(0, 9); G.sit([]); G.sit([0]); key("z"); frames(1500); out.holds = ask(0, 9); key("z", true);
+G.sit([]); G.sit([0]); tap("z"); press(0); press(0); out.moved = ask(0, 9); ms = undefined;
+// the first player's controller has gone, and they take up the other: nobody waits for the one that's gone
+G.sit([]); G.sit([1]); press(0); const gone = pads[0]; pads[0] = null; frames(3); out.gone = [ask(1), G.seats.join(), K.take("a", 500)]; pads[0] = gone; frames(3);
+// two to play from a menu: with the remote and two controllers, the controllers; with the remote and one, one each
+tap("z"); out.pair2 = G.pair(); press(1); out.pairLead = G.pair(); const p1 = pads[1]; pads[1] = null; frames(3); tap("z"); out.pair1 = G.pair(); pads[1] = p1; frames(3);
+// a tap for one seat is that seat's alone
+G.sit([0, 1]); ear(); K.press("a"); out.tapped = [A.take("a", 500), K.take("a", 500)];
+// the box's echo of a controller is dropped, but an arrow really let go comes up
+frames(400); key("ArrowRight"); frames(10); const down = K.x(); press(0); key("ArrowRight", true); frames(10); out.up = [down, K.x()];
 """)
+        self.assertEqual(out["back"], [0, "0,1"])
+        self.assertEqual((out["still"], out["holds"], out["moved"]), (0, 0, None))
+        self.assertEqual(out["gone"], [None, "2", True])
+        self.assertEqual((out["pair2"], out["pairLead"], out["pair1"]), ([1, 2], [2, 1], [0, 1]))
+        self.assertEqual(out["tapped"], [False, True])
+        self.assertEqual(out["up"], [1, 0])
         self.assertEqual(out["lead0"], 0)
         self.assertEqual(out["same"], [None, True])
         self.assertEqual(out["steers"], 1)

@@ -312,9 +312,9 @@ function decodePuzzle(i) {
 }
 function startGame(o) {
   menu.hide(); BOARDS = []; parts.clear();
-  // two playing: who chose it and another controller, or the keys (with neither, player 2's board waits for a controller)
-  if (!o.pads) { const p = G.lead; o.pads = o.kind === "duel" ? [p, [1, 2, 3, 4].find(n => n !== p && G.here(n)) || (p ? 0 : 1)] : [p]; }
-  const [p1, p2] = o.pads; G.sit(o.pads);
+  // two playing: who chose it and another controller, or the keys (with neither, one pair of hands for both)
+  if (!o.pads) o.pads = o.kind === "duel" ? G.pair().filter(p => p != null) : [G.lead];
+  const p1 = o.pads[0], p2 = o.pads.length > 1 ? o.pads[1] : p1; G.sit(o.pads);
   GAME = { o, t: 0, round: 1, ended: false };
   if (o.kind === "endless") BOARDS.push(newBoard({ x: 184, mode: "endless", ctl: ctlOf(p1) }));
   else if (o.kind === "daily") { GAME.date = today(); GAME.limit = 180; BOARDS.push(newBoard({ x: 184, mode: "daily", ctl: ctlOf(p1), seed: GAME.date })); }
@@ -486,13 +486,13 @@ function tapAt(x, y) {
   if (GAME.ended) { G.press("a"); return true; }
   const b = myBoard(); if (!b || !b.piece || x < b.x || x >= b.x + COLS * CELL) return false;
   const col = Math.floor((x - b.x) / CELL);
-  if (col === b.piece.c) G.press("a"); else slide(b, col);
+  if (col === b.piece.c) b.ctl.press("a"); else slide(b, col);
   return true;
 }
 function swipeBy(dx, dy) {
   if (mode !== "play" || !GAME || GAME.ended) return false;
   const b = myBoard(); if (!b || !b.piece) return false;
-  if (Math.abs(dy) > Math.abs(dx)) { G.press(dy > 0 ? "a" : "y"); return true; }
+  if (Math.abs(dy) > Math.abs(dx)) { b.ctl.press(dy > 0 ? "a" : "y"); return true; }
   slide(b, Math.max(0, Math.min(COLS - 1, b.piece.c + Math.round(dx / CELL))));
   return true;
 }

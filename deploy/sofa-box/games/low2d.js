@@ -119,6 +119,7 @@ Governor.prototype.judge = function (now, iv) {
 // Low2D.game({ id, canvas, w, h, keys: {key: button}, on(b, how, who), update(dt), draw(g, G), paused(), tier(G, t),
 //   ready(G), hidden(), joined(n), left(n), menu: {...Menu's options} }) → G. Keys and the controller's buttons share
 // names: a b x y lb rb lt rt start select up down left right, and back (a remote's Back, Escape, Backspace).
+const KB = 9;                                        // (where the keys' presses are kept, after the controllers')
 const BASEKEYS = { Enter: "a", NumpadEnter: "a", Escape: "back", Backspace: "back", BrowserBack: "back", GoBack: "back",
   ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
   w: "up", W: "up", s: "down", S: "down", a: "left", A: "left", d: "right", D: "right" };   // (letters too: the arrows go quiet while a controller's in use, the box sends its own)
@@ -245,15 +246,16 @@ function game(o) {
   // kept a moment so a game reading the controller in its fixed steps never misses one (and can buffer a jump)
   // (when is the game's own clock: it stands still while a hit holds the world, so a press made in the middle of a blow is
   // as fresh when play goes on as when it was made)
-  const presses = [{}, {}, {}, {}, {}, {}];           // [who][button] = when (0: anyone; 1 to 4: that controller; 5: a key, the remote, the phone)
+  const presses = Array.from({ length: KB + 1 }, () => ({}));   // [who][button] = when (0: anyone; 1 to 8: that controller; KB: a key, the remote, the phone)
+  const KEYMAP = Object.assign({}, BASEKEYS, o.keys || {});
   G.pressAt = presses; G.still = 0; G.clock = () => performance.now() - G.still;
   G.input = new L3.Input({
-    keys: Object.assign({}, BASEKEYS, o.keys || {}), top: () => G.menu ? G.menu.top() : 0,
+    keys: KEYMAP, top: () => G.menu ? G.menu.top() : 0,
     on(b, how, who) {
       G.synth.start();
       if (G.demo) return;                              // (the demo takes no controller: the games check is using it)
-      const src = who > 0 && who < 5 ? who : 5, press = how === "press";
-      if (press) { used[src] = performance.now(); G.lead = src % 5; }
+      const src = who > 0 && who < KB ? who : KB, press = how === "press";
+      if (press) { before[src] = used[src]; used[src] = performance.now(); G.lead = src % KB; }
       if (G.menu && G.menu.at && G.menu.button(b, how, who)) return;   // (the menu's: the game behind it never hears of it)
       if (press) presses[0][b] = presses[src][b] = G.clock();
       if (o.on && o.on(b, how, who) === true && press) presses[0][b] = presses[src][b] = null;
@@ -262,31 +264,47 @@ function game(o) {
   });
   G.control = n => new Control(G, n || 0);
   // who's playing. G.sit([pads]): these have sat down (a controller's number, or 0 for the keys, the remote and the phone);
-  // the title clears it. G.lead: who pressed last (who chose to play sits first). G.joins(who, ms): A or Start from a
-  // controller that hasn't sat down: a new player, or the one already playing with another thing in hand (they opened the
-  // game with the remote, then picked up the controller)? They're new if the one playing has used their own since sitting
-  // down (in the last ms, where that's given). It sits them down and gives the first player's own number; null: it's no
-  // one new. A game's on() that gives true has used the press up: nobody's take() hears of it.
-  const used = [0, 0, 0, 0, 0, 0];                     // (when each last pressed since they sat down; 5: the keys)
-  let took = false;                        // (took: the seat went to a controller picked up along the way)
+  // the title clears it. G.lead: who pressed (or tapped) last: who chose to play sits first. G.pair(): two to play at once
+  // from a menu: [first, second or null]. G.joins(who, ms): A or Start from a controller that hasn't sat down: a new
+  // player, or the one already playing with another thing in hand (they opened the game with the remote, then picked up the
+  // controller)? They're new if someone else's hands have been on the game since they sat down. In play a wrong yes leaves a
+  // player nobody moves, so there (ms given) it's also no if theirs were the last hands on it, or nobody else's have been
+  // for ms. It sits them down and gives the first player's own number; null: it's no one new. A game's on() that gives
+  // true has used the press up: nobody's take() hears of it.
+  const used = new Float64Array(KB + 1), before = new Float64Array(KB + 1);   // (when each last pressed since they sat down, and the time before that)
+  const touching = n => G.here(n) && G.input.player(n).kind() === "touch";
+  let took = false;                                   // (took: the seat went to a controller picked up along the way)
   G.seats = []; G.lead = 0;
-  G.sit = pads => { G.seats = pads.slice(); used.fill(0); took = false; };
+  G.sit = pads => { if (!pads.length || !G.seats.length) { used.fill(0); before.fill(0); } G.seats = pads.slice(); took = false; };
   G.here = n => n > 0 && G.input.player(n).connected();
+  G.pads = () => { const out = []; for (let n = 1; n < KB; n++) if (G.here(n) && !touching(n)) out.push(n); return out; };   // (the controllers there are, a touch screen's own not counted)
+  G.pair = () => {
+    const P = G.pads(), a = G.lead > 0 ? G.lead : P.length > 1 ? P[0] : 0, b = P.find(n => n !== a);
+    return [a, b != null ? b : a > 0 && !touching(a) ? 0 : null];
+  };
+  // hands on it now: a key, a button or a stick held
+  const busy = k => { if (k === KB) { for (const b in G.input.k) if (G.input.k[b]) return true; return false; } const p = G.input.player(k); if (p.active()) return true; for (const b in p.prev) if (p.prev[b]) return true; return false; };
   G.joins = (who, ms) => {
-    const s = G.seats, now = performance.now(); if (!(who > 0) || (s.includes(who) && !took)) return null;
+    const s = G.seats, now = performance.now(); if (!(who > 0 && who < KB) || (s.includes(who) && !took)) return null;
     if (s.length > 1) { s.push(who); return s[0]; }
     let first = s[0] || 0;
-    if (took || !G.here(first) || G.input.player(first).kind() === "touch") {
+    if (took || !G.here(first) || touching(first)) {
       let at = 0; first = null;
-      for (let k = 1; k < 6; k++) if (k !== who && used[k] > at && (!ms || now - used[k] < ms)) { at = used[k]; first = k === 5 ? 0 : k; }
-      if (first == null && Object.values(G.input.k).some(v => v)) first = 0;     // (a key held down all this while)
+      for (let k = 1; k <= KB; k++) {
+        if (k === who || !(k === KB || G.here(k)) || !(used[k] > at)) continue;
+        if (ms && !busy(k) && (now - used[k] > ms || before[who] > used[k])) continue;
+        at = used[k]; first = k % KB;
+      }
       if (first == null) { G.seats = [who]; took = true; return null; }
     }
-    G.seats = [first, who]; took = false; return first;
+    G.seats = [first, who]; took = false; used[who] = before[who] = 0; return first;   // (a joining press isn't a hand on the game)
   };
+  // an arrow let go while a controller's in use: the box's echo of the controller is dropped, but a key that's really
+  // down comes up
+  addEventListener("keyup", e => { const b = KEYMAP[e.key] || KEYMAP[e.code]; if (b && G.input.k[b]) G.input.k[b] = false; });
   // a press as if a button were pressed, for a fixed step's take() (a game's tap or swipe on a touch screen): for anyone,
-  // or player who's
-  G.press = (b, who) => { const at = G.clock(); presses[0][b] = at; for (let k = 1; k < 6; k++) if (!who || k === who) presses[k][b] = at; };
+  // or for who sits at that seat (0: the keys')
+  G.press = (b, who) => { const at = G.clock(); presses[0][b] = at; for (let k = 1; k <= KB; k++) if (who == null || k === (who || KB)) presses[k][b] = at; };
   G.label = b => G.input.label(b, Object.assign({ a: "ENTER", b: "ESC", start: "P", back: "ESC" }, o.keyNames || {}));
 
   // the loop: fixed steps of 1/60 s (snapped to the frame when it's a whole number of them: no judder at 60 or 30
@@ -385,6 +403,7 @@ function game(o) {
   G.tapped = t => {
     if (!G.ready || G.demo) return false;
     const r = cv.getBoundingClientRect(), kx = W / r.width, ky = HH / r.height, x = (t.x - r.left) * kx, y = (t.y - r.top) * ky;
+    if (t.mouse) G.lead = 0; else for (let n = 1; n < KB; n++) if (touching(n)) { G.lead = n; break; }
     if (G.menu && G.menu.at) return t.kind === "tap" ? G.menu.tap(x, y) : false;
     if (t.kind === "tap" && o.tap) return o.tap(x, y, G) !== false;
     if (t.kind === "swipe" && o.swipe) return o.swipe(t.dx * kx, t.dy * ky, x, y, G) !== false;
@@ -462,11 +481,13 @@ Control.prototype = {
   y() { return this.way("up", "down") || lean(this.stick().y, 0.3, this.full()); },
   take(b, ms) {
     const P = this.G.pressAt, n = this.n;
-    let t = this.any() ? P[0][b] : n > 0 && n < 5 ? P[n][b] : null;
-    if (this.keys() && P[5][b] != null && !(t > P[5][b])) t = P[5][b];
+    let t = this.any() ? P[0][b] : n > 0 && n < KB ? P[n][b] : null;
+    if (this.keys() && P[KB][b] != null && !(t > P[KB][b])) t = P[KB][b];
     if (t == null || this.taken[b] >= t || this.G.clock() - t > (ms || 120)) return false;
     this.taken[b] = t; return true;
   },
+  // a tap on this player's own part of the picture, as their press
+  press(b) { this.G.press(b, this.any() ? null : this.n); },
   rumble(s, w, ms) { if (this.any()) this.G.rumble(s, w, ms, 0); else if (this.n) this.G.rumble(s, w, ms, this.n); }
 };
 
