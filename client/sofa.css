@@ -1176,6 +1176,12 @@ html { overflow-x: clip; } .hero { overflow: hidden; }
 .place-main b { font-size: 16px; margin-right: 8px; }
 .place-main .tag { display: inline-block; margin-left: 6px; }
 .place-main code { overflow-wrap: anywhere; }
+/* Server's rows: a long folder, name or reason goes onto more lines. (On one line it pushed the row past a phone's edge, its buttons
+   with it, and the page doesn't scroll sideways: Off, Visitors and "New things go here" couldn't be reached.) */
+.admin .list { grid-template-columns: minmax(0, 1fr); }
+.admin .list li > span:first-child, .admin .conv-main { min-width: 0; overflow-wrap: anywhere; }
+.admin .list :is(li > span:first-child, .place-main, .conv-main) .when { white-space: normal; overflow-wrap: anywhere; }
+.admin .panel code { overflow-wrap: anywhere; }
 .place-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .place-actions .check { display: flex; gap: 8px; align-items: center; color: var(--soft); font-size: 14px; }
 .tag.bad { color: var(--alert); border-color: rgba(229,72,77,.4); }
@@ -2471,6 +2477,7 @@ main:focus { outline: none; }
   html:not(.tv):not(.box) :is(.mini, .ep-dl, .tick, .switch, .scrub)::before, html:not(.tv):not(.box) .hero-dots button::before { content: ""; position: absolute; inset: -7px 0; }
   html:not(.tv):not(.box) .tick::before { inset: -6px; }
   html:not(.tv):not(.box) .ep-acts { gap: 10px; }
+  html:not(.tv):not(.box) .admin .presets { row-gap: 14px; }
   html:not(.tv):not(.box) .switch::before { inset: -10px 0; }
   html:not(.tv):not(.box) :is(.switch.small, .scrub)::before { inset: -11px -3px; }
   html:not(.tv):not(.box) .ep-dl { min-height: 32px; padding: 4px 12px; }
@@ -2478,6 +2485,10 @@ main:focus { outline: none; }
   html:not(.tv):not(.box) .episode .ep-meta { row-gap: 12px; }
   html:not(.tv):not(.box) .hero-dots { gap: 16px; }
   html:not(.tv):not(.box) .hero-dots button::before { inset: -18px -8px; }
+}
+@media (max-width: 760px) {      /* a row's buttons go under its words when there's no room beside them */
+  html:not(.tv):not(.box) .admin .list li:has(> .row-actions) { flex-wrap: wrap; }
+  html:not(.tv):not(.box) .admin .list li > .row-actions { flex: 0 1 auto; flex-wrap: wrap; gap: 14px 8px; }
 }
 @media (pointer: coarse) and (min-width: 761px) { html:not(.tv):not(.box) .nav a { padding-top: 11px; padding-bottom: 11px; } }
 @media (max-width: 760px) {
