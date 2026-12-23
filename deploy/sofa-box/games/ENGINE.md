@@ -1004,7 +1004,8 @@ all have the same menus, pause, options and saves, the same controller handling,
   comes back (twice at most), and what they settled at is kept with the box's tuning.
 - **A fixed-step loop**: the game's rules run 60 steps a second whatever is drawn. A frame that comes a whole
   number of steps after the last takes exactly that many (no judder at 60 or at 30). `G.stop(ms)` holds the world
-  still for a moment (hit-stop) while the picture goes on; `G.shake(k)` shakes it (Options: off, gentle, full; off to
+  still for a moment (hit-stop) while the picture goes on (a press made meanwhile is as fresh when play goes on: `take`
+  goes by `G.clock()`, which stands still too); `G.shake(k)` shakes it, a pixel at the least, where `draw()` adds `G.ox` and `G.oy` to its camera (Options: off, gentle, full; off to
   start with on a device set to reduce motion, and a game with its own shake asks the same).
 - **Three looks and two paces, held steady.** A game reads `G.tier` and decides what each means for it:
   - *light*: the light map at a quarter of the screen's size, smoothed; a few coloured glows; fewer particles; two
@@ -1064,7 +1065,9 @@ the game's, so the tests can play every stage in node with the game's own physic
   box's report: the engine does it every five minutes of play and when the game is left, so a game needn't).
 - `Control`: one player's controller and, for player 1 and "anyone", the keys: `x()`, `y()`, `held(b)`, and
   `take(b, ms)`: a press kept a moment, so a fixed step never misses one (and a jump pressed just before landing
-  still jumps).
+  still jumps). `x()` and `y()` lean as far as the stick is pushed, all the way from three quarters. A press the menu
+  took is never the game's. A game that reads "anyone" and a controller in the same frame has a player at the keys and
+  one with that controller: each then hears their own alone.
 - `TileMap(w, h, ts)`: tiles drawn once into 256-pixel chunks and copied after. `paint(g, x, y, kind, map, px, py)`
   draws a tile (it can look at its neighbours); `flags[kind]` says `SOLID`, `ONEWAY` (a ledge you jump up through)
   or `HURT`. A changed tile (a wall broken, a ledge crumbling) is drawn again where it is, not its whole chunk.

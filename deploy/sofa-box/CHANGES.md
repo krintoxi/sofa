@@ -9,6 +9,20 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.129
+
+**The Arcade's 2D games do what the hand did.** Five faults in the engine under eight of the games (Cinder Knight, Cosmic
+Cascade, Micro Drifters, Neon Brawler, Pair Up, Rune Tactics, Shadow Heist and Void Drifter):
+
+- **A stick leans.** Pushed half way it used to jump to full speed; now a car steers, a thief creeps and a ship drifts
+  as far as the stick is pushed, and it's all the way from three quarters.
+- **The press that chooses in a menu stays there.** The game behind it used to feel it too, so a choosing screen could
+  flash past (Void Drifter's hangar, Micro Drifters' garage, Neon Brawler's fighters).
+- **A press made in the middle of a hit counts.** It used to grow old while the blow held the picture.
+- **Player 1's keys count with a controller joined**, and with one player at the keys and another on a controller, each has their own.
+- **A small knock shows.** Shakes under about a quarter of the full one were rounded away to nothing.
+
+
 ## 1.1.128
 
 **Smooth letters in the Arcade's 2D games.** Cinder Knight, Cosmic Cascade, Micro Drifters, Neon Brawler, Pair Up, Rune

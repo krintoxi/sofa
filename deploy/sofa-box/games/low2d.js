@@ -242,15 +242,17 @@ function game(o) {
 
   // input: Low3D's (the controller first, every controller a player, the box's echo keys dropped), with each press
   // kept a moment so a game reading the controller in its fixed steps never misses one (and can buffer a jump)
-  const presses = [{}, {}, {}, {}, {}];               // [who][button] = when (who 0: a key, the remote, the phone)
-  G.pressAt = presses;
+  // (when is the game's own clock: it stands still while a hit holds the world, so a press made in the middle of a blow is
+  // as fresh when play goes on as when it was made)
+  const presses = [{}, {}, {}, {}, {}, {}];           // [who][button] = when (0: anyone; 1 to 4: that controller; 5: a key, the remote, the phone)
+  G.pressAt = presses; G.still = 0; G.clock = () => performance.now() - G.still; G.readAt = [-9, -9, -9, -9, -9];
   G.input = new L3.Input({
     keys: Object.assign({}, BASEKEYS, o.keys || {}), top: () => G.menu ? G.menu.top() : 0,
     on(b, how, who) {
       G.synth.start();
       if (G.demo) return;                              // (the demo takes no controller: the games check is using it)
-      if (how === "press") { const at = performance.now(); presses[0][b] = at; if (who > 0 && who < 5) presses[who][b] = at; }
-      if (G.menu && G.menu.at && G.menu.button(b, how, who)) return;
+      if (G.menu && G.menu.at && G.menu.button(b, how, who)) return;   // (the menu's: the game behind it never hears of it)
+      if (how === "press") { const at = G.clock(); presses[0][b] = at; presses[who > 0 && who < 5 ? who : 5][b] = at; }
       if (o.on) o.on(b, how, who);
     },
     joined: n => { if (o.joined) o.joined(n); }, left: n => { if (o.left) o.left(n); }
@@ -258,7 +260,7 @@ function game(o) {
   G.control = n => new Control(G, n || 0);
   // a press as if a button were pressed, for a fixed step's take() (a game's tap or swipe on a touch screen): for anyone,
   // or player who's
-  G.press = (b, who) => { const at = performance.now(); presses[0][b] = at; for (let k = 1; k < 5; k++) if (!who || k === who) presses[k][b] = at; };
+  G.press = (b, who) => { const at = G.clock(); presses[0][b] = at; for (let k = 1; k < 6; k++) if (!who || k === who) presses[k][b] = at; };
   G.label = b => G.input.label(b, Object.assign({ a: "ENTER", b: "ESC", start: "P", back: "ESC" }, o.keyNames || {}));
 
   // the loop: fixed steps of 1/60 s (snapped to the frame when it's a whole number of them: no judder at 60 or 30
@@ -273,7 +275,7 @@ function game(o) {
     let dt = (now - last) / 1000; last = now; if (!(dt > 0)) dt = 0; if (dt > 0.1) dt = 0.1;
     G.frame++;
     if (!(o.paused && o.paused())) {
-      if (G.stopT > 0) G.stopT -= dt;
+      if (G.stopT > 0) { G.stopT -= dt; G.still += dt * 1000; }
       else {
         // (Low3D's wholeSteps: one step a frame on a screen that's 60 Hz or nearly, real time on the rest. This loop
         // used to drop up to 2.5 ms a frame to land on a whole step, which ran a game fast or slow on a screen
@@ -284,8 +286,9 @@ function game(o) {
     }
     if (G.trauma > 0) {
       G.trauma = Math.max(0, G.trauma - dt * 1.8);
-      const t = G.trauma * G.trauma * 6, f = G.frame;
-      G.ox = Math.round(t * Math.sin(f * 1.7 + 0.3) * Math.cos(f * 0.61)); G.oy = Math.round(t * Math.sin(f * 1.31 + 1.1) * Math.cos(f * 0.47 + 0.5));
+      // (a small knock used to round away to nothing: now it's a pixel, for as long as it lasts)
+      const t = G.trauma * G.trauma * 6, f = G.frame, px = w => Math.round(t * w) || (G.trauma > 0.03 && Math.abs(w) > 0.35 ? Math.sign(w) : 0);
+      G.ox = px(Math.sin(f * 1.7 + 0.3) * Math.cos(f * 0.61)); G.oy = px(Math.sin(f * 1.31 + 1.1) * Math.cos(f * 0.47 + 0.5));
     } else { G.ox = 0; G.oy = 0; }
     if (G.zoom !== G.zoomTo) { G.zoom += (G.zoomTo - G.zoom) * Math.min(1, dt * G.zoomK); if (Math.abs(G.zoom - G.zoomTo) < 0.002) G.zoom = G.zoomTo; }
     if (G.tilt || G.tiltV) { G.tiltV -= G.tilt * 90 * dt; G.tiltV *= Math.max(0, 1 - 9 * dt); G.tilt += G.tiltV * dt; if (Math.abs(G.tilt) < 0.0005 && Math.abs(G.tiltV) < 0.002) { G.tilt = 0; G.tiltV = 0; } }
@@ -406,27 +409,38 @@ function whole(g, k) {
 }
 
 // one player's controller and (for player 1 and "anyone", 0) the keys: what a game reads in its fixed steps.
-// x() and y(): the stick, the D-pad or the arrows, -1..1. take(b, ms): b was pressed in the last ms (120: a buffered
-// jump) and not taken yet.
+// x() and y(): the stick, as far as it's pushed (all the way from three quarters), or with it at rest the D-pad or the
+// arrows, -1..1. take(b, ms): b was pressed in the last ms (120: a buffered jump) and not taken yet. A game that reads
+// "anyone" and a controller in the same frame has a player at the keys and one with that controller: each then hears
+// their own alone.
+const REST = { x: 0, y: 0 };
 function Control(G, n) { this.G = G; this.n = n; this.taken = {}; }
+const lean = (v, from) => { const a = (Math.abs(v) - from) / (0.75 - from); return a <= 0 ? 0 : Math.min(1, a) * Math.sign(v); };
 Control.prototype = {
   pad() { return this.n ? this.G.input.player(this.n) : null; },
-  held(b) { const p = this.pad(); return p ? p.held(b) || (this.n === 1 && this.G.input.key(b)) : this.G.input.held(b); },
-  x() {
-    const p = this.pad(), s = p ? p.stick() : this.G.input.stick();
-    let x = Math.abs(s.x) > 0.25 ? s.x : 0;
-    if (this.held("left")) x = -1; else if (this.held("right")) x = 1;
-    return clamp(x, -1, 1);
+  // are the keys and the controllers two players' now?
+  apart() {
+    const R = this.G.readAt, f = this.G.frame - 1; if (this.n < 5) R[this.n] = this.G.frame;
+    return this.n ? this.n === 1 && R[0] >= f : R[1] >= f || R[2] >= f || R[3] >= f || R[4] >= f;
   },
-  y() {
-    const p = this.pad(), s = p ? p.stick() : this.G.input.stick();
-    let y = Math.abs(s.y) > 0.4 ? s.y : 0;
-    if (this.held("up")) y = -1; else if (this.held("down")) y = 1;
-    return clamp(y, -1, 1);
+  held(b) {
+    const p = this.pad(), I = this.G.input, apart = this.apart();
+    return p ? p.held(b) || (this.n === 1 && !apart && I.key(b)) : apart ? I.key(b) : I.held(b);
   },
+  // the way between two buttons: the keys, or the D-pad itself (held() counts a stick pushed past half way as well)
+  way(a, b) {
+    const p = this.pad(), I = this.G.input, apart = this.apart(), keys = p ? this.n === 1 && !apart : true, q = p || (apart ? null : window.SofaPad);
+    if (keys && I.key(a) || q && q.button && q.button(a)) return -1;
+    return keys && I.key(b) || q && q.button && q.button(b) ? 1 : 0;
+  },
+  stick() { const p = this.pad(); return p ? p.stick() : this.apart() ? REST : this.G.input.stick(); },
+  x() { return lean(this.stick().x, 0.2) || this.way("left", "right"); },
+  y() { return lean(this.stick().y, 0.3) || this.way("up", "down"); },
   take(b, ms) {
-    const t = this.G.pressAt[this.n > 0 && this.n < 5 ? this.n : 0][b];
-    if (t == null || this.taken[b] === t || performance.now() - t > (ms || 120)) return false;
+    const P = this.G.pressAt, n = this.n > 0 && this.n < 5 ? this.n : 0, apart = this.apart();
+    let t = P[n || (apart ? 5 : 0)][b];
+    if (n === 1 && !apart && P[5][b] != null && !(t > P[5][b])) t = P[5][b];
+    if (t == null || this.taken[b] === t || this.G.clock() - t > (ms || 120)) return false;
     this.taken[b] = t; return true;
   },
   rumble(s, w, ms) { this.G.rumble(s, w, ms, this.n); }
