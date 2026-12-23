@@ -3568,6 +3568,14 @@ function fxRing(m, x, y, z, r0, r1, rC, gC, bC, a, add, segs, a0, a1) {
     S_[0] = x + cp * r0; S_[2] = z + sp * r0; m.v(rC, gC, bC, a, add); S_[0] = x + cq * r1; S_[2] = z + sq * r1; m.v(rC, gC, bC, a, add); S_[0] = x + cq * r0; S_[2] = z + sq * r0; m.v(rC, gC, bC, a, add);
   }
 }
+// the same, laid along the ground as it rises and falls: a warning on a slope isn't half under it. Steps of about a pace out
+function fxGround(m, x, z, r0, r1, rC, gC, bC, a, add, segs, a0, a1) {
+  const S_ = m.s, on = W.on || W.h, n = segs || 20, from = a0 == null ? 0 : a0, to = a1 == null ? TAU : a1, rn = Math.max(1, Math.min(8, Math.ceil((r1 - r0) / 1.1))), put = (sn, cs, r) => { S_[0] = x + sn * r; S_[2] = z + cs * r; S_[1] = on(S_[0], S_[2]) + 0.09; m.v(rC, gC, bC, a, add); };
+  for (let k = 0; k < n; k++) {
+    const p = from + (to - from) * k / n, q = from + (to - from) * (k + 1) / n, sp = Math.sin(p), cp = Math.cos(p), sq = Math.sin(q), cq = Math.cos(q);
+    for (let j = 0; j < rn && m.n + 6 <= m.cap; j++) { const u = r0 + (r1 - r0) * j / rn, v = r0 + (r1 - r0) * (j + 1) / rn; put(sp, cp, u); put(sp, cp, v); put(sq, cq, v); if (u > 0) { put(sp, cp, u); put(sq, cq, v); put(sq, cq, u); } }
+  }
+}
 function fxQuad(m, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, rC, gC, bC, a, add) {
   if (m.n + 6 > m.cap) return; const S_ = m.s;
   S_[0] = ax; S_[1] = ay; S_[2] = az; m.v(rC, gC, bC, a, add); S_[0] = bx; S_[1] = by; S_[2] = bz; m.v(rC, gC, bC, a, add); S_[0] = cx; S_[1] = cy; S_[2] = cz; m.v(rC, gC, bC, a, add);
@@ -3641,8 +3649,8 @@ function fxWorld(m, t) {
     if (f.boss) { if (f.reel > 0) fxReel(m, f, t); continue; }
     if (f.reel > 0) { fxReel(m, f, t); fxRing(m, f.x, gy(f.x, f.z), f.z, f.r * 1.35, f.r * 1.35 + 0.14, 138, 208, 255, 170 + (Math.sin(t * 9) * 60 | 0), 127, 16); }
     // the blow that's coming: where it'll go, filling out to its edge as it comes, and a flash at the last moment to move
-    if (f.st === "wind") { const p = clamp(1 - f.t / (f.windT || f.def.wind || 0.4), 0, 1), y = Math.max(gy(f.x, f.z), gy(f.x + Math.sin(f.yaw) * 1.6, f.z + Math.cos(f.yaw) * 1.6)) + 0.1, last = f.t < 0.18, R1 = swung(f);
-      if (R1) { fxRing(m, f.x, y, f.z, f.r * 0.6, R1, 255, 58, 74, 50 + p * 80 | 0, 127, 9, f.yaw - 0.85, f.yaw + 0.85); fxRing(m, f.x, y, f.z, Math.max(f.r, R1 * p - 0.16), R1 * p + 0.04, 255, last ? 214 : 84, last ? 190 : 84, 255, 127, 9, f.yaw - 0.85, f.yaw + 0.85); }
+    if (f.st === "wind") { const p = clamp(1 - f.t / (f.windT || f.def.wind || 0.4), 0, 1), y = gy(f.x, f.z) + 0.02, last = f.t < 0.18, R1 = swung(f);
+      if (R1) { fxGround(m, f.x, f.z, f.r * 0.6, R1, 255, 58, 74, 40 + p * 70 | 0, 127, 9, f.yaw - 0.85, f.yaw + 0.85); fxGround(m, f.x, f.z, Math.max(f.r, R1 * p - 0.16), R1 * p + 0.04, 255, last ? 214 : 84, last ? 190 : 84, 255, 127, 9, f.yaw - 0.85, f.yaw + 0.85); }
       else fxRing(m, f.x, y, f.z, f.r * 1.2, f.r * 1.2 + 0.1, 255, 80, 80, 150 + (Math.sin(t * 30) * 80 | 0), 127, 14);
       if (last) fxDisc(m, f.x, f.y + (f.fly || 0) + 1.55 * f.size, f.z, 0.34 * f.size, 255, 120, 110, 230, 127, 7); }
     else if (f.st === "strike" && swung(f)) { const p = 1 - f.t / SWINGT; if (p > 0.12 && p < 0.9) fxSlash(m, f.x, f.y + (f.fly || 0) * 0.6 + 0.85 * f.size, f.z, f.yaw, f.def.wind >= 0.48 ? 2 : f.more, 1.7, swung(f), clamp((p - 0.12) / 0.3, 0, 1), clamp((0.9 - p) / 0.5, 0, 1) * 0.8, true); } }
@@ -3651,16 +3659,16 @@ function fxWorld(m, t) {
   for (const te of G.tele) {
     const p = clamp(te.t / te.dur, 0, 1), y = gy(te.x, te.z) + 0.02, a = te.done ? 200 : 60 + (p * 110 | 0), rC = 255, gC = te.fire ? 122 : 58, bC = te.fire ? 42 : 74;
     if (te.delay && te.t < te.delay) continue;
-    if (te.kind === "disc") { fxDisc(m, te.x, y, te.z, te.r, rC, gC, bC, a >> 1, 0, 18); fxRing(m, te.x, y, te.z, te.r * p - 0.05, te.r * p + 0.08, rC, gC, bC, 220, 127, 18); fxRing(m, te.x, y, te.z, te.r - 0.12, te.r, rC, gC, bC, 220, 127, 18); }
-    else if (te.kind === "ring") { fxRing(m, te.x, y, te.z, te.r, te.r2, rC, gC, bC, a >> 1, 0, 24); fxRing(m, te.x, y, te.z, te.r2 - 0.12, te.r2, rC, gC, bC, 220, 127, 24); }
-    else if (te.kind === "cone") { fxRing(m, te.x, y, te.z, 0.4, te.r, rC, gC, bC, a >> 1, 0, 10, te.ang - te.arc / 2, te.ang + te.arc / 2); fxRing(m, te.x, y, te.z, te.r * p - 0.1, te.r * p + 0.1, rC, gC, bC, 220, 127, 10, te.ang - te.arc / 2, te.ang + te.arc / 2); }
+    if (te.kind === "disc") { fxGround(m, te.x, te.z, 0, te.r, rC, gC, bC, a * 0.4 | 0, 0, 18); fxGround(m, te.x, te.z, Math.max(0, te.r * p - 0.08), te.r * p + 0.05, rC, gC, bC, 220, 127, 18); fxGround(m, te.x, te.z, te.r - 0.12, te.r, rC, gC, bC, 220, 127, 18); }
+    else if (te.kind === "ring") { fxGround(m, te.x, te.z, te.r, te.r2, rC, gC, bC, a >> 1, 0, 24); fxGround(m, te.x, te.z, te.r2 - 0.12, te.r2, rC, gC, bC, 220, 127, 24); }
+    else if (te.kind === "cone") { const l = te.ang - te.arc / 2, r = te.ang + te.arc / 2; fxGround(m, te.x, te.z, 0.4, te.r, rC, gC, bC, a >> 1, 0, 10, l, r); fxGround(m, te.x, te.z, te.r - 0.12, te.r, rC, gC, bC, 220, 127, 10, l, r); fxGround(m, te.x, te.z, Math.max(0, te.r * p - 0.1), te.r * p + 0.1, rC, gC, bC, 220, 127, 10, l, r); }
     else if (te.kind === "line") { const fx = Math.sin(te.ang), fz = Math.cos(te.ang), sx = fz * te.w / 2, sz = -fx * te.w / 2, L = te.len, Lp = L * p;
       fxQuad(m, te.x + sx, y, te.z + sz, te.x - sx, y, te.z - sz, te.x - sx + fx * L, y, te.z - sz + fz * L, te.x + sx + fx * L, y, te.z + sz + fz * L, rC, gC, bC, a >> 1, 0);
       fxQuad(m, te.x + sx, y + 0.01, te.z + sz, te.x - sx, y + 0.01, te.z - sz, te.x - sx + fx * Lp, y + 0.01, te.z - sz + fz * Lp, te.x + sx + fx * Lp, y + 0.01, te.z + sz + fz * Lp, rC, gC, bC, 120, 127); }
-    else if (te.kind === "wave" && te.cur) fxRing(m, te.x, y, te.z, Math.max(0, te.cur - 0.5), te.cur + 0.5, rC, gC, bC, 210, 127, 30);
+    else if (te.kind === "wave" && te.cur) fxGround(m, te.x, te.z, Math.max(0, te.cur - 0.5), te.cur + 0.5, rC, gC, bC, 210, 127, 30);
     if (te.fall && !te.done) { const hgt = (1 - p) * 9; fxDisc(m, te.x, y + hgt, te.z, 0.6, 255, 160, 100, 220, 127, 6); }
   }
-  for (const g of G.rings) { const p = g.t / g.life, r = g.r + g.grow * p; col3(g.col); fxRing(m, g.x, gy(g.x, g.z) + 0.1, g.z, Math.max(0, r - 0.35), r, cR, cG, cB, (1 - p) * 220 | 0, 127, 24); }
+  for (const g of G.rings) { const p = g.t / g.life, r = g.r + g.grow * p; col3(g.col); fxGround(m, g.x, g.z, Math.max(0, r - 0.28), r, cR, cG, cB, (1 - p) * 220 | 0, 127, 24); }
   for (const tr of G.traps) fxRing(m, tr.x, gy(tr.x, tr.z) + 0.05, tr.z, 1.1, 1.3, 57, 255, 136, tr.armed > 0 ? 90 : 170 + (Math.sin(t * 8) * 60 | 0), 127, 14);
   // a melee swing: a crescent of light behind the blade, thin and faint where it began, wide and bright where it is; the
   // second comes back the other way, the third comes down from over the head
@@ -3672,7 +3680,8 @@ function fxWorld(m, t) {
       fxQuad(m, tx, y, tz, H.x + wx, y + wy, H.z + wz, bx, y, bz, H.x - wx, y - wy, H.z - wz, 190, 230, 255, a, 127); } }
   // sure of the next blow (after a slip): a cold light about the hands
   if (H.edge > 0) fxRing(m, H.x, H.y + 0.95, H.z, 0.55, 0.68, 138, 208, 255, 120 + (Math.sin(t * 16) * 60 | 0), 127, 14);
-  if (H.act === "Whirl") fxRing(m, H.x, H.y + 0.9, H.z, 1.6, 3.2, 239, 230, 210, 120, 127, 24);
+  if (H.act === "Whirl") { const p = clamp(H.at / H.dur, 0, 1), sp = p * TAU * 1.6, a = Math.min(1, p * 6, (1 - p) * 4) * 210;   // (two edges going round, each with its tail)
+    for (let b = 0; b < 2; b++) for (let k = 0; k < 5; k++) { const h = sp + b * PI - k * 0.34; fxRing(m, H.x, H.y + 0.9, H.z, 2.1 + k * 0.17, 3.15, 255, 236, 200, a * (1 - k / 5) * (1 - k / 5) | 0, 127, 3, h - 0.34, h); } }
   // what flies
   for (const s of G.shots) {
     col3(s.from === "hero" ? (s.kind === "fire" ? 0xff8a3a : 0xefe6d2) : s.col); const rC = cR, gC = cG, bC = cB, fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), bg = s.big ? 1.7 : 1, L = (s.kind === "arrow" ? 1.1 : 0.7) * bg * (s.big ? 1.6 : 1), wd = (s.kind === "arrow" ? 0.07 : 0.28) * bg;

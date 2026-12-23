@@ -3088,14 +3088,18 @@ M.reset(); out.reset = x(M.to(P.a, "new", 9, 0.1));
         """A flat ring or arc (a warning, a target) is wound to face up: the other way it's culled, and WYRD's were, unseen, to 1.1.125."""
         with open(os.path.join(BOX, "games", "wyrd", "index.html"), encoding="utf-8") as f:
             page = f.read()
-        fns = "".join(re.search(r"\nfunction %s\(.*?\n}" % n, page, re.S).group(0) for n in ("fxDisc", "fxRing"))
+        fns = "".join(re.search(r"\nfunction %s\(.*?\n}" % n, page, re.S).group(0) for n in ("fxDisc", "fxRing", "fxGround"))
         out = self.node(r"""
-const F = new Function("TAU", B.fx.text + "; return { fxDisc, fxRing };")(Math.PI * 2);
+const F0 = new Function("TAU", "W", B.fx.text + "; return { fxDisc, fxRing, fxGround };");
 const up = draw => { const v = [], m = { s: [0, 0, 0], n: 0, cap: 999, v() { v.push(this.s.slice()); this.n++; } }; draw(m); let n = 0;
   for (let i = 0; i < v.length; i += 3) { const [a, b, c] = [v[i], v[i + 1], v[i + 2]]; if ((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0) n++; } return [n, v.length / 3]; };
+const F = F0(Math.PI * 2, { h: (x, z) => x * 0.3 });
+out.laid = up(m => F.fxGround(m, 0, 0, 0, 3.2, 1, 1, 1, 1, 0, 8)); { const m = { s: [0, 0, 0], n: 0, cap: 999, off: 0, v() { this.off = Math.max(this.off, Math.abs(this.s[1] - this.s[0] * 0.3 - 0.09)); this.n++; } }; F.fxGround(m, 2, 1, 0.4, 4, 1, 1, 1, 1, 0, 6, 1, 2); out.off = m.off; }
 out.disc = up(m => F.fxDisc(m, 0, 0, 0, 1, 1, 1, 1, 1, 0, 8)); out.ring = up(m => F.fxRing(m, 0, 0, 0, 1, 2, 1, 1, 1, 1, 0, 8)); out.arc = up(m => F.fxRing(m, 3, 0, 1, 0.5, 2, 1, 1, 1, 1, 0, 6, 2, 3.5));
 """, {"fx": {"text": fns, "attrs": {}}})
         self.assertEqual([out["disc"], out["ring"], out["arc"]], [[8, 8], [16, 16], [12, 12]])
+        self.assertEqual(out["laid"], [40, 40])                                # (three steps out, the first of one triangle each)
+        self.assertLess(out["off"], 1e-9)                                      # laid along the slope, not cut by it
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_wyrds_bodies_from_its_marked_blocks(self):
