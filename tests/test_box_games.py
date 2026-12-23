@@ -2411,7 +2411,7 @@ out.xp = [R.salvageXp(0, 0), R.salvageXp(5, 3)];""")
         for part in ("if (setP && lvl >= WR.SET_DROP.lvl && (r === 2 || r === 3) && Math.random() < setP) makeSetPiece(it);",
                      "dropLoot(nd.x, nd.z, L + 1, k === 0 ? 1 : 0, true, WR.SET_DROP.chest)", "dropLoot(f.x, f.z, W.lvl + 2, k === 0 ? 2 : 1, true, WR.SET_DROP.power)",
                      "f.elite ? WR.SET_DROP.elite : WR.SET_DROP.foe",
-                     "if (it.a.length && it.r < 4 && !it.set) SHOP.push({ label: \"Reweave \"",          # (a set piece keeps its powers)
+                     "if (it.a.length && it.r < 4 && !it.set) { const o = { thread: th(2 + it.r)",          # (a set piece keeps its powers)
                      "thread: it.forged ? 0 : WR.salvageThread(it.r, !!it.set, it.tied | 0)", "it.tied = (it.tied | 0) + 1", "it.forged = 1", "D.thread += v.thread; keepGems(it); D.bag.splice(i, 1);",
                      "xp += WR.salvageXp(it.tier, it.r);", 'gainSkill("smith", xp, H.x, H.y + 2.4, H.z)',     # (the anvil teaches; the bag's own salvage doesn't)
                      "const COLUMN_H = [1.2, 1.6, 4, 6, 9];", "fxColumn(m, d.x, g0, d.z, hh,", "flat.sprite(shaftOf(col)", "flat.sprite(blobOf(col)",
@@ -2421,7 +2421,7 @@ out.xp = [R.salvageXp(0, 0), R.salvageXp(5, 3)];""")
         self.assertNotIn("gainSkill", bag)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
-    def test_five_skills_to_75_in_hours(self):
+    def test_six_skills_to_75_in_hours(self):
         """The curve: 75 is the top, each level costs more than the last, the six kinds of ore and tree open on the way,
         and a skill takes hours at a steady pace, not days: the gathering ones about three, the ones that use up what
         was gathered less."""
@@ -2433,6 +2433,7 @@ out.into = [R.into(0), R.into(R.TOTAL[40]), R.into(R.TOTAL[75])];
 out.tiers = R.TIER_LVL; out.tierFor = [1, 11, 12, 37, 38, 64, 65, 75].map(R.tierFor);
 out.hours = {}; for (const k of ["mine", "wood"]) out.hours[k] = R.hours(k) / 3600;
 out.hours.smith = R.hours("smith", { walk: 0.1 }) / 3600; out.hours.fire = R.hours("fire", { walk: 0.1 }) / 3600;
+out.hours.weave = R.hours("weave") / 3600;
 out.slow = R.hours("mine", { tool: () => 0, walk: 0.5 }) / 3600;                // never a better pick, and half the time spent walking
 // a delver who mines every level's best rock, a swing at a time, by the rules' own chances
 let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -2446,7 +2447,7 @@ out.smithShort = short; out.smithAfter = R.levelOf(sx);
 out.chance = [R.chance(1, 0), R.chance(12, 1), R.chance(75, 5), R.chance(75, 0), R.chance(1, 5)];
 out.swing = [R.swing(0), R.swing(5)];
 """)
-        self.assertEqual(out["skills"], ["mine", "smith", "wood", "fire", "summon"])
+        self.assertEqual(out["skills"], ["mine", "smith", "wood", "fire", "weave", "summon"])
         self.assertEqual(out["max"], 75)
         self.assertTrue(250000 < out["total"] < 350000, out["total"])
         self.assertTrue(out["rising"])
@@ -2458,6 +2459,7 @@ out.swing = [R.swing(0), R.swing(5)];
             self.assertTrue(2 < out["hours"][k] < 4, (k, out["hours"][k]))
         self.assertTrue(0.75 < out["hours"]["smith"] < 2.5, out["hours"])
         self.assertTrue(0.5 < out["hours"]["fire"] < 2, out["hours"])
+        self.assertTrue(0.75 < out["hours"]["weave"] < 3.5, out["hours"])
         self.assertLess(out["slow"], 8)                                    # the slowest way is still an evening or two
         self.assertTrue(1.5 < out["played"] < 3.5, out["played"])         # (no walking in this one)
         self.assertEqual(out["smithShort"], [])                            # Smithing keeps up with what's mined
@@ -2467,15 +2469,38 @@ out.swing = [R.swing(0), R.swing(5)];
         self.assertLess(out["swing"][1], out["swing"][0])
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_weaving_from_the_stalk_to_the_loom(self):
+        """Six cloths, a herb each, worth more as they go; what the Loom can do opens in order; the pack grows a size at
+        a time and each asks a better cloth; finds unpicked give cloth and teach, a forged piece only a little practice
+        and no cloth (or bars would turn into Weaving for nothing). Every one of these reaches the page's Loom."""
+        out, page = self.rules(r"""
+out.cloths = R.CLOTHS; out.n = [R.STRIP_XP, R.WEAVE_XP, R.LINING].map(a => a.length === 6 && a.every((v, i) => !i || v > a[i - 1]));
+out.loom = R.LOOM.map(f => f.lvl); out.can = [R.loomCan(14, "Held thread"), R.loomCan(15, "Held thread"), R.loomCan(75, "No such")];
+out.sew = [0, 1, 2, 3, 4, 5].map(R.sewCloth); out.thread = [R.loomThread(5, 29), R.loomThread(5, 30), R.loomThread(1, 75)];
+out.cloth = [0, 1, 2, 3, 4].map(r => R.unpickCloth(r, false)); out.forged = [R.unpickCloth(4, true), R.unpickXp(3, 2, true) < R.unpickXp(3, 2, false)];
+""")
+        self.assertEqual(len(set(out["cloths"])), 6)
+        self.assertEqual(out["n"], [True, True, True])
+        self.assertEqual(out["loom"], sorted(out["loom"]))
+        self.assertEqual(out["can"], [False, True, False])
+        self.assertEqual(out["sew"], sorted(out["sew"]))
+        self.assertEqual(out["thread"], [5, 4, 1])
+        self.assertEqual(out["cloth"], [1, 1, 2, 2, 3])
+        self.assertEqual(out["forged"], [0, True])
+        self.assertEqual(len(re.search(r"CLOTHCOL = \[(.*?)\]", page).group(1).split(",")), 6)
+        for part in ('label: "Weave " + D.fibre[t]', 'label: "Sew your pack larger', 'label: "Line " + it.n', '"Held thread"', '"Pattern"', '"Double weave"', 'label: "Unpick '):
+            self.assertIn(part, page)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_creatures_and_mastery(self):
         """Summoning's creatures open in order and binding them all, with a pet's share of the other skills, reaches
         75; every one is a model the page has. Mastery gives a mantle and a weapon for each skill, and the weapon keeps
         two under the best that has dropped, growing when a better one does. The names are the game's own."""
         out, page = self.rules(r"""
 out.kin = R.KIN.map(c => [c.id, c.kind, c.lvl, c.model]);
-out.bonds = R.KIN.reduce((a, c) => a + c.bond, 0); out.kinship = R.KINSHIP * 4 * R.TOTAL[R.MAX]; out.total = R.TOTAL[R.MAX];
+out.bonds = R.KIN.reduce((a, c) => a + c.bond, 0); out.kinship = R.KINSHIP * 5 * R.TOTAL[R.MAX]; out.total = R.TOTAL[R.MAX];
 // bound in order as soon as each may be, with nothing else learned: how far does each bond carry?
-let xp = 0, stuck = []; for (const c of R.KIN) { if (R.levelOf(xp + R.KINSHIP * 4 * R.TOTAL[c.lvl]) < c.lvl) stuck.push(c.id); xp += c.bond; }
+let xp = 0, stuck = []; for (const c of R.KIN) { if (R.levelOf(xp + R.KINSHIP * 5 * R.TOTAL[c.lvl]) < c.lvl) stuck.push(c.id); xp += c.bond; }
 out.stuck = stuck;
 out.saddles = R.KIN.filter(c => c.kind === "mount").map(c => [c.saddle.tier, c.saddle.smith >= R.TIER_LVL[c.saddle.tier], c.speed > 1]);
 out.pets = R.KIN.filter(c => c.kind === "pet").map(c => [c.found, c.help, c[c.help] || 0]);
@@ -2498,8 +2523,8 @@ out.fire = R.FIRE.map(f => f.lvl); out.can = [R.fireCan(14, "Torch"), R.fireCan(
         for tier, level_ok, faster in out["saddles"]:
             self.assertTrue(level_ok and faster)
         self.assertEqual(sorted({p[1] for p in out["pets"]}), ["carry", "gather", "learn", "light", "quick"])   # carry, gather, speed and more
-        self.assertEqual([m[0] for m in out["mastery"]], ["mine", "smith", "wood", "fire", "summon"])
-        self.assertEqual(len({m[1] for m in out["mastery"]} | {m[2] for m in out["mastery"]}), 10)             # ten names, all different
+        self.assertEqual([m[0] for m in out["mastery"]], ["mine", "smith", "wood", "fire", "weave", "summon"])
+        self.assertEqual(len({m[1] for m in out["mastery"]} | {m[2] for m in out["mastery"]}), 12)             # twelve names, all different
         self.assertEqual({m[3] for m in out["mastery"]}, {"blade", "axe", "bow", "staff"})
         self.assertTrue(all(m[4] for m in out["mastery"]))
         self.assertEqual(out["under"], [2, 2, 14, 25, "axe", 3])
@@ -3146,9 +3171,9 @@ out.looks = looks; out.built = built; out.empty = empty; out.poses = Object.keys
         self.assertEqual(out["twice"], [])                                     # mirrored twice: the pose it was
         self.assertEqual(out["clips"]["walk"], ["walk0", "walk1", "walk2", "walk3"])
         self.assertEqual(out["clips"]["swing"], ["swing0", "swing1", "swing2"])
-        self.assertEqual(out["poses"], 35)                                    # (26, and nine of work: hew, smith, kneel, reach, bind)
+        self.assertEqual(out["poses"], 37)                                    # (26, and eleven of work: hew, smith, kneel, reach, weave, bind)
         self.assertEqual(out["looks"], 23)                                     # six of Hearthrim's folk, ten of the deep's, the Thorn King, six delvers
-        self.assertEqual(out["built"], 23 * 35)
+        self.assertEqual(out["built"], 23 * 37)
         self.assertEqual(out["empty"], [])
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
@@ -3176,7 +3201,7 @@ for (const [k, look] of all) {
 out.far = far; out.turned = turned; out.checked = checked; out.counts = counts;
 """, b)
         self.assertEqual(out["counts"], [])                                    # (the same parts in every pose)
-        self.assertEqual(out["tools"], ["pick", "hatchet", "hammer", "flint", "sickle", "hands"])
+        self.assertEqual(out["tools"], ["pick", "hatchet", "hammer", "flint", "sickle", "shuttle", "hands"])
         self.assertGreater(out["checked"], 300 * 7)
         self.assertLess(out["far"], 1e-3)
         self.assertLessEqual(out["turned"], 2)
@@ -3187,7 +3212,7 @@ out.far = far; out.turned = turned; out.checked = checked; out.counts = counts;
         at most 650 triangles whatever its hair; in any gear (each piece any tier, or none, a charm or none) with the
         heaviest blade, a bow or a staff at most 840; the same at work, the heaviest tool in hand and the weapon slung
         on the back, at most 900; with a mastery mantle and weapon (every kind, the heaviest armour) at most 900, and as
-        much with a tool in hand and the mastery weapon slung; each of Hearthrim's folk at most 750. The block's own
+        much with a tool in hand and the mastery weapon slung; the mantle over an ordinary weapon at most 1050; each of Hearthrim's folk at most 750. The block's own
         delvers (DRESS) keep to the same. (The delver's style is made outside the marked blocks, so one like it is made
         here: a broad build, a pack, each piece's tier and trim.) Built once and moved, as the delver is drawn, each of
         those looks stands where it stands baked, at work too."""
@@ -3226,6 +3251,10 @@ out.mastery = []; for (const t of [null, tool]) { let most = [0];
   for (const c of cuts) for (const h of T) for (const ch of T) for (const gl of T) for (const bo of T) for (const kind of ["blade", "axe", "bow", "staff"]) {
     const A = { helm: h, chest: ch, gloves: gl, boots: bo }, n = count(master(c, A, kind, t), "idle0", 0); if (n > most[0]) most = [n, c, A, kind]; }
   out.mastery.push(Math.max(tris(master(most[1], most[2], most[3], t), 0), tris(master(most[1], most[2], most[3], t), 1))); }
+// a mantle over an ordinary weapon (slung, or in the hand)
+let mixed = 0; for (const c of cuts) for (const h of T) for (const ch of T) for (const gl of T) for (const bo of T) for (const w of [heaviest, "bow", "staff"]) for (const t of [null, tool])
+  mixed = Math.max(mixed, count(delver(c, { helm: h, chest: ch, gloves: gl, boots: bo }, w, true, { tool: t, mantle: { look: "signal", col: 0xff8a2a, mark: "mine" } }), "idle0"));
+out.mixed = mixed;
 out.folk = {}; for (const k of Object.keys(G.folk)) out.folk[k] = tris(G.folk[k]);
 out.dress = {}; for (const k of Object.keys(G.dress)) out.dress[k] = [tris(G.dress[k]), Object.values(G.dress[k].dress || {}).some(Boolean), !!G.dress[k].tool];
 // the delver is drawn built once and moved (Rig.bind): each of its looks stands where the same look baked stands
@@ -3234,7 +3263,7 @@ const looks = Object.values(G.dress);
 for (const c of cuts) for (const t of [null, 0, 1, 2, 3, 4, 5]) for (const w of [null, "sword", "bow", "staff"]) looks.push(delver(c, t == null ? {} : all(t), w, t != null && t > 1));
 for (const tl of G.TOOLS) for (const t of [null, 2, 5]) for (const w of [null, "sword", "bow", "halberd"]) looks.push(delver(1, t == null ? {} : all(t), w, true, { tool: tl, toolCol: 0xa8b0bc }));
 for (const look of looks) { const skin = rig.bind(m => G.build(m, look, "idle0", 1), 2048);
-  for (const p of ["idle0", "walk1", "swing1", "draw1", "roll", "fall1", "cheer", "mine1", "hew0", "smith1", "kneel1", "reach", "bind0"]) {
+  for (const p of ["idle0", "walk1", "swing1", "draw1", "roll", "fall1", "cheer", "mine1", "hew0", "smith1", "kneel1", "reach", "weave0", "weave1", "bind0"]) {
     const baked = new L3.Mesh(2048); G.build(baked, look, p, 1);
     const pose = look.weapon === "bow" && !look.tool && /^(idle|walk)/.test(p) ? Object.assign({}, G.POSES[p], { foreL: [1.35, 0, 0], armL: [0.2, 0.1, 0] }) : G.POSES[p];
     rig.pose(pose, 1, look.bulk); skin.pose();
@@ -3251,6 +3280,7 @@ out.far = far; out.counts = counts; out.checked = looks.length;
         self.assertLessEqual(out["working"], 900, out["tool"])
         self.assertLessEqual(out["mastery"][0], 900)
         self.assertLessEqual(out["mastery"][1], 900)                         # (at work: the slung staff without its four small lights)
+        self.assertLessEqual(out["mixed"], 1050, out["heaviest"])            # (a mantled body is baked, a mesh a pose: drawn, never moved point by point, so it may weigh more)
         self.assertEqual(sorted(out["folk"]), ["folk1", "folk2", "folk3", "herbalist", "smith", "weaver"])
         for who, n in out["folk"].items():
             self.assertLessEqual(n, 750, who)
@@ -3274,9 +3304,9 @@ out.far = far; out.counts = counts; out.checked = looks.length;
         out = self.node(r"""
 const g3 = { made: 0, live: 0, upload() { this.made++; this.live++; return { live: true }; }, free(h) { if (!h.live) throw new Error("freed twice"); h.live = false; this.live--; }, update() {} };
 const E = { mode: "gl", g3 }, D = { style: null }, G = { t: 1 };
-const W = new Function("L3", "E", "D", "G", "const PI = Math.PI, clamp = (v, a, b) => v < a ? a : v > b ? b : v, delverStyle = (d, tool) => Object.assign({}, d.style, { tool: tool || null }), workTool = () => D.tool || null, BODIES = new Map(), H = { walkT: 0.3 }, WALK = ['walk0', 'walk1', 'walk2', 'walk3'];\n" +
+const W = new Function("L3", "E", "D", "G", "let PLAYED = 0; const PI = Math.PI, clamp = (v, a, b) => v < a ? a : v > b ? b : v, delverStyle = (d, tool) => Object.assign({}, d.style, { tool: tool || null }), workTool = () => D.tool || null, W = { folk: null }, BODIES = new Map(), H = { walkT: 0.3 }, WALK = ['walk0', 'walk1', 'walk2', 'walk3'];\n" +
   B.models.text + B.poses.text + B.bodies.text + B.bake.text + B.flat.text + "\nfunction bake8(m) { return [m.n]; }\n" +
-  "return { FOLK, BODIES, BAKES, MOVE, heroBody, heroMoves, bodyOf, poseOf, bakeStep, bodiesFrame, FOE_POSES, POSES, stale: () => { heroStale = true; } };")(L3, E, D, G);
+  "return { FOLK, BODIES, BAKES, MOVE, heroBody, heroMoves, bodyOf, poseOf, bakeStep, bodiesFrame, FOE_POSES, POSES, put: putBodiesBy, key: () => heroKey, keep: KEPT, played: n => { PLAYED = n; }, near: f => { W.folk = f; }, now: bodyNow, stale: () => { heroStale = true; } };")(L3, E, D, G);
 const base = W.FOLK[Object.keys(W.FOLK)[0]], look = i => Object.assign({}, base, { bulk: 1 + i / 100 });
 const wear = st => { D.style = st; W.stale(); return W.heroBody(false); }, frame = () => { G.t += 1 / 60; W.bodiesFrame(); };
 // the plain delver in GL: nothing baked, one moved body
@@ -3306,6 +3336,12 @@ frame(); const w0 = g3.made; hb = wear(look(30)); W.heroMoves(hb, "idle0");
 D.tool = "pick"; frame(); hb = W.heroBody(false); W.heroMoves(hb, "mine0"); out.work = [g3.made - w0, hb.style.tool];
 const w1 = g3.made; for (let i = 0; i < 3; i++) { D.tool = null; frame(); W.heroMoves(W.heroBody(false), "walk1"); D.tool = "pick"; frame(); W.heroMoves(W.heroBody(false), "mine1"); }
 out.work.push(g3.made - w1, W.heroBody(false).style.tool); D.tool = null; out.work.push(W.heroBody(false).style.tool || null);
+// let go: a body nobody's been drawn with for a while is given back whole at the next frame, and made again when it's
+// met again; not the look worn, nor the townsfolk while they're about
+{ const foe = {}; W.bodyOf("folk:smith0", base, ["idle0"]); W.bodyOf("rig:old", base, ["idle0", "walk0"]); foe.bodyRef = W.bodyOf("rig:test2", base, ["idle0"]);
+  const has = () => ["folk:smith0", "rig:old", "rig:test2"].map(k => W.BODIES.has(k));
+  W.near([1]); W.played(W.keep - 1); W.now(foe); W.put(); out.put = [has()]; const live = g3.live; W.played(W.keep + 1); W.put(); out.put.push(has(), g3.live === live); frame(); out.put.push(g3.live < live);
+  const gone = W.bodyOf("rig:x", base, ["idle0"]); gone.gone = true; out.put.push(W.poseOf(gone, "idle0"), heroes() >= 1 && W.BODIES.has(W.key())); W.near(null); W.put(); out.put.push(has()); frame(); }
 // 2D: the delver's pictures a pose a step, and any pose shown gets its own at once
 E.mode = "flat"; frame(); hb = wear(look(7)); out.flat = [Object.keys(hb.spr)];
 for (const p of ["roll", "hit", "cheer", "roar", "ride", "spin"]) W.poseOf(hb, p, false, true);
@@ -3319,6 +3355,7 @@ out.flat.push(["roll", "hit", "cheer", "roar", "ride", "spin"].every(p => hb.spr
         self.assertEqual(out["mantle"], [None, 0, 2, True, True])              # a pose and its flutter, as it's shown
         self.assertEqual(out["foe"], [1, 16, 2, 1, "fall1", True, 0, 0, False, True])
         self.assertEqual(out["work"], [2, "pick", 0, "pick", None])           # the work look bound once; to and fro binds nothing
+        self.assertEqual(out["put"], [[True, True, True], [True, False, True], True, True, None, True, [False, False, True]])
         self.assertEqual(out["flat"], [[], True])                              # (2D too: nothing ahead, each pose as it's shown)
         self.assertNotIn("/0$|1$/.test(p) && FLATPOSE.has(p)", page)          # (2D once kept only a few poses' pictures)
         self.assertNotIn("bodyOf(key, st, HERO_POSES)", page)
@@ -3357,17 +3394,17 @@ out.show = [{ pose: "hew0" }, { pose: "smith1" }, { pose: "hew0", tool: null }, 
 out.jobs = jobs; out.bad = bad;
 """, b)
         self.assertEqual(out["bad"], [])
-        self.assertEqual(sorted(out["jobs"]), ["bind", "feed", "forge", "herb", "light", "ore", "smelt", "tree"])
+        self.assertEqual(sorted(out["jobs"]), ["bind", "feed", "forge", "herb", "light", "loom", "ore", "smelt", "tree", "weave"])
         self.assertEqual(out["deed"], ["hands", None, None])                   # a deed before the work; nothing in a fallen hand
         self.assertEqual(out["show"], ["hatchet", "hammer", None, None])
         # every way into work names a job WORK knows: the rock and the tree, a herb, a fire lit or fed, the furnace; a
         # creature bound or taking to you, the anvil's work
         gathers = set(re.findall(r'H\.gather = \{ job: (?:ore \? "ore" : "tree"|"(\w+)")', page))
-        self.assertEqual(sorted(g for g in gathers if g), ["feed", "herb", "light", "smelt"])
+        self.assertEqual(sorted(g for g in gathers if g), ["feed", "herb", "light", "smelt", "weave"])
         self.assertIn('H.gather = { job: ore ? "ore" : "tree"', page)
         deeds = re.findall(r'\bdeed\("(\w+)"', page)
-        self.assertEqual(sorted(set(deeds)), ["bind", "forge"])
-        self.assertEqual(len(deeds), 3)                                        # bound at a kinstone, taken to you, at the anvil
+        self.assertEqual(sorted(set(deeds)), ["bind", "forge", "loom"])
+        self.assertEqual(len(deeds), 4)                                        # bound at a kinstone, taken to you, at the anvil, at the Loom
         for job in list(gathers) + deeds:
             self.assertIn(job or "ore", out["jobs"])
         self.assertIn("const g = workOf(); if (g) return workPose(g);", page)   # heroPose: the job's pose
@@ -3377,7 +3414,7 @@ out.jobs = jobs; out.bad = bad;
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_every_skill_has_an_emblem_of_its_own_on_its_mantle(self):
-        """WYRD's five skills each have an emblem (Low3D's Emblem: one shape for a mesh, the HUD and a menu), no two
+        """WYRD's six skills each have an emblem (Low3D's Emblem: one shape for a mesh, the HUD and a menu), no two
         alike, every piece inside the square and none bent inwards. A mantle built for a skill carries that emblem in
         every look; the HUD, a banner and a slot of the bag draw the same pieces."""
         b = self.blocks("wyrd")
@@ -3409,13 +3446,13 @@ const svg = E.fire.svg(0xff2e88); out.svg = [svg.startsWith('<svg class="emblem"
 const slot = new L3.Slots({ show: () => ({ title: "A mantle", kind: "mantle", col: 0xb06cff, emblem: E.summon }) }).cell({}, 0, null);
 out.slot = slot.includes('<svg class="emblem"') && slot.includes("#b06cff");
 """, b)
-        self.assertEqual(out["keys"], ["mine", "smith", "wood", "fire", "summon"])
+        self.assertEqual(out["keys"], ["mine", "smith", "wood", "fire", "weave", "summon"])
         self.assertTrue(out["kind"] and out["inside"] and out["oneWay"])
-        self.assertEqual(out["unique"], 5)                                     # no two alike
-        self.assertEqual(out["fills"], [True] * 5)                             # each fills its square: it reads small
-        self.assertEqual(out["sewn"], [[1] * 5, [2] * 5, [1] * 5])             # signal, shard (both sides), pyre
-        self.assertEqual(out["running"], [1] * 5)
-        self.assertEqual(out["hud"], [True] * 5)
+        self.assertEqual(out["unique"], 6)                                     # no two alike
+        self.assertEqual(out["fills"], [True] * 6)                             # each fills its square: it reads small
+        self.assertEqual(out["sewn"], [[1] * 6, [2] * 6, [1] * 6])             # signal, shard (both sides), pyre
+        self.assertEqual(out["running"], [1] * 6)
+        self.assertEqual(out["hud"], [True] * 6)
         self.assertTrue(out["banner"] and out["slot"])
         self.assertEqual(out["svg"], [True, 2, True, True])
         with open(os.path.join(BOX, "games", "wyrd", "index.html"), encoding="utf-8") as f:

@@ -918,6 +918,9 @@ writing on the frames they show and takes them off after, so a game's held list 
 the UI's sheet has a big disc and a ring for them); Low2D draws them after `hud()` in its letters. A game of its own
 calls `touch.draw2d(ctx, w, h, text)` at the end of its frame (Gloamwell, Neon Dodge, Sky Hop).
 
+**Menus take a mouse too.** The `.item` under it is the one chosen, a click takes it as a tap does, and a finger drawn
+along a list that scrolls (`overflow-y: auto`) scrolls it; nothing for a game to do but give its long lists that.
+
 **Menus are tapped.** Low3D's: an `.item` tapped is chosen; on an option, the left half of its value goes back one
 and the rest on (round from the last to the first); a screen with a way back gets a **◀ Back** at its top left, and a
 screen that's worked with another button too names it (`touch: [["x", "Salvage"]]`: a button beside ◀ Back that

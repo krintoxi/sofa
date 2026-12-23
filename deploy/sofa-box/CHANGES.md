@@ -38,6 +38,67 @@ Measured in Chrome on a Mac, not on a TV across a room, a Pi or a real phone. He
 menus very small, and the line under the picture still asks for it to be turned.
 
 
+## 1.1.124
+
+**Weaving comes to WYRD, and WYRD can be left on.** A sixth skill, to 75 like the others, worked at the Loom in
+Hearthrim's square; and a round spent on what the game keeps in memory when it's played, or left, for a long time.
+
+- **Fibre and six cloths.** Picking a herb also strips its stalks for fibre, once its cloth is within your Weaving: two
+  fibre make a cloth at the Loom. Mosswool, kelplinen, gravelace, sporedown, cinderfelt and ashlace, one from each kind
+  of herb. Neither fibre nor cloth takes room in the pack.
+- **What cloth is for.** Sew your pack larger, six sizes of 6 each (40 to 76), and line a helm, chest piece, gloves or
+  boots for 5 to 40 more life each.
+- **Finds can be unpicked.** At the Loom a piece from the bag comes apart into cloth of its tier, its thread and its
+  gems, and teaches Weaving. The anvil still salvages for bars and Smithing: which is yours to choose.
+- **The Loom does more as you learn it.** From 15 a piece can be rewoven round its best power, which stays; from 30
+  reweaving and tying knots take one thread fewer; from 45 a set piece can be woven into another piece of its set; from
+  60 one cloth in four comes off as two. At 75: the Weftkeeper's Mantle and the Loomstave, and one piece of work in four
+  takes no thread.
+- **People at the Loom.** The delver throws a shuttle wound with the cloth's own colour, and the town's weaver works at
+  her loom instead of standing beside it. Hoods are open now, with a face inside.
+- **The menus answer to a mouse and a finger.** WYRD is played by pointing and clicking on a computer, but its menus
+  took no mouse: now the row under it is chosen and a click takes it, the hint's buttons can be pressed, and the wheel
+  or a finger scrolls a long shop. The other Low3D games' menus take a mouse as well.
+- **Words that can be read.** Nothing in WYRD's menus is under 23 px on a TV (some were 14), a chosen row is always dark on
+  light (one with a colour of its own was written in that colour: green on green, at worst), and in the hand every row
+  is at least 44 px high (they were 11 to 22). The bag is laid out again: the whole of it clear of the screen's edges,
+  each piece by what it is, its card and your figures side by side.
+- **Made to be left on.** What the game no longer needs is let go: the bodies of foes not seen for three minutes, the
+  buffers each new place made for its sparks, finds left lying far off for ten minutes or, past eighty at once, the
+  oldest (a Legendary, a set piece and mastery gear stay). The stash stops at 40 for what the anvil makes too. Over 136
+  minutes of play sped up, what WYRD held in the graphics chip's memory went from 13 MB to 40 before, and stays between
+  5 and 9 now. A menu nobody touches for two minutes rests (the page's work went from 8% of its time to under 2%), a
+  delver left standing for five is given the pause menu, and the sound stops ten minutes into a rest. Any button wakes
+  it. Asked for less movement by the computer's own setting, the picture no longer shakes.
+- For whoever works on it: `tools/wyrd-soak.mjs` plays WYRD round after round and says what still grows.
+
+## 1.1.123
+
+**Sofa Shield's own page, worked with the remote: it says what is so, and the remote stays where you left it.** The
+same kind of pass as 1.1.122, over Shield's switch, its page in Settings, its place in the top bar and on the Sofa bar.
+
+- **The remote keeps its place.** Pressing the switch, **Let through** or **Keep out again** sent the remote back to
+  the list on the left. It stays on the switch now; a site kept out again takes you to the next one, and an app let
+  through to its own **Keep out again**.
+- **"On" is said once it is on.** Switched on, the box first gets its list; meanwhile the page said "Off", the switch
+  showed on, and the message said ads were being kept out. Now: "Switching on…", then "On" with how many sites, and
+  the message comes then. "Switching off…" shows at the press too, and an impatient second press no longer switches it
+  back. (Off while its list is still on its way works at once, as before.)
+- **What you type stays.** While the list was on its way the page was drawn again every few seconds, and a site's name
+  being typed was lost. Only the lines that change are written now.
+- **What's wrong is said beside the field**, in place of a message that was gone in three seconds, and the name stays
+  there to put right. A switch that didn't work shows how it really is and says so.
+- **Down at the end of a Settings page shows the rest of it.** It went out to the list on the left and on through the
+  other settings, so the last card here ("Its list") could not be reached with a remote.
+- **The top bar and the Browser page follow the switch.** The number of sites kept out stayed in the top bar after
+  Shield was switched off, until the box's next start. The Sofa bar over a page that was open already said "Shield on"
+  as well; now it says how it is each time it opens, in the size of the words beside it, and says where to let a site
+  through when one doesn't work.
+- **A switch that is off can be seen.** Its shape was 1.3:1 to 1.6:1 against the card in the four themes; with an
+  outline it is 5.7:1 to 7.3:1 (the weekly update's switch too). A field's example text went from the browser's grey
+  to the page's own.
+
+
 ## 1.1.122
 
 **The box's screens, measured: a ring on the app you're on, nothing written too small for a TV, and phone buttons a

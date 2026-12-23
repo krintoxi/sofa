@@ -403,7 +403,7 @@ class Demo(unittest.TestCase):
     # ---- rate limits
 
     def test_rate_limits(self):
-        with mock.patch.dict(demo.LIMITS, {"request": (5, 60), "entry": (2, 3600)}):
+        with mock.patch.dict(demo.LIMITS, {"request": (5, 10 ** 12), "entry": (2, 10 ** 12)}):   # (one window: the clock's minute can't turn between two asks)
             demo.forget_limits()
             codes = [self.raw("/api/info", ip="192.0.2.50")[0] for _ in range(7)]
             self.assertEqual(codes, [200] * 5 + [429] * 2)
