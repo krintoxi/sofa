@@ -3108,7 +3108,7 @@ function prepareGL() {
   if (chunks) {
     hallGround(w, chunks);
     for (const d of w.deco) decoMesh(w, d, chunks.mesh(d.x, d.z, d.kind === "crag" || d.kind === "house" || d.kind === "tree" ? "base" : "detail"), chunks.mesh(d.x, d.z, "glow"));
-    for (const p of w.props) { const glow = p.name === "crystal"; putModel(chunks.mesh(p.x, p.z, glow ? "glow" : "base"), p.name, p.x, p.y, p.z, p.yaw, p.s, p.tint ? tintTo(p.tint, glow ? 0.75 : 0.5) : null); }
+    for (const p of w.props) { const glow = p.name === "crystal", cm = chunks.mesh(p.x, p.z, glow ? "glow" : "base"); cm.alpha = glow ? 255 : L3.Mesh.STONE; putModel(cm, p.name, p.x, p.y, p.z, p.yaw, p.s, p.tint ? tintTo(p.tint, glow ? 0.75 : 0.5) : null); cm.alpha = 255; }
     chunks.upload(g3, { light: stLight(st), shade: w.shade, sky: w.sky });
   } else prepareOver(g3);
   GPU = { g3, chunks, nodeCells: [], fxM: new L3.Mesh(12000), dotM: new L3.Mesh(PN + MN + 64), sky: null };
