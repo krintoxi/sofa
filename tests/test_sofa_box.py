@@ -1267,7 +1267,7 @@ class BoxBrowser(unittest.TestCase):
                const shots = (list, every) => { fresh(list[0]); const a = Object.assign({}, P.ammo); run(12, i => { P.want = 0.1; if (every && i % every === 0) IM.pick(list[(i / every | 0) % list.length]); }); return (a.shells - P.ammo.shells) + (a.slag - P.ammo.slag) + (a.cells - P.ammo.cells) / 10; };
                out.slow = [shots([4]), Math.max(...[18, 27, 36, 54].map(e => shots([2, 4, 6], e)))];
                fresh(1); const put = k => { const f = IM.newFoe(k, P.x + Math.cos(P.a) * 1.5, P.y + Math.sin(P.a) * 1.5, 1e5); f.st = 'pain'; f.t = 99; IM.foes.push(f); return f; }, far = f => Math.hypot(f.x - P.x, f.y - P.y);
-               const push = k => { const f = put(k), d = far(f); IM.damage(f, 20, P.x, P.y, null, 2); for (let i = 0; i < 40; i++) IM.stepFoe(f, dt); return far(f) - d; }; out.thrown = ['husk', 'brute', 'warden'].map(push);
+               const push = k => { const f = put(k), d = far(f); IM.damage(f, 20, P.x, P.y, null, 2); f.st = 'pain'; f.t = 99; for (let i = 0; i < 40; i++) IM.stepFoe(f, dt); return far(f) - d; }; out.thrown = ['husk', 'brute', 'warden'].map(push);
                const f = put('brute'); let lit = 0, was = false; for (let i = 0; i < 120; i++) { if (i % 4 === 0) IM.damage(f, 1, P.x, P.y, null, 0.07); const on = f.flashT > 0; if (on && !was) lit++; was = on; IM.stepFoe(f, dt); } out.lit = lit;
                return JSON.stringify(out); })()"""))
         self.assertEqual(hand["early"], [199, 198], hand)
