@@ -283,7 +283,7 @@ function relight(L) {
 }
 // The same light as a picture of itself, on the richer looks: each lamp's pool ends where the walls and furniture stop it,
 // warm over the building's own dark. (What the guards see by is the light above, a tile at a time, on every look.)
-const DARK = { manor: "rgb(66,60,98)", bank: "rgb(60,70,100)", tower: "rgb(54,66,104)" }, LAMPC = { manor: [255, 206, 138], bank: [255, 226, 178], tower: [206, 226, 255] };
+const DARK = { manor: "rgb(82,74,116)", bank: "rgb(70,80,112)", tower: "rgb(64,78,118)" }, LAMPC = { manor: [255, 206, 138], bank: [255, 226, 178], tower: [206, 226, 255] };
 let LIT = null;
 const shadeOn = () => !!(G.tier && G.tier.extras);
 const stops = (x, y) => { const tx = Math.floor(x / TS), ty = Math.floor(y / TS); return tx < 0 || ty < 0 || tx >= L.W || ty >= L.Hh || opaque(L.t[ty * L.W + tx]); };
@@ -816,7 +816,7 @@ function draw(g) {
 // the button over what it would work on, and what it does there: a hand, a lock (with how far it's picked), a switch, a partner
 function prompt(g, p, cx, cy) {
   const it = p.near, c = it.k === "door" ? [it.c % L.W, (it.c / L.W) | 0] : it.k === "loot" ? [it.lo.x, it.lo.y] : it.k === "switch" ? [it.s.x, it.s.y] : it.k === "prize" ? [L.prize.x, L.prize.y] : null;
-  const x = Math.round((c ? c[0] * TS + 8 : it.q.x) - cx), y = Math.round((c ? c[1] * TS : it.q.y - 24) - cy) - 13, w = font.width(G.label("a")) + 5, k = { door: "lock", switch: "lamp", free: "cuff" }[it.k] || "hand";
+  const x = Math.round((c ? c[0] * TS + 8 : it.q.x) - cx), low = c && c[1] * TS > p.y, y = Math.round((c ? c[1] * TS : it.q.y - 24) - cy) + (low ? TS + 4 : -13),   // (under what's below you, so it isn't over you) w = font.width(G.label("a")) + 5, k = { door: "lock", switch: "lamp", free: "cuff" }[it.k] || "hand";
   const X = Math.round(x - (w + 10) / 2); L2.badge(g, G, "a", X, y, 2); pic(g, k, X + w + 3, y + 1, it.k === "door" && !INV.picks ? "#8a5a5a" : "#f0e8d8");
   if (it.k === "door" && INV.picks) { px(g, X, y + 10, w + 10, 2, "#08060c"); px(g, X, y + 10, Math.round((w + 10) * pickAt(it.c) / 1.6), 2, "#ffd27a"); }
 }
