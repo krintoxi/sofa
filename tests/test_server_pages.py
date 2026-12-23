@@ -4,6 +4,7 @@ count of titles without details, the Deleted folder after keeping the best copy,
 (and turned on again when pressed to turn off), drives a Mac hides, and in the page itself: what someone types kept
 through the page's redraw, the remote's place kept after pressing a switch, and no flood of requests while the server
 is out of reach."""
+import http.client
 import os
 import shutil
 import subprocess
@@ -163,6 +164,53 @@ def shim_on_path():
     return bool(chrome())
 
 
+class PlainPages(unittest.TestCase):
+    """The few words Sofa shows when it isn't opening the app: a wrong address (it was two bare words on white), guests
+    switched off, a share link that's over."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.httpd = web.Server(("127.0.0.1", 0), web.Handler)
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+
+    def get(self, path, accept):
+        conn = http.client.HTTPConnection("127.0.0.1", self.httpd.server_address[1], timeout=10)
+        self.addCleanup(conn.close)
+        conn.request("GET", path, headers={"Accept": accept})
+        r = conn.getresponse()
+        return r.status, r.getheader("Content-Type"), r.read().decode()
+
+    def test_a_wrong_address(self):
+        status, kind, page = self.get("/nope", "text/html,application/xhtml+xml,*/*;q=0.8")
+        self.assertEqual((status, kind), (404, "text/html; charset=utf-8"))
+        for has in ('<html lang="en">', "<title>Nothing here</title>", '<a href="/">Open Sofa</a>', "a:focus-visible"):
+            self.assertIn(has, page)
+        self.assertEqual(self.get("/nope", "*/*"), (404, "text/plain; charset=utf-8", "Not found"))      # an app's
+        self.assertEqual(self.get("/client/nope.js", "text/html")[2], "Not found")
+
+    def test_guests_switched_off(self):
+        self.addCleanup(config.update, {"guest_access": config.get("guest_access")})
+        config.update({"guest_access": False})
+        status, _, page = self.get("/guest", "text/html")
+        self.assertEqual(status, 403)
+        self.assertIn("Guest access is switched off.", page)
+        self.assertIn('<a href="/">Sign in instead</a>', page)
+
+    def test_a_name_is_words_not_markup(self):
+        with mock.patch.object(config, "get", side_effect=lambda k, *a: "<b>Ours</b>" if k == "name" else None):
+            h = mock.Mock(spec=web.Handler)
+            h.plain_page = lambda *a, **k: web.Handler.plain_page(h, *a, **k)
+            web.Handler.private_page(h, "Gone & over", 404)
+        page = h.send_body.call_args[0][0]
+        self.assertIn("&lt;b&gt;Ours&lt;/b&gt;", page)
+        self.assertIn("Gone &amp; over", page)
+        self.assertNotIn("<a href", page)
+
+
 @unittest.skipUnless(shim_on_path(), "no Chrome or Chromium here")
 class InThePage(unittest.TestCase):
     @classmethod
@@ -291,6 +339,43 @@ class InThePage(unittest.TestCase):
         p = self.open("#/server/people")
         p.value("window.confirm = () => true; document.querySelector('[data-guest-clear]').click(); 1")
         self.until("document.querySelector('#toast.on') && /Guests start afresh/.test(document.querySelector('#toast').textContent)")
+
+    # What of the Server page lies past the screen's right edge (the tabs and Activity's kinds scroll, and don't count).
+    PAST = """[...document.querySelectorAll('.admin *')].filter(e => e.getClientRects().length && !e.closest('.srv-tabs, .chips')
+      && e.getBoundingClientRect().right > innerWidth + 1).map(e => e.tagName + '.' + e.className + ': ' + (e.innerText || '').slice(0, 40)).slice(0, 5)"""
+    # The same with a long folder, name or reason in every row.
+    LONGER = """document.querySelectorAll('.admin .list li > span:first-child b, .admin .list li > span:first-child .when, .admin .place-main code, .admin .conv-main b')
+      .forEach(e => e.append(' ' + 'a-folder-with-a-long-name/'.repeat(5))); 1"""
+
+    def test_every_tab_fits_a_phone(self):
+        """A drive's folder, or what's in a channel list, kept to one line and pushed the row past a phone's edge, its
+        buttons with it (Off, Visitors, New things go here), and the page doesn't scroll sideways. The row of tabs stayed
+        at its start, with the one that's open out of sight."""
+        self.page.call("Emulation.setDeviceMetricsOverride", {"width": 375, "height": 812, "deviceScaleFactor": 1, "mobile": True})
+        self.addCleanup(self.page.call, "Emulation.clearDeviceMetricsOverride")
+        p = self.open("#/server/overview")
+        for tab in p.value("[...document.querySelectorAll('.srv-tabs [data-srv-tab]')].map(e => e.dataset.srvTab)"):
+            with self.subTest(tab):
+                p.value("location.hash = '#/server/%s'; 1" % tab)
+                self.until("document.querySelector('.srv-tabs [aria-current=page]').dataset.srvTab === '%s' && document.querySelector('.admin .panel')"
+                           " && !/Loading/.test(document.querySelector('.admin').innerText)" % tab)
+                self.assertEqual(p.value(self.PAST), [])
+                self.assertTrue(p.value("(r => r.left >= 0 && r.right <= innerWidth)(document.querySelector('.srv-tabs [aria-current=page]').getBoundingClientRect())"))
+                p.value(self.LONGER)
+                self.assertEqual(p.value(self.PAST), [], "with long names")
+        p.value("document.querySelector('.srv-tabs').scrollLeft = 120; 1")
+        self.redrawn()
+        self.assertEqual(p.value("document.querySelector('.srv-tabs').scrollLeft"), 120)      # looking for another tab: left there
+        for kind in ("scan", "login", "inbox", "settings", "account", "update", "backup"):
+            store.log(kind, "Something of this kind")
+        p.value("location.hash = '#/server/activity'; 1")
+        self.until("document.querySelectorAll('.admin .chips button').length > 7")
+        p.value("[...document.querySelectorAll('.admin .chips button')].pop().click(); 1")
+        chosen = ("(r => r.left >= 0 && r.right <= innerWidth)(document.querySelector('.admin .chips [aria-pressed=true]').getBoundingClientRect())"
+                  " && document.querySelector('.admin .chips').scrollLeft > 0")
+        self.until(chosen)
+        self.redrawn()
+        self.assertTrue(p.value(chosen))
 
     def test_no_flood_while_the_server_is_out_of_reach(self):
         """Another tab picked while the server didn't answer (restarting, Wi-Fi gone, signed out) asked again at once,
