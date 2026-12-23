@@ -258,9 +258,9 @@ class WyrdMenus(unittest.TestCase):
         self.open("tv")
         for fi in (2, 5, 14):
             out = self.p.value("""(async () => { const W = WY, frame = () => new Promise(r => requestAnimationFrame(r)); W.go(%d); for (let i = 0; i < 600 && !(W.W.fi === %d && W.G && W.G.foes.some(f => f.boss)); i++) await frame();
-              const b = W.G.foes.find(f => f.boss), H = W.H, begun = []; H.x = b.x; H.z = b.z + 3; W.S.hpMax = H.hp = 1e7; b.hp = b.hpMax = 1e8; W.sim(0.1); let was = b.step, hits = 0, off = 0;
-              for (let i = 0; i < 1500; i++) { H.hp = 1e7; if (i %% 24 === 0) { H.x = b.x; H.z = b.z + 2.6; H.act = null; const hp = b.hp; W.startAttack(); } const hp = b.hp; W.sim(1 / 60); if (b.hp < hp) hits++; if (b.step !== was) { was = b.step; begun.push(b.move); }
-                const te = b.st === "move" && b.move !== "charge" && b.move !== "dive" && b.blow > 0 && W.G.tele.find(t => t.owner === b && t.kind !== "wave" && !t.done); if (te) off = Math.max(off, Math.abs(te.t - (b.t + b.lag) - (te.dur - b.blow))); }
+              const b = W.G.foes.find(f => f.boss), H = W.H, begun = []; H.x = b.x; H.z = b.z + 3; W.S.hpMax = H.hp = 1e7; b.hp = b.hpMax = 1e8; W.sim(0.1); let was = b.step, hits = 0, off = 0, mine = null;
+              for (let i = 0; i < 1500; i++) { H.hp = 1e7; if (i %% 24 === 0) { H.x = b.x; H.z = b.z + 2.6; H.act = null; const hp = b.hp; W.startAttack(); } const hp = b.hp; W.sim(1 / 60); if (b.hp < hp) hits++; if (b.step !== was) { was = b.step; begun.push(b.move); mine = W.G.tele.find(t => t.owner === b && t.kind !== "wave" && t.t < 0.03); }
+                const te = b.st === "move" && b.move !== "charge" && b.move !== "dive" && b.blow > 0 && mine; if (te && !te.done) off = Math.max(off, Math.abs(te.t - (b.t + b.lag) - (te.dur - b.blow))); }
               const heavy = b.bodyRef; await frame(); await frame(); const had = !!b.bodyRef, g = W.E.gov, at = g.rung, light = g.ladder.map(r => r.look || 0).lastIndexOf(0), full = g.ladder.map(r => r.look || 0).lastIndexOf(1), look = () => b.bodyRef.style ? !!b.bodyRef.style.fine : b.bodyRef.fine, looks = [];
               g.lock = true; for (const k of [full, light, full]) { g.set(k); for (let i = 0; i < 6; i++) await frame(); looks.push(look()); }
               return { key: b.key, st: b.st, hits, begun, off: +off.toFixed(3), had, looks }; })()""" % (fi, fi))

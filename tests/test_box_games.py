@@ -3669,7 +3669,7 @@ const w1 = g3.made; for (let i = 0; i < 3; i++) { D.tool = null; frame(); W.hero
 out.work.push(g3.made - w1, W.heroBody(false).style.tool); D.tool = null; out.work.push(W.heroBody(false).style.tool || null);
 // let go: a body nobody's been drawn with for a while is given back whole at the next frame, and made again when it's
 // met again; not the look worn, nor the townsfolk while they're about
-{ const foe = {}; W.bodyOf("folk:smith0", base, ["idle0"]); W.bodyOf("rig:old", base, ["idle0", "walk0"]); foe.bodyRef = W.bodyOf("rig:test2", base, ["idle0"]);
+{ const foe = {}; W.bodyOf("folk:smith0", base, ["idle0"]); W.bodyOf("rig:old", base, ["idle0", "walk0"]); foe.bodyRef = W.bodyOf("rig:test2", Object.assign({}, base, { fine: 1 }), ["idle0"]);
   const has = () => ["folk:smith0", "rig:old", "rig:test2"].map(k => W.BODIES.has(k));
   W.near([1]); W.played(W.keep - 1); W.now(foe); W.put(); out.put = [has()]; const live = g3.live; W.played(W.keep + 1); W.put(); out.put.push(has(), g3.live === live); frame(); out.put.push(g3.live < live);
   const gone = W.bodyOf("rig:x", base, ["idle0"]); gone.gone = true; out.put.push(W.poseOf(gone, "idle0"), heroes() >= 1 && W.BODIES.has(W.key())); W.near(null); W.put(); out.put.push(has()); frame(); }

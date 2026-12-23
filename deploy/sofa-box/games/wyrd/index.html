@@ -5096,6 +5096,17 @@ function updateFolk(dt) {
 }
 
 // ---------------------------------------------------------------- #demo: it plays by itself (saves nothing, takes no controller)
+// the way out of a warning it stands in, at the last moment, as a good dodge is: out of a ring or a cone, off to the side of a
+// strip, and through a wave as it comes (null: it's in no danger)
+function aiShuns(te) {
+  const dx = H.x - te.x, dz = H.z - te.z, d = Math.sqrt(dx * dx + dz * dz), out = Math.atan2(dx, dz);
+  if (te.kind === "wave") { const left = (te.t < te.dur ? te.dur - te.t : 0) + (d - 0.9 - (te.t < te.dur ? te.r : te.cur || te.r)) / (te.grow * 1.6); return !te.hitH && left > -0.05 && left < 0.12 ? out + PI : null; }
+  if (te.done || te.t < te.dur - 0.26) return null;
+  if (te.kind === "disc") return d < te.r + 0.5 ? out : null;
+  if (te.kind === "cone") return d < te.r + 0.5 && Math.abs(wrap(out - te.ang)) < te.arc / 2 + 0.15 ? out : null;
+  if (te.kind === "line") { const fx = Math.sin(te.ang), fz = Math.cos(te.ang), along = dx * fx + dz * fz, side = dx * fz - dz * fx; return along > -0.5 && along < te.len + 0.5 && Math.abs(side) < te.w / 2 + 0.7 ? te.ang + (side < 0 ? -PI / 2 : PI / 2) : null; }
+  return null;
+}
 const AI = { mx: 0, mz: 0, attack: false, god: false, t: 0, on: false, stay: false, walk: null, job: null };
 function aiThink(dt) {
   AI.mx = AI.mz = 0; AI.attack = false; AI.t += dt;
@@ -5114,7 +5125,7 @@ function aiThink(dt) {
     if (dist2(H.x, H.z, best.x, best.z) > 4.4) { const a = Math.atan2(best.x - H.x, best.z - H.z) + (AI.goalT > 5 ? 0.9 : 0); AI.mx = Math.sin(a); AI.mz = Math.cos(a); } else if (canAct()) interact(best);
     return;
   }
-  for (const te of G.tele) if (!te.done && te.t > te.dur * 0.4) { const d = Math.sqrt(dist2(H.x, H.z, te.x, te.z)); if ((te.kind === "disc" && d < te.r + 0.5) || te.kind === "cone" && d < te.r) { H.yaw = Math.atan2(H.x - te.x, H.z - te.z); dodge(); return; } }
+  for (const te of G.tele) { const a = aiShuns(te); if (a != null) { AI.mx = Math.sin(a); AI.mz = Math.cos(a); dodge(); return; } }
   const f = nearestFoe(H.x, H.z, 60), ranged = S.kind === "bow" || S.kind === "staff";
   let tx = null, tz = null;
   if (f) {
