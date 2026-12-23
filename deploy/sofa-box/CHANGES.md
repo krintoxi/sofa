@@ -9,6 +9,26 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.136
+
+**Neon Brawler: blows that flow, and a city with its lights on.** The sixth game of the round.
+
+- **One move into the next.** A blow that lands can go straight into a jump, or a full meter's special. Each blow of a chain
+  goes the way you're holding. A jump kick hits for as long as it's out (it had one instant), and the running lunge lunges.
+- **Weight.** A star where the blow lands, the one who's hit shudders, a hard fall bounces, and a foe thrown at the edge of the
+  screen comes back off it instead of leaving.
+- **Fair fights.** A foe hit in the middle of its attack gives up its turn; it used to keep it, and the others stood and
+  waited. A ! shows over a foe before it strikes, red when it's a heavy one.
+- **The screen in pictures.** Your fighter's face, bars whose white end shows what you just lost, the button for a full meter,
+  what's in your hand and how long it will last, a count of blows with the time left for the next. A foe you've hit shows
+  what it has left, and the button comes up over something you can pick up.
+- **The city**, on boxes that can (the box picks by how fast it draws). The wet road gives back the signs, the lamps and the
+  people. Every sign glows in its own colour, and one in four flickers. Steam rises from the drains and the stalls,
+  searchlights sweep behind the tower, the foundry burns behind the docks, and station lights cross the train.
+
+Stages, foes, records and how hard each blow hits are as they were.
+
+
 ## 1.1.135
 
 **Sky Hop, made again.** The fifth game of the round, and the one that needed it most. Still a frog that can't stop

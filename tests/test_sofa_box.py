@@ -1710,6 +1710,19 @@ class BoxBrowser(unittest.TestCase):
         time.sleep(0.8)
         self.assertEqual(json.loads(js("JSON.stringify([NB.pickUp(NB.P[0]), NB.P[0].weapon])")), [True, "pipe"])
         self.assertEqual(json.loads(js("NB.throwWeapon(NB.P[0]); JSON.stringify([NB.P[0].weapon, NB.SHOTS.length])")), [None, 1])
+        # a kick in the air and a lunge hit for as long as they're out; a blow that landed goes straight into a jump, one that
+        # missed doesn't; a chain turns the way that's held; a foe hit in its attack gives up its turn; a foe thrown at the
+        # edge of the screen stays on it
+        feel = json.loads(js("""(() => { const out = {}, p = NB.P[0], pad = p.pad, dt = 1 / 60; let ask = {}, way = 0; p.pad = { x: () => way, y: () => 0, held: () => false, rumble() {}, take: b => { const v = !!ask[b]; ask[b] = 0; return v; } };
+               const fresh = (kind, dx) => { NB.FO.length = NB.SHOTS.length = NB.ITEMS.length = 0; ask = {}; way = 0; Object.assign(p, { x: NB.camX + 200, y: 220, z: 0, vx: 0, vy: 0, vz: 0, face: 1, act: 'idle', t: 0, chain: 0, chainT: 0, special: null, weapon: null, running: false, meter: 0, full: false, inv: 9, hp: p.max, grabbing: null }); const f = NB.spawn(kind, p.x + dx, 220); f.inside = true; f.cd = 99; f.hp = f.max = 500; return f; };
+               const run = (n, each) => { for (let i = 0; i < n; i++) { if (each) each(i); NB.step(dt); } }, hold = (f, x) => () => { if (f.act !== 'fall') { f.x = x; f.y = 220; f.act = 'idle'; } };
+               let f = fresh('punk', 120); NB.leap(p, 0, 0); run(8); ask.x = 1; run(12, hold(f, p.x + 120)); const miss = f.hp; run(6, hold(f, p.x + 24)); out.air = [miss === 500, f.hp < 500];
+               f = fresh('punk', 62); p.running = true; way = 1; ask.x = 1; run(16, hold(f, p.x + 62)); out.lunge = f.hp < 500;
+               f = fresh('punk', 22); NB.attack(p); run(9, hold(f, p.x + 22)); ask.a = 1; run(1); out.into = p.act; f = fresh('punk', 150); NB.attack(p); run(9, hold(f, p.x + 150)); ask.a = 1; run(1); out.not = p.act;
+               f = fresh('punk', 150); p.mx = -1; NB.attack(p); out.turned = p.face; p.mx = 0;
+               f = fresh('punk', 22); f.attacking = true; f.act = 'atk'; f.windup = 9; NB.hitFoe(p, f, 5, null, 0, { name: 'jab' }); out.turn = f.attacking;
+               f = fresh('punk', 14); p.x = NB.camX + 440; f.x = p.x + 14; NB.grab(p, f); NB.throwFoe(p, f, 1); run(90); out.edge = f.x <= NB.camX + 480 - 10; p.pad = pad; NB.FO.length = 0; return JSON.stringify(out); })()"""))
+        self.assertEqual(feel, {"air": [True, True], "lunge": True, "into": "jump", "not": "attack", "turned": -1, "turn": False, "edge": True})
         # the first boss: once, and beating it clears the stage and the next one starts
         js("""(() => { NB.FO.forEach(f => { f.hp = 0; f.dead = true; f.deadT = 9; }); const z = NB.STAGES[0].zones; NB.zone = z.length - 1; NB.camX = z[z.length - 1].at - 1;
                NB.P[0].x = NB.camX + 100; return 1; })()""")
