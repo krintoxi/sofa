@@ -16,8 +16,8 @@ GitHub builds the card and makes the release by itself.
 - **The dodge always answers.** The space bar (B on a pad) breaks out of a swing at any moment of it; before, it was
   ignored for most of one. With a direction it's a roll that way, right over and up into a run; standing still it's a
   quick hop back from what's faced, eyes still on it, where it used to roll you forward into it.
-- **Blows follow on.** Three in a row with a blade or an axe: across, back the other way, and a heavy one down that breaks
-  an ordinary foe's stride. A press a moment too soon is kept, not lost; a skill comes straight out of a swing once it has
+- **Blows follow on.** Three in a row: across, back the other way, and a heavy one down that breaks an ordinary foe's stride
+  (an axe comes down each time). A press a moment too soon is kept, not lost; a skill comes straight out of a swing once it has
   landed; the delver steps in to reach, and can move while swinging.
 - **Hits have weight.** The blow and what it hits hang for a moment, the eye is knocked along with it, the blade leaves a
   crescent of light, and what's struck gives. None of it changes what a blow is worth: the heavy one takes as much longer as
