@@ -9,6 +9,26 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.134
+
+**Micro Drifters: a drift you can hear, and light on the road.** The fourth game of the round.
+
+- **The drift talks back.** Each step of its charge has a note and a tap in the controller, and the bar shows where the
+  steps are. Let go a hair early and it still counts as the next one. The boost kicks, and the car leaves its shape behind.
+- **Weight.** A hard knock stops the world for a blink, a landing thumps and throws up a ring of dust, and the screen
+  shakes at last (it was asked to before, and never did; Options turns it off).
+- **Back on the road sooner** after a fall, by about half a second, for everyone in the race.
+- **Your place jumps** when it changes, with an arrow for which way and a sound for one gained.
+- **Light on the road**, on boxes that can (a Pi 3 keeps the plain look; the box picks by how fast it draws). At night each
+  car carries its own headlights, neon colours the ground under it, and brakes glow red. Rain dims the day and the wet
+  road gives the lights back. At sundown the lamps are on. By day clouds drift over, and water and ice catch the light.
+- **Smoke and dust** are soft clouds now: grey from the tyres, gold from sand, white from snow.
+- **The numbers in pictures.** A flag for the lap, a clock, a star for the best, a cup for a round won in Knockout, a red
+  arrow turning back for the wrong way.
+
+Tracks, cars, bots, records and ghosts are as they were.
+
+
 ## 1.1.133
 
 **Shadow Heist: quicker hands, and moments that matter.** The third game of the round.

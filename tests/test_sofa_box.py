@@ -1775,6 +1775,14 @@ class BoxBrowser(unittest.TestCase):
         self.assertGreater(drift["charged"], 0.3)                         # it charges while held
         self.assertGreater(drift["boost"], 0.7)                           # (a second-level charge: 0.8 s of boost)
         self.assertTrue(drift["marked"])
+        # each step of the charge is told once, a drift let go a hair early is the next step's, a hard knock shakes the screen,
+        # smoke comes off the tyres, and the plain look bakes no light
+        feel = json.loads(js("""(() => { const c = MD.cars.find(c => c.human), out = { taps: 0 }, on = { x: () => -0.9, held: b => b === 'a' || b === 'x', take: () => false, rumble() { out.taps++; } }; c.ctl = on;
+               const R = MD.TR, i = R.at(9.4); c.si = i; c.x = R.x[i]; c.y = R.y[i]; c.a = Math.atan2(R.ty[i], R.tx[i]); c.vx = R.tx[i] * 170; c.vy = R.ty[i] * 170; c.boost = 0; c.drifting = true; c.dDir = -1; c.charge = 0.64; c.lv = 0; MD.locate(c);
+               MD.sim(3 / 60); out.lv = c.lv; out.smoke = MD.puffs() > 0; c.drifting = true; c.charge = 1.25; MD.endDrift(c, 1); out.early = c.boost;
+               MD.G.trauma = 0; MD.bang(c, 150, c.x, c.y); out.shake = MD.G.trauma > 0; return JSON.stringify(out); })()"""))
+        self.assertEqual((feel["lv"], feel["smoke"], feel["early"], feel["shake"]), (1, True, 0.8, True), feel)
+        self.assertGreaterEqual(feel["taps"], 1, feel)
         # a wall: driven straight at it, the car stays on its side
         wall = json.loads(js("""(() => { const c = MD.cars.find(c => c.human), R = MD.TR, i = R.at(10.5); c.ctl = { x: () => 0, held: b => b === 'a', take: () => false, rumble() {} };
                c.si = i; c.x = R.x[i]; c.y = R.y[i]; c.a = Math.atan2(R.ny[i], R.nx[i]); c.vx = R.nx[i] * 180; c.vy = R.ny[i] * 180; c.av = 0; MD.locate(c);

@@ -14,6 +14,8 @@
      Particles  a fixed pool, drawn from a sheet of dots (nothing made while a game plays)
      Light      the dark with a hole cut for each light, coloured glows added on top, and bursts of light
      Shade      the world lit in colour: pools of light the shape of the walls round them, laid over it by multiplying
+     Puffs      soft smoke, dust and steam that grow and thin out; Clouds: their shadows drifting over the ground
+     pics       a game's small pictures from rows of characters, for a HUD with fewer words
      font       a pixel font with the controller's buttons in it; Label: a line drawn once and copied after
      Menu       screens of items worked with the controller (and the keys), drawn in the engine's look
      Store      saves and settings kept on the box (nothing kept in #demo)
@@ -939,6 +941,70 @@ Shade.prototype = {
     g.imageSmoothingEnabled = false; g.globalCompositeOperation = "source-over";
   }
 };
+// ---------------------------------------------------------------- puffs: smoke, dust and steam
+// Puffs(max, colours): a fixed pool of soft clouds, drawn from discs made once. emit(x, y, {c, r, to, life, vx, vy, a,
+// drag}): from r across to `to`, thinning out from a. As Particles, k and cap follow the look (tier(t)).
+function Puffs(max, colours) {
+  this.max = max; this.cap = max; this.k = 1; this.n = 0; this.at = 0; this.P = new Float32Array(max * 10); this.on = new Uint8Array(max);
+  this.S = colours.map(h => { const v = parseInt(h.slice(1), 16), rgb = [v >> 16 & 255, v >> 8 & 255, v & 255], L = []; for (let r = 2; r <= 16; r += 2) L.push(softOf(r, rgb)); return L; });
+}
+function softOf(r, rgb) {
+  const c = mk(r * 2, r * 2), g = ctx(c); if (!g) return c;
+  const f = g.createRadialGradient(r, r, 0, r, r, r), s = "rgba(" + rgb.join() + ","; f.addColorStop(0, s + "1)"); f.addColorStop(0.5, s + "0.62)"); f.addColorStop(1, s + "0)");
+  g.fillStyle = f; g.fillRect(0, 0, r * 2, r * 2); return c;
+}
+Puffs.prototype = {
+  tier(t) { this.k = t.extras ? 1 : 0.5; this.cap = Math.min(this.max, t.extras ? this.max : this.max >> 1); },
+  emit(x, y, o) {
+    if (this.k < 1 && (this.skip = !this.skip)) return;
+    const i = this.at % this.cap, q = i * 10, P = this.P; this.at = i + 1; this.on[i] = 1;
+    P[q] = x; P[q + 1] = y; P[q + 2] = o.vx || 0; P[q + 3] = o.vy || 0; P[q + 4] = 0; P[q + 5] = o.life || 0.6; P[q + 6] = o.r || 2; P[q + 7] = o.to || 8; P[q + 8] = o.a == null ? 0.5 : o.a; P[q + 9] = o.c || 0;
+  },
+  step(dt) {
+    const P = this.P, f = Math.exp(-2.5 * dt); let n = 0;
+    for (let i = 0; i < this.max; i++) if (this.on[i]) { const q = i * 10; if ((P[q + 4] += dt) >= P[q + 5]) { this.on[i] = 0; continue; } P[q] += P[q + 2] * dt; P[q + 1] += P[q + 3] * dt; P[q + 2] *= f; P[q + 3] *= f; n++; }
+    this.n = n;
+  },
+  clear() { this.on.fill(0); this.n = 0; },
+  draw(g, cx, cy) {
+    if (!this.n) return; const P = this.P, w = g.canvas.width + 16, h = g.canvas.height + 16;
+    for (let i = 0; i < this.max; i++) if (this.on[i]) {
+      const q = i * 10, x = P[q] - cx, y = P[q + 1] - cy; if (x < -16 || y < -16 || x > w || y > h) continue;
+      const t = P[q + 4] / P[q + 5], r = P[q + 6] + (P[q + 7] - P[q + 6]) * Math.sqrt(t), s = this.S[P[q + 9]][Math.max(0, Math.min(7, Math.round(r / 2) - 1))];
+      g.globalAlpha = P[q + 8] * (1 - t) * (1 - t); g.drawImage(s, Math.round(x - s.width / 2), Math.round(y - s.height / 2));
+    }
+    g.globalAlpha = 1;
+  }
+};
+// Clouds(seed, cover): the shadows of clouds, a soft map that repeats without a seam; draw(g, x, y, css alpha) with the
+// camera's place and the wind's in x and y
+function Clouds(seed, cover) {
+  const N = 128, c = this.c = mk(N, N), g = ctx(c); if (!g) return; const id = g.createImageData(N, N), r = U.rand(seed || 1), T = new Float32Array(1024); for (let i = 0; i < 1024; i++) T[i] = r();
+  const at = (x, y, n, o) => { const f = N / n, u = x / f, v = y / f, a = Math.floor(u), b = Math.floor(v), p = u - a, q = v - b, s = p * p * (3 - 2 * p), t = q * q * (3 - 2 * q), V = (i, j) => T[(((j % n + n) % n) * 31 + ((i % n + n) % n) + o) & 1023]; return (V(a, b) * (1 - s) + V(a + 1, b) * s) * (1 - t) + (V(a, b + 1) * (1 - s) + V(a + 1, b + 1) * s) * t; };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const v = at(x, y, 4, 0) * 0.6 + at(x, y, 8, 300) * 0.28 + at(x, y, 16, 600) * 0.12, a = Math.max(0, Math.min(1, (v - (1 - (cover || 0.45))) * 5)); id.data[(y * N + x) * 4 + 3] = a * 255; id.data[(y * N + x) * 4 + 2] = 30; id.data[(y * N + x) * 4] = 10; id.data[(y * N + x) * 4 + 1] = 12; }
+  g.putImageData(id, 0, 0);
+}
+Clouds.prototype.draw = function (g, x, y, a) {
+  const S = 768, w = g.canvas.width, h = g.canvas.height; x = Math.round(((x % S) + S) % S); y = Math.round(((y % S) + S) % S);
+  g.globalAlpha = a; g.imageSmoothingEnabled = true;
+  for (let v = -y; v < h; v += S) for (let u = -x; u < w; u += S) g.drawImage(this.c, u, v, S, S);
+  g.imageSmoothingEnabled = false; g.globalAlpha = 1;
+};
+// pics({name: "rows of characters"}): a function that draws one, pic(g, name, x, y, colour, alpha, scale): c is the colour,
+// w white, d darker, . nothing. Each is made once for each colour.
+function pics(P) {
+  const C = {};
+  const f = (g, k, x, y, col, a, sc) => {
+    const key = k + col; let c = C[key];
+    if (!c) {
+      const R = P[k].split(" "), v = parseInt(col.slice(1), 16), dark = "rgb(" + [v >> 16 & 255, v >> 8 & 255, v & 255].map(n => Math.round(n * 0.55)).join() + ")", K = { c: col, w: "#ffffff", d: dark };
+      c = C[key] = mk(Math.max(...R.map(r => r.length)), R.length); const q = ctx(c); if (q) R.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (K[r[i]]) { q.fillStyle = K[r[i]]; q.fillRect(i, j, 1, 1); } });
+    }
+    if (a != null) g.globalAlpha = a; if (sc > 1) g.drawImage(c, x, y, c.width * sc, c.height * sc); else g.drawImage(c, x, y); if (a != null) g.globalAlpha = 1;
+    return c.width * (sc || 1);
+  };
+  return f;
+}
 // the picture's corners drawn in a little: made once (a: how dark), copied over the world
 const CORNERS = {};
 function corners(g, w, h, a) {
@@ -1360,6 +1426,6 @@ function follow(cam, x, y, dt, o) {
 }
 
 window.Low2D = { game, plan, ladder, rungFor, LOOKS, TIERS, Governor, Control, TileMap, SOLID, ONEWAY, HURT, LEFT, RIGHT, UP, DOWN, art, flip, turn, silhouette, outline,
-  sheet, put, Layer, gradient, reflect, dots, Particles, Light, Shade, fan, pool, corners, holeOf, glowOf, font, Font, Ink, inkFor, Label, badge, Menu, optionItems, Store, follow, mk, ctx,
+  sheet, put, Layer, gradient, reflect, dots, Particles, Light, Shade, fan, pool, corners, Puffs, Clouds, pics, holeOf, glowOf, font, Font, Ink, inkFor, Label, badge, Menu, optionItems, Store, follow, mk, ctx,
   U, version: 1 };
 })();
