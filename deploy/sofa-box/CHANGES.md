@@ -9,6 +9,33 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.123
+
+**Sofa Shield's own page, worked with the remote: it says what is so, and the remote stays where you left it.** The
+same kind of pass as 1.1.122, over Shield's switch, its page in Settings, its place in the top bar and on the Sofa bar.
+
+- **The remote keeps its place.** Pressing the switch, **Let through** or **Keep out again** sent the remote back to
+  the list on the left. It stays on the switch now; a site kept out again takes you to the next one, and an app let
+  through to its own **Keep out again**.
+- **"On" is said once it is on.** Switched on, the box first gets its list; meanwhile the page said "Off", the switch
+  showed on, and the message said ads were being kept out. Now: "Switching on…", then "On" with how many sites, and
+  the message comes then. "Switching off…" shows at the press too, and an impatient second press no longer switches it
+  back. (Off while its list is still on its way works at once, as before.)
+- **What you type stays.** While the list was on its way the page was drawn again every few seconds, and a site's name
+  being typed was lost. Only the lines that change are written now.
+- **What's wrong is said beside the field**, in place of a message that was gone in three seconds, and the name stays
+  there to put right. A switch that didn't work shows how it really is and says so.
+- **Down at the end of a Settings page shows the rest of it.** It went out to the list on the left and on through the
+  other settings, so the last card here ("Its list") could not be reached with a remote.
+- **The top bar and the Browser page follow the switch.** The number of sites kept out stayed in the top bar after
+  Shield was switched off, until the box's next start. The Sofa bar over a page that was open already said "Shield on"
+  as well; now it says how it is each time it opens, in the size of the words beside it, and says where to let a site
+  through when one doesn't work.
+- **A switch that is off can be seen.** Its shape was 1.3:1 to 1.6:1 against the card in the four themes; with an
+  outline it is 5.7:1 to 7.3:1 (the weekly update's switch too). A field's example text went from the browser's grey
+  to the page's own.
+
+
 ## 1.1.122
 
 **The box's screens, measured: a ring on the app you're on, nothing written too small for a TV, and phone buttons a

@@ -1886,7 +1886,8 @@ def page_message(msg, target, tab):
             v = now_playing(fresh=bool(msg.get("keys")))
             if v and v.get("front"):
                 v = None                                   # (this page is the one playing: it has its own buttons)
-            now_card(v, **({"keys": True, "secs": 8} if msg.get("keys") else {"quiet": True}))
+            now_card(v, **({"keys": True, "secs": 8} if msg.get("keys")
+                           else {"quiet": True, "shield": boxos.shield_status()["on"]}))
     elif a == "home":
         go_home()
     elif a == "close" and target:

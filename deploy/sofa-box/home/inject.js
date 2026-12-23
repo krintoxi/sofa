@@ -93,7 +93,7 @@
       'button:hover, button.f { background: rgba(255,255,255,.14); }' +
       'button.f { box-shadow: 0 0 0 2px var(--a, #F4B740); }' +
       'button.add { width: auto; padding: 0 14px; gap: 6px; display: flex; background: var(--a, #F4B740); color: #1A1300; }' +
-      'button.shield { width: auto; padding: 0 12px; gap: 6px; display: flex; color: #9BF5B9; font: 600 13px system-ui, sans-serif; }' +
+      'button.shield { width: auto; padding: 0 12px; gap: 6px; display: flex; color: #9BF5B9; font: 600 15px system-ui, sans-serif; }' +
       'button.shield.off { color: #9A9AA6; }' +
       'button.music { color: #FF2E88; }' +
       'button[hidden] { display: none; }' +
@@ -135,9 +135,14 @@
     buttons = [].slice.call(root.querySelectorAll("button, input")).filter(function (b) { return !b.hidden; });
     if (open && at && buttons.indexOf(at) >= 0) focusAt = buttons.indexOf(at);
   }
-  function toast(text) {
+  function toast(text, ms) {
     var t = root.querySelector(".toast"); t.textContent = text; t.classList.add("on");
-    setTimeout(function () { t.classList.remove("on"); }, 2600);
+    setTimeout(function () { t.classList.remove("on"); }, ms || 2600);
+  }
+  function shieldSay(on) {                          // switched in Settings since this page opened
+    vars.shield = on;
+    var b = root && root.querySelector("button.shield"); if (!b) return;
+    b.classList.toggle("off", !on); b.querySelector("span").textContent = on ? "Shield on" : "Shield off";
   }
   function go(text) {
     text = (text || "").trim(); if (!text) return;
@@ -153,7 +158,8 @@
     else if (a === "reload") { show(false); location.reload(); }
     else if (a === "addr") { addr.focus(); addr.select(); }
     else if (a === "smaller" || a === "bigger") { zoomTo(zoomAt + (a === "bigger" ? 1 : -1)); schedule(8000); }
-    else if (a === "shield") { toast(vars.shield === false ? "Sofa Shield is off: Settings, Sofa Shield" : "Sofa Shield keeps known ad and tracker sites out"); schedule(4000); }
+    else if (a === "shield") { toast(vars.shield === false ? "Sofa Shield is off. Switch it on in Settings."
+      : "Sofa Shield is on. If this site doesn't work, let it through in Settings.", 5000); schedule(5000); }
     else if (a === "music") { show(false); send({ a: "now", keys: true }); }      // (the agent answers with the card, with keys)
     else if (a === "add") {
       var icon = document.querySelector('link[rel~="apple-touch-icon"], link[rel="manifest"], link[rel~="icon"]');
@@ -302,9 +308,10 @@
   }
   // What the agent says: v is what plays ({name, title, artist, art, playing, can, t, d, color}; null when nothing
   // does), how is {secs, keys, did (the button just pressed), look, lite, quiet (only for the bar's button), turn (the
-  // card's turn with the remote that the press was made in)}.
+  // card's turn with the remote that the press was made in), shield (Sofa Shield on or off, when the bar opened)}.
   window.__sofaBoxNow = function (v, how) {
     how = how || {};
+    if (typeof how.shield === "boolean") shieldSay(how.shield);
     // The card has the remote when it's opened with it, and keeps it when a new track is said meanwhile. Not when
     // this answers a press from before Back closed it: that's shown, and the page keeps its keys.
     var keys = how.turn != null ? how.turn === npTurn && (npKeys || !!how.keys) : !!how.keys || npKeys;
