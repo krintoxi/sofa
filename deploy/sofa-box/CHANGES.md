@@ -24,6 +24,8 @@ GitHub builds the card and makes the release by itself.
 - **Six kinds of tree and eight houses.** Firs in ragged skirts, scarred birches, rowans with lit berries, bent blackthorn,
   ironbark and the wound pale wyrdwood; cottages with tiled roofs and flower boxes, log houses under turf, reed roofs on stilts over
   the marsh, slate, charred board and iron, and the violet roofs of the Greywyrd. Windows are lit.
+- **Fixed.** A charge's red strip now follows the ground: a rise in the floor could hide part of it. And the Drowned Wyrm, beaten just as
+  it surfaced, comes up to fall instead of staying under the floor.
 - A Pi, and anything as slow, keeps its own plain trees, houses, faces and bodies. It has the new Wyrm and Devourer.
 
 ## 1.1.132

@@ -251,6 +251,20 @@ class WyrdMenus(unittest.TestCase):
             self.assertGreater(out["down"], 2, out)
             self.assertEqual([out["late"], out["dead"], out["gl"]], [0, "dead", 0], out)
 
+    def test_a_charges_warning_lies_on_the_ground(self):
+        """The strip a charge warns with follows the floor's rises and dips, all its length and width, in every lair that has one;
+        and a power that's beaten while it's under the floor comes up to fall."""
+        self.open("tv")
+        for fi in (2, 11, 17):
+            out = self.p.value("""(async () => { const W = WY, frame = () => new Promise(r => requestAnimationFrame(r)); W.go(%d); for (let i = 0; i < 600 && !(W.W.fi === %d && W.G && W.G.foes.some(f => f.boss)); i++) await frame();
+              const b = W.G.foes.find(f => f.boss), on = W.W.on || W.W.h, at = [], m = { s: [0, 0, 0], n: 0, cap: 6000, v() { at.push([...m.s]); m.n++; } }; W.fxStrip(m, b.x, b.z, 0.7, 2.6, 0, 12, 255, 58, 74, 90, 0);
+              const over = at.map(p => p[1] - on(p[0], p[2])), rise = at.map(p => p[1]), fx = Math.sin(0.7), fz = Math.cos(0.7), along = at.map(p => (p[0] - b.x) * fx + (p[2] - b.z) * fz), side = at.map(p => Math.abs((p[0] - b.x) * fz - (p[2] - b.z) * fx));
+              W.H.inv = 1e9; b.st = "move"; b.move = "dive"; b.sink = 0.9; W.kill(b); W.sim(1); return { n: m.n, least: Math.min(...over), most: Math.max(...over), from: Math.min(...along), to: Math.max(...along), side: Math.max(...side), sink: b.sink, st: b.st }; })()""" % (fi, fi))
+            self.assertGreater(out["n"], 100, out)
+            self.assertAlmostEqual(out["least"], 0.09, 3, out)
+            self.assertAlmostEqual(out["most"], 0.09, 3, out)
+            self.assertEqual([round(out["from"], 3), round(out["to"], 3), round(out["side"], 3), out["sink"], out["st"]], [0, 12, 1.3, 0, "dead"], out)
+
     def test_the_dock_opens_beside_the_play(self):
         self.open("tv")
         self.p.value(BAG)

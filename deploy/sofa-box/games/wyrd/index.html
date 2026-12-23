@@ -2709,7 +2709,7 @@ function updateFoes(dt) {
     f.flash = Math.max(0, f.flash - dt); if (f.jolt > 0) f.jolt -= dt;
     if (f.stop > 0 && f.st !== "dead") { f.stop -= dt; continue; }
     f.walkT += dt;
-    if (f.st === "dead") { f.dieT += dt; if (f.kx || f.kz) { const x = f.x + f.kx * dt * 6, z = f.z + f.kz * dt * 6; if (W.inside(x, z)) { f.x = x; f.z = z; f.y = W.h(x, z); } f.kx *= Math.max(0, 1 - dt * 6); f.kz *= Math.max(0, 1 - dt * 6); if (Math.abs(f.kx) + Math.abs(f.kz) < 0.05) f.kx = f.kz = 0; } continue; }   // (thrown as it falls)
+    if (f.st === "dead") { f.dieT += dt; if (f.sink) f.sink = Math.max(0, f.sink - dt * 3); if (f.kx || f.kz) { const x = f.x + f.kx * dt * 6, z = f.z + f.kz * dt * 6; if (W.inside(x, z)) { f.x = x; f.z = z; f.y = W.h(x, z); } f.kx *= Math.max(0, 1 - dt * 6); f.kz *= Math.max(0, 1 - dt * 6); if (Math.abs(f.kx) + Math.abs(f.kz) < 0.05) f.kx = f.kz = 0; } continue; }   // (thrown as it falls)
     if (f.st === "sleep") { if (dist2(f.x, f.z, hx, hz) < 13 * 13 && !H.dead) wakeBoss(f); continue; }
     const dx = hx - f.x, dz = hz - f.z, d = Math.sqrt(dx * dx + dz * dz), def = f.def;
     f.slow = Math.max(0, f.slow - dt); f.root = Math.max(0, f.root - dt); f.stun = Math.max(0, f.stun - dt); f.cd = Math.max(0, f.cd - dt);
@@ -3815,6 +3815,12 @@ function fxGround(m, x, z, r0, r1, rC, gC, bC, a, add, segs, a0, a1) {
     for (let j = 0; j < rn && m.n + 6 <= m.cap; j++) { const u = r0 + (r1 - r0) * j / rn, v = r0 + (r1 - r0) * (j + 1) / rn; put(sp, cp, u); put(sp, cp, v); put(sq, cq, v); if (u > 0) { put(sp, cp, u); put(sq, cq, v); put(sq, cq, u); } }
   }
 }
+// a strip on the ground from x, z towards ang, w wide and from l0 to l1 along it: in cells, each corner on the ground, so
+// a rise doesn't hide a warning
+function fxStrip(m, x, z, ang, w, l0, l1, rC, gC, bC, a, add) {
+  const S_ = m.s, on = W.on || W.h, fx = Math.sin(ang), fz = Math.cos(ang), nl = Math.max(1, Math.ceil((l1 - l0) / 1.1)), nw = Math.max(1, Math.ceil(w / 1.1)), put = (l, sd) => { S_[0] = x + fx * l + fz * sd; S_[2] = z + fz * l - fx * sd; S_[1] = on(S_[0], S_[2]) + 0.09; m.v(rC, gC, bC, a, add); };
+  for (let i = 0; i < nl; i++) for (let j = 0; j < nw && m.n + 6 <= m.cap; j++) { const p = l0 + (l1 - l0) * i / nl, q = l0 + (l1 - l0) * (i + 1) / nl, u = w * (j / nw - 0.5), v = w * ((j + 1) / nw - 0.5); put(p, u); put(p, v); put(q, v); put(p, u); put(q, v); put(q, u); }
+}
 function fxQuad(m, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, rC, gC, bC, a, add) {
   if (m.n + 6 > m.cap) return; const S_ = m.s;
   S_[0] = ax; S_[1] = ay; S_[2] = az; m.v(rC, gC, bC, a, add); S_[0] = bx; S_[1] = by; S_[2] = bz; m.v(rC, gC, bC, a, add); S_[0] = cx; S_[1] = cy; S_[2] = cz; m.v(rC, gC, bC, a, add);
@@ -3901,9 +3907,7 @@ function fxWorld(m, t) {
     if (te.kind === "disc") { fxGround(m, te.x, te.z, 0, te.r, rC, gC, bC, a * 0.4 | 0, 0, 18); fxGround(m, te.x, te.z, Math.max(0, te.r * p - 0.08), te.r * p + 0.05, rC, gC, bC, 220, 127, 18); fxGround(m, te.x, te.z, te.r - 0.12, te.r, rC, gC, bC, 220, 127, 18); }
     else if (te.kind === "ring") { fxGround(m, te.x, te.z, te.r, te.r2, rC, gC, bC, a >> 1, 0, 24); fxGround(m, te.x, te.z, te.r2 - 0.12, te.r2, rC, gC, bC, 220, 127, 24); }
     else if (te.kind === "cone") { const l = te.ang - te.arc / 2, r = te.ang + te.arc / 2; fxGround(m, te.x, te.z, 0.4, te.r, rC, gC, bC, a >> 1, 0, 10, l, r); fxGround(m, te.x, te.z, te.r - 0.12, te.r, rC, gC, bC, 220, 127, 10, l, r); fxGround(m, te.x, te.z, Math.max(0, te.r * p - 0.1), te.r * p + 0.1, rC, gC, bC, 220, 127, 10, l, r); }
-    else if (te.kind === "line") { const fx = Math.sin(te.ang), fz = Math.cos(te.ang), sx = fz * te.w / 2, sz = -fx * te.w / 2, L = te.len, Lp = L * p;
-      fxQuad(m, te.x + sx, y, te.z + sz, te.x - sx, y, te.z - sz, te.x - sx + fx * L, y, te.z - sz + fz * L, te.x + sx + fx * L, y, te.z + sz + fz * L, rC, gC, bC, a >> 1, 0);
-      fxQuad(m, te.x + sx, y + 0.01, te.z + sz, te.x - sx, y + 0.01, te.z - sz, te.x - sx + fx * Lp, y + 0.01, te.z - sz + fz * Lp, te.x + sx + fx * Lp, y + 0.01, te.z + sz + fz * Lp, rC, gC, bC, 120, 127); }
+    else if (te.kind === "line") { fxStrip(m, te.x, te.z, te.ang, te.w, 0, te.len, rC, gC, bC, a >> 1, 0); fxStrip(m, te.x, te.z, te.ang, te.w, 0, te.len * p, rC, gC, bC, 120, 127); }
     else if (te.kind === "wave" && te.cur) fxGround(m, te.x, te.z, Math.max(0, te.cur - 0.5), te.cur + 0.5, rC, gC, bC, 210, 127, 30);
     if (te.fall && !te.done) { const hgt = (1 - p) * 9; fxDisc(m, te.x, y + hgt, te.z, 0.6, 255, 160, 100, 220, 127, 6); }
   }
@@ -5204,7 +5208,7 @@ if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() 
     return o; },
   point: (b, x, y) => onPoint(b, x, y), pointAt: (b, x, y, z) => { const r = $("view").getBoundingClientRect(), o = [0, 0, 0]; if (!project(x, y, z, r.width, r.height, o)) return false; onPoint(b, o[0] + r.left, o[1] + r.top); return true; },
   GO, playStyle, pointedAt, pop: () => POP, ROUTE, walkable,
-  STYLES, FOLK, POSES, body: (m, st, pose) => { buildBody(m, st, pose, 1, 0); return m; }, tree: treeMesh, node: nodeMesh, deco: decoMesh,
+  STYLES, FOLK, POSES, fxStrip, body: (m, st, pose) => { buildBody(m, st, pose, 1, 0); return m; }, tree: treeMesh, node: nodeMesh, deco: decoMesh,
   view: m => { if (m) { save.opts.view = m; CAM.set(m); } return CAM.mode; },
   cam: (h, turn) => { CAM.h = h == null ? CAM.h : h; CAM.turn = turn == null ? CAM.turn : turn; CAM.goal = null; return { h: CAM.h, turn: CAM.turn }; }, CAM,
   show: o => { SHOW = o; heroStale = true; H.inv = 0; if (o && o.yaw != null) H.yaw = o.yaw; if (o && o.walk) H.act = "walk"; heroBody(false); return heroKey.length; } };
