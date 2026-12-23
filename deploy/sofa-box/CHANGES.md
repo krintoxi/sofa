@@ -71,6 +71,9 @@ Tracks, cars, bots, records and ghosts are as they were.
 
 Heists, records and the guards' senses are as they were.
 
+**The Arcade's page** no longer draws itself again when the free space on the box changes by a few MB, which a recording or a
+download could make happen every three seconds. On a Pi 3 that got in the way of the remote.
+
 
 ## 1.1.131
 
