@@ -6,13 +6,16 @@
     <field id="itemContent" type="node" onChange="onContent" />
     <field id="focusPercent" type="float" />
   </interface>
+  <script type="text/brightscript" uri="pkg:/components/Logic.brs" />
   <script type="text/brightscript" uri="pkg:/components/PosterItem.brs" />
   <children>
     <Rectangle id="tile" width="240" height="360" color="0x1B2030FF" />
     <Label id="mark" translation="[16,0]" width="288" height="180" vertAlign="center" horizAlign="center" wrap="true" maxLines="3"
            font="font:MediumBoldSystemFont" color="0xF5F1E8FF" visible="false" />
     <Poster id="poster" width="240" height="360" loadDisplayMode="scaleToZoom" />
-    <Rectangle id="bar" translation="[0,354]" width="0" height="6" color="0xF4B740FF" visible="false" />
-    <Label id="label" translation="[0,370]" width="240" height="40" horizAlign="center" font="font:SmallestSystemFont" color="0xF5F1E8FF" />
+    <Rectangle id="track" translation="[0,350]" width="240" height="10" color="0x0A0E1AFF" visible="false" />
+    <Rectangle id="bar" translation="[0,352]" width="0" height="8" color="0xF4B740FF" visible="false" />
+    <Label id="label" translation="[0,368]" width="240" horizAlign="center" wrap="true" font="font:SmallestSystemFont" color="0xF5F1E8FF" />
+    <Label id="part" translation="[0,402]" width="240" horizAlign="center" font="font:SmallestSystemFont" color="0x9AA3B8FF" />
   </children>
 </component>

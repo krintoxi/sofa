@@ -4,6 +4,24 @@ The channel's version is in `manifest` (major, minor, build). Sofa serves the ch
 `/roku.zip`, so a Sofa that has updated hands out the newest one; a Roku gets it when it's installed again
 (roku/README.md, steps 2 and 3).
 
+## 1.3.1 (2026-12-22)
+
+Every screen, looked at as it's drawn (in brs-node) and measured.
+
+- **The pairing code and Sofa's name are drawn.** Their font was named in a way Roku's documents don't have (a Font
+  node takes only a font file of the channel's own), and in brs-node neither was there at all: the pairing screen had
+  its QR code and no code to type. They use Roku's own bold font now, made bigger.
+- **What Sofa says is at the top of the screen.** On Home it was at the bottom, behind the second row of posters, so
+  picking something Sofa can't play looked like nothing happening. It's over the player too, while a video is
+  converted. A problem is in white; the hint about \* stays grey.
+- **Continue watching says which episode.** "S2 E3" has a line of its own: after a long name it was cut off. Long titles
+  and episode names take two lines.
+- **A row's name isn't under the frame of what's picked.**
+- **Words that read on any picture.** A Live TV channel's name is dark or light by its colour (white was under 3:1 on
+  18 of the 39 colours Sofa's own channels use). "Watched" and how far you got sit on a dark strip (over a pale
+  picture they were 1.8:1).
+- **The menu and the address keyboard are in the channel's colours**, with the choice you're on in gold.
+
 ## 1.3.0 (2026-12-22)
 
 - **Pictures above the seek bar.** Rewind or fast-forward and Roku's player shows where you are, with the pictures
