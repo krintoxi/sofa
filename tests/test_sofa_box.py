@@ -1982,13 +1982,17 @@ class BoxBrowser(unittest.TestCase):
                p = at('blaster'); keys.take.a = 1; VD.sim(0.2); out.tap = VD.B.length; VD.sim(0.5); out.rate = VD.B.length; keys.a = 1; at('blaster'); VD.sim(0.8); out.held = VD.B.length; keys.a = 0;
                p = at('blaster'); keys.take.b = 1; VD.sim(0.02); const first = p.dashT > 0; VD.sim(1.03); const cold = p.dashCD > 0; keys.take.b = 1; VD.sim(0.2); out.dash = [first, cold, p.dashCD > 1];
                const f = VD.spawnFoe('gunship', 500, 230), t = VD.spawnFoe('turret', 500, 100); VD.damageThing(f, 1, 1, 0, 170); VD.damageThing(t, 1, 1, 0, 170); out.thrown = [f.kx > 60, t.kx || 0];
-               VD.FO.length = 0; for (let i = 0; i < 6; i++) VD.spawnFoe('scout', p.x + 40, p.y); VD.RUN.bombs = 1; VD.bomb(p); out.bomb = VD.FO.length; return JSON.stringify(out); })()"""))
+               VD.FO.length = 0; for (let i = 0; i < 6; i++) VD.spawnFoe('scout', p.x + 40, p.y); VD.RUN.bombs = 1; VD.bomb(p); out.bomb = VD.FO.length;
+               const dps = (ids, every) => { p = at(ids[0]); VD.RUN.weapons = ids.map(id => ({ id, lvl: 3 })); keys.a = 1; let d = 0; for (let i = 0; i < 1200; i++) { if (every && i % every === 0) keys.take.y = 1; VD.sim(1 / 60); for (const b of VD.B) d += b.dmg; VD.B.length = 0; } keys.a = 0; return d; };
+               out.swaps = [['blaster', 'rail'], ['flak', 'missile'], ['spread', 'flak', 'missile']].map(ids => { const best = Math.max(...ids.map(id => dps([id]))); return Math.max(...[6, 9, 12, 20, 30].map(e => dps(ids, e))) / best; });
+               return JSON.stringify(out); })()"""))
         self.assertEqual(feel["ready"], [1, 1], feel)
         self.assertEqual((feel["tap"], feel["rate"]), (1, 1), feel)
         self.assertTrue(5 <= feel["held"] <= 6, feel)                  # (seven a second, as before)
         self.assertEqual(feel["dash"], [True, True, True], feel)
         self.assertEqual(feel["thrown"], [True, 0], feel)
         self.assertEqual(feel["bomb"], 0, feel)
+        self.assertLess(max(feel["swaps"]), 1.2, feel)                  # (swapping all the time is no way to fire every gun at once)
         mods = json.loads(js("""(() => { VD.start('vagrant', [{ pad: 0 }]); const max0 = VD.PL[0].max; VD.RUN.mods.push('armor', 'shield'); VD.fitStats(); const p = VD.PL[0]; p.shield = p.smax; p.inv = 0;
                const h = p.hull; VD.hurtPilot(p, 10); const a = [p.max > max0, p.hull === h, p.shield < p.smax];
                VD.RUN.ore = 200; VD.RUN.col = 0; VD.RUN.row = 0; VD.EVT = Object.assign({}, VD.EVENTS[2]); VD.eventChoice('trade'); a.push(VD.RUN.mods.length === 3, VD.RUN.ore === 110);

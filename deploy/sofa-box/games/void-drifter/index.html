@@ -179,7 +179,7 @@ function newPilot(n, pad, bot, shipId) {
   const S = SHIPS[shipId];
   return { n, pad, bot: !!bot, ctl: bot ? null : ctlOf(pad), ship: shipId, S, sheet: shipSheet(shipId + n, S.shape, n && shipId === RUN.ship ? "#d87a5a" : S.col, S.trim), x: AW / 2 - 20 + n * 40, y: AH / 2, vx: 0, vy: 0, a: 0, aim: 0,
     hull: 0, max: 0, shield: 0, smax: 0, sT: 0, dashT: 0, dashCD: 0, inv: 1.5, wi: 0, firing: false, beam: null, down: false, revT: 0, droneA: 0, droneT: 0,
-    ready: [0, 0, 0, 0, 0, 0], tapT: 0, dashBuf: 0, dashMax: 1, easeT: 0, okT: 0, kick: 0, flashT: 0, ghosts: [0, 1, 2, 3].map(() => ({ x: 0, y: 0, a: 0, t: 0 })), gi: 0 };
+    ready: [0, 0, 0, 0, 0, 0], free: 0, felt: 0, feltT: 0, tapT: 0, dashBuf: 0, dashMax: 1, easeT: 0, okT: 0, kick: 0, flashT: 0, ghosts: [0, 1, 2, 3].map(() => ({ x: 0, y: 0, a: 0, t: 0 })), gi: 0 };
 }
 function fitStats() {                                // the hull and shield the modules give
   for (const p of PL) {
@@ -192,7 +192,7 @@ const wpn = () => RUN.weapons[Math.min(RUN.weapons.length - 1, PL[0] ? PL[0].wi 
 
 // ---------------------------------------------------------------- a sector: what's in it
 function enterSector(type, extra) {
-  FO = []; RO = []; ORE = []; B = []; EB = []; MINES = []; BOSS = null; parts.clear();
+  FO = []; RO = []; ORE = []; B = []; EB = []; MINES = []; BOSS = null; parts.clear(); light.clear();
   const z = RUN.zone, r = U.rand(RUN.seed + RUN.col * 97 + RUN.row * 13 + z * 1001);
   SEC = { type, t: 0, waves: [], wave: 0, clear: false, clearT: 0, gate: null, z, r, extra: extra || {} };
   for (const p of PL) { p.x = 120 + p.n * 30; p.y = AH / 2 + p.n * 20; p.vx = 60; p.vy = 0; p.inv = 1.5; if (p.down) { p.down = false; p.hull = Math.round(p.max * 0.3); } }
@@ -266,11 +266,11 @@ function stepPilot(p, dt) {
   // facing: where it aims; with no aim, at what's nearest (when firing) or the way it's going
   if (I.tap) p.tapT = 0.14;                            // (a tap too short to be seen held is still a shot)
   I.fire = I.fire || p.tapT > 0;
+  if (I.swap && RUN.weapons.length > 1) { p.wi = (p.wi + 1) % RUN.weapons.length; play("swap"); }   // (before the aim: how far ahead to shoot is the new gun's)
   if (I.aiming) p.aim = Math.atan2(I.ay, I.ax);
   else if (I.fire) { const t = nearestTarget(p.x, p.y, 260); if (t) p.aim = leadAt(p, t); else if (sp > 20) p.aim = Math.atan2(p.vy, p.vx); }
   else if (sp > 20) p.aim = Math.atan2(p.vy, p.vx);
   p.a += U.wrap(p.aim - p.a) * Math.min(1, dt * 26);
-  if (I.swap && RUN.weapons.length > 1) { p.wi = (p.wi + 1) % RUN.weapons.length; play("swap"); }
   if (I.bomb && RUN.bombs > 0) bomb(p);
   p.firing = I.fire; p.beam = null;
   if (I.fire) fire(p, dt);
@@ -281,14 +281,18 @@ function stepPilot(p, dt) {
   if (has("repair")) p.hull = Math.min(p.max, p.hull + 0.6 * dt);
   if (has("drone")) { p.droneA += dt * 3; p.droneT -= dt; if (p.droneT <= 0) { const dx = p.x + Math.cos(p.droneA) * 18, dy = p.y + Math.sin(p.droneA) * 18, t = nearestTarget(dx, dy, 200); if (t) { p.droneT = 0.5; shoot(dx, dy, angTo({ x: dx, y: dy }, t), 340, 4, 0.7, "#9aff7a", {}); } } }
 }
-function feel(p, s, w, ms) { if (p.ctl) p.ctl.rumble(s, w, ms); }
+function feel(p, s, w, ms) {                         // (a gun's knock doesn't cut short a bomb's or a boss's: a new one replaces what's running)
+  if (!p.ctl || (RUN.t < p.feltT && s + w < p.felt)) return;
+  p.felt = s + w; p.feltT = RUN.t + ms / 1000; p.ctl.rumble(s, w, ms);
+}
 function fire(p, dt) {
   const W = RUN.weapons[p.wi] || RUN.weapons[0], D = WEAPONS[W.id], L = W.lvl, rate = (D.rate || 1) * (1 + (L - 1) * 0.15) * (has("overclock") ? 1.25 : 1), dmg = D.dmg * (1 + (L - 1) * 0.3);
   // (shots go where it's aimed, though the ship is still turning; the laser goes round with the ship)
   const a = W.id === "laser" ? p.a : p.aim, mx = p.x + Math.cos(a) * 9, my = p.y + Math.sin(a) * 9;
+  if (RUN.t < p.free - 1e-6) return;                   // (another gun waits out most of the last one's shot: swapping isn't a way to fire them all at once)
   if (W.id === "laser") { const len = D.beam + (L - 1) * 30; p.beam = beamHit(mx, my, p.a, len, dmg * dt * (has("overclock") ? 1.25 : 1)); if ((G.steps & 7) === 0) play("laser"); return; }
   // each gun is ready when its own time's up, held on or not (a pause used to stop the clock)
-  if (RUN.t < p.ready[p.wi] - 1e-6) return; p.ready[p.wi] = RUN.t + 1 / rate; p.tapT = 0; p.kick = D.kick; p.flashT = 0.05;
+  if (RUN.t < p.ready[p.wi] - 1e-6) return; p.ready[p.wi] = RUN.t + 1 / rate; p.free = RUN.t + 0.85 / rate; p.tapT = 0; p.kick = D.kick; p.flashT = 0.05;
   if (D.kick >= 3) feel(p, 0.25, 0.35, 50);
   if (W.id === "blaster") shoot(mx, my, a, D.spd, dmg, D.life, D.col, { push: D.push });
   else if (W.id === "spread") { const n = D.n + L - 1, arc = D.arc + (L - 1) * 0.08; for (let k = 0; k < n; k++) shoot(mx, my, a - arc + 2 * arc * k / (n - 1), D.spd, dmg, D.life, D.col, { push: D.push }); }
@@ -313,14 +317,15 @@ function bomb(p) {                                   // a burst: foes' shots gon
   RINGS.push({ x: p.x, y: p.y, t: 0, r: 160 });
 }
 let RINGS = [];
-let heldAt = -1;                                     // (a kill holds the world a moment, but a swarm going down doesn't stop it for long)
+let heldAt = -1;                                     // (a kill or a rail's hit holds the world a moment, but a swarm going down doesn't stop it for long)
+function hold(ms) { if (RUN.t - heldAt > 0.25 || RUN.t < heldAt) { heldAt = RUN.t; G.stop(ms); } }
 // d off q's hull, hit along dx dy: it flashes, and a foe is thrown push that way (burn: a beam's steady burning, which flickers)
 function damageThing(q, d, dx, dy, push, burn) {
   q.hp -= d; if (!burn) q.flash = 0.08; else if ((G.steps & 7) === 0) q.flash = 0.05;
   if (push && q.F && q.F.speed) { const m = push * 9 / q.r; q.kx = clamp((q.kx || 0) + dx * m, -260, 260); q.ky = clamp((q.ky || 0) + dy * m, -260, 260); }
   if (q.hp > 0) return;
   if (q === BOSS) { bossDown(); return; }
-  if (FO.includes(q)) { FO.splice(FO.indexOf(q), 1); RUN.kills++; RUN.score += q.F.score; dropOre(q.x, q.y, q.F.ore); boom(q.x, q.y, 1); if (dx) parts.emit(q.x, q.y, 6, { c: [0, 1, 4], v: 130, a: Math.atan2(dy, dx), sp: 0.7, life: 0.5, drag: 1 }); if (G.trauma < 0.4) G.shake(0.35); if (RUN.t - heldAt > 0.25 || RUN.t < heldAt) { heldAt = RUN.t; G.stop(35); } if (rnd() < 0.05) ORE.push({ x: q.x, y: q.y, vx: 0, vy: 0, v: 0, heal: 1, t: 0 }); }
+  if (FO.includes(q)) { FO.splice(FO.indexOf(q), 1); RUN.kills++; RUN.score += q.F.score; dropOre(q.x, q.y, q.F.ore); boom(q.x, q.y, 1); if (dx) parts.emit(q.x, q.y, 6, { c: [0, 1, 4], v: 130, a: Math.atan2(dy, dx), sp: 0.7, life: 0.5, drag: 1 }); if (G.trauma < 0.4) G.shake(0.35); hold(35); if (rnd() < 0.05) ORE.push({ x: q.x, y: q.y, vx: 0, vy: 0, v: 0, heal: 1, t: 0 }); }
   else if (RO.includes(q)) { RO.splice(RO.indexOf(q), 1); dropOre(q.x, q.y, [2, 4, 8][q.tier] * (q.rich ? 2 : 1)); parts.emit(q.x, q.y, 6 + q.tier * 4, { c: [7, 1], v: 60, life: 0.6, drag: 1 }); play("crack"); if (q.tier > 0) for (let k = 0; k < 2; k++) spawnRock(q.x + (rnd() - 0.5) * 10, q.y + (rnd() - 0.5) * 10, q.tier - 1); }
 }
 function dropOre(x, y, n) { n = Math.round(n * (has("salvage") ? 1.5 : 1)); for (let k = 0; k < n; k++) ORE.push({ x, y, vx: (rnd() - 0.5) * 120, vy: (rnd() - 0.5) * 120, v: 1, t: 0 }); }
@@ -405,7 +410,7 @@ function stepWorld(dt) {
     if (s.home) { const t = nearestTarget(s.x, s.y, 240); if (t && t !== null && !RO.includes(t)) { const a = Math.atan2(s.vy, s.vx), want = angTo(s, t), sp = Math.hypot(s.vx, s.vy), na = a + clamp(U.wrap(want - a), -5.5 * dt, 5.5 * dt); s.vx = Math.cos(na) * sp; s.vy = Math.sin(na) * sp; } }
     s.x += s.vx * dt; s.y += s.vy * dt;
     let gone = false;
-    const hitQ = q => { if (gone || (s.hit && s.hit.includes(q))) return; if ((q.x - s.x) ** 2 + (q.y - s.y) ** 2 < (q.r + 2) ** 2) { const v = Math.hypot(s.vx, s.vy) || 1; damageThing(q, s.dmg, s.vx / v, s.vy / v, s.push); if (s.rail) { G.stop(25); G.shake(0.3); } parts.emit(s.x, s.y, s.rail ? 6 : 2, { c: [3, 6], v: 40, life: 0.2, bright: 1 }); if (s.hit) s.hit.push(q); else gone = true; } };
+    const hitQ = q => { if (gone || (s.hit && s.hit.includes(q))) return; if ((q.x - s.x) ** 2 + (q.y - s.y) ** 2 < (q.r + 2) ** 2) { const v = Math.hypot(s.vx, s.vy) || 1; damageThing(q, s.dmg, s.vx / v, s.vy / v, s.push); if (s.rail && !RO.includes(q) && q.r) { hold(25); if (G.trauma < 0.3) G.shake(0.25); } parts.emit(s.x, s.y, s.rail ? 6 : 2, { c: [3, 6], v: 40, life: 0.2, bright: 1 }); if (s.hit) s.hit.push(q); else gone = true; } };
     for (const f of FO.slice()) hitQ(f); if (BOSS) hitQ(BOSS); for (const r of RO.slice()) hitQ(r);
     if (gone) B.splice(i, 1);
   }
@@ -579,7 +584,7 @@ function update(dt) {
   if (mode === "map") return mapInput();
   if (mode === "event") return eventInput();
   if (mode === "shop") return shopInput();
-  if (mode === "over") { if (modeT > 1.5) { const c = ctlOf(padOf0()); if (DEMO || PL.some(p => p.bot) ? modeT > 4 : c.take("a", 300) || c.take("start", 300)) { if (DEMO) demoRun(); else toTitle(); } } return; }
+  if (mode === "over") { parts.step(dt); light.step(dt); if (modeT > 1.5) { const c = ctlOf(padOf0()); if (DEMO || PL.some(p => p.bot) ? modeT > 4 : c.take("a", 300) || c.take("start", 300)) { if (DEMO) demoRun(); else toTitle(); } } return; }
   if (mode !== "play" || !RUN || !SEC) return;
   RUN.t += dt;
   for (const p of PL) stepPilot(p, dt);
@@ -625,7 +630,7 @@ function draw(g) {
     if (p.inv > 0 && (G.frame >> 2) & 1 && p.dashT <= 0) continue;
     drawSheet(g, p.sheet, p.a, X - Math.cos(p.aim) * p.kick, Y - Math.sin(p.aim) * p.kick);
     if (p.flashT > 0) { const c = Math.cos(p.aim), n = Math.sin(p.aim), L = 3 + (WEAPONS[(RUN.weapons[p.wi] || RUN.weapons[0]).id].kick || 0) * 2; g.strokeStyle = "#fff8d8"; g.lineWidth = 2; g.beginPath(); g.moveTo(X + c * 9, Y + n * 9); g.lineTo(X + c * (9 + L), Y + n * (9 + L)); g.moveTo(X + c * 11 - n * L / 2, Y + n * 11 + c * L / 2); g.lineTo(X + c * 11 + n * L / 2, Y + n * 11 - c * L / 2); g.stroke(); }
-    if (p.shield > 1) { g.strokeStyle = "rgba(120,220,255," + (0.25 + p.shield / p.smax * 0.4) + ")"; g.beginPath(); g.arc(p.x - cx, p.y - cy, 13, 0, TAU); g.stroke(); }
+    if (p.shield > 1) { g.strokeStyle = "rgba(120,220,255," + (0.25 + p.shield / p.smax * 0.4) + ")"; g.lineWidth = 1; g.beginPath(); g.arc(p.x - cx, p.y - cy, 13, 0, TAU); g.stroke(); }
     if (has("drone")) px(g, Math.round(p.x - cx + Math.cos(p.droneA) * 18) - 1, Math.round(p.y - cy + Math.sin(p.droneA) * 18) - 1, 3, 3, "#9aff7a");
     if (PL.length > 1) font.pixels(g, "P" + (p.n + 1), Math.round(p.x - cx) - 5, Math.round(p.y - cy) - 20, p.n ? 6 : 4);
   }
@@ -694,9 +699,11 @@ function pic(g, k, x, y, col, a) {
 }
 const gunPic = (g, id, x, y, a) => pic(g, id, x, y, WEAPONS[id].col, a), modPic = (g, id, x, y) => pic(g, id, x, y, MODC[id]);
 function gun(g, W, x, y) { gunPic(g, W.id, x, y); for (let k = 0; k < 3; k++) px(g, x + 14 + k * 4, y + 2, 3, 3, k < W.lvl ? "#ffd27a" : "#3a3a4e"); }   // (and its level: up to three lights)
-function purse(g, x, y) {                            // ore, and a bomb for each there is
+// ore, and a bomb for each there is (past five, one and how many); purseW: how wide that is
+function purseW() { return 18 + font.width(String(RUN.ore)) + (RUN.bombs > 5 ? 10 + font.width(String(RUN.bombs)) : RUN.bombs * 9); }
+function purse(g, x, y) {
   pic(g, "ore", x, y, "#3ac8b0"); x = font.text(g, String(RUN.ore), x + 10, y, 0) + 8;
-  const n = Math.min(5, RUN.bombs); for (let k = 0; k < n; k++) pic(g, "bomb", x + k * 9, y, "#ff8a3a"); if (RUN.bombs > 5) font.text(g, "+" + (RUN.bombs - 5), x + 47, y, 0);
+  const n = RUN.bombs > 5 ? 1 : RUN.bombs; for (let k = 0; k < n; k++) pic(g, "bomb", x + k * 9, y, "#ff8a3a"); if (RUN.bombs > 5) font.text(g, String(RUN.bombs), x + 10, y, 0);
 }
 function bar(g, x, y, w, k, col, bg) { px(g, x, y, w, 4, bg || "#08060c"); px(g, x + 1, y + 1, Math.max(0, Math.round((w - 2) * clamp(k, 0, 1))), 2, col); }
 function hud(g) {
@@ -713,7 +720,7 @@ function hud(g) {
     bar(g, x + 27, y + 4, 77, p.hull / p.max, p.hull < p.max * 0.3 ? "#ff4a4a" : "#7ae07a"); if (p.smax) bar(g, x + 27, y + 9, 77, p.shield / p.smax, "#5ad8ff");
     gun(g, W, x + 28, y + 17); if (next) gunPic(g, next.id, x + 90, y + 17, 0.4);
   });
-  g.fillStyle = "rgba(6,4,12,0.55)"; g.fillRect(4, VH - 17, 92, 13); purse(g, 8, VH - 14);
+  g.fillStyle = "rgba(6,4,12,0.55)"; g.fillRect(4, VH - 17, purseW() + 8, 13); purse(g, 8, VH - 14);
   // how far through the sector: a light for each wave, or the jump drive charging
   if (SEC.type === "mine") { g.fillRect(VW - 88, VH - 17, 84, 13); pic(g, "overclock", VW - 84, VH - 14, "#ffd04a"); bar(g, VW - 73, VH - 12, 66, 1 - SEC.mineT / 32, "#ffd04a"); }
   else if (SEC.waves.length) { const n = SEC.waves.length; g.fillRect(VW - 9 - n * 9, VH - 17, n * 9 + 5, 13); for (let k = 0; k < n; k++) px(g, VW - 5 - (n - k) * 9, VH - 13, 6, 5, SEC.clear || k < SEC.wave ? "#7ae07a" : k === SEC.wave ? (SEC.newT > 0 && (G.frame >> 3) & 1 ? "#ffffff" : "#ff5a5a") : "#3a3a4e"); }
@@ -789,6 +796,7 @@ function drawMap(g) {
   PL.forEach((p, i) => { font.text(g, (PL.length > 1 ? "P" + (i + 1) + " " : "") + p.S.name, 8 + i * 160, VH - 42, 0); bar(g, 8 + i * 160, VH - 32, 100, p.hull / p.max, "#7ae07a"); });
   purse(g, 8, VH - 15); font.text(g, "SCORE " + RUN.score, VW - 8 - font.width("SCORE " + RUN.score), VH - 15, 1);
   RUN.weapons.forEach((w, k) => gun(g, w, 118 + k * 34, VH - 15)); RUN.mods.forEach((m, k) => modPic(g, m, 340 + k * 12, VH - 15));
+  if (RUN.mods.length) font.text(g, RUN.mods.map(m => MODULES[m].name).join(", "), 8, VH - 25, 1);   // (what's fitted, by name: a small ring alone says little)
 }
 function eventInput() {
   const c = ctlOf(padOf0()), bot = DEMO || PL[0].bot;
