@@ -314,6 +314,8 @@ function startGame(o) {
   menu.hide(); BOARDS = []; parts.clear();
   // two playing: who chose it and another controller, or the keys (with neither, one pair of hands for both)
   if (!o.pads) o.pads = o.kind === "duel" ? G.pair().filter(p => p != null) : [G.lead];
+  const late = o.kind === "duel" && !G.here(o.pads[1]) && G.pads().find(n => !o.pads.includes(n) && G.lastOn(n) > G.lastOn(0));
+  if (late) o.pads = [o.pads[0], late];                // (played again, and the second has a controller now)
   const p1 = o.pads[0], p2 = o.pads.length > 1 ? o.pads[1] : p1; G.sit(o.pads);
   GAME = { o, t: 0, round: 1, ended: false };
   if (o.kind === "endless") BOARDS.push(newBoard({ x: 184, mode: "endless", ctl: ctlOf(p1) }));
@@ -473,7 +475,7 @@ function puzzlePick() {
 // a touch screen: tap a column to send the gem there (tapped again: slam); swipe sideways to move it, down to slam, up to
 // hold; tap a puzzle to choose it (again: play it; no controls over the puzzles, a tap to the side of them goes back); at
 // the end, a tap carries on
-function myBoard() { for (const b of BOARDS) if (b.ctl && !b.ai) return b; return null; }
+function myBoard() { if (BOARDS.length > 1) for (const b of BOARDS) if (b.ctl && !b.ai && b.ctl.n === G.lead) return b; for (const b of BOARDS) if (b.ctl && !b.ai) return b; return null; }
 function slide(b, to) { const p = b.piece; if (!p || to === p.c) return; const d = to > p.c ? 1 : -1; while (p.c !== to && canAt(b, p.c + d, p.y)) p.c += d; play("move"); }
 function tapAt(x, y) {
   if (mode === "puzzles") {

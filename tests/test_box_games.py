@@ -2210,6 +2210,12 @@ G.sit([]); G.sit([0]); tap("z"); press(0); press(0); out.moved = ask(0, 9); ms =
 G.sit([]); G.sit([1]); press(0); const gone = pads[0]; pads[0] = null; frames(3); out.gone = [ask(1), G.seats.join(), K.take("a", 500)]; pads[0] = gone; frames(3);
 // two to play from a menu: with the remote and two controllers, the controllers; with the remote and one, one each
 tap("z"); out.pair2 = G.pair(); press(1); out.pairLead = G.pair(); const p1 = pads[1]; pads[1] = null; frames(3); tap("z"); out.pair1 = G.pair(); pads[1] = p1; frames(3);
+// a person with two controllers puts one down, still on, and plays on with the other: Start pauses; a friend's joins
+ms = 20000; G.sit([]); G.sit([1]); press(0); press(1); press(1); out.other2 = ask(1, 9); G.sit([]); G.sit([1]); press(0); frames(1500); out.friend2 = ask(1, 9); ms = undefined;
+// a press by one who leaves isn't the next player's
+G.sit([1, 2]); press(1, 1); out.left = [B.take("b", 500)]; G.sit([1]); out.left.push(A.take("b", 500));
+// a player at the remote is heard while the other's controller is in use, and the box's echo of it isn't theirs
+G.sit([0, 1]); pads[0].axes[0] = 1; frames(6); key("ArrowRight"); frames(8); out.echo = K.x(); key("ArrowRight", true); key("ArrowUp"); frames(8); out.beside = [K.y(), A.y()]; key("ArrowUp", true); frames(8); pads[0].axes[0] = 0; frames(3);
 // a tap for one seat is that seat's alone
 G.sit([0, 1]); ear(); K.press("a"); out.tapped = [A.take("a", 500), K.take("a", 500)];
 // the box's echo of a controller is dropped, but an arrow really let go comes up
@@ -2220,6 +2226,9 @@ frames(400); key("ArrowRight"); frames(10); const down = K.x(); press(0); key("A
         self.assertEqual(out["gone"], [None, "2", True])
         self.assertEqual((out["pair2"], out["pairLead"], out["pair1"]), ([1, 2], [2, 1], [0, 1]))
         self.assertEqual(out["tapped"], [False, True])
+        self.assertEqual((out["other2"], out["friend2"]), (None, 1))
+        self.assertEqual(out["left"], [True, False])
+        self.assertEqual((out["echo"], out["beside"]), (0, [-1, 0]))
         self.assertEqual(out["up"], [1, 0])
         self.assertEqual(out["lead0"], 0)
         self.assertEqual(out["same"], [None, True])
