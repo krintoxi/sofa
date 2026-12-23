@@ -3183,6 +3183,8 @@ out.far = far;
             made = json.load(f)
         with open(os.path.join(os.path.dirname(os.path.dirname(BOX)), "tools", "blender", "wyrd_people.json"), encoding="utf-8") as f:
             parts = json.load(f)
+        with open(os.path.join(os.path.dirname(os.path.dirname(BOX)), "tools", "blender", "wyrd_halls.json"), encoding="utf-8") as f:
+            parts.update(json.load(f))
         self.assertEqual({k for k, m in models.items() if m.get("v") == 2}, set(made) | set(parts))
         want = ["idle0", "idle1", "walk0", "walk1", "walk2", "walk3", "wind", "strike", "hurt", "dead"]
         out = self.node(r"""

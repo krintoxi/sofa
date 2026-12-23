@@ -32,7 +32,7 @@ def trunk():
     """A chest broad at the shoulders and narrow at the waist, a tunic drawn over it: a seam down the front, a fold at each side"""
     m = part(56); R = m.role; n = 12
     front = lambda b, k: R["clothdark"] if k in (2, 3) and b < 4 else R["clothlight"] if b == 4 else R["cloth"]
-    rings(m, [(-0.04, 0.158, 0.112), (0.08, 0.166, 0.118, 0, 0.004), (0.22, 0.2, 0.14, 0, 0.012), (0.345, 0.226, 0.146, 0, 0.01), (0.43, 0.2, 0.122, 0, 0), (0.5, 0.098, 0.088, 0, -0.004)], n, front, turn=0,
+    rings(m, [(-0.04, 0.158, 0.112), (0.08, 0.166, 0.118, 0, 0.004), (0.22, 0.2, 0.14, 0, 0.012), (0.345, 0.232, 0.148, 0, 0.01), (0.435, 0.226, 0.124, 0, 0), (0.492, 0.104, 0.09, 0, -0.004)], n, front, turn=0,
           paint=[0.82, 0.92, 1.0, 1.05, 1.04, 0.95], tip=None)
     # a collar standing a little off the neck
     rings(m, [(0.478, 0.098, 0.09), (0.525, 0.088, 0.082), (0.515, 0.066, 0.062)], 10, [R["clothlight"], R["clothdark"]], paint=[0.9, 1.05, 0.7])
@@ -57,7 +57,7 @@ def skirt():
 def arm():
     """A sleeve full at the shoulder, drawn in above the elbow and rolled"""
     m = part(56); R = m.role
-    rings(m, [(0.072, 0.03, 0.034, 0, 0), (0.045, 0.068, 0.074), (-0.03, 0.082, 0.09), (-0.13, 0.074, 0.08), (-0.22, 0.056, 0.06), (-0.232, 0.066, 0.07), (-0.272, 0.064, 0.068), (-0.285, 0.05, 0.052)], 8,
+    rings(m, [(0.05, 0.03, 0.036, 0, 0), (0.026, 0.06, 0.07), (-0.04, 0.074, 0.084), (-0.13, 0.07, 0.077), (-0.22, 0.056, 0.06), (-0.232, 0.066, 0.07), (-0.272, 0.064, 0.068), (-0.285, 0.05, 0.052)], 8,
           lambda b, k: R["clothlight"] if b in (4, 5, 6) else R["cloth"], turn=math.pi / 8, paint=[1.05, 1.05, 1, 0.95, 0.82, 1, 1, 0.75], tail=None)
     return done(m)
 
@@ -89,6 +89,24 @@ def foot():
     m = part(58); R = m.role
     m.tube([(0, -0.02, -0.085), (0, -0.02, -0.05), (0, -0.015, 0.02), (0, -0.032, 0.1), (0, -0.045, 0.165), (0, -0.05, 0.195)], [(0.034, 0.036), (0.054, 0.052), (0.056, 0.056), (0.062, 0.042), (0.05, 0.028), 0], 8,
            lambda b, k: R["belt"] if k in (5, 6) else R["boots"], "j", turn=0, tail=None, paint=[0.95, 1, 1, 1.05, 1.08, 1])
+    return done(m)
+
+
+def hand():
+    """A closed hand: a palm, four fingers curled as one with their knuckles, a thumb across them"""
+    m = part(54); R = m.role
+    rings(m, [(0.02, 0.03, 0.034), (-0.03, 0.036, 0.046, 0, 0.002), (-0.075, 0.038, 0.05, 0, 0.004), (-0.112, 0.03, 0.04, 0, 0.004)], 7, R["skin"], paint=[0.85, 1, 1.08, 0.95], turn=math.pi / 7, tail=None)
+    for s in (-1, 1):
+        m.tube([(s * 0.03, -0.035, 0.03), (s * 0.02, -0.062, 0.058), (0, -0.082, 0.058)], [0.015, 0.017, 0.013], 4, R["skin"], "j", up=(1, 0, 0), tip=False, tail=None, paint=[0.9, 1.08, 1])
+    return done(m)
+
+
+def claw():
+    """A hand of bones: a wrist, three fingers bent round, a thumb"""
+    m = part(64); R = m.role
+    m.tube([(0, 0.01, 0), (0, -0.045, 0.002)], [(0.026, 0.02), (0.036, 0.024)], 5, R["bone"], "j", up=U)
+    for x, z in ((-0.026, 0.0), (0.0, 0.006), (0.026, 0.0), (0.03, -0.02)):
+        k = 0.7 if z < 0 else 1; m.tube([(x, -0.04, z), (x * 1.25, -0.04 - 0.05 * k, z + 0.012), (x * 1.1, -0.04 - 0.074 * k, z + 0.042 * k)], [0.009, 0.01, 0.005], 4, R["bone"], "j", up=(1, 0, 0), tip=False, tail=None)
     return done(m)
 
 
@@ -138,7 +156,7 @@ def skull():
     return done(m)
 
 
-MAKE = {"btrunk": trunk, "bskirt": skirt, "barm": arm, "bfore": fore, "bthigh": thigh, "bshin": shin, "bfoot": foot, "sribs": ribs, "spelvis": pelvis, "sskull": skull,
+MAKE = {"btrunk": trunk, "bskirt": skirt, "barm": arm, "bfore": fore, "bthigh": thigh, "bshin": shin, "bfoot": foot, "bhand": hand, "sclaw": claw, "sribs": ribs, "spelvis": pelvis, "sskull": skull,
         "supper": lambda: longbone(0.3, 0.024), "slower": lambda: longbone(0.27, 0.021), "sthigh": lambda: longbone(0.44, 0.029), "sshin": lambda: longbone(0.43, 0.026)}
 
 if __name__ == "__main__":

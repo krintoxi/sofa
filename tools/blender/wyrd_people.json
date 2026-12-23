@@ -6,6 +6,8 @@
   "bthigh": {"src": "bthigh.json"},
   "bshin": {"src": "bshin.json"},
   "bfoot": {"src": "bfoot.json"},
+  "bhand": {"src": "bhand.json"},
+  "sclaw": {"src": "sclaw.json"},
   "sribs": {"src": "sribs.json"},
   "spelvis": {"src": "spelvis.json"},
   "sskull": {"src": "sskull.json"},
