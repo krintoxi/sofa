@@ -2198,10 +2198,34 @@ class BoxBrowser(unittest.TestCase):
                RT.startBattle({ mode: 'demo', theme: 'crypt', seed: 104, boss: 'crown', heroes: ['kael', 'lyra', 'orin', 'sefa', 'vesk'].map(id => ({ id, lvl: 5 })), foes: ['slime', 'slime', 'bomber', 'wolf'], foeLvl: 1 }); RT.prepare(); const make = document.createElement.bind(document); let made = 0; document.createElement = (t, ...q) => { if (t === 'canvas') made++; return make(t, ...q); };
                for (let i = 0; i < 1500 && RT.mode === 'battle'; i++) { RT.sim(1 / 60); if (i % 3 === 0) { RT.draw(RT.G.g); } } delete document.createElement; out.made = made;
                let px = 0; for (const th of ['meadow', 'ash', 'frost']) { RT.startBattle({ mode: 'skirmish', theme: th, seed: 42, heroes: [{ id: 'kael', lvl: 1 }], foes: ['goblin'] }); RT.prepare(); const B = RT.BT, t = B.f.t, look = () => RT.FC.getContext('2d').getImageData(0, 0, RT.FC.width, RT.FC.height).data.slice(), i = t.indexOf(1), w = t.indexOf(2);
-                 if (i >= 0) { t[i] = 0; B.scorch[i] = 1; RT.bakeTile(i); } if (w >= 0) { t[w] = 5; RT.bakeTile(w); } const p = look(); RT.bakeField(); const q = look(); for (let k = 0; k < p.length; k++) if (p[k] !== q[k]) px++; } out.px = px;
+                 if (i >= 0) { t[i] = 0; B.scorch[i] = 1; B.redo.push(i); } if (w >= 0) { t[w] = 5; B.redo.push(w); } let n = 0; while (B.redo.length && n++ < 40) RT.draw(RT.G.g); const p = look(); RT.bakeField(); const q = look(); for (let k = 0; k < p.length; k++) if (p[k] !== q[k]) px++; } out.px = px;
                let lost = 0; for (const N of RT.NODES) { RT.startBattle({ mode: 'campaign', node: N.id, name: N.name, theme: N.theme, seed: N.seed, heroes: [{ id: 'kael', lvl: 1 }], foes: N.foes, boss: N.boss }); for (let i = 0; i < 140; i++) { const x = i % 14, y = i / 14 | 0; if (RT.pick(RT.tileX(x) + 16, RT.topY(x, y) + 2) !== i) lost++; } } out.lost = lost;
                return JSON.stringify(out); })()"""))
         self.assertEqual(rest, {"hurry": True, "made": 0, "px": 0, "lost": 0})
+        # a mouse on its way to the acts doesn't close them; a tap made during a blow is kept for after it; after "end the turn?" a finger on
+        # a foe strikes; a blow waits for the walk before it; every made-up field can be crossed, and in one battle of the
+        # campaign alone does somebody start shut in (Smelters' Ruin: a goblin in a hole, who's struck from its edge); every effect that's started is drawn
+        more = json.loads(js("""(() => { const out = {}, C = document.getElementById('c'), B = C.getBoundingClientRect(), at = (x, y) => [B.left + x * B.width / 480, B.top + y * B.height / 270], tile = (x, y) => [RT.tileX(x) + 16, RT.topY(x, y) + 12];
+               const ev = (n, t, p, id) => { const [x, y] = at(...p); C.dispatchEvent(new PointerEvent(n, { pointerId: id || 7, pointerType: t, clientX: x, clientY: y, movementX: 3, movementY: 1, bubbles: true, cancelable: true })); };
+               let [k, l, g] = field(['kael', 3, 4, 5], ['lyra', 1, 6, 5], ['goblin', 4, 4]); press('a'); ev('pointermove', 'mouse', tile(5, 2)); ev('pointermove', 'mouse', tile(6, 1)); out.mouse = RT.ui;
+               [k, l, g] = field(['kael', 3, 4, 5], ['lyra', 1, 6, 5], ['brute', 4, 4]); const o = put(RT.heroUnit('orin', 5), 1, 2); o.done = false; press('right', 'a'); const busy = RT.SEQ.length > 0; RT.tapAt(...tile(1, 2)); RT.sim(1.5); out.tap = [busy, RT.sel === o];
+               [k, g] = field(['kael', 3, 4, 5], ['brute', 6, 4]); g.hp = g.max = 99; press('up', 'up', 'up', 'up', 'up', 'a'); const asked = RT.bar; ev('pointerdown', 'touch', tile(3, 4)); ev('pointermove', 'touch', tile(6, 4)); out.finger = [asked, RT.bar, !!RT.FO]; ev('pointercancel', 'touch', tile(6, 4));
+               [k, g] = field(['kael', 1, 4, 5], ['brute', 5, 4]); g.hp = g.max = 99; press('right', 'right', 'right', 'a', 'a'); let pose = 0; for (let i = 0; i < 90; i++) { RT.sim(1 / 60); if (k.v.pose === 'strike') pose = 1; } out.walked = [k.x, g.hp < 99, pose];
+               out.whole = Object.keys(RT.THEMES).every(th => { for (let s = 1; s <= 60; s++) if (!RT.whole(RT.makeField(th, RT.seedFor(th, s)))) return false; return true; });
+               out.shut = RT.NODES.filter(N => { RT.startBattle({ mode: 'campaign', node: N.id, name: N.name, theme: N.theme, seed: N.seed, heroes: Object.keys(RT.HEROES).map(id => ({ id, lvl: 1 })), foes: N.foes, boss: N.boss }); const f = RT.BT.f, seen = new Set(), q = [RT.tileOf(RT.BT.units[0])]; seen.add(q[0]);
+                 while (q.length) { const i = q.pop(), x = i % 14, y = i / 14 | 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + a, Y = y + b, j = Y * 14 + X; if (X < 0 || Y < 0 || X > 13 || Y > 9 || seen.has(j) || [2, 3, 4].includes(f.t[j]) || Math.abs(f.h[j] - f.h[i]) > 1) continue; seen.add(j); q.push(j); } }
+                 return RT.BT.units.some(u => !seen.has(RT.tileOf(u))); }).map(N => N.id);
+               field(['kael', 3, 4, 8], ['goblin', 4, 4]); RT.prepare(); const g2 = RT.G.g, calls = () => { let n = 0; const was = {}; for (const m of ['drawImage', 'fillRect', 'stroke']) { was[m] = g2[m]; g2[m] = function (...q) { n++; return was[m].apply(this, q); }; } RT.draw(g2); for (const m in was) delete g2[m]; return n; };
+               for (const e of RT.FXP) { e.t = 9; e.d = 0; } const none = calls(); out.unseen = ['boom', 'burst', 'ring', 'sweep', 'pillar', 'mend', 'rays', 'column', 'dome', 'shards', 'splash', 'rise', 'zap', 'breath', 'rain'].filter(k => { Object.assign(RT.FXP[0], { k, x: 6, y: 5, dx: k === 'breath' ? 1 : -2, dy: 0, t: 0.2, d: 0.5 }); const n = calls(); RT.FXP[0].t = 9; RT.FXP[0].d = 0; return n <= none; });
+               return JSON.stringify(out); })()"""))
+        self.assertEqual(more, {"mouse": "act", "tap": [True, True], "finger": [1, 0, True], "walked": [4, True, 1], "whole": True, "shut": [7], "unseen": []}, more)
+        # presses left over from the fight don't leave a defeat, nor a stray one the map
+        js("(() => { mk(); RT.BT.mode = 'campaign'; RT.BT.node = 0; RT.BT.winner = 1; RT.SAVE.camp = RT.newCamp(); RT.finishBattle(); let n = 0; window.tapping = setInterval(() => { RT.tapAt(5, 5); if (++n > 4) clearInterval(window.tapping); }, 120); return 1; })()")
+        time.sleep(0.9)
+        self.assertEqual(js("RT.mode + !!RT.G.fadeFn"), "resultfalse")
+        js("RT.G.press('a'); RT.openMap(); 1")
+        time.sleep(1)
+        self.assertEqual(js("RT.mode + !!RT.G.fadeFn"), "mapfalse")
         # the campaign: a won battle levels heroes, opens the roads beyond it, is kept; a hero joins at Reedwater
         js("RT.SAVE.camp = RT.newCamp(); RT.store.save(); RT.campBattle(0); 1")
         self.assertTrue(until("RT.mode === 'battle' && RT.BT && RT.BT.node === 0", 10))

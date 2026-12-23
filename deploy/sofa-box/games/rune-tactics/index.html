@@ -457,10 +457,11 @@ function bakeField() {
   landOf(BT.f.theme, BT.hour); SLOTS.fill(-1); slotN = 0; placeProps(true); const rows = Math.ceil(slotN / 11); if (CUT.height < rows * 46) { CUT.height = rows * 46; CG.imageSmoothingEnabled = false; } else CG.clearRect(0, 0, CUT.width, CUT.height); tufts(); lamps(); backdropInto(); SKY.set(GB.subarray(0, SKY.length)); paint(0, 0, GW, GH); FG.putImageData(GID, 0, 0);
 }
 // a tile that burnt or froze: it and what leans over it, about a hundred pixels square
-function bakeTile(i) {
-  const x = i % MW, y = (i / MW) | 0, x0 = Math.max(0, CX0 + tileX(x) - 8) & ~3, y0 = Math.max(0, CY0 + topY(x, y) - 34) & ~3, x1 = Math.min(GW, x0 + TW + 20), y1 = Math.min(GH, CY0 + topY(x, y) + TH + 22);   // (from a fourth pixel: lightInto's grid)
+// (part: twenty rows of it, for a frame; true when that was the last)
+function bakeTile(i, part) {
+  const x = i % MW, y = (i / MW) | 0, x0 = Math.max(0, CX0 + tileX(x) - 8) & ~3; let y0 = Math.max(0, CY0 + topY(x, y) - 34) & ~3; const x1 = Math.min(GW, x0 + TW + 20), y2 = Math.min(GH, CY0 + topY(x, y) + TH + 22), some = part >= 0; if (some) y0 += part * 20; const y1 = some ? Math.min(y2, y0 + 20) : y2;   // (from a fourth pixel: lightInto's grid)
   for (let v = y0; v < y1 && v < CY0 + OY + UP; v++) GB.set(SKY.subarray(v * GW + x0, v * GW + x1), v * GW + x0);   // (a crown on the top row stood against the sky)
-  placeProps(false); paint(x0, y0, x1, y1); FG.putImageData(GID, 0, 0, x0, y0, x1 - x0, y1 - y0);
+  if (!(part > 0)) placeProps(false); paint(x0, y0, x1, y1); FG.putImageData(GID, 0, 0, x0, y0, x1 - x0, y1 - y0); return y1 >= y2;
 }
 function paint(x0, y0, x1, y1) {
   const r0 = Math.max(-1, Math.floor((y0 - CY0 - OY - 26) / TH) - 1), r1 = Math.min(MH, Math.ceil((y1 - CY0 - OY + 24) / TH)), c0 = Math.max(-1, Math.floor((x0 - CX0 - OX - 3) / TW)), c1 = Math.min(MW, Math.floor((x1 - CX0 - OX + 3) / TW));
@@ -835,7 +836,8 @@ function drawCursor(g, x, y) { g.drawImage(CURS[(G.frame >> 4) & 1], tileX(x) - 
 // ---------------------------------------------------------------- a battle, drawn
 // what a battle will need drawn, besides who stands there now: a slime's young, the dead the Crown calls
 function kindsOf(units) { const S = new Set(units.map(u => u.k)); if (S.has("slime")) S.add("slimelet"); if (S.has("crown")) { S.add("skeleton"); S.add("archer"); } return S; }
-function prepare() { if (!MARK) lightsAndMarks(); bakeField(); BT.dirty = false; BT.redo.length = 0; for (const k of kindsOf(BT.units)) figSheet(k); }   // (behind the fade: never in the middle of a fight)
+let redoN = 0;
+function prepare() { redoN = 0; if (!MARK) lightsAndMarks(); bakeField(); BT.dirty = false; BT.redo.length = 0; for (const k of kindsOf(BT.units)) figSheet(k); }   // (behind the fade: never in the middle of a fight)
 function lightsAndMarks() { marks(); BLAST = blastPic(); GLOWS = { fire: L2.glowOf(30, [255, 130, 40], 0.62), warm: L2.glowOf(26, [255, 170, 80], 0.5), cold: L2.glowOf(22, [90, 200, 255], 0.5) }; }
 // on the map, once the choice rests on a place: its land's figures, one each few frames, so the fade is short
 let warmN = 0;
@@ -847,7 +849,7 @@ const FACES = {}, faceOf = (k, s) => FACES[k + s] || (FACES[k + s] = portrait(k,
 const ORD = new Array(48).fill(null);                // (the units back to front: the same array every frame)
 function drawBattle(g) {
   const look = G.tier.extras | 0, t = G.time, f = BT.f, U = BT.units;
-  if (!FC || !MARK || BT.dirty) prepare(); else if (BT.redo.length) bakeTile(BT.redo.shift());       // (one tile a frame)
+  if (!FC || !MARK || BT.dirty) prepare(); else if (BT.redo.length && bakeTile(BT.redo[0], redoN++)) { BT.redo.shift(); redoN = 0; }   // (a tile that burnt, in four frames)
   g.translate(G.ox, G.oy); g.drawImage(FC, -EDGE, -EDGE);
   glints(g, t); stir(g, t, look); if (look) rustle(g, t);
   setMarks(); drawMarks(g);
@@ -860,7 +862,7 @@ function drawBattle(g) {
   }
   while (q < n) drawOne(g, ORD[q++], t); for (let i = 0; i < n; i++) ORD[i] = null;
   if (mode === "battle" && !BT.ai[BT.side] && SEQ.length === 0 && !bar && ui !== "act") drawCursor(g, cur.x, cur.y);
-  glows(g, t, G.tier.glows, look > 0); drawSpells(g, t); puffs.draw(g, 0, 0); parts.draw(g, 0, 0, false); parts.draw(g, 0, 0, true); air(g, t, look);   // (the numbers that float up, and each figure's health, go on after this)
+  glows(g, t, G.tier.glows, look > 0); drawSpells(g, t); for (let i = 0; i < FXP.length; i++) { const e = FXP[i]; if (e.t < e.d && e.k !== "num" && e.k !== "sign") drawFx(g, e); } puffs.draw(g, 0, 0); parts.draw(g, 0, 0, false); parts.draw(g, 0, 0, true); air(g, t, look);   // (the numbers that float up, and each figure's health, go on after this)
   g.translate(-G.ox, -G.oy);
 }
 
@@ -1260,6 +1262,7 @@ function standFor(u, key, t, came) {
   for (const i of STAND) {
     if (!inRange(u, key, i, t)) continue; const x = xOf(i), y = yOf(i); let s = f.h[i] * 1.5 + TERRAIN[f.t[i]].def * 0.8 - (f.fire[i] ? 8 : 0) - F.cost[i] * 0.15 + (rngOf(u, key, i) > 1 ? dist(x, y, xOf(t), yOf(t)) * 0.5 : 0);
     if (foe && (S.pow || S.dmg)) { const n = damage(u, d, S.pow, S.dmg, x, y); s += Math.min(n, d.hp) + (n >= d.hp ? 25 : 0) + (PUSH[key] && pitBehind(d, x, y, PUSH[key]) ? 30 : 0); }
+    if (S.area && S.dmg && Math.max(Math.abs(x - xOf(t)), Math.abs(y - yOf(t))) <= S.area) { const n = damage(u, u, 0, S.dmg, x, y); s -= 2 * n + (n >= u.hp ? 25 : 0); }   // (not into its own meteor)
     CAND.push([s, i]);
   }
   CAND.sort((a, b) => b[0] - a[0] || a[1] - b[1]); if (CAND.length < 2) return CAND.length ? CAND[0][1] : -1;
@@ -1305,15 +1308,15 @@ function listen(c, dt) {                             // every step, whatever is 
 }
 const pace = () => rush > 0 || heldA > 0.35 ? 3 : 1;   // how fast what plays out plays
 function yours(dt) {                                 // nothing's playing out, and it's a player's turn
-  if (tapQ) { const q = tapQ; tapQ = null; lastWas = here(); tapAt(q[0], q[1]); if (!BT || mode !== "battle") return; }
   if (sel && !BT.units.includes(sel)) sel = null;
   if ((!sel || sel.dead || sel.done) && closeT < 0) next();
+  if (tapQ) { const q = tapQ; tapQ = null; lastWas = here(); tapAt(q[0], q[1]); if (!BT || mode !== "battle") return; }   // (a tap made while a blow played)
   while (KQ.length && !SEQ.length && mode === "battle" && !menu.at) press(KQ.shift());
   if (!sel && !SEQ.length && closeT >= 0 && (closeT -= dt) <= 0) { closeT = -1; endSide(); }
 }
 function next(d) {                                   // the next ready hero, in the order of their pictures
   const L = BT.units.filter(u => u === sel || (u.side === BT.side && !u.dead && !u.done)), k = sel ? L.indexOf(sel) : -1, R0 = L.filter(u => !u.done && !u.dead);
-  if (!R0.length) { sel = null; ui = "select"; FO = null; closeT = UN.length ? 0.8 : 0; return; }   // (a walk can still be taken back; a blow can't)
+  if (!R0.length) { sel = null; ui = "select"; FO = null; said(); closeT = UN.length ? 0.8 : 0; return; }   // (a walk can still be taken back; a blow can't)
   let u = null; for (let j = 1; j <= L.length && !u; j++) { const q = L[(((k < 0 ? (d < 0 ? L.length : -1) : k) + (d < 0 ? -j : j)) % L.length + L.length) % L.length]; if (!q.done && !q.dead) u = q; }
   hold(u);
 }
@@ -1362,7 +1365,7 @@ function press(b) {
     return;
   }
   if (!sel) { if (b === "a") closeT = 0; else if (back) takeBack(); else if (w) go(w[0], w[1]); return; }   // (the turn closing: OK now, Back takes the last walk back)
-  if (b === "y" || b === "rb" || (b === "lb" && ui === "move")) { next(b === "lb" ? -1 : 1); play("move"); return; }
+  if (b === "y" || (b === "rb" && ui !== "act") || (b === "lb" && ui === "move")) { next(b === "lb" ? -1 : 1); play("move"); return; }
   if (ui === "move") {
     if (w) return go(w[0], w[1]);
     const t = here(), home = t === tileOf(sel), o = unitAt(cur.x, cur.y);
@@ -1375,7 +1378,7 @@ function press(b) {
       else play("no");
     } else if (back) { if (!home) { cur.x = sel.x; cur.y = sel.y; came = -1; look(); play("move"); } else if (UN.length) takeBack(); else pause(); }
   } else if (ui === "act") {
-    if (b === "left" || b === "right" || b === "lb") { ai = (ai + (b === "right" ? 1 : acts.length - 1)) % acts.length; holdStay = false; row(); play("move"); }
+    if (b === "left" || b === "right" || b === "lb" || b === "rb") { ai = (ai + (b === "right" || b === "rb" ? 1 : acts.length - 1)) % acts.length; holdStay = false; row(); play("move"); }
     else if (b === "up") { ui = "move"; cur.x = sel.x; cur.y = sel.y; came = -1; look(); play("move"); }
     else if (b === "x") stay();
     else if (b === "a") { const a = acts[ai]; if (a.k === "stay") return stay(); if (!a.on || !FO) return play("no");
@@ -1393,14 +1396,14 @@ function walk(t) {                                   // there at once by the rul
 }
 function stay() { UN.push({ u: sel, stay: 1 }); sel.done = true; play("ok"); next(); }
 function takeBack() { const e = UN.pop(); if (!e) return pause(); const u = e.u; closeT = -1; u.done = false; if (!e.stay) { u.x = e.x; u.y = e.y; u.moved = false; halt(u); } sel = u; hold(u); if (e.stay && u.moved) openRow(false); play("move"); }
-function strike() { const u = sel, P = FO; UN.length = 0; last[u.k] = P.key; if (P.stand !== tileOf(u)) { walkTo(u, pathTo(R, P.stand)); step(u.wk, {}); } FO = null; said(); u.moved = true; u.done = true; ui = "select"; closeT = -1;
+function strike() { const u = sel, P = FO; UN.length = 0; last[u.k] = P.key; if (P.stand !== tileOf(u)) walkTo(u, pathTo(R, P.stand)); if (u.wk > 0) step(u.wk, {}); FO = null; said(); u.moved = true; u.done = true; ui = "select"; closeT = -1;
   if (P.key === "attack") attack(u, unitAt(xOf(P.t), yOf(P.t))); else useSkill(u, P.key, xOf(P.t), yOf(P.t)); }
-function endNow() { for (const u of friendsOfSide(BT.side)) u.done = true; UN.length = 0; sel = null; ui = "select"; closeT = 0; }
+function endNow() { for (const u of friendsOfSide(BT.side)) u.done = true; UN.length = 0; sel = null; ui = "select"; FO = null; said(); closeT = 0; }
 
 // ---------------------------------------------------------------- weight: what a unit's picture does beside the rules
 // The rules are done the moment a blow lands; all that follows (the slide, the fall, the numbers) is picture, plays by
 // itself and never holds up the next act. v: a unit's picture, made the first time it's wanted (a test's units have none).
-const NUMS = Array.from({ length: 200 }, (_, i) => String(i));
+const NUMS = Array.from({ length: 200 }, (_, i) => String(i)), PLUS = NUMS.map(s => "+" + s);
 const IMP = { on: false, hurt: 0, kill: 0, boss: 0, boom: 0, n: 0, snd: ["", "", ""], at: [0, 0, 0] };
 function say(n, x) { if (!IMP.on) return play(n, x); for (let i = 0; i < IMP.n; i++) if (IMP.snd[i] === n) return; if (IMP.n < 3) { IMP.snd[IMP.n] = n; IMP.at[IMP.n++] = x; } }
 // everything one act does, felt as one: the longest hold, the hardest shake, three sounds at the most. o: hold, kill (ms),
@@ -1627,7 +1630,7 @@ function tell() {
 const told = u => { const e = TOLD[BT.units.indexOf(u)]; return e && e.on ? e : NONE; };
 const FXP = Array.from({ length: 28 }, () => ({ k: "", x: 0, y: 0, t: 9, d: 0, dx: 0, dy: 0, u: null, s: "", c: 0 })); let fxi = 0;
 function fxAt(k, x, y, d, dx, dy) { if (MUTE) return DUD; const e = FXP[fxi]; fxi = (fxi + 1) % FXP.length; e.k = k; e.x = x; e.y = y; e.t = 0; e.d = d; e.dx = dx || 0; e.dy = dy || 0; e.u = null; burstOf(k, x, y, e.dx, e.dy); return e; }
-function num(u, n, c) { const e = fxAt("num", u.x, u.y, 0.75); e.s = NUMS[Math.min(199, n)]; e.c = c === 1 ? 6 : c === 2 ? 5 : u.side ? 0 : 3; e.u = u; }
+function num(u, n, c) { const e = fxAt("num", u.x, u.y, 0.75); e.s = (c === 2 ? PLUS : NUMS)[Math.min(199, n)]; e.c = c === 1 ? 6 : c === 2 ? 5 : u.side ? 0 : 3; e.u = u; }
 function sign(u, name) { const e = fxAt("sign", u.x, u.y, 0.7); e.s = name; e.u = u; }
 // ---------------------------------------------------------------- sparks and lights. The dots: 0 white 1 gold 2 orange 3 red 4 ice 5 green 6 earth 7 grey 8 violet 9 slime 10 bone 11 water
 const DOTS = ["#ffffff", "#ffd27a", "#ff8a2a", "#e8463c", "#9ad8ff", "#7ae07a", "#8a6a44", "#a8a8b4", "#c87aff", "#6ad84a", "#e8e0c8", "#4a9ad8"], PUFFS = ["#e8e0d0", "#4a4450", "#d8f0ff"];
@@ -1667,7 +1670,7 @@ function drawFx(g, e) {
     case "burst": mid(g, LITE.fire[Math.min(2, (q * 3) | 0)], x, y - 8); glow(g, LITE.hot, x, y - 12, 0.8 - q); break;
     case "ring": mid(g, LITE.white[Math.min(3, (q * 4) | 0)], x, y - 14); break;
     case "sweep": for (let n = 0; n < 12; n++) { const a = -2.4 + q * 6.6 - n * 0.13, s = Math.max(1, 6 - n * 0.5); g.globalAlpha = (1 - n / 12) * (1 - q * 0.6); px(g, Math.round(x + Math.cos(a) * 36 - s / 2), Math.round(y - 12 + Math.sin(a) * 24 - s / 2), s, s, n < 3 ? "#ffffff" : "#b8d0ff"); } g.globalAlpha = 1; break;
-    case "pillar": { const h = Math.sin(Math.min(1, q * 1.4) * Math.PI) * 34; for (let n = 0; n < 3; n++) { const w = 9 - n * 3; px(g, x - w, y - h * (1 - n * 0.22), w * 2, h * (1 - n * 0.22), ["#ff6c11", "#ffb02a", "#fff4b0"][n]); } glow(g, LITE.hot, x, y - 12, 0.6 - q * 0.6); break; }
+    case "pillar": { const h = Math.round(30 + Math.sin(Math.min(1, q * 1.4) * Math.PI) * 30), f = ((G.time * 18 + e.x * 2 + e.y) | 0) % 6 * 32; g.drawImage(FIRE, f, 0, 32, 30, Math.round(x) - 16, Math.round(y) + 4 - h, 32, h); g.drawImage(FIRE, f, 30, 32, 30, Math.round(x) - 16, Math.round(y) + 7 - h, 32, h); glow(g, LITE.hot, x, y - 12, 0.6 - q * 0.6); break; }
     case "mend": case "rays": case "column": { const c = e.k === "mend" ? LITE.green : LITE.gold; g.globalAlpha = Math.sin(q * Math.PI); mid(g, c, x, y - 44); g.globalAlpha = 1; if (e.k === "column") glow(g, LITE.holy, x, y - 16, 1 - q); break; }
     case "dome": mid(g, LITE.ice[Math.min(3, (q * 5) | 0)], x, y - 6); glow(g, LITE.cold, x, y - 14, 0.7 - q); break;
     case "shards": mid(g, LITE.ice[Math.min(3, (q * 5) | 0)], x, y - 4); glow(g, LITE.cold, x, y - 10, 0.9 - q); break;
@@ -1818,15 +1821,15 @@ function startBattle(o) {
   for (const k of list) { const u = foeUnit(k, 1, o.foeLvl || 0); const p = right.shift(); if (!p) break; u.x = p[0]; u.y = p[1]; BT.units.push(u); }
   for (const u of BT.units) { const i = at(u.x, u.y); f.fire[i] = 0; }
   if (o.theme === "ash") for (let k = 0; k < 4; k++) { const x = 4 + ((BT.rng() * 6) | 0), y = (BT.rng() * MH) | 0; if (!unitAt(x, y)) ignite(x, y); }
-  SEQ = []; for (const e of FXP) { e.t = 9; e.d = 0; e.u = null; } parts.clear(); puffs.clear(); mode = "battle"; modeT = 0; menu.hide(); G.zoomOn(1, null, null, 9); rush = heldA = 0; still = 0;
+  SEQ = []; for (const e of FXP) { e.t = 9; e.d = 0; e.u = null; } parts.clear(); puffs.clear(); mode = "battle"; modeT = 0; menu.hide(); G.zoomOn(1, null, null, 9); rush = heldA = 0; still = 0; tapQ = null;
   synth.song({ seed: (o.seed % 7) + 11, root: o.boss ? 43 : 45 + (o.seed % 5), tempo: o.boss ? 118 : 104 });
   const first = BT.units.find(u => u.side === 0); cur.x = first.x; cur.y = first.y;
   startSide(0); G.gov.hold(1200);
 }
 // a battle to come, behind the fade: its ground and its figures are made there, never in the middle of a fight
-const begin = o => () => { startBattle(o); prepare(); for (const k of kindsOf(BT.units)) faceOf(k, 18); };
+const begin = o => () => { startBattle(o); prepare(); if (!TFIG) TFIG = titleFigs(); for (const k of kindsOf(BT.units)) faceOf(k, 18); };
 function finishBattle() {
-  if (mode !== "battle") return;
+  if (mode !== "battle") return; if (SEQ.length && SEQ[0].act) { const a = SEQ[0].act; a.dx = a.dy = 0; vis(a).pose = ""; } SEQ.length = 0;
   const B = BT, won = B.winner === 0; mode = "result"; modeT = 0; synth.stopSong(); play(won || B.mode === "versus" ? "win" : "lose"); G.zoomOn(1, null, null, 9);
   B.levels = []; B.rise = [];
   if (B.mode === "campaign" && won && !DEMO && SAVE.camp) {
@@ -1853,7 +1856,7 @@ function update(dt) {
   modeT += dt;
   if (mode === "title" && !TITLE && modeT > 0.05) { TITLE = bakeTitle(); TFIG = titleFigs(); }   // (behind the menu: the page is there at once)
   if (mode === "map") return mapInput();
-  if (mode === "result") return resultInput();
+  if (mode === "result") { stepViews(dt); parts.step(dt); puffs.step(dt); for (let i = 0; i < FXP.length; i++) FXP[i].t += dt; return resultInput(); }
   if (mode !== "battle" || !BT || menu.at) return;
   if (BT.bandT > 0) BT.bandT -= dt; const L = BT.side * 1000 + here(); if (L !== lookAt) { lookAt = L; still = 0; } else still += dt;
   if (!DEMO) { listen(ctlOf(padOf(BT.ai[BT.side] ? 1 - BT.side : BT.side)), dt); if (menu.at || mode !== "battle") return; }
@@ -1862,6 +1865,7 @@ function update(dt) {
   stepViews(q); parts.step(q); puffs.step(q); for (let i = 0; i < FXP.length; i++) FXP[i].t += q;
   runSeq(q); if (mode !== "battle") return; if (!SEQ.length) check();
   if (SEQ.length || BT.winner != null) return;
+  if (DEMO && BT.round > 30) { if (!G.fadeFn) demoNext(); return; }   // (a stand-off: another battle)
   if (BT.ai[BT.side]) {
     if (BT.bannerT > 0.55) return;                     // (0.35 s of its 0.9)
     if (BT.aiQ && BT.aiQ.length) { const u = BT.aiQ.shift(); if (!u.dead && !u.done) { aiAct(u); step(steps(DEMO ? 9 : SEQ.length ? 5 : 6), {}); } }
@@ -1913,13 +1917,13 @@ function overhead(g, u, t) {
     if (e.heal) px(g, X + 1 + f, Y + 1, Math.min(24 - f, Math.round(24 * e.heal / u.max)), 3, "#d8ffe0");
   }
   if (u.hero && u.hp <= u.max * 0.3 && G.frame % 40 < 26) signPic(g, "heart", X + 28, Y - 1);
-  let x = X + 13 - s0 * 4; const y = Y - 9; if (u.st.frozen) { signPic(g, "flake", x, y); x += 8; } if (u.st.pin) { signPic(g, "pin", x, y); x += 8; } if (u.st.bless) { signPic(g, "bless", x, y); x += 8; } if (u.st.guard) signPic(g, "shield", x, y);
+  let x = X + 13 - s0 * 4; const y = Y < 10 ? Y + 7 : Y - 9; if (u.st.frozen) { signPic(g, "flake", x, y); x += 8; } if (u.st.pin) { signPic(g, "pin", x, y); x += 8; } if (u.st.bless) { signPic(g, "bless", x, y); x += 8; } if (u.st.guard) signPic(g, "shield", x, y);
 }
 // what the aimed blow does to each: the number, and the sign it gets. Your own in amber: fire hurts friends as well
 function foretell(g, t) {
   for (let i = 0; i < BT.units.length; i++) {
-    const u = BT.units[i], e = TOLD[i]; if (!e || !e.on || u.dead) continue; const q = feet(u, t), s = e.heal ? NUMS[Math.min(199, e.heal)] : e.d ? NUMS[Math.min(199, e.d)] : "", mark = e.kill ? "skull" : e.mark, w = (s ? font.width(s, 2) + 1 : 0) + (mark ? 16 : 0); if (!w) continue;
-    let x = Math.round(clamp(q.x - w / 2, 3, VW - 3 - w)); const y = Math.max(4, q.top - 26 - (signsOf(u) ? 8 : 0)); plate(g, x - 3, y - 2, w + 6, 18);
+    const u = BT.units[i], e = TOLD[i]; if (!e || !e.on || u.dead) continue; const q = feet(u, t), s = e.heal ? PLUS[Math.min(199, e.heal)] : e.d ? NUMS[Math.min(199, e.d)] : "", mark = e.kill ? "skull" : e.mark, w = (s ? font.width(s, 2) + 1 : 0) + (mark ? 16 : 0); if (!w) continue;
+    let x = Math.round(clamp(q.x - w / 2, 3, VW - 3 - w)); const right = fingers() ? 361 : 431, y = Math.max(x + w > right ? (fingers() ? 34 : 25) : x < 104 || (BT.boss && x + w > 158 && x < 322) ? 25 : 4, q.top - 26 - (signsOf(u) ? 8 : 0)); plate(g, x - 3, y - 2, w + 6, 18);
     if (s) { font.text(g, s, x, y, e.heal ? 5 : sel && u.side === sel.side ? 6 : 0, 2); x += font.width(s, 2) + 1; } if (mark) signPic(g, mark, x + 1, y, 2);
   }
 }
@@ -1944,16 +1948,17 @@ function forecast(g) {
 
 // ---------------------------------------------------------------- the acts: a row of pictures over the hero in hand
 const fingers = () => !!(window.SofaPad && window.SofaPad.touch && window.SofaPad.touch.on);
-const ROW = { x: 0, y: 0, s: 21, gap: 3, w: 0, py: 0, n: 0, up: true, key: "" };
+const ROW = { x: 0, y: 0, s: 21, gap: 3, w: 0, py: 0, n: 0, up: true, lift: 48, key: "" };
 const TXT = { attack: ["STRIKE", "A PLAIN BLOW"], shoot: ["SHOOT", "FROM TWO TILES AWAY OR MORE"], stay: ["STAY", "NOTHING MORE THIS TURN"] };
 function rowAt() {                                   // where it goes: drawn and tapped by the same numbers
   const f = fingers(), n = acts.length; ROW.n = n; ROW.s = f ? 28 : 21; ROW.gap = f ? 6 : 3; ROW.w = n * ROW.s + (n - 1) * ROW.gap;
-  const X = tileX(sel.x) + TW / 2, Y = groundY(sel.x, sel.y), H = ROW.s + 27, key = sel.id + "," + sel.x + "," + sel.y + "," + f + "," + n;
+  const X = tileX(sel.x) + TW / 2, Y = groundY(sel.x, sel.y), H = ROW.s + 27, key = sel.id + "," + sel.x + "," + sel.y + "," + f + "," + n + "," + BT.round;
   if (key !== ROW.key) {                             // over the head or under the feet: whichever hides fewer
-    ROW.key = key; const x0 = clamp(X - ROW.w / 2, 4, VW - 4 - ROW.w), hides = (a, b) => { let m = 0; for (const u of BT.units) if (!u.dead && u !== sel) { const ux = tileX(u.x) + TW / 2, uy = groundY(u.x, u.y); if (ux > x0 - 12 && ux < x0 + ROW.w + 12 && uy > a && uy - 34 < b) m++; } return m; };
-    const upOk = Y - 48 - H >= (f ? 32 : 24), dnOk = Y + 10 + H <= VH - 22; ROW.up = upOk && (!dnOk || hides(Y - 48 - H, Y - 48) <= hides(Y + 10, Y + 10 + H));
+    ROW.key = key; let L = 48; for (const u of BT.units) if (!u.dead && u !== sel && (u.y === sel.y || u.y === sel.y - 1) && Math.abs(tileX(u.x) + TW / 2 - X) < ROW.w / 2 + 16) L = Math.max(L, Math.round(Y - groundY(u.x, u.y)) + (u.boss ? 94 : 65)); ROW.lift = L;   // (clear of the numbers over whoever stands beside)
+    const x0 = clamp(X - ROW.w / 2, 4, VW - 4 - ROW.w), hides = (a, b) => { let m = 0; for (const u of BT.units) if (!u.dead && u !== sel) { const ux = tileX(u.x) + TW / 2, uy = groundY(u.x, u.y); if (ux > x0 - 12 && ux < x0 + ROW.w + 12 && uy > a && uy - 34 < b) m++; } return m; };
+    const upOk = Y - L - H >= (f ? 32 : 24), dnOk = Y + 10 + H <= VH - 22; ROW.up = upOk && (!dnOk || hides(Y - L - H, Y - L) <= hides(Y + 10, Y + 10 + H));
   }
-  ROW.x = Math.round(clamp(X - ROW.w / 2, 4, VW - 4 - ROW.w)); ROW.y = Math.round(ROW.up ? Y - 48 - ROW.s : Math.min(Y + 12, VH - 22 - H)); ROW.py = ROW.up ? ROW.y - 26 : ROW.y + ROW.s + 4; return ROW;
+  ROW.x = Math.round(clamp(X - ROW.w / 2, 4, VW - 4 - ROW.w)); ROW.y = Math.round(ROW.up ? Y - ROW.lift - ROW.s : Math.min(Y + 12, VH - 22 - H)); ROW.py = ROW.up ? ROW.y - 26 : ROW.y + ROW.s + 4; return ROW;
 }
 function rowHit(x, y) { const r = rowAt(); if (y < r.y - 6 || y > r.y + r.s + 6) return -1; const k = Math.floor((x - r.x + r.gap / 2) / (r.s + r.gap)); return k >= 0 && k < r.n ? k : -1; }
 function drawRow(g) {
@@ -1972,6 +1977,7 @@ function drawRow(g) {
 const BTN3 = [368, 406, 444], TRAIT = [["fly", "wing", "FLIES"], ["heal", "plus", "MENDS"], ["push", "shove", "SHOVES"], ["flank", "flank", "FIERCER IN PAIRS"], ["split", "split", "SPLITS"], ["ignite", "flame", "SETS FIRE"], ["drain", "drain", "DRINKS LIFE"], ["bomb", "bomb", "BLOWS UP"], ["heavy", "anvil", "CAN'T BE SHOVED"], ["tongue", "tongue", "PULLS YOU IN"], ["breath", "breath", "BREATHES FIRE"], ["summon", "skull", "CALLS THE DEAD"], ["blink", "star", "SLIPS AWAY"]];
 function hudAt(x, y) {
   if (fingers() && y < 34 && x >= 364) return x >= 441 ? "menu" : x >= 403 ? "end" : "back";
+  if (!fingers() && y < 22 && x >= 435 && x < 476) return x >= 456 ? "menu" : "end";
   if (mode === "battle" && sel && (ui === "act" || ui === "target")) { const k = ui === "act" ? rowHit(x, y) : -1; if (k >= 0) return "act" + k; } return null;
 }
 function edges(g) {
@@ -1987,17 +1993,17 @@ function edges(g) {
   if (bar === 1 && armed) { signPic(g, "hold", 415, 26); font.shadow(g, "OK?", 436, 24, 2, 1); }
 }
 function low(g) {                                    // the foot of the picture: who's under the cursor, and the ground there
-  const at0 = unitAt(cur.x, cur.y), u = (!BT.ai[BT.side] && at0) || sel; if (u && !u.dead && !DEMO) {
+  const at0 = unitAt(cur.x, cur.y), u = (!BT.ai[BT.side] && at0) || sel; let edge = 0; if (u && !u.dead && !DEMO) {
     const y = 251, F = u.F, face = FACES[u.k + 18] || faceOf(u.k, 18), nm = u.name, hp = NUMS[Math.min(199, u.hp)], nw = Math.max(font.width(nm), 48); let w = 24 + nw + 8, n = 0;
     const L = [["sword", u.atk + (u.st.bless ? 3 : 0)], ["shield", u.def], ["boot", u.mov]]; if (u.rng[1] > 1) L.push(["bow", rangeMax(u)]); const wide = L.reduce((a, q) => a + 12 + font.width(NUMS[q[1]]) + 4, 0); w += wide;
     const tr = F ? TRAIT.filter(q => F[q[0]]) : null, says = F && still > 0.7 && tr.length; w += u.skills.length ? u.skills.length * 17 + 2 : tr ? tr.reduce((a, q) => a + 11 + (says ? font.width(q[2]) + 5 : 0), 0) : 0;
-    plate(g, 2, y - 1, w + 2, 20); px(g, 2, y, 1, 18, u.side ? "#ff6a4a" : "#5ab0ff"); g.drawImage(face, 4, y); let x = 25; font.text(g, nm, x, y + 1, u.side ? 3 : 5); px(g, x, y + 12, 32, 4, "#2a2438"); px(g, x, y + 12, Math.max(1, Math.round(32 * u.hp / u.max)), 4, u.side ? "#f04a3a" : "#5ad87a"); font.text(g, hp, x + 35, y + 10, 0); x += nw + 8;
+    edge = w + 4; plate(g, 2, y - 1, w + 2, 20); px(g, 2, y, 1, 18, u.side ? "#ff6a4a" : "#5ab0ff"); g.drawImage(face, 4, y); let x = 25; font.text(g, nm, x, y + 1, u.side ? 3 : 5); px(g, x, y + 12, 32, 4, "#2a2438"); px(g, x, y + 12, Math.max(1, Math.round(32 * u.hp / u.max)), 4, u.side ? "#f04a3a" : "#5ad87a"); font.text(g, hp, x + 35, y + 10, 0); x += nw + 8;
     for (const q of L) { signPic(g, q[0], x, y + 5); const s = NUMS[q[1]]; font.text(g, s, x + 10, y + 5, q[0] === "sword" && u.st.bless ? 2 : 0); x += 14 + font.width(s) + 2; }
     if (u.skills.length) { x += 2; for (const s of u.skills) { const rest = u.cd[s] || 0; actPic(g, s, x, y + 1, rest ? 0.35 : null); if (rest) for (n = 0; n < rest; n++) px(g, x + n * 3, y + 15, 2, 2, "#a8a0c0"); x += 17; } }
     else if (tr) for (const q of tr) { signPic(g, q[1], x, y + 5); x += 11; if (says) { font.text(g, q[2], x, y + 5, 2); x += font.width(q[2]) + 5; } }
   }
   if (BT.ai[BT.side] || !sel) return; const i = here(), T = BT.f.t[i], h = BT.f.h[i], C = TERRAIN[T].def, slow = TERRAIN[T].cost === 2, fire = BT.f.fire[i]; if (!h && !C && !slow && !fire) return;
-  let w = (h ? 20 : 0) + (C ? 20 : 0) + (slow ? 12 : 0) + (fire ? 20 : 0), x = VW - 4 - w; plate(g, x - 4, 255, w + 4, 14);
+  let w = (h ? 20 : 0) + (C ? 20 : 0) + (slow ? 12 : 0) + (fire ? 20 : 0), x = VW - 4 - w; if (x - 4 < edge) return; plate(g, x - 4, 255, w + 4, 14);
   if (h) { signPic(g, "high", x, 259); font.text(g, NUMS[h], x + 9, 259, 2); x += 20; } if (C) { signPic(g, "shield", x, 259); font.text(g, NUMS[C], x + 9, 259, 5); x += 20; } if (slow) { signPic(g, "low", x, 259); x += 12; } if (fire) { signPic(g, "flame", x, 259); font.text(g, NUMS[3], x + 9, 259, 3); }
 }
 function band(g) {                                   // a battle opens: its name, and what's to be done
@@ -2034,8 +2040,9 @@ function drawResult(g) {
   if (modeT > 1.2 || hurried) { const go = B.mode === "campaign" && !won ? "again" : B.mode === "campaign" ? "map" : "next"; plate(g, VW / 2 - 24, 214, 48, 15); if (!fingers()) L2.badge(g, G, "a", VW / 2 - 20, 217, 2); signPic(g, go, VW / 2 + 9, 218); }
 }
 function resultInput() {
-  if (DEMO) { if (modeT > 3 && !G.fadeFn) demoNext(); return; } if (modeT < 0.35 || G.fadeFn) return;
+  if (DEMO) { if (modeT > 3 && !G.fadeFn) demoNext(); return; }
   const c = ctlOf(padOf(0) || 0), B = BT, won = B.winner === 0;
+  if (modeT < (B.rise.length && !B.rise[0].plain ? 0.35 : 1.2) || G.fadeFn) { c.take("a", 1000); c.take("start", 1000); c.take("b", 1000); c.take("back", 1000); return; }   // (what was pressed in the fight is the fight's)
   if (c.take("a", 1000) || c.take("start", 300)) {
     if (!hurried && riseT() < 1 && B.rise.length && !B.rise[0].plain) { hurried = true; play("ok"); return; } play("ok");
     if (B.mode === "campaign") { if (won) { if (B.ended) { SAVE.camp = null; store.save(); G.fade(toTitle, 4); } else G.fade(openMap, 5); } else campBattle(B.node); }
@@ -2046,7 +2053,7 @@ function resultInput() {
 // ---------------------------------------------------------------- the campaign's map
 let mapI = 0;
 const nodeOpen = n => !SAVE.camp ? false : SAVE.camp.done[n.id] || !n.from.length || n.from.some(p => SAVE.camp.done[p]);
-function openMap() { if (!MAPC) MAPC = bakeMap(); mode = "map"; modeT = 0; BT = null; hurried = false; menu.hide(); G.zoomOn(1, null, null, 9); synth.song({ seed: 9, root: 50, tempo: 88, calm: true });
+function openMap() { if (!MAPC) MAPC = bakeMap(); mode = "map"; modeT = 0; BT = null; for (const q of G.pressAt) for (const b in q) q[b] = null; hurried = false; menu.hide(); G.zoomOn(1, null, null, 9); synth.song({ seed: 9, root: 50, tempo: 88, calm: true });
   const open = NODES.filter(n => nodeOpen(n) && !SAVE.camp.done[n.id]); mapI = open.length ? open[open.length - 1].id : 0; }
 function campBattle(id) {
   const n = NODES[id], C = SAVE.camp, heroes = C.joined.map(k => ({ id: k, lvl: C.heroes[k].lvl }));
@@ -2060,7 +2067,7 @@ function mapInput() {
   if (G.fadeFn || menu.at) return; const c = ctlOf(ctlPad());
   const pickDir = (dx, dy) => { const a = NODES[mapI]; let best = null, bd = 1e9; for (const n of NODES) { if (n.id === mapI || !nodeOpen(n)) continue; const vx = n.x - a.x, vy = n.y - a.y; if (vx * dx + vy * dy <= 0) continue; const d = Math.hypot(vx, vy) * (1 + Math.abs(vx * dy - vy * dx) / (Math.hypot(vx, vy) + 1)); if (d < bd) { bd = d; best = n; } } if (best) { mapI = best.id; play("move"); modeT = Math.max(modeT, 0.31); } };
   if (c.take("left", 200)) pickDir(-1, 0); if (c.take("right", 200)) pickDir(1, 0); if (c.take("up", 200)) pickDir(0, -1); if (c.take("down", 200)) pickDir(0, 1);
-  if (modeT > 0.3 && c.take("a", 1000) && nodeOpen(NODES[mapI])) { play("ok"); campBattle(mapI); return; }
+  if (modeT > 0.3 && c.take("a", 200) && nodeOpen(NODES[mapI])) { play("ok"); campBattle(mapI); return; }
   if (c.take("b", 200) || c.take("back", 200) || c.take("start", 200)) { play("move"); G.fade(toTitle, 5); }
   else if (modeT > 0.6) warm(NODES[mapI].theme, NODE_HOUR[mapI], mapKinds());
 }
@@ -2124,13 +2131,23 @@ const menu = new L2.Menu(G, {
   changed() { G.options(SAVE.opts); store.save(); }
 });
 G.menu = menu;
+// a field made up now can come out cut in two by water, pits and cliffs, and then nobody can finish anybody: one is looked for
+// where every tile the two sides may start on can be walked to from every other
+function whole(f) {
+  const seen = new Uint8Array(MW * MH), q = [], ends = x => x < 3 || x > MW - 4, ok = i => TERRAIN[f.t[i]].cost < 99;
+  for (let i = 0; i < MW * MH && !q.length; i++) if (ends(i % MW) && ok(i)) { seen[i] = 1; q.push(i); }
+  while (q.length) { const c = q.pop(); for (const [dx, dy] of DIRS) { const n = at(c % MW + dx, ((c / MW) | 0) + dy); if (n < 0 || seen[n] || !ok(n) || Math.abs(f.h[n] - f.h[c]) > 1) continue; seen[n] = 1; q.push(n); } }
+  for (let i = 0; i < MW * MH; i++) if (ends(i % MW) && ok(i) && !seen[i]) return false;
+  return true;
+}
+function seedFor(theme, s) { for (let k = 0; k < 200; k++) if (whole(makeField(theme, s + k))) return s + k; return s; }
 function skirmish(seed) {
   const s = seed || ((Math.random() * 1e6) | 0), r = U.rand(s), themes = Object.keys(THEMES), th = SAVE.opts.land === "any" ? themes[(r() * themes.length) | 0] : SAVE.opts.land;
-  const foes = []; for (let k = 0; k < SAVE.opts.nfoes; k++) foes.push(KINDS10[(r() * KINDS10.length) | 0]); menu.hide();
-  G.fade(begin({ mode: "skirmish", name: THEMES[th].name, theme: th, seed: s, heroes: HERO_IDS.map(id => ({ id, lvl: SAVE.opts.hlvl })), foes, foeLvl: Math.round(SAVE.opts.hlvl * 0.6), pads: [ctlPad()] }), 4);
+  const s1 = seedFor(th, s), foes = []; for (let k = 0; k < SAVE.opts.nfoes; k++) foes.push(KINDS10[(r() * KINDS10.length) | 0]); menu.hide();
+  G.fade(begin({ mode: "skirmish", name: THEMES[th].name, theme: th, seed: s1, heroes: HERO_IDS.map(id => ({ id, lvl: SAVE.opts.hlvl })), foes, foeLvl: Math.round(SAVE.opts.hlvl * 0.6), pads: [ctlPad()] }), 4);
 }
 function versus(demo) {
-  const s = (Math.random() * 1e6) | 0, themes = Object.keys(THEMES), th = themes[s % themes.length], two = G.pads().length > 1 ? G.pair() : [G.lead, null]; menu.hide();
+  const s0 = (Math.random() * 1e6) | 0, themes = Object.keys(THEMES), th = themes[s0 % themes.length], s = seedFor(th, s0), two = G.pads().length > 1 ? G.pair() : [G.lead, null]; menu.hide();
   G.fade(begin({ mode: demo ? "demo" : "versus", name: THEMES[th].name, theme: th, seed: s, heroes: ["kael", "lyra", "orin", "sefa", "vesk"].map(id => ({ id, lvl: 4 })),
     foes: ["brute", "wolf", "wolf", "archer", "archer", "shaman", "imp", "golem", "bomber"], foeLvl: 2, pads: two }), 4);
 }
@@ -2147,12 +2164,12 @@ const ofUse = i => ui === "target" ? AIMS.list.includes(i) : R.tiles.includes(i)
 const onPic = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * VW / r.width, (e.clientY - r.top) * VH / r.height]; };
 const inHand = () => mode === "battle" && BT && !menu.at && !DEMO && !BT.ai[BT.side] && !SEQ.length && BT.winner == null && sel;
 function point(i) {                                  // the cursor, wherever it was, is on tile i now
-  if (i < 0 || i === here()) return; if (ui === "act") ui = "move"; const was = here(); came = dist(xOf(was), yOf(was), xOf(i), yOf(i)) === 1 ? was : -1; other = 0; cur.x = xOf(i); cur.y = yOf(i);
+  if (i < 0) return; bar = 0; armed = false; if (i === here()) return; if (ui === "act") ui = "move"; const was = here(); came = dist(xOf(was), yOf(was), xOf(i), yOf(i)) === 1 ? was : -1; other = 0; cur.x = xOf(i); cur.y = yOf(i);
   if (ui === "target") { if (AIMS.list.includes(i)) aimAt(act, i, -1); else FO = null; markN++; tell(); } else look();
 }
-addEventListener("pointerdown", e => { skip = false; if (e.pointerType === "mouse") lastWas = mode === "battle" && BT ? here() : -1; if (e.pointerType !== "touch" || fin || !inHand()) return; const p = onPic(e); if (hudAt(p[0], p[1])) return; const i = tapTile(p[0], p[1], BT.units, ofUse); fin = { id: e.pointerId, x: e.clientX, y: e.clientY, i, was: here(), far: false, t0: performance.now(), at: performance.now() }; point(i); });
+addEventListener("pointerdown", e => { skip = false; const mouse = e.pointerType === "mouse"; lastWas = mouse && inHand() ? here() : -1; if (mouse || fin || !inHand()) return; const p = onPic(e); if (hudAt(p[0], p[1])) return; const i = tapTile(p[0], p[1], BT.units, ofUse); fin = { id: e.pointerId, x: e.clientX, y: e.clientY, i, was: here(), far: false, t0: performance.now(), at: performance.now() }; point(i); });
 addEventListener("pointermove", e => {
-  if (e.pointerType === "mouse") { if (inHand() && (e.movementX || e.movementY)) { const p = onPic(e); if (!hudAt(p[0], p[1])) point(tapTile(p[0], p[1], BT.units, ofUse)); } return; }
+  if (e.pointerType === "mouse") { if (inHand() && ui !== "act" && (e.movementX || e.movementY)) { const p = onPic(e); if (!hudAt(p[0], p[1])) point(tapTile(p[0], p[1], BT.units, ofUse)); } return; }
   if (!fin || fin.id !== e.pointerId || !inHand()) return; if (Math.hypot(e.clientX - fin.x, e.clientY - fin.y) >= 16) fin.far = true;
   const p = onPic(e), i = tapTile(p[0], p[1], BT.units, ofUse); if (i !== fin.i) { fin.i = i; fin.at = performance.now(); point(i); } });
 for (const k of ["pointerup", "pointercancel"]) addEventListener(k, e => {
@@ -2170,7 +2187,7 @@ function tapAt(x, y) {
   if (mode === "result") { G.press("a"); return true; }
   if (mode !== "battle" || !BT || BT.winner != null) return false;
   const h = hudAt(x, y); if (h === "menu") { pause(); return true; }
-  if (BT.ai[BT.side]) { rush = 0.3; return true; } if (SEQ.length) { tapQ = [x, y]; return true; }
+  if (BT.ai[BT.side]) { rush = 0.3; return true; } if (deaf > 0) return true; if (SEQ.length) { tapQ = [x, y]; return true; }
   if (h === "end") { if (readyOnes().length && !(bar === 1 && armed)) { bar = 1; armed = true; play("ok"); } else { bar = 0; endNow(); } return true; }
   if (h === "back") { press("back"); return true; } if (!sel) return true;
   if (h && h.startsWith("act")) { const k = +h[3]; if (ui === "act" && ai === k) press("a"); else if (ui === "target" && ai === k) { if (FO) press("a"); } else { ui = "act"; ai = k; row(); if (acts[k].k === "stay") press("a"); } return true; }
@@ -2183,8 +2200,8 @@ function tapAt(x, y) {
 // for the checks: the battle played ahead in steps, as fast as it goes (no holds)
 function sim(secs) { const n = Math.round(secs / (1 / 60)); for (let i = 0; i < n && mode === "battle"; i++) { G.stopT = 0; update(1 / 60); G.steps++; } return mode; }
 if (G.test) window.RT = { get mode() { return mode; }, get BT() { return BT; }, get ui() { return ui; }, get sel() { return sel; }, get cur() { return cur; }, get SEQ() { return SEQ; }, get FO() { return FO; }, get acts() { return acts; }, get ai() { return ai; }, get bar() { return bar; }, get R() { return R; }, KQ, UN, FXP, TOLD, AIMS, NODES, HEROES, FOES, SKILLS, THEMES, KINDS10, SAVE, store, menu, G,
-  makeField, startBattle: o => { menu.hide(); startBattle(o); return BT; }, prepare, reach, damage, push, useSkill, attack, aiPlan, endSide, sim, update, draw, hud, finishBattle, openMap, heroUnit, foeUnit, unitAt, skillTiles, fireTick, ignite, campBattle, newCamp, press, hold, toTitle,
-  riskAt, foresee, standFor, castable, tileOf, pace, vis, pick, tapTile, hudAt, tileX, topY, groundY, rowAt, bakeField, bakeTile, startSide, ctlOf, kindsOf, get FC() { return FC; },
+  makeField, whole, seedFor, startBattle: o => { menu.hide(); startBattle(o); return BT; }, prepare, reach, damage, push, useSkill, attack, aiPlan, endSide, sim, update, draw, hud, finishBattle, openMap, heroUnit, foeUnit, unitAt, skillTiles, fireTick, ignite, campBattle, newCamp, press, hold, toTitle,
+  riskAt, foresee, standFor, castable, tileOf, pace, vis, pick, tapTile, tapAt, resultInput, hudAt, tileX, topY, groundY, rowAt, bakeField, bakeTile, startSide, ctlOf, kindsOf, get FC() { return FC; },
   get mapI() { return mapI; }, set mapI(v) { mapI = v; } };
 G.start();
 })();

@@ -21,11 +21,14 @@ half the presses. A campaign you've begun goes on where it was.
   times as fast.
 - **Back takes a walk back**, one after another, until somebody strikes a blow.
 - **The TV's remote plays it**: the arrows, OK and Back do everything. On a phone, tap a foe twice, or slide onto them and lift.
-- **Weight.** Blows wind up, land and hold for a blink; whoever's hit slides, and each kind of foe falls in its own way.
+- **Weight.** Blows wind up, land and hold for a blink; whoever's hit slides, and the beaten topple, break up,
+  melt, burst or fade, by what they are.
 - **A new picture.** The field fills the screen: six lands in the light of their hour, trees and grass that move in the wind,
   fire that lights the ground round it, and every hero and foe drawn again, with twelve poses each.
 - **In pictures.** Whose turn, the round, the foes left and each figure's life are signs, not lines of writing. The campaign's
   map is a painted country, and a won battle shows your heroes and what they've learnt.
+- **No more stand-offs.** About one made-up field in fifty was cut in two by water and cliffs, so a skirmish on it couldn't be
+  finished. Now everyone can get to everyone.
 
 ## 1.1.138
 

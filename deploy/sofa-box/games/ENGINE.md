@@ -1186,9 +1186,9 @@ as it loads (about 0.1 s here; longer on a Pi 3, not yet timed on one, behind th
 Shadow Heist: about 0.45 ms of work a frame here; with `#slow=20` a heist holds the light look at 60 (5.6 ms a
 frame). Its light map is worked out a tile at a time when a lamp, a door or smoke changes it, and scaled up once
 then, so a frame only copies it (scaling it each frame cost more than the rest of the drawing).
-Rune Tactics: 0.37 ms a frame on the light look, 0.47 ms on rich; with `#slow=20` it holds the light look at 60, 0 of
-840 frames late (4.1 ms a frame, 8.1 at the 95th, 1.27 screens filled in 203 calls). Its field is painted once, a pixel at a
-time, behind the fade, and a tile again only when it burns or freezes, one a frame. A figure is drawn in shades of its
+Rune Tactics: 0.31 ms a frame on the light look, 0.47 ms on rich; with `#slow=20` it holds the light look at 60
+(4.1 ms a frame, 8.1 at the 95th, 1.42 screens filled in 165 calls). Its field is painted once, a pixel at a
+time, behind the fade, and a tile again only when it burns or freezes, twenty rows a frame. A figure is drawn in shades of its
 materials and coloured for the land it stands in, twelve poses each way, before the battle opens; what stands in front of it is
 copied over it from the painted field. What a blow would do is the rules themselves, played on a copy of the battle (`foresee`).
 Void Drifter: 0.1 to 0.5 ms a frame here; with `#slow=20` it holds the light look at 60 (4 ms a frame, 5.3 ms in
