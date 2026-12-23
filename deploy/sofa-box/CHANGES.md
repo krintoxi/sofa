@@ -9,6 +9,30 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.125
+
+**WYRD, made over: a fight that flows, and a screen you read at a glance.**
+
+- **The dodge always answers.** The space bar (B on a pad) breaks out of a swing at any moment of it; before, it was
+  ignored for most of one. With a direction it's a roll that way, right over and up into a run; standing still it's a
+  quick hop back from what's faced, eyes still on it, where it used to roll you forward into it.
+- **Blows follow on.** Three in a row: across, back the other way, and a heavy one down that breaks an ordinary foe's stride
+  (an axe comes down each time). A press a moment too soon is kept, not lost; a skill comes straight out of a swing once it has
+  landed; the delver steps in to reach, and can move while swinging.
+- **Hits have weight.** The blow and what it hits hang for a moment, the eye is knocked along with it, the blade leaves a
+  crescent of light, and what's struck gives. None of it changes what a blow is worth: the heavy one takes as much longer as
+  it hits harder.
+- **The HUD in pictures.** A round map, slim bars, your level in a ring that fills, and round buttons for the draught, the two
+  skills and the dodge, each with a picture, its key, and a dial while it's not ready. The purse and the pack show in town and
+  when they change. The screen's edges redden when you're hurt.
+- **The bag in pictures.** What was thirty boxes of words is a picture a piece, in its rarity's colour; the one you're on is
+  set out beside them, line by line, with what you wear. Skills are six rings; prices are a coin and a spool.
+- **One look.** Smooth lettering (Instrument Sans, Sofa's own), said rather than shouted, in the game and its menus, on a TV
+  and in the hand. In a menu the space bar says yes; it used to mean back.
+- For games made with Low3D: `lettering: { face, weight }` writes the HUD in a font the page has, still in one draw call, and
+  `UI` has round-cornered blocks, rings, dials, fades and glows. A `Slots` cell can show a picture (`icon`).
+
+
 ## 1.1.124
 
 **Weaving comes to WYRD, and WYRD can be left on.** A sixth skill, to 75 like the others, worked at the Loom in

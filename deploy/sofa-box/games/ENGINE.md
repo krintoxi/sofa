@@ -766,6 +766,14 @@ and `SofaPad.rumble(strong, weak, ms)`. These follow whichever controller was us
 `SofaPad.player(n)`'s (Several players, below). On a phone or a tablet the controller is drawn on the picture (Touch,
 below).
 
+**Smooth letters.** `L3.game({ lettering: { face: '"My Face", system-ui, sans-serif', weight: 700 } })` writes everything on
+the picture in that font instead of the 5×7 pixels: each letter is drawn once onto the UI's own sheet (512×256, twice as fine
+with WebGL), so it's still one draw call. `k` means the same (capitals 7 k high) and needn't be whole; small letters stay small;
+figures are all as wide as each other. Under 480 lines the pixels write instead: a small letter there
+is a smudge however it's drawn. The sheet is made again when the page's font has loaded. Shapes, with either lettering:
+`panel(x, y, w, h, r, col, a)` round corners, `ring`, `dial(x, y, r0, r1, from, to, col, a)` part of a ring (0 is straight up,
+clockwise: a cooldown, a level), `fade(x, y, w, h, col, a, way)` and `halo(x, y, r, col, a)`. WYRD's HUD uses them all.
+
 **What's written on the picture (`UI`, as `E.ui`).** A list of quads in the picture's own pixels, drawn after the
 game's `draw()` with one call (through the 2D context where there's no WebGL): `begin(w, h)`, then `rect`, `frame`,
 `line`, `disc`, `arrow`, `quad` and `text(s, x, y, k, colour, alpha, align, shade)` (the 5×7 pixel font Low2D
@@ -806,7 +814,8 @@ call for what's written on it, and a frame of either makes no garbage.
   colour, a mark) and its menu's `choose()` what choosing one does; `render()` after anything changes. WYRD's bag.
   `show()` may also give `pips`: small dots in the slot's lower left corner (the gems set in a thing), each a colour
   (0xrrggbb, or a CSS word or #hex; anything else is the slot's own colour) or `{col, hollow}` (hollow: a ring, an
-  empty setting). They're `<span class="pips">` with their place and size in their own style, in em so they go with
+  empty setting). `icon` (an `Emblem`) puts a picture in the slot instead of the words, which it keeps as its label.
+  Pips are `<span class="pips">` with their place and size in their own style, in em so they go with
   the slot's lettering, and the slot is `position: relative` for them: a page needs no CSS. A slot without pips is
   the markup it always was, byte for byte.
 - `Synth`: `play(name)` plays effects, `play(name, pan, gain)` from a place (left -1 to right 1, and how loud), and

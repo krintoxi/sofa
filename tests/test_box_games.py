@@ -2567,11 +2567,11 @@ ui.begin(640, 360); b.push({ title: "wide enough to read", text: "x" }); b.step(
         self.assertTrue(2 < out["seconds"] < 8, out["seconds"])
         self.assertEqual(out["after"], 0)
         self.assertTrue(out["busy"])
-        self.assertEqual(out["said"], ["0:MINING 75", "1:A MANTLE", "2:A WEAPON"])
+        self.assertEqual(out["said"], ["0:Mining 75", "1:A mantle", "2:A weapon"])
         self.assertEqual(out["seen"], [1, 2, 3])                            # one, then two, then all three stacked
         self.assertFalse(out["done"])
         self.assertGreater(out["wide"], 200)
-        self.assertEqual(out["upper"], "WIDE ENOUGH TO READ")
+        self.assertEqual(out["upper"], "wide enough to read")                # (kept as it was given: the pixel letters are capitals as they're drawn, smooth ones aren't)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_what_is_laid_on_the_ground(self):
@@ -3379,7 +3379,7 @@ out.slot = slot.includes('<svg class="emblem"') && slot.includes("#b06cff");
             page = f.read()
         self.assertIn("mark: g.mantle.m", page)                               # the mantle worn is built with its skill's emblem
         self.assertIn("emblem: EMBLEMS[k]", page)                             # …and the level-75 banner shows it
-        self.assertIn("${EMBLEMS[k].svg(sk.col)}<b>", page)                   # …and each line of the Skills screen
+        self.assertIn("${EMBLEMS[k].svg(sk.col)}</span><b>${L}</b>", page)                   # …and each line of the Skills screen
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_a_ball_is_round_and_faces_out(self):
