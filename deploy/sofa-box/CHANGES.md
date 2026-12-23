@@ -24,8 +24,11 @@ GitHub builds the card and makes the release by itself.
 - **Six kinds of tree and eight houses.** Firs in ragged skirts, scarred birches, rowans with lit berries, bent blackthorn,
   ironbark and the wound pale wyrdwood; cottages with tiled roofs and flower boxes, log houses under turf, reed roofs on stilts over
   the marsh, slate, charred board and iron, and the violet roofs of the Greywyrd. Windows are lit.
+- **Fixed: the powers fight back.** Since 1.1.82, a power struck between two of its moves stopped for good: it stood there until it was
+  beaten. It goes on fighting now, so the lairs are harder than they have been.
 - **Fixed.** A charge's red strip now follows the ground: a rise in the floor could hide part of it. And the Drowned Wyrm, beaten just as
-  it surfaced, comes up to fall instead of staying under the floor.
+  it surfaced, comes up to fall instead of staying under the floor. Changing the picture
+  between its light and full looks in a lair changes the bodies in it too.
 - A Pi, and anything as slow, keeps its own plain trees, houses, faces and bodies. It has the new Wyrm and Devourer.
 
 ## 1.1.132

@@ -1421,7 +1421,7 @@ function buildBody(m, st, poseName, scale, flut) {
     const sz = (WSIZE[w] || 1) * (st.bulk ? Math.max(1, st.bulk * 0.9) : 1);
     if (tool) { const g = model(w); sling((g.y0 + g.h / 2) * sz, !/^(sword|edge|vanguard|valor|mourning|greatsword|dagger)$/.test(w), sz); }
     else if (w === "bow") RIG.attach(m, 8, 0, -0.08, 0.02, 0, Math.PI / 2, 0, sz);
-    else if (w === "staff" || w === "wand" || w === "halberd") RIG.attach(m, 5, st.briar ? -0.12 : 0, -0.09 - sz * 0.42, 0.07, st.briar ? 0.9 : 0, 0, st.briar ? 0.2 : 0, sz);
+    else if (w === "staff" || w === "wand" || w === "halberd") RIG.attach(m, 5, real && st.briar ? -0.12 : 0, -0.09 - sz * 0.42, 0.07, real && st.briar ? 0.9 : 0, 0, real && st.briar ? 0.2 : 0, sz);
     else RIG.attach(m, 5, 0, -0.09, -0.1 * sz, 0, Math.PI / 2, 0, sz);
     emitModel(m, w, st.shine ? (c, g) => g ? st.shine : c : null);
   }
@@ -2075,7 +2075,7 @@ function spawnFoe(key, x, z, lvl, elite, boss) {
   const B = boss ? BOSSES[key] : null, def = B || FOES[key], k = elite ? 2.8 : 1, L = lvl;
   const f = { key, def, boss: !!boss, elite: !!elite, x, z, y: 0, yaw: R() * TAU, home: [x, z], lvl: L, hpMax: Math.round(def.hp * lvlHp(L) * k), dmg: def.dmg * lvlDmg(L) * (elite ? 1.35 : 1),
     spd: def.spd * (elite ? 1.08 : 1), size: (def.size || 1) * (elite ? 1.35 : 1), st: "idle", t: R() * 2, cd: 0, flash: 0, slow: 0, root: 0, stun: 0, kx: 0, kz: 0,
-    walkT: R() * 4, dieT: 0, r: 0.45 * (def.size || 1) * (elite ? 1.3 : 1), aim: 0, mv: 0, ph: 0, side: G.foes.length & 1 ? 1 : -1, poise: 0, poiseMax: 0, poiseT: 0, reel: 0, struck: 0, more: 0, phase: 0, step: 0, tele: null, fly: def.fly || 0, seen: false, adds: 0 };
+    walkT: R() * 4, dieT: 0, r: 0.45 * (def.size || 1) * (elite ? 1.3 : 1), aim: 0, mv: 0, ph: 0, side: G.foes.length & 1 ? 1 : -1, poise: 0, poiseMax: 0, poiseT: 0, reel: 0, struck: 0, more: 0, phase: 0, step: 0, lag: 0, tele: null, fly: def.fly || 0, seen: false, adds: 0 };
   f.hp = f.hpMax; f.poise = f.poiseMax = boss ? 24 : clamp(1.7 + def.hp / 22, 2.5, 5) * (elite ? 1.9 : 1);
   if (boss) f.r = 0.42 * def.size * (def.model ? 0.55 : 1);
   G.foes.push(f);
@@ -2218,7 +2218,7 @@ function hitFoe(f, mult, kx, kz, o) {
   num(f.x, f.y + 1.6 * f.size + (f.fly || 0), f.z, d, c ? PINK : BONE);
   H.focus = Math.min(100, H.focus + (c ? 7 : 5));
   const lch = stat("leech"); if (lch) H.hp = Math.min(S.hpMax, H.hp + d * lch / 100);
-  if (f.st === "idle" || f.st === "home") { f.st = "chase"; f.t = 0; }
+  if (!f.boss && (f.st === "idle" || f.st === "home")) { f.st = "chase"; f.t = 0; }   // (a power has its own round of moves: a blow doesn't put it off)
   // it lands: the blow and what it hits hang a moment, the eye is knocked along with it, and a heavy one breaks a stride
   const melee = H.act === "atk" || H.act === "finish" ? S.kind === "blade" || S.kind === "axe" : H.act !== null && H.act !== "roll" && H.act !== "walk", hang = !melee ? 0 : c || o && o.stagger ? 0.085 : 0.045;
   if (hang) { H.stop = Math.max(H.stop, hang); f.stop = hang; kick(f.x - H.x, f.z - H.z, c ? 0.16 : 0.08); }
@@ -2707,7 +2707,7 @@ function updateFoes(dt) {
   for (let i = 0; i < G.foes.length; i++) {
     const f = G.foes[i];
     f.flash = Math.max(0, f.flash - dt); if (f.jolt > 0) f.jolt -= dt;
-    if (f.stop > 0 && f.st !== "dead") { f.stop -= dt; continue; }
+    if (f.stop > 0 && f.st !== "dead") { f.stop -= dt; if (f.boss) f.lag += dt; continue; }   // (lag: how far a power's own clock is behind its warnings)
     f.walkT += dt;
     if (f.st === "dead") { f.dieT += dt; if (f.sink) f.sink = Math.max(0, f.sink - dt * 3); if (f.kx || f.kz) { const x = f.x + f.kx * dt * 6, z = f.z + f.kz * dt * 6; if (W.inside(x, z)) { f.x = x; f.z = z; f.y = W.h(x, z); } f.kx *= Math.max(0, 1 - dt * 6); f.kz *= Math.max(0, 1 - dt * 6); if (Math.abs(f.kx) + Math.abs(f.kz) < 0.05) f.kx = f.kz = 0; } continue; }   // (thrown as it falls)
     if (f.st === "sleep") { if (dist2(f.x, f.z, hx, hz) < 13 * 13 && !H.dead) wakeBoss(f); continue; }
@@ -2812,7 +2812,7 @@ function updateShots(dt, fd) {                       // (fd: a foe's own time, s
 
 // ---------------------------------------------------------------- the powers in the lairs: moves, warned on the ground first
 function wakeBoss(f) {
-  f.st = "idle"; f.t = 1.6; f.step = 0; G.boss = f; say(f.def.name, 3); sfx("roar"); G.shake = 0.4;
+  f.st = "idle"; f.t = 1.6; f.step = 0; f.lag = 0; G.boss = f; say(f.def.name, 3); sfx("roar"); G.shake = 0.4;
   music(true);
 }
 function tele(o) { const t = Object.assign({ t: 0, done: false }, o); G.tele.push(t); return t; }
@@ -2825,7 +2825,7 @@ function updateBoss(f, dt, dx, dz, d) {
     f.t -= dt;
     const want = Math.atan2(dx, dz); f.yaw += wrap(want - f.yaw) * Math.min(1, dt * 3);
     if (d > 4.5) { f.x += Math.sin(f.yaw) * f.spd * 0.7 * dt; f.z += Math.cos(f.yaw) * f.spd * 0.7 * dt; f.mv = 0.7; }
-    else if (f.cd <= 0) { f.cd = 1.4; f.anim = "swipe"; f.animT = 0; tele({ kind: "cone", x: f.x, z: f.z, ang: f.yaw, r: 3.4 * (B.model ? 1.2 : 1), arc: 1.8, dur: 0.55, dmg: f.dmg * 0.8, owner: f }); }
+    else if (f.cd <= 0) { f.cd = 1.4; f.lag = 0; f.anim = "swipe"; f.animT = 0; tele({ kind: "cone", x: f.x, z: f.z, ang: f.yaw, r: 3.4 * (B.model ? 1.2 : 1), arc: 1.8, dur: 0.55, dmg: f.dmg * 0.8, owner: f }); }
     if (f.t <= 0) { const mv = B.moves[f.step % B.moves.length]; f.step++; startMove(f, mv, fast); }
   } else if (f.st === "move") {
     f.t += dt;
@@ -2839,7 +2839,7 @@ function updateBoss(f, dt, dx, dz, d) {
 }
 function startMove(f, m, fast) {
   const B = f.def, hx = H.x, hz = H.z;
-  f.st = "move"; f.move = m; f.t = 0; f.hitH = 0; f.anim = m; f.animT = 0;
+  f.st = "move"; f.move = m; f.t = 0; f.lag = 0; f.hitH = 0; f.anim = m; f.animT = 0;
   switch (m) {
     case "slam": f.dur = 1.3 * fast; tele({ kind: "disc", x: f.x, z: f.z, r: 5.2, dur: 0.95 * fast, dmg: f.dmg * 1.4, owner: f, shake: 0.45 }); sfx("rumble"); break;
     case "sweep": f.dur = 0.9 * fast; tele({ kind: "ring", x: f.x, z: f.z, r: 2.2, r2: 6.5, dur: 0.6 * fast, dmg: f.dmg * 1.1, owner: f }); break;
@@ -2858,10 +2858,10 @@ function startMove(f, m, fast) {
     case "quake": f.dur = 2.2 * fast; for (let k = 0; k < 3; k++) tele({ kind: "wave", x: f.x, z: f.z, r: 1, grow: 11, dur: 0.5 + k * 0.55, life: 1.6, dmg: f.dmg * 0.9, owner: f }); G.shake = 0.5; sfx("rumble"); break;
     case "vents": f.dur = 1.6 * fast; { const a0 = R() * TAU; for (let k = 0; k < 4; k++) tele({ kind: "line", x: f.x, z: f.z, ang: a0 + k * PI / 2, len: 22, w: 2.2, dur: 1.0 * fast, dmg: f.dmg * 1.1, owner: f, fire: 1 }); } sfx("rumble"); break;
   }
-  f.blow = m === "charge" || m === "dive" ? f.wait : (DUE[m] || 0) * fast;   // (when what it warned of lands: what its body comes down on)
+  f.blow = m === "charge" || m === "dive" ? f.wait : (DUE[m] || 0) * (m === "quake" ? 1 : fast);   // (when what it warned of lands: what its body comes down on)
 }
 const DUE = { slam: 0.95, sweep: 0.6, cleave: 0.75, nova: 0.8, rain: 1.0, quake: 0.5, vents: 1.0 }, SWIPE = 0.55;
-const swiping = f => f.boss && f.st === "idle" && f.anim === "swipe" && f.cd > 1.4 - SWIPE - 0.4 ? 1.4 - f.cd : -1;   // (how long since it began one, or -1)
+const swiping = f => f.boss && f.st === "idle" && f.anim === "swipe" && f.cd > 1.4 - SWIPE - 0.4 ? 1.4 - f.cd + f.lag : -1;   // (how long since it began one, or -1)
 function endMove(f, fast) { f.st = "idle"; f.t = (1.0 + R() * 0.6) * fast; f.sink = 0; f.anim = null; }
 // the warnings on the ground, then what they do
 function updateTele(dt) {
@@ -3039,7 +3039,7 @@ const stLight = st => ({ sun: st.sun, sunCol: st.sunCol, amb: st.amb, ground: st
 const BLOOM = { hold: 0.9, from: 0.9, to: 0.985, pure: [0.3, 0.56], power: 0.85, size: 0.25, wide: 0.55 };   // (only what's a light of its own: a lamp, a lit line. What's lit is held under `hold`, so skin and leaves in the sun never glow)
 const TPL = new Map(), NOGPU = { upload: () => null, free() {} };
 const GIVES = { tuft: 0.45, bloom: 0.34, grass: 0.6, fern: 0.75, reeds: 1.7, bramble: 0.8 };   // what gives way to the wind, and the height at which it gives most (Mesh.sway)
-function tpl(key, fn) { let t = TPL.get(key); if (!t) { t = { m: new L3.Mesh(128), g: new L3.Mesh(32) }; fn(t.m, t.g); TPL.set(key, t); } return t; }
+function tpl(key, fn) { if (rich()) key += "+"; let t = TPL.get(key); if (!t) { t = { m: new L3.Mesh(128), g: new L3.Mesh(32) }; fn(t.m, t.g); TPL.set(key, t); } return t; }
 const regWorld = reg => ({ reg, st: { wall: REGIONS[reg].wall, ground: REGIONS[reg].ground, glow: [0xffd28a, 0x9fffc8, 0x6ae8ff, 0xffa04a, 0xff7a2a, 0xc07cff][reg] }, h: () => 0 });
 function stampThing(base, glow, t, x, y, z, yaw, s, shade) { base.stamp(t.m, x, y, z, yaw, s, s, shade); if (t.g.n) glow.stamp(t.g, x, y, z, yaw, s); }
 function stampNode(w, nd, base, glow) {
@@ -3296,7 +3296,7 @@ function poseOf(b, p, sway, must) {
 function freeBody(b) { if (b.g3 && b.g3 === E.g3) { for (const p in b.h) E.g3.free(b.h[p]); if (b.mh) E.g3.free(b.mh); if (b.pool) for (const h of b.pool) E.g3.free(h); } b.h = {}; b.spr = {}; b.skin = b.mh = b.pool = b.mv = null; }
 // a new frame: what was put by since the last is given back now, before anything is drawn (never what this frame drew)
 // a foe's body, made again if it was made for the other way of drawing (the picture was changed from 3D to 2D, or back)
-function bodyNow(f) { const b = f.bodyRef; if (b && !b.gone && b.g3 === E.g3 && b.mode === E.mode) { b.at = PLAYED; return b; } return (f.bodyRef = bodyFor(f, true)); }
+function bodyNow(f) { const b = f.bodyRef; if (b && !b.gone && b.g3 === E.g3 && b.mode === E.mode && (E.mode !== "gl" || (b.style ? !!b.style.fine : b.fine) === rich())) { b.at = PLAYED; return b; } return (f.bodyRef = bodyFor(f, true)); }
 // a body no one has been drawn with for KEPT seconds of play is let go: every pose of every foe met, kept for good, came
 // to tens of megabytes of the GPU's memory in an evening. Not the townsfolk, who are looked up by name while the open
 // world is; met again, a foe's body is made again a pose a step, as the first time
@@ -3382,10 +3382,10 @@ function powerShows(f, b) {
   if (f.st === "move") { const m = f.move, t = f.t, T = f.blow;
     if (m === "charge") return t < T ? on("back", "idle0", "wind", smooth(0, 0.7, t / T)) : beastStride(f, b, f.ph * 2, 0.08);
     if (m === "dive") return t < T ? on("dive", "idle0", "dive", smooth(0, 0.6, t)) : on("rise", "wind", "strike", smooth(0.1, 0.4, t - T), 0.05);
-    if (m === "sweep" && g.has("sweep0")) return t < T ? on("back", "idle0", "sweep0", smooth(0, 0.8, t / T)) : on("down", "sweep0", "sweep1", smooth(0, 0.26, t - T), 0.03);
+    if (m === "sweep" && g.has("sweep0")) return t + f.lag < T ? on("back", "idle0", "sweep0", smooth(0, 0.8, (t + f.lag) / T)) : on("down", "sweep0", "sweep1", smooth(0, 0.26, t + f.lag - T), 0.03);
     if (m === "spit" && g.has("spit")) return on("spit", "spit", "idle0", smooth(0.45, 0.95, t / f.dur), 0.07);
     if (m === "spores" || m === "summon") return on("open", g.has("open") ? "open" : "wind", "idle0", smooth(0.65, 1, t / f.dur), 0.16);
-    return blow(t, T, "wind", "strike"); }
+    return blow(t + f.lag, T, "wind", "strike"); }
   if (f.mv) return beastStride(f, b, f.ph * 1.6);
   return beastMoves(f, b, "idle", "idle0", "idle1", 0.5 - 0.5 * Math.cos(f.walkT * 2), 0.25);
 }
@@ -3488,7 +3488,7 @@ const MOVED = () => rich() ? 14 : 6;
 function strideOf(M_, ph) { const i = Math.floor(ph), j = (i % 4 + 4) % 4; return L3.Rig.mix(POSES[WALK[j]], POSES[WALK[(j + 1) % 4]], ph - i, M_.P); }
 // a power on two legs: the same, by its own moves (a slam and a quake from overhead, a cleave across, what it calls down)
 function powerPose(f, M_) {
-  const sw = swiping(f), m = f.st === "move" ? f.move : sw >= 0 ? "cleave" : "", t = sw >= 0 ? sw : f.t, T = sw >= 0 ? SWIPE : f.blow; if (!m) return null;
+  const sw = swiping(f), m = f.st === "move" ? f.move : sw >= 0 ? "cleave" : "", t = sw >= 0 ? sw : f.t + (m === "charge" ? 0 : f.lag), T = sw >= 0 ? SWIPE : f.blow; if (!m) return null;
   const over = m === "slam" || m === "quake", thrown = m === "rain" || m === "vents";
   if (over || thrown || m === "cleave") { const a = over ? FOECLIP.chop : thrown ? FOECLIP.cast : FOECLIP.swing, c = over ? FOECLIP.chopped : thrown ? FOECLIP.thrown : FOECLIP.swung;
     if (t < T) { M_.clip(a, POSES, t / T); return M_.to(M_.P, "back" + f.step, G.t, 0.16); }
@@ -3819,7 +3819,7 @@ function fxGround(m, x, z, r0, r1, rC, gC, bC, a, add, segs, a0, a1) {
 // a rise doesn't hide a warning
 function fxStrip(m, x, z, ang, w, l0, l1, rC, gC, bC, a, add) {
   const S_ = m.s, on = W.on || W.h, fx = Math.sin(ang), fz = Math.cos(ang), nl = Math.max(1, Math.ceil((l1 - l0) / 1.1)), nw = Math.max(1, Math.ceil(w / 1.1)), put = (l, sd) => { S_[0] = x + fx * l + fz * sd; S_[2] = z + fz * l - fx * sd; S_[1] = on(S_[0], S_[2]) + 0.09; m.v(rC, gC, bC, a, add); };
-  for (let i = 0; i < nl; i++) for (let j = 0; j < nw && m.n + 6 <= m.cap; j++) { const p = l0 + (l1 - l0) * i / nl, q = l0 + (l1 - l0) * (i + 1) / nl, u = w * (j / nw - 0.5), v = w * ((j + 1) / nw - 0.5); put(p, u); put(p, v); put(q, v); put(p, u); put(q, v); put(q, u); }
+  for (let i = 0; i < nl; i++) for (let j = 0; j < nw && m.n + 6 <= m.cap; j++) { const p = l0 + (l1 - l0) * i / nl, q = l0 + (l1 - l0) * (i + 1) / nl, u = w * (j / nw - 0.5), v = w * ((j + 1) / nw - 0.5); put(p, v); put(p, u); put(q, u); put(p, v); put(q, u); put(q, v); }
 }
 function fxQuad(m, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, rC, gC, bC, a, add) {
   if (m.n + 6 > m.cap) return; const S_ = m.s;

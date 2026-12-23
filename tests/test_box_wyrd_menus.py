@@ -189,7 +189,7 @@ class WyrdMenus(unittest.TestCase):
         # what's hit hangs on the blow a moment, and so does the delver
         self.p.value("WY.go(1); 1")
         self.until("WY.W.kind !== 'town' && WY.G.foes.length > 0")
-        hit = self.p.value("""(() => { const H = WY.H, f = WY.G.foes.find(f => f.st !== "dead" && !f.boss && !f.fly); f.hp = f.hpMax = 9999; H.x = f.x; H.z = f.z + 1.5; H.act = null; WY.startAttack();
+        hit = self.p.value("""(() => { const H = WY.H, f = WY.G.foes.find(f => f.st !== "dead" && !f.boss && !f.fly); WY.G.foes.length = 0; WY.G.foes.push(f); f.hp = f.hpMax = 9999; H.x = f.x; H.z = f.z + 1.5; H.act = null; WY.startAttack();
           let held = 0, both = 0; for (let i = 0; i < 40; i++) { WY.sim(1 / 60); if (H.stop > 0) held++; if (H.stop > 0 && f.stop > 0) both++; } return [f.hp < 9999, held, both]; })()""")
         self.assertTrue(hit[0])
         self.assertTrue(1 <= hit[2] and hit[1] <= 8, hit)
@@ -239,17 +239,35 @@ class WyrdMenus(unittest.TestCase):
         self.assertGreater(out[3], 2.4)                                      # (three blows' worth, less what a swing varies by)
 
     def test_a_powers_body_comes_down_when_its_warning_does(self):
-        """Every lair's power, on the fuller look, through a move it warns of: drawn back until it lands, then down; it falls when
+        """Every lair's power, on the fuller look, through a move it warns of: drawn back until it lands, then down (or off at a run, for the
+        Devourer, whose one blow is a charge); it falls when
         it's beaten; and no error in the graphics all the while."""
         self.open("tv")
         for fi in (2, 5, 8, 11, 14, 17):
             out = self.p.value("""(async () => { const W = WY, frame = () => new Promise(r => requestAnimationFrame(r)); W.go(%d); for (let i = 0; i < 600 && !(W.W.fi === %d && W.G && W.G.foes.some(f => f.boss)); i++) await frame();
               const b = W.G.foes.find(f => f.boss), H = W.H, says = () => b.shows ? b.shows.fam : b.moves ? b.moves.fam : null; H.x = b.x; H.z = b.z + 5; W.S.hpMax = H.hp = 1e7; H.inv = 1e9; let back = 0, late = 0, down = 0, seen = "", moves = new Set();
-              for (let i = 0; i < 1500 && !(back > 5 && down > 2); i++) { await frame(); H.hp = 1e7; if (b.st !== "move" || !(b.blow > 0.3) || b.move === "dive" || b.move === "charge") continue; moves.add(b.move); const s = String(says()); seen = s; if (b.t < b.blow - 0.05) { if (/^back/.test(s)) back++; } else if (b.t > b.blow + 0.05) { if (/^down/.test(s)) down++; else if (/^back/.test(s)) late++; } }
+              for (let i = 0; i < 1500 && !(back > 5 && down > 2); i++) { await frame(); H.hp = 1e7; if (b.st !== "move" || !(b.blow > 0.3) || b.move === "dive" || b.move === "charge" && !b.shows) continue; moves.add(b.move); const s = String(says()); seen = s; if (b.t < b.blow - 0.05) { if (/^back/.test(s)) back++; } else if (b.t > b.blow + 0.05) { if (/^down/.test(s) || b.move === "charge" && /^walk/.test(s)) down++; else if (/^back/.test(s)) late++; } }
               W.kill(b); for (let i = 0; i < 40; i++) await frame(); return { key: b.key, back, down, late, seen, dead: String(says()), moves: [...moves], gl: W.E.g3 ? W.E.g3.gl.getError() : -1 }; })()""" % (fi, fi))
             self.assertGreater(out["back"], 5, out)
             self.assertGreater(out["down"], 2, out)
             self.assertEqual([out["late"], out["dead"], out["gl"]], [0, "dead", 0], out)
+
+    def test_a_power_thats_hit_goes_on_fighting(self):
+        """A blow between a power's moves doesn't stop it: it starts move after move, struck all the while; its body keeps the
+        warning's time though blows hold it; and a body made for one look isn't kept for the other."""
+        self.open("tv")
+        for fi in (2, 5, 14):
+            out = self.p.value("""(async () => { const W = WY, frame = () => new Promise(r => requestAnimationFrame(r)); W.go(%d); for (let i = 0; i < 600 && !(W.W.fi === %d && W.G && W.G.foes.some(f => f.boss)); i++) await frame();
+              const b = W.G.foes.find(f => f.boss), H = W.H, begun = []; H.x = b.x; H.z = b.z + 3; W.S.hpMax = H.hp = 1e7; b.hp = b.hpMax = 1e8; W.sim(0.1); let was = b.step, hits = 0, off = 0;
+              for (let i = 0; i < 1500; i++) { H.hp = 1e7; if (i %% 24 === 0) { H.x = b.x; H.z = b.z + 2.6; H.act = null; const hp = b.hp; W.startAttack(); } const hp = b.hp; W.sim(1 / 60); if (b.hp < hp) hits++; if (b.step !== was) { was = b.step; begun.push(b.move); }
+                const te = b.st === "move" && b.move !== "charge" && b.move !== "dive" && b.blow > 0 && W.G.tele.find(t => t.owner === b && t.kind !== "wave" && !t.done); if (te) off = Math.max(off, Math.abs(te.t - (b.t + b.lag) - (te.dur - b.blow))); }
+              const heavy = b.bodyRef; await frame(); await frame(); const had = !!b.bodyRef, g = W.E.gov, at = g.rung, light = g.ladder.map(r => r.look || 0).lastIndexOf(0), full = g.ladder.map(r => r.look || 0).lastIndexOf(1), look = () => b.bodyRef.style ? !!b.bodyRef.style.fine : b.bodyRef.fine, looks = [];
+              g.lock = true; for (const k of [full, light, full]) { g.set(k); for (let i = 0; i < 6; i++) await frame(); looks.push(look()); }
+              return { key: b.key, st: b.st, hits, begun, off: +off.toFixed(3), had, looks }; })()""" % (fi, fi))
+            self.assertGreater(out["hits"], 15, out)
+            self.assertGreater(len(out["begun"]), 4, out)
+            self.assertLess(out["off"], 0.05, out)
+            self.assertEqual([out["had"], out["looks"]], [True, [True, False, True]], out)
 
     def test_a_charges_warning_lies_on_the_ground(self):
         """The strip a charge warns with follows the floor's rises and dips, all its length and width, in every lair that has one;
@@ -259,8 +277,10 @@ class WyrdMenus(unittest.TestCase):
             out = self.p.value("""(async () => { const W = WY, frame = () => new Promise(r => requestAnimationFrame(r)); W.go(%d); for (let i = 0; i < 600 && !(W.W.fi === %d && W.G && W.G.foes.some(f => f.boss)); i++) await frame();
               const b = W.G.foes.find(f => f.boss), on = W.W.on || W.W.h, at = [], m = { s: [0, 0, 0], n: 0, cap: 6000, v() { at.push([...m.s]); m.n++; } }; W.fxStrip(m, b.x, b.z, 0.7, 2.6, 0, 12, 255, 58, 74, 90, 0);
               const over = at.map(p => p[1] - on(p[0], p[2])), rise = at.map(p => p[1]), fx = Math.sin(0.7), fz = Math.cos(0.7), along = at.map(p => (p[0] - b.x) * fx + (p[2] - b.z) * fz), side = at.map(p => Math.abs((p[0] - b.x) * fz - (p[2] - b.z) * fx));
-              W.H.inv = 1e9; b.st = "move"; b.move = "dive"; b.sink = 0.9; W.kill(b); W.sim(1); return { n: m.n, least: Math.min(...over), most: Math.max(...over), from: Math.min(...along), to: Math.max(...along), side: Math.max(...side), sink: b.sink, st: b.st }; })()""" % (fi, fi))
+              let up = 0; for (let i = 0; i < at.length; i += 3) { const [p, q, r] = at.slice(i, i + 3); if ((q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]) > 0) up++; }
+              W.H.inv = 1e9; b.st = "move"; b.move = "dive"; b.sink = 0.9; W.kill(b); W.sim(1); return { n: m.n, up, least: Math.min(...over), most: Math.max(...over), from: Math.min(...along), to: Math.max(...along), side: Math.max(...side), sink: b.sink, st: b.st }; })()""" % (fi, fi))
             self.assertGreater(out["n"], 100, out)
+            self.assertEqual(out["up"] * 3, out["n"], out)     # every triangle faces up: one that doesn't isn't drawn
             self.assertAlmostEqual(out["least"], 0.09, 3, out)
             self.assertAlmostEqual(out["most"], 0.09, 3, out)
             self.assertEqual([round(out["from"], 3), round(out["to"], 3), round(out["side"], 3), out["sink"], out["st"]], [0, 12, 1.3, 0, "dead"], out)
