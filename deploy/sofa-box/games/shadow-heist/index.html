@@ -334,7 +334,7 @@ function drawPerson(g, kind, x, y, a, moving, t, cx, cy, flash) {
 
 // ---------------------------------------------------------------- the heist's state
 let dirtyLight = false;                            // (the light's worked out again once a frame at most)
-let L = null, PL = [], GU = [], SMOKE = [], RINGS = [], PROJ = [], FLY = [], POPS = [], parts = null, spotAt = -9, INV = null, camX = 0, camY = 0;
+let L = null, PL = [], GU = [], SMOKE = [], RINGS = [], PROJ = [], FLY = [], POPS = [], parts = null, spotAt = -9, asked = false, INV = null, camX = 0, camY = 0;
 const ALARM = { on: false, t: 0, quiet: 0, reinf: false };
 const STATS = { seen: false, alarm: false, t: 0, loot: 0 };
 function smokeAt(tx, ty) { for (const s of SMOKE) { const dx = (tx + 0.5) * TS - s.x, dy = (ty + 0.5) * TS - s.y; if (dx * dx + dy * dy < s.r * s.r) return true; } return false; }
@@ -490,6 +490,8 @@ function stepPlayer(p, dt) {
     if (sneak && m > 0 && m < 1) { mx /= m; my /= m; }     // (a gentle push sneaks, and at a sneak's full speed)
   }
   p.pace = sneak ? "sneak" : run ? "run" : "walk";
+  if (p.hold && !mx && !my) p.hold.free = true;        // (the thumb's still coming off the stick as the hold begins: that's no push away)
+  if (p.hold && (mx || my) && !p.hold.free && (p.hold.lag = (p.hold.lag || 0) + dt) < 0.35) { mx = 0; my = 0; }
   if (p.hold && (mx || my)) {                          // hands busy: it stays put, but pushing away lets go at once
     const dx = p.hold.x - p.x, dy = p.hold.y - p.y; if (mx * dx + my * dy < 0.3 * (Math.hypot(dx, dy) || 1) * Math.hypot(mx, my)) { letGo(p); held = false; p.useT = 0; } else { mx = 0; my = 0; }
   }
@@ -597,7 +599,7 @@ function catchThief(p, g) {
   const a = Math.atan2(p.y - g.y, p.x - g.x); g.x = p.x - Math.cos(a) * 7; g.y = p.y - Math.sin(a) * 7; g.a = a;   // (a hand on the shoulder)
   G.stop(110); G.shake(0.6); feel(p, 0.9, 0.7, 320); parts.emit(p.x, p.y - 6, 8, { c: [0, 3], v: 70, life: 0.35, drag: 2, bright: 1 });
   if (p.prize) { p.prize = false; L.prize.taken = false; L.prize.x = tileOf(p.x, p.y)[0]; L.prize.y = tileOf(p.x, p.y)[1]; }
-  if (PL.every(q => q.caught)) { mode = "caught"; modeT = 0; synth.stopSong(); G.gov.hold(800); }   // (the menu comes in a moment: update)
+  if (PL.every(q => q.caught)) { mode = "caught"; modeT = 0; synth.stopSong(); G.gov.hold(800); asked = false; }   // (the menu comes in a moment, once: update)
 }
 // cameras: a sweep, a red eye; one that watches a thief long enough raises the alarm. A jammer blinds them a while.
 function stepCam(c, dt) {
@@ -709,7 +711,7 @@ function update(dt) {
   if (mode === "caught") {
     parts.step(dt);
     if (DEMO && modeT > 2.5) { menu.hide(); demoNext(); return; }
-    if (!menu.at && (modeT > 0.9 || (modeT > 0.2 && PL.some(p => p.ctl && (p.ctl.take("a", 150) || p.ctl.take("start", 150)))))) menu.show("caught");
+    if (!asked && !menu.at && (modeT > 0.9 || (modeT > 0.2 && PL.some(p => p.ctl && (p.ctl.take("a", 150) || p.ctl.take("start", 150)))))) { asked = true; menu.show("caught"); }
     return;
   }
   if (mode !== "play" || !L) return;
