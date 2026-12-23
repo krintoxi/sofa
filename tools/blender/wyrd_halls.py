@@ -45,7 +45,7 @@ def chisel(m, pts, bevel, pick):
 
 def rock(seed):
     """A boulder a metre round and about a metre high, broken along flat faces, its corners worn; a smaller one against it"""
-    r = random.Random(seed); m = part(46)
+    r = random.Random(seed); m = part(24)
     pick = lambda n, c: 2 if n.y > 0.72 else 1 if (n.x * 0.7 + n.z * 0.4) > 0.25 else 0
     pts = []
     for k in range(9):                                                   # a foot broader than its shoulders, and a crown pushed to one side
@@ -54,7 +54,7 @@ def rock(seed):
     ox, oz = r.uniform(-0.2, 0.2), r.uniform(-0.2, 0.2)
     for k in range(5):
         a = 2 * math.pi * (k + r.uniform(-0.3, 0.3)) / 5; pts.append((ox + math.cos(a) * r.uniform(0.32, 0.52), r.uniform(0.84, 1.02), oz + math.sin(a) * r.uniform(0.32, 0.52)))
-    chisel(m, pts, 0.055, pick)
+    chisel(m, pts, 0.04, pick)
     a = r.uniform(0, 6.28); cx, cz = math.cos(a) * 0.95, math.sin(a) * 0.95; pts = []
     for k in range(6):
         b = 2 * math.pi * (k + r.uniform(-0.2, 0.2)) / 6; pts.append((cx + math.cos(b) * 0.34, 0, cz + math.sin(b) * 0.34)); pts.append((cx + math.cos(b + 0.4) * r.uniform(0.16, 0.27), r.uniform(0.26, 0.4), cz + math.sin(b + 0.4) * r.uniform(0.16, 0.27)))

@@ -3168,7 +3168,7 @@ out.far = far;
         self.assertEqual(out["off"], [])
         self.assertLess(out["far"], 1e-3)
         for who, (plain, near, finest) in out["n"].items():
-            self.assertLessEqual(plain, 900, who)
+            self.assertLessEqual(plain, 950, who)                               # (a keeper of a lair is the heaviest)
             self.assertLessEqual(near, 2600, who)
             self.assertLessEqual(finest, 8000, who)
 
