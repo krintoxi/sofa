@@ -3130,6 +3130,49 @@ const F = new L3.Model(B.flat), g = new L3.Mesh(4); g.at(2, 0, 0); F.into(g, { t
         self.assertEqual(out["flat"][1:], [[9, 8, 8], [0, 0, 127], 1, 1])
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_the_deep_looks_reliefs_and_lamps(self):
+        """What GL.deep draws with: a relief is the same every time, tiles without a seam, is as light as the next and leans
+        no way on the whole; of a room's lamps the eight that matter most are kept, whatever order they come in."""
+        out = self.node(r"""
+out.r = {}; for (const k of ["flags", "rock", "earth", "turf"]) { const n = 128, A = L3.Kit.relief(k, n), A2 = L3.Kit.relief(k, n), mean = c => { let s = 0; for (let i = c; i < A.length; i += 4) s += A[i]; return s / (n * n); };
+  const jump = d => { let s = 0; for (let j = 0; j < n; j++) s += Math.abs(A[(j * n + d) * 4 + 2] - A[(j * n + (d + 1) % n) * 4 + 2]); return s / n; }; let most = 0; for (let d = 0; d < n - 1; d++) most = Math.max(most, jump(d));
+  out.r[k] = { size: A.length, same: A.every((v, i) => v === A2[i]), mean: [0, 1, 2].map(mean), seam: jump(n - 1) <= most * 1.05 }; }
+const lamps = order => { const l = new L3.Lamps().from(0, 0, 0); for (const i of order) l.add(i, 0, 0, 5, 0xff8040, 1); return [l.n, Array.from(l.at).filter((v, i) => i % 4 === 0).sort((a, b) => a - b)]; };
+const up = Array.from({ length: 20 }, (_, i) => i + 1); out.near = lamps(up); out.far = lamps(up.slice().reverse());
+const z = new L3.Lamps().from(0, 0, 0); z.add(1, 2, 3, 2, 0xff0080, 0.5); z.add(0, 0, 0, 5, 0xffffff, 0); out.one = [z.n, Array.from(z.at.slice(0, 4)), Array.from(z.col.slice(0, 3)).map(v => +v.toFixed(3))];
+""")
+        for k, r in out["r"].items():
+            self.assertEqual([r["size"], r["same"], r["seam"]], [128 * 128 * 4, True, True], k)
+            self.assertLess(max(abs(v - 127.5) for v in r["mean"][:2]), 4, k)
+            self.assertLess(abs(r["mean"][2] - 153), 14, k)
+        self.assertEqual(out["near"], [8, [1, 2, 3, 4, 5, 6, 7, 8]])
+        self.assertEqual(out["far"], out["near"])
+        self.assertEqual(out["one"], [1, [1, 2, 3, 0.25], [0.5, 0, 0.251]])
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_wyrds_people_on_the_fuller_look(self):
+        """The bodies shaped in Blender (st.fine): every one of them, worn and at work, is the same count in every pose (so
+        it's built once and moved) and stands where it stands baked, within what the fuller look can carry; the plain
+        look's bodies don't change by a triangle."""
+        b = self.blocks("wyrd")
+        out = self.node(r"""
+const a = B.bodies.attrs, f = new Function("L3", B.models.text + B.poses.text + B.bodies.text +
+  "\nreturn { POSES, build: " + a.build + ", rig: " + a.rig + ", folk: FOLK, dress: DRESS, styles: typeof STYLES === 'undefined' ? {} : STYLES };"), G = f(L3), rig = G.rig;
+const all = Object.assign({}, G.folk, G.dress, G.styles); out.n = {}; out.off = []; let far = 0;
+for (const who of Object.keys(all)) { const n = []; for (const fine of [0, 1, 2]) { const st = Object.assign({}, all[who], { fine }), skin = rig.bind(m => G.build(m, st, "idle0", 1), 16384); n.push(skin.n / 3);
+    for (const p of ["idle0", "walk1", "swing1", "roll", "fall1"]) { const m = new L3.Mesh(16384); G.build(m, st, p, 1); if (m.n !== skin.n) { out.off.push([who, fine, p, m.n, skin.n]); continue; }
+      if (st.weapon === "bow") continue; rig.pose(G.POSES[p], 1, st.bulk); skin.pose(); for (let v = 0; v < m.n * 5; v += 5) for (let i = 0; i < 3; i++) far = Math.max(far, Math.abs(m.f[v + i] - skin.mesh.f[v + i])); } }
+  out.n[who] = n; }
+out.far = far;
+""", b)
+        self.assertEqual(out["off"], [])
+        self.assertLess(out["far"], 1e-3)
+        for who, (plain, near, finest) in out["n"].items():
+            self.assertLessEqual(plain, 900, who)
+            self.assertLessEqual(near, 2600, who)
+            self.assertLessEqual(finest, 8000, who)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_wyrds_creatures_from_blender(self):
         """The creatures made by tools/blender: every shape the game asks for, light enough for a Pi, standing where the game puts
         them, and each on the list that packs them."""

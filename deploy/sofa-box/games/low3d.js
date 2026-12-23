@@ -514,7 +514,7 @@ varying vec3 vLS; varying float vOff;
 float sunOn(vec2 uv) { vec4 c = texture2D(uShadeTex, uv); return step(vLS.z - uShadeK.z, dot(c.rg, vec2(1.0, 1.0 / 255.0))); }
 #endif
 #ifdef DEEP
-uniform sampler2D uTop; uniform sampler2D uSide; varying float vOwn;
+uniform sampler2D uTopTex; uniform sampler2D uSideTex; varying float vOwn;
 #endif
 void main() {
   vec3 c = vCol;
@@ -523,7 +523,7 @@ void main() {
   if (vN.w > 0.5) {
     vec3 w = abs(n); w = w * w * w * w; w /= w.x + w.y + w.z; vec3 q = vP * uDeep.x;
     float st = step(1.5, vN.w);
-    vec4 a = mix(texture2D(uTop, q.xz), texture2D(uSide, q.xz * 1.7 + 0.2), st), b = texture2D(uSide, q.xy), d = texture2D(uSide, q.zy), wide = texture2D(uTop, q.xz * 0.137 + 0.31);
+    vec4 a = mix(texture2D(uTopTex, q.xz), texture2D(uSideTex, q.xz * 1.7 + 0.2), st), b = texture2D(uSideTex, q.xy), d = texture2D(uSideTex, q.zy), wide = texture2D(uTopTex, q.xz * 0.137 + 0.31);
     vec4 m = a * w.y + b * w.z + d * w.x; vec2 ta = a.rg - 0.5, tb = b.rg - 0.5, td = d.rg - 0.5;
     float near = 1.0 - 0.75 * vFog.a;                 // (far off, the relief is let go: it would only shimmer)
     vec3 bump = vec3(ta.x, 0.0, ta.y) * w.y + vec3(tb.x, tb.y, 0.0) * w.z + vec3(0.0, td.y, td.x) * w.x, n2 = normalize(n - bump * uDeep.y * near * (1.0 - 0.45 * st));
@@ -861,7 +861,7 @@ GL.prototype = {
     if (u.uWind) gl.uniform3f(u.uWind, this.windT || 0, this.windy || 0, this.windG || 1.6);
     if (u.uLVP) { const S = this.sh; gl.uniformMatrix4fv(u.uLVP, false, S.lvp); gl.uniform4f(u.uShadeK, S.dark, 1 / S.size, S.bias, S.k); gl.uniform1i(u.uShadeTex, 2); }
     if (u.uLamps) { const d = this.dp, l = d.lamps; gl.uniform1f(u.uLamps, l ? l.n : 0); if (l && l.n) { gl.uniform4fv(u["uLampAt[0]"], l.at); gl.uniform3fv(u["uLampCol[0]"], l.col); }
-      if (u.uDeep) gl.uniform4fv(u.uDeep, d.k); if (u.uTop) { gl.uniform1i(u.uTop, 3); gl.uniform1i(u.uSide, 4); } }
+      if (u.uDeep) gl.uniform4fv(u.uDeep, d.k); if (u.uTopTex) gl.uniform1i(u.uTopTex, 3); if (u.uSideTex) gl.uniform1i(u.uSideTex, 4); }
     if (u.uFogCol) gl.uniform3fv(u.uFogCol, L.fogCol);
     if (u.uSun) gl.uniform3fv(u.uSun, L.sun);
     if (u.uSunCol) gl.uniform3fv(u.uSunCol, L.sunCol);
