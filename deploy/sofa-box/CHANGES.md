@@ -14,9 +14,11 @@ GitHub builds the card and makes the release by itself.
 **Micro Drifters: a drift you can hear, and light on the road.** The fourth game of the round.
 
 - **The drift talks back.** Each step of its charge has a note and a tap in the controller, and the bar shows where the
-  steps are. Let go a hair early and it still counts as the next one. The boost kicks, and the car leaves its shape behind.
+  steps are. Let go a hair early and it still counts as the next one. The boost kicks, and on boxes that
+  can the car leaves its shape behind.
 - **Weight.** A hard knock stops the world for a blink, a landing thumps and throws up a ring of dust, and the screen
-  shakes at last (it was asked to before, and never did; Options turns it off).
+  shakes at last (it was asked to before, and never did; Options turns it off). The stop and the shake are for one
+  player: a shared screen stays still.
 - **Back on the road sooner** after a fall, by about half a second, for everyone in the race.
 - **Your place jumps** when it changes, with an arrow for which way and a sound for one gained.
 - **Light on the road**, on boxes that can (the box picks by how fast it draws; a Pi 3 starts on the plain look). At night each

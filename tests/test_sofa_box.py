@@ -1783,6 +1783,11 @@ class BoxBrowser(unittest.TestCase):
                MD.G.trauma = 0; MD.bang(c, 150, c.x, c.y); out.shake = MD.G.trauma > 0; return JSON.stringify(out); })()"""))
         self.assertEqual((feel["lv"], feel["smoke"], feel["early"], feel["shake"]), (1, True, 0.8, True), feel)
         self.assertGreaterEqual(feel["taps"], 1, feel)
+        # side by side the order swaps every few steps: a place is told once it has held
+        told = json.loads(js("""(() => { const c = MD.cars.find(c => c.human), o = MD.cars.find(c => !c.human); MD.RACE.state = 'race'; MD.RACE.t = 9; for (const k of MD.cars) { k.finished = false; if (k !== c && k !== o) k.prog = -9999; }
+               const at = (d, n) => { for (let i = 0; i < n; i++) { c.prog = 500 + d; o.prog = 500; MD.places(); } return c.told; }; at(-1, 40); let says = 0, was = c.told; for (let k = 0; k < 40; k++) { at(k & 1 ? -1 : 1, 5); if (c.told !== was) says++; was = c.told; }
+               return JSON.stringify([says, at(-1, 40), at(1, 40), c.up]); })()"""))
+        self.assertEqual(told, [0, 2, 1, True])
         # a wall: driven straight at it, the car stays on its side
         wall = json.loads(js("""(() => { const c = MD.cars.find(c => c.human), R = MD.TR, i = R.at(10.5); c.ctl = { x: () => 0, held: b => b === 'a', take: () => false, rumble() {} };
                c.si = i; c.x = R.x[i]; c.y = R.y[i]; c.a = Math.atan2(R.ny[i], R.nx[i]); c.vx = R.nx[i] * 180; c.vy = R.ny[i] * 180; c.av = 0; MD.locate(c);
