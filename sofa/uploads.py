@@ -10,7 +10,7 @@ import shutil
 import threading
 import uuid
 
-from . import config, fileops, naming, store
+from . import config, fileops, naming, places, store
 
 STAGING = os.path.join(config.DATA_DIR, "cache", "uploads")
 CHUNK = 1024 * 1024
@@ -38,7 +38,9 @@ def check(name, size, adult):
     if len(_active) >= int(config.get("uploads_at_once") or 3):
         return "%d files are being sent already. Send this one when they're done." % len(_active)
     inbox = config.path("inbox")
-    os.makedirs(inbox, exist_ok=True)
+    if places.blocked(inbox):
+        return places.away_words() + " Send it when the drive is back."
+    places.make(inbox)
     os.makedirs(STAGING, exist_ok=True)
     free = min(shutil.disk_usage(inbox).free, shutil.disk_usage(STAGING).free)
     coming = sum(a["size"] - a["got"] for a in _active.values())
@@ -70,7 +72,7 @@ def receive(stream, name, size, adult, who):
                 with _lock:
                     _active[uid]["got"] = size - left
         folder = os.path.join(config.path("inbox"), "XXX") if adult else config.path("inbox")
-        os.makedirs(folder, exist_ok=True)
+        places.make(folder)                     # (raises when the library's drive has gone meanwhile)
         dest = os.path.join(folder, name)
         stem, ext = os.path.splitext(name)
         n = 2

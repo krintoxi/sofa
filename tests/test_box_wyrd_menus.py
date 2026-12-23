@@ -1,6 +1,9 @@
 """WYRD's menus and its long run, in a real browser: a mouse and a finger work them as a controller does, every word can
 be read from a sofa and in the hand, and what a long evening leaves behind is let go.
 
+1.1.127 adds the fight (foes that take turns, a dodge at the moment, a finishing blow) and the dock beside the play.
+1.1.125 adds the way it plays: real keys, and what they do at once, a moment too soon, and in a menu.
+
 1.1.124. Until then a mouse did nothing in the menus of a game played by pointing and clicking, a finger couldn't scroll
 a long shop, a chosen row in a colour of its own was written in that colour on the light, and a phone's rows were 22 px."""
 import functools
@@ -138,6 +141,132 @@ class WyrdMenus(unittest.TestCase):
             self.p.value("WY.menu.show('bag'); 1")
             off = self.p.value("(() => { const v = document.getElementById('view').getBoundingClientRect(); return [...document.querySelectorAll('#bag .slot, #bag .about')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.left < v.left + 4 || r.right > v.right - 4 || r.bottom > v.bottom); }).length; })()")
             self.assertEqual(off, 0, size)                                   # the whole bag is on the screen, clear of its edges
+
+    # a key pressed and let go in the page, and the game stepped on in the same breath: no timing to be unlucky with
+    KEYS = """window.K = (k, d) => window.dispatchEvent(new KeyboardEvent(d ? "keydown" : "keyup", { key: k, bubbles: true, cancelable: true }));
+      window.tap = k => { K(k, 1); K(k, 0); }; window.still = () => { const H = WY.H; H.x = 0; H.z = 9; H.act = null; H.want = ""; H.cdB = H.cdX = H.cdY = 0; H.focus = 100; H.comboT = 0; WY.sim(0.5); return H; }; 1"""
+
+    def test_every_smooth_letter_and_sign_is_on_the_sheet(self):
+        """the last signs (a dot between two names, the arrows) once fell off the foot of the sheet and weren't drawn"""
+        self.open("tv")
+        r = self.p.value("""(() => { const E = WY.E, out = [];
+          for (const face of [E.ui.look.face, "Courier New, monospace", "Arial Black, Verdana, sans-serif"]) { const ui = new window.Low3D.UI({ face, weight: 700 }), L = ui.letters(), line = L.line || 38, c = ui.sheet(), g = c.getContext("2d"), fine = c.width / ui.sw, bad = [];
+            for (const q of L.list) { const d = g.getImageData(q.u * fine, q.v * fine, q.w * fine, line * fine).data; let ink = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 60) ink++;
+              if (!ink || q.v + line > ui.sh || q.u + q.w > ui.sw || L.list.some(p => p !== q && p.u < q.u + q.w && q.u < p.u + p.w && p.v < q.v + line && q.v < p.v + line) || q.u < 256 && q.v < 128) bad.push(q.c); }
+            out.push({ face, n: L.list.length, bad }); }
+          return out; })()""")
+        self.assertEqual(3, len(r))
+        for f in r:
+            self.assertEqual(107, f["n"], f)
+            self.assertEqual([], f["bad"], f)
+
+    def test_the_space_bar_dodges_in_play_and_chooses_in_a_menu(self):
+        self.open("tv")
+        self.p.value(self.KEYS)
+        # standing: a hop back from what's faced, still facing it. Moving: a roll that way, and out of it at a run
+        back = self.p.value("(() => { const H = still(); H.yaw = Math.PI; const z = H.z; tap(' '); const a = H.act; WY.sim(0.6); return [a, H.z - z, H.yaw, H.act]; })()")
+        self.assertEqual((back[0], back[3]), ("roll", None))
+        self.assertGreater(back[1], 1.5)
+        self.assertAlmostEqual(back[2], 3.14159, 3)
+        roll = self.p.value("(() => { const H = still(), x = H.x; K('d', 1); WY.sim(0.2); tap(' '); WY.sim(0.45); const a = H.x; WY.sim(0.1); const b = H.x; K('d', 0); return [a - x, b - a]; })()")
+        self.assertGreater(roll[0], 4)
+        self.assertGreater(roll[1], 0.4)
+        # out of a swing at any moment of it, and kept if it comes a moment too soon
+        self.assertEqual(self.p.value("(() => { const H = still(); WY.startAttack(); WY.sim(H.dur * 0.6); const a = H.act; tap(' '); return [a, H.act]; })()"), ["atk", "roll"])
+        self.assertEqual(self.p.value("(() => { const H = still(); H.cdB = 0.2; tap(' '); const a = H.act; WY.sim(0.25); return [a, H.act]; })()"), [None, "roll"])
+        # in a menu it says yes; it said back, and threw a player out of what they were choosing
+        self.assertEqual(self.p.value("(() => { WY.menu.show('pause'); WY.menu.focus(2); tap(' '); return WY.menu.at; })()"), "skills")
+
+    def test_blows_follow_on_and_land(self):
+        self.open("tv")
+        self.p.value(self.KEYS)
+        # three presses, each a little early: one way, back the other, and the heavy one
+        self.assertEqual(self.p.value("""(() => { const H = still(), seen = []; let last = -1; for (let i = 0; i < 80; i++) { if (i === 0) WY.startAttack(); else if (H.act === "atk" && H.combo < 2 && !H.want && H.dur - H.at < 0.1) tap("j");
+          WY.sim(1 / 60); const k = H.act === "atk" ? H.combo : -1; if (k !== last) { last = k; if (k >= 0) seen.push(k); } } return seen; })()"""), [0, 1, 2])
+        # a skill asked for mid-swing comes as soon as the blow has landed; the feet aren't rooted
+        self.assertEqual(self.p.value("(() => { const H = still(); WY.startAttack(); WY.sim(0.1); tap('k'); for (let i = 0; i < 40 && H.act !== 'Whirl'; i++) WY.sim(1 / 60); return H.act; })()"), "Whirl")
+        self.assertGreater(self.p.value("(() => { const H = still(), x = H.x; K('d', 1); WY.startAttack(); WY.sim(0.3); K('d', 0); return H.x - x; })()"), 0.4)
+        # what's hit hangs on the blow a moment, and so does the delver
+        self.p.value("WY.go(1); 1")
+        self.until("WY.W.kind !== 'town' && WY.G.foes.length > 0")
+        hit = self.p.value("""(() => { const H = WY.H, f = WY.G.foes.find(f => f.st !== "dead" && !f.boss && !f.fly); f.hp = f.hpMax = 9999; H.x = f.x; H.z = f.z + 1.5; H.act = null; WY.startAttack();
+          let held = 0, both = 0; for (let i = 0; i < 40; i++) { WY.sim(1 / 60); if (H.stop > 0) held++; if (H.stop > 0 && f.stop > 0) both++; } return [f.hp < 9999, held, both]; })()""")
+        self.assertTrue(hit[0])
+        self.assertTrue(1 <= hit[2] and hit[1] <= 8, hit)
+
+    # a fight set out by hand: `n` foes that strike, `r` paces off all round, the rest of the floor's gone
+    FIGHT = """window.fight = (n, r) => { const W = window.WY, H = W.H, G = W.G, fs = G.foes.filter(f => !f.boss && !f.elite && f.def.act === "melee").slice(0, n); G.foes.length = 0; G.slow = 0; H.act = null; H.hp = W.S.hpMax; H.cdB = H.inv = H.edge = H.fresh = 0; H.want = "";
+      fs.forEach((f, i) => { const a = i / n * 6.283; f.x = H.x + Math.sin(a) * r; f.z = H.z + Math.cos(a) * r; f.st = "chase"; f.cd = 0; f.hp = f.hpMax = 9999; f.poise = f.poiseMax = 99; f.reel = f.stun = f.more = 0; f.home = [f.x, f.z]; G.foes.push(f); }); return fs.length; }; 1"""
+
+    def floor(self, n):
+        self.p.value("WY.go(%d); 1" % n)
+        self.until("WY.W.kind !== 'town' && WY.W.fi === %d && WY.G.foes.length > 5" % n)
+        self.p.value(self.FIGHT)
+
+    def test_foes_take_turns_and_a_blow_can_be_walked_out_of(self):
+        self.open("tv")
+        self.floor(7)
+        # six round the delver: never more than two strike at once, and every one of them has its turn
+        most, struck = self.p.value("""(() => { if (fight(6, 3) < 6) return [9, 0]; const G = WY.G, had = new Set(); let most = 0; for (let i = 0; i < 1200; i++) { WY.H.hp = WY.S.hpMax; WY.sim(1 / 60);
+          const now = G.foes.filter(f => f.st === "wind" || f.st === "strike"); most = Math.max(most, now.length); now.forEach(f => had.add(f)); } return [most, had.size]; })()""")
+        self.assertEqual(most, 2)
+        self.assertEqual(struck, 6)
+        # one alone: stood in, its blow lands; walked round behind it as it comes, it doesn't
+        blow = """(() => { fight(1, 2); const f = WY.G.foes[0], H = WY.H; for (let i = 0; i < 300 && !(f.st === "wind" && f.t < 0.12); i++) WY.sim(1 / 60); H.hp = WY.S.hpMax; H.inv = 0; if (%s) { H.x = f.x - Math.sin(f.yaw) * 1.6; H.z = f.z - Math.cos(f.yaw) * 1.6; }
+          for (let i = 0; i < 60 && f.st !== "chase"; i++) WY.sim(1 / 60); return H.hp < WY.S.hpMax; })()"""
+        self.assertEqual([self.p.value(blow % "false"), self.p.value(blow % "true")], [True, False])
+
+    def test_a_dodge_at_the_moment_and_what_comes_of_it(self):
+        self.open("tv")
+        self.floor(7)
+        # gone as the blow would have landed: a breath of slow time, a sure next blow; and a strike straight out of the dodge
+        slip = self.p.value("""(() => { fight(1, 2); const f = WY.G.foes[0], H = WY.H, G = WY.G; H.cdB = 0; for (let i = 0; i < 300 && !(f.st === "wind" && f.t < 0.03); i++) WY.sim(1 / 60); H.inv = 0; WY.dodge(); for (let i = 0; i < 16 && !(G.slow > 0); i++) WY.sim(1 / 60);
+          const slow = G.slow, sure = H.edge > 0, whole = H.hp === WY.S.hpMax; WY.sim(0.12); WY.press("a"); WY.sim(1 / 60); return [slow > 0, sure, whole, H.act, H.combo, H.sure]; })()""")
+        self.assertEqual(slip, [True, True, True, "atk", 3, True])
+        # too soon, it's only a dodge
+        self.assertFalse(self.p.value("(() => { fight(1, 6); WY.dodge(); WY.sim(0.5); return WY.G.slow > 0; })()"))
+
+    def test_one_that_has_had_enough_reels_and_can_be_finished(self):
+        self.open("tv")
+        self.floor(7)
+        out = self.p.value("""(() => { fight(3, 2); const f = WY.G.foes[0], H = WY.H; for (const g of WY.G.foes) g.cd = 99; f.poise = 0.1; H.yaw = Math.atan2(f.x - H.x, f.z - H.z); WY.startAttack(); for (let i = 0; i < 40 && !(f.reel > 0); i++) WY.sim(1 / 60); const reel = f.reel > 0, before = f.hp;
+          for (let i = 0; i < 60 && H.act; i++) WY.sim(1 / 60); WY.startAttack(); const act = H.act; WY.sim(0.5); return [reel, act, f.reel > 0, (before - f.hp) / WY.S.dmg]; })()""")
+        self.assertEqual(out[:3], [True, "finish", False])
+        self.assertGreater(out[3], 2.4)                                      # (three blows' worth, less what a swing varies by)
+
+    def test_the_dock_opens_beside_the_play(self):
+        self.open("tv")
+        self.p.value(BAG)
+        self.p.value(self.KEYS)
+        shown = "!document.getElementById('dock').classList.contains('hidden')"
+        on = "[...document.querySelectorAll('#dockgrid .slot')].findIndex(e => e.classList.contains('on'))"
+        self.p.value("still(); tap('i'); 1")
+        self.assertEqual([self.p.value(shown), self.p.value("WY.menu.at")], [True, None])
+        # the play goes on: the letters walk and strike, the arrows choose
+        self.assertGreater(self.p.value("(() => { const H = still(), x = H.x; K('d', 1); WY.sim(0.3); K('d', 0); return H.x - x; })()"), 0.8)
+        self.assertEqual(self.p.value("(() => { const H = still(), x = H.x; tap('ArrowRight'); tap('ArrowDown'); WY.sim(0.1); return [%s, H.x - x]; })()" % on), [7, 0])
+        self.assertEqual(self.p.value("(() => { const H = still(); tap('j'); return H.act; })()"), "atk")
+        # Enter wears what's chosen; Delete salvages, and a rare thing is asked about first
+        self.assertTrue(self.p.value("(() => { const it = WY.D.bag[7]; tap('Enter'); return WY.D.gear[it.k] === it; })()"))
+        self.assertEqual(self.p.value("(() => { const D = WY.D, r = D.bag.findIndex(i => i.r >= 2 && !i.m), n = D.bag.length; WY.DOCK.i = r; tap('Delete'); const asked = D.bag.length === n; tap('Delete'); return [asked, D.bag.length === n - 1]; })()"), [True, True])
+        # what's found shows while it's open; each page has something to read; Esc shuts it, and nothing else
+        self.assertTrue(self.p.value("(() => { const c = () => document.querySelectorAll('#dockgrid .slot:not(.empty)').length, n = c(); WY.D.bag.push(WY.makeItem('ring', 2, 20, 4)); WY.sim(0.6); return c() === n + 1; })()"))
+        for page in ("gear", "skills", "kin"):
+            self.assertTrue(self.p.value("(() => { WY.openDock('%s'); return document.getElementById('dockcard').textContent.length > 8; })()" % page), page)
+        self.assertEqual(self.p.value("(() => { tap('Escape'); return [%s, WY.menu.at]; })()" % shown), [False, None])
+        # a menu, or a fall, takes it away
+        self.assertFalse(self.p.value("(() => { WY.openDock('bag'); WY.menu.show('pause'); WY.sim(0.1); return %s; })()" % shown))
+
+    def test_the_dock_in_the_hand(self):
+        self.open("phone")
+        self.p.value(BAG)
+        self.until("document.getElementById('view').classList.contains('hand')", 10)
+        out = self.p.value("""(() => { WY.openDock("bag"); for (const a of document.getElementById("dock").getAnimations()) a.finish(); const d = document.getElementById("dock").getBoundingClientRect(), v = document.getElementById("view").getBoundingClientRect(); let low = 99, small = 99;
+          for (const e of document.querySelectorAll("#dock .slot, #dock .dt, #dock .do:not(.no)")) { const r = e.getBoundingClientRect(); low = Math.min(low, r.width, r.height); }
+          for (const e of document.querySelectorAll("#dockcard, #dockcard *")) small = Math.min(small, parseFloat(getComputedStyle(e).fontSize)); return [low, small, d.left >= v.left && d.right <= v.right && d.bottom <= v.bottom + 1, d.left, d.right, d.bottom, v.left, v.right, v.bottom]; })()""")   # (once it has slid in)
+        self.assertGreaterEqual(out[0], 44)
+        self.assertGreaterEqual(out[1], 11.9)
+        self.assertTrue(out[2], out)
 
     def test_left_alone_it_rests_and_any_button_wakes_it(self):
         self.open("tv")

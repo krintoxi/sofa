@@ -158,7 +158,12 @@ public final class HTTPSource: NSObject, PackedSource, URLSessionDataDelegate {
         if failure == nil { failure = e }
         task?.cancel()
         lock.broadcast()
+        letGo()
     }
+
+    /// The download is over, one way or the other. A session keeps its delegate (this) and its threads until it's told
+    /// to finish: without this each card written left one behind for as long as the app stayed open.
+    private func letGo() { session.finishTasksAndInvalidate() }    // with `lock` held; nothing starts a task after it
 
     // MARK: URLSessionDataDelegate
 
@@ -221,6 +226,7 @@ public final class HTTPSource: NSObject, PackedSource, URLSessionDataDelegate {
             } else {
                 done = true
                 lock.broadcast()
+                letGo()
             }
             return
         }

@@ -25,7 +25,7 @@ import threading
 import time
 from array import array
 
-from . import config, loops, machine, media, store
+from . import config, loops, machine, media, places, store
 
 INTRO_WINDOW = 600          # seconds at the start of an episode to look in
 CREDITS_WINDOW = 300        # seconds at the end
@@ -283,6 +283,8 @@ def _analyze(key, sig, eps):
         store.log("error", "Looking for intros: %s" % str(exc)[:150])
     finally:
         _state["working"] = None
+    if places.blocked(eps[0]["path"]):               # (the drive went while it listened: again when it's back)
+        return
     store.ex("INSERT OR REPLACE INTO marker_scans (season, signature, at) VALUES (?,?,?)", key, sig, int(time.time()))
 
 

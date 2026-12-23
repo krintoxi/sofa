@@ -28,7 +28,11 @@ public enum WriteError: Error, Equatable, CustomStringConvertible {
     public var description: String {
         switch self {
         case .cancelled:
+            #if os(macOS)
             return "Stopped. The card is blank now: write it again, or erase it in Disk Utility."
+            #else
+            return "Stopped. The card is blank now: write it again, or format it."
+            #endif
         case .cardTooBig(let card, let disk):
             return "What's being written needs \(ByteSize.text(card)) and the disk holds \(ByteSize.text(disk))."
         case .tooMuchData:

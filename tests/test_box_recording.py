@@ -427,7 +427,10 @@ class TheBoxPages(WithATunerAtHome, unittest.TestCase):
             if self.page.value(expression):
                 return
             time.sleep(0.15)
-        self.fail("never true: " + expression)
+        self.fail("never true: %s\nthe page: %s" % (expression, self.page.value(
+            "JSON.stringify({at: location.href, ready: document.readyState, box: !!window.SofaBox, "
+            "eras: [...document.querySelectorAll('.eras [data-era]')].map(b => b.dataset.era + ' ' + b.getAttribute('aria-selected')), "
+            "says: document.body ? document.body.innerText.slice(0, 300) : null})")))
 
     def press(self, key, wait=0.35):
         code = KEY.get(key) or ord(key.upper())
