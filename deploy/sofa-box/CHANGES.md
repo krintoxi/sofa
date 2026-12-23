@@ -14,11 +14,11 @@ GitHub builds the card and makes the release by itself.
 **Void Drifter: guns you can feel.** The first of the games to get its own round.
 
 - **It answers at once.** Every gun is ready when its own time is up, fired or not (after a pause the railgun's first shot
-  came up to 0.7 seconds late); a quick tap is a shot; shots go where you aim while the ship is still turning; a dash
+  came up to 0.7 seconds late), and swapping never fires them all at once; a quick tap is a shot; shots go where you aim while the ship is still turning; a dash
   pressed a little early goes the moment it can, and runs down to flying speed instead of stopping dead.
 - **Hits have weight.** Foes are thrown back, flash in their own shape and burst the way the shot went. The guns kick and
-  flash at the nose, a kill holds the world for a blink, a dash leaves a trail, the controller rumbles with the guns, the
-  bomb and the shield, and a boss goes up a piece at a time. The shake and the light of an explosion show at last: the
+  flash at the nose (the laser hums on as it did), a kill holds the world for a blink, a dash leaves a trail, the controller rumbles with
+  the railgun and the flak, the bomb and the shield, and a boss goes up a piece at a time. The shake and the light of an explosion show at last: the
   game asked for both and drew neither.
 - **The screen in pictures.** Your ship, its gun with a light for each level and the next one in the rack, ore, a bomb for
   each you carry, a light for each wave (a new one blinks, where words used to lie across the fight). Player 2 has their own. The map and the shop have pictures too, and a ring
