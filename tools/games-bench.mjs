@@ -168,7 +168,10 @@ function hook(BOXJSON, MODE) {
   if (C2 && B.mode === "time") {                        // (the counting itself makes a little garbage: only in the pass that times)
     // (what lands on the canvas: a picture of the whole map drawn at an offset fills one screen, not six. A transform
     // isn't taken into account.)
+    // (Low2D's smooth letters: its canvas is k times as sharp as the picture, and what's drawn is counted at that size; the
+    // world is then drawn on a canvas kept off screen, and counted there)
     const area = (ctx, x, y, w, h) => {
+      const k = ctx.ink && ctx.ink.k && ctx !== ctx.ink.low && ctx.canvas.isConnected ? ctx.ink.k : 1; x *= k; y *= k; w *= k; h *= k;
       const cv = ctx.canvas, cw = cv ? cv.width : 0, ch = cv ? cv.height : 0;
       const x0 = Math.max(0, Math.min(x, x + w)), x1 = Math.min(cw, Math.max(x, x + w)), y0 = Math.max(0, Math.min(y, y + h)), y1 = Math.min(ch, Math.max(y, y + h));
       const a = x1 > x0 && y1 > y0 ? (x1 - x0) * (y1 - y0) : 0;

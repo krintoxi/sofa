@@ -99,6 +99,7 @@ Governor.prototype.judge = function (now, iv) {
   this.p90 = p90; this.win = now; this.n = 0; this.late = 0; this.workSum = 0; this.rn = 0;
   if (this.lock) return;
   const busy = p90 > iv * 0.7;
+  if (lateK > 0.06 && !busy && this.ease && this.ease()) { this.calm = 0; this.hold(500); return; }   // (late, and not from the game's own work: the letters' sharpness goes before the look)
   if ((lateK > 0.06 || busy) && this.rung > 0) {
     this.fails[this.rung]++;
     if (this.fails[this.rung] >= 2 || this.quiet) this.top = Math.min(this.top, this.rung - 1);   // (not up there again)
@@ -129,12 +130,13 @@ function game(o) {
     force: (H.match(/tier=(light|full|rich)/) || [])[1] || null, forcePace: (H.match(/pace=(30|60)/) || [])[1] || null,
     ox: 0, oy: 0, trauma: 0, stopT: 0, fadeK: 0, fadeV: 0, fadeFn: null, zoom: 1, zoomTo: 1, zoomK: 4, tilt: 0, tiltV: 0, zx: W / 2, zy: HH / 2, off: null,
     opts: Object.assign({}, DEFAULTS), probe: null, bench: null, plan: null, gov: null, ladder: TIERS, tier: TIERS[3], rung: 3,
-    canvas: o.canvas, g: null, synth: new L3.Synth(), menu: null
+    canvas: o.canvas, g: null, synth: new L3.Synth(), menu: null,
+    ink: new Ink(), letters: (H.match(/letters=(smooth|pixel)/) || [])[1] || o.letters || null, most: 0   // (smooth letters: how sharp, asked for or not, the most pixels they may have)
   };
   const cv = o.canvas;
   cv.width = W; cv.height = HH;
   G.g = cv.getContext ? cv.getContext("2d", { alpha: false }) : null;
-  if (G.g) G.g.imageSmoothingEnabled = false;
+  if (G.g) { G.g.imageSmoothingEnabled = false; G.g.ink = G.ink; }
   // the TV: a whole-number scale when it fills enough of the screen (crisp, every pixel the same size); otherwise
   // (a 720p TV: 2.67) as big as fits, still drawn without smoothing
   // (the screen measured with the picture folded away first: a canvas still at its 480 pixels made a phone held upright
@@ -146,7 +148,26 @@ function game(o) {
     let s = Math.floor(fit); if (s < 1 || s * HH < sh * 0.8 && s * W < sw * 0.8) s = fit;
     const w = W * s / d, h = HH * s / d;
     Object.assign(cv.style, { width: w + "px", height: h + "px", left: Math.round((iw - w) / 2) + "px", top: Math.round((innerHeight - h) / 2) + "px" });
-    G.scale = s; if (G.menu) G.menu.dirty = true;
+    G.scale = s; G.resharp = true; if (G.menu) G.menu.dirty = true;
+  };
+  // the canvas's own size, for the letters: 480×270 with pixel letters, k times that with smooth ones. Set as a frame
+  // starts (it wipes the canvas) and only when it changes.
+  G.sharpen = () => {
+    G.resharp = false; if (!G.g) return;
+    const k = inkFor(G.scale || 1, W, HH, G.most), K = k || 1, w = Math.round(W * K), h = Math.round(HH * K), g = G.g;
+    if (k) { const n = G.scale / k / (devicePixelRatio || 1); Object.assign(cv.style, { width: w * n + "px", height: h * n + "px" }); }   // (whole pixels of the screen to each of the canvas's)
+    if (k === G.ink.k) return;
+    G.ink.size(k); G.ink.n = 0; cv.width = w; cv.height = h;
+    if (k && !G.off) { G.off = mk(W, HH); G.offG = ctx(G.off); }
+    if (G.offG) { G.offG.ink = G.ink; G.ink.low = G.offG; }
+    g.imageSmoothingEnabled = false; whole(g, K); if (G.menu) G.menu.dirty = true;
+  };
+  // how many pixels the letters may have: none on a Pi 3 or a small board (till one has been measured with them), nor
+  // where the browser draws everything itself; fewer for a box that starts light
+  G.lettering = () => {
+    const p = G.probe, small = p.family === "pi3" || p.software || p.family === "none" || (p.memory && p.memory <= 1 && /arm/.test(p.arch || ""));
+    const light = G.ladder[G.plan.rung].name === "light" || small;
+    G.most = G.letters === "pixel" || (small && G.letters !== "smooth") ? 0 : light ? 1.2e6 : 2.1e6; G.resharp = true;
   };
   // the box's tuning: what the browser is (Low3D's probe) and the processor test, once per box and browser for every game
   // on the engine (kept as "sofa:box"); each game keeps where its own governor settled
@@ -172,12 +193,14 @@ function game(o) {
     G.gov = new Governor(G.ladder, start, top, (r, why) => G.setTier(r, why));
     if (G.bench && G.bench.hz) G.gov.ref = 1000 / G.bench.hz;
     if (G.ladder.length === 1) G.gov.lock = true;
+    G.lettering(); G.gov.ease = () => { if (!G.ink.k) return false; G.most = G.most > 1.3e6 ? 0.6e6 : 0; G.resharp = true; return true; };
     G.setTier(start, null);
     G.gov.hold(1500);
   };
   G.rows = () => [["What it is", G.probe ? G.probe.name : "–"], ["Test", G.bench ? "script " + G.bench.cpu + " ms" : "–"],
     ["Chose", G.plan ? G.ladder[G.plan.rung].name + " at " + G.ladder[G.plan.rung].fps + ": " + G.plan.why : "–"],
     ["Now", G.tier.name + ", " + G.tier.fps + " a second wanted, " + (G.gov ? G.gov.fps : 0) + " drawn"],
+    ["Letters", G.ink.k ? "smooth, " + cv.width + " by " + cv.height : "pixels"],
     ["Changes", G.gov && G.gov.log.length ? G.gov.log.slice(-3).join(" · ") : "none yet"]];
   // #demo, for the games check: the game sets SofaStats.demo when it plays itself
   window.SofaStats = {
@@ -252,8 +275,16 @@ function game(o) {
     } else { G.ox = 0; G.oy = 0; }
     if (G.zoom !== G.zoomTo) { G.zoom += (G.zoomTo - G.zoom) * Math.min(1, dt * G.zoomK); if (Math.abs(G.zoom - G.zoomTo) < 0.002) G.zoom = G.zoomTo; }
     if (G.tilt || G.tiltV) { G.tiltV -= G.tilt * 90 * dt; G.tiltV *= Math.max(0, 1 - 9 * dt); G.tilt += G.tiltV * dt; if (Math.abs(G.tilt) < 0.0005 && Math.abs(G.tiltV) < 0.002) { G.tilt = 0; G.tiltV = 0; } }
+    if (G.g && G.resharp) G.sharpen();
     if (G.g) {
-      if (G.zoom !== 1 || G.tilt) {                  // the world into its own picture, then through the camera's turn and lean
+      const I = G.ink;
+      if (I.k) {                                     // smooth letters: the world on its own canvas, copied up, then what was written in it
+        const g = G.g, lean = G.zoom !== 1 || G.tilt;
+        o.draw(G.offG, G);
+        g.setTransform(I.k, 0, 0, I.k, 0, 0);
+        if (lean) { g.save(); g.fillStyle = "#000"; g.fillRect(0, 0, W, HH); g.translate(G.zx, G.zy); g.rotate(G.tilt); g.scale(G.zoom, G.zoom); g.translate(-G.zx, -G.zy); g.drawImage(G.off, 0, 0); g.imageSmoothingEnabled = true; I.flush(g); g.restore(); }
+        else { g.drawImage(G.off, 0, 0, cv.width / I.k, cv.height / I.k); I.flush(g); }
+      } else if (G.zoom !== 1 || G.tilt) {                  // the world into its own picture, then through the camera's turn and lean
         if (!G.off) { G.off = mk(W, HH); G.offG = ctx(G.off); }
         o.draw(G.offG, G);
         const g = G.g; g.save(); g.fillStyle = "#000"; g.fillRect(0, 0, W, HH);
@@ -289,7 +320,7 @@ function game(o) {
     return (o.id || "game") + " ran: 2D " + G.tier.name + " rung " + G.rung + " of " + (G.ladder.length - 1) + " " + W + "x" + HH + ", " +
       (R.secs ? Math.round(R.frames / R.secs) : 0) + " fps over " + Math.round(R.secs) + " s (wanted " + G.tier.fps + ", lowest second " + (R.low > 1e8 ? "-" : R.low) + "), " +
       R.late + " of " + R.frames + " frames late, worst " + Math.round(R.worst) + " ms, work " + G.gov.workMs.toFixed(1) + " ms (most " + R.work.toFixed(0) + ")" +
-      (G.gov.log.length ? "; " + G.gov.log.slice(-5).join(", ") : "") + "; " + ((G.probe && G.probe.renderer) || "no WebGL").slice(0, 60);
+      (G.gov.log.length ? "; " + G.gov.log.slice(-5).join(", ") : "") + "; " + ((G.probe && G.probe.renderer) || "no WebGL").slice(0, 60) + "; letters " + (G.ink.k ? cv.width + "x" + cv.height : "pixels");
   };
   G.tell = () => {
     if (!G.ready || !G.gov || G.demo || G.gov.ran.secs < 20 || !/^\/box\//.test(location.pathname)) return;
@@ -345,6 +376,19 @@ function game(o) {
     return G;
   };
   return G;
+}
+
+// where a pixel of the picture isn't a whole number of the canvas's (a 720p TV: 2.67), what's drawn straight onto it (a
+// bar, an icon, a panel) goes on whole ones, as the screen used to do it: no soft edge, no line between two that touch
+function whole(g, k) {
+  delete g.fillRect; delete g.drawImage; if (k === Math.round(k)) return;
+  const fill = g.fillRect, draw = g.drawImage, R = v => Math.round(v * k) / k;
+  g.fillRect = function (x, y, w, h) { const a = R(x), b = R(y); fill.call(g, a, b, R(x + w) - a, R(y + h) - b); };
+  g.drawImage = function (c, x, y, w, h, X, Y, W, H) {
+    if (arguments.length > 5) { const a = R(X), b = R(Y); draw.call(g, c, x, y, w, h, a, b, R(X + W) - a, R(Y + H) - b); return; }
+    if (w == null) { w = c.width; h = c.height; }
+    const a = R(x), b = R(y); draw.call(g, c, a, b, R(x + w) - a, R(y + h) - b);
+  };
 }
 
 // one player's controller and (for player 1 and "anyone", 0) the keys: what a game reads in its fixed steps.
@@ -758,14 +802,20 @@ Light.prototype = {
 
 // ---------------------------------------------------------------- the pixel font (5×7), the controller's buttons in it
 const GLYPHS = L3.GLYPHS, SPECIAL = L3.SPECIAL;   // (the letters are Low3D's: its own UI writes with them too)
+// signs the letters lack, each as wide as the blank or the "?" written for it before, so no line moves: · × $ in a
+// blank's three, – — ✓ → in a "?"'s five
+const OWN = { 0xb7: 129, 0xd7: 130, 0x24: 131, 0x2013: 132, 0x2014: 132, 0x2713: 133, 0x2192: 134 };
+const OWNROWS = { 129: [0, 0, 0, 4, 0, 0, 0], 130: [0, 0, 10, 4, 10, 0, 0], 131: [4, 14, 8, 14, 2, 14, 4], 132: [0, 0, 0, 31, 0, 0, 0], 133: [0, 1, 1, 2, 18, 12, 0], 134: [0, 4, 2, 31, 2, 4, 0] };
 function Font() {
-  this.GI = new Int16Array(256).fill(-1); this.rows = [];
-  for (const k in GLYPHS) { this.GI[k.charCodeAt(0)] = this.rows.length; this.rows.push(GLYPHS[k]); }
+  this.GI = new Int16Array(256).fill(-1); this.rows = []; this.codes = []; this.css = [];
+  for (const k in GLYPHS) { this.GI[k.charCodeAt(0)] = this.rows.length; this.rows.push(GLYPHS[k]); this.codes.push(k.charCodeAt(0)); }
+  for (const c in OWNROWS) { this.GI[c] = this.rows.length; this.rows.push(OWNROWS[c]); this.codes.push(+c); }
   const n = this.rows.length; this.GX = new Uint8Array(n); this.GW = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     let lo = 5, hi = -1;
     for (let y = 0; y < 7; y++) for (let b = 0; b < 5; b++) if ((this.rows[i][y] >> (4 - b)) & 1) { lo = Math.min(lo, b); hi = Math.max(hi, b); }
-    if (hi < 0) { this.GX[i] = 0; this.GW[i] = 3; } else { this.GX[i] = lo; this.GW[i] = hi - lo + 1; }
+    if (this.codes[i] > 128) { this.GX[i] = this.codes[i] < 132 ? 1 : 0; this.GW[i] = this.codes[i] < 132 ? 3 : 5; }
+    else if (hi < 0) { this.GX[i] = 0; this.GW[i] = 3; } else { this.GX[i] = lo; this.GW[i] = hi - lo + 1; }
   }
   this.atlas = []; this.names = {};
   for (const c of ["#ece8f4", "#8c879c", "#ffd27a", "#e8463c", "#7ad8f0", "#8ed66a", "#ff9a3c", "#08060e"]) this.colour(c);
@@ -776,11 +826,16 @@ Font.prototype = {
     if (this.names[css] != null) return this.names[css];
     const n = this.rows.length, a = mk(n * 6, 7), g = ctx(a);
     if (g) { g.fillStyle = css; for (let i = 0; i < n; i++) for (let y = 0; y < 7; y++) for (let b = 0; b < 5; b++) if ((this.rows[i][y] >> (4 - b)) & 1) g.fillRect(i * 6 + b, y, 1, 1); }
-    this.atlas.push(a); return (this.names[css] = this.atlas.length - 1);
+    this.atlas.push(a); this.css.push(css); return (this.names[css] = this.atlas.length - 1);
   },
-  code(s, i) { let c = s.charCodeAt(i); if (c > 255) c = SPECIAL[c] || 63; if (c >= 97 && c <= 122) c -= 32; return c; },
+  code(s, i) { let c = s.charCodeAt(i); if (OWN[c]) return OWN[c]; if (c > 255) c = SPECIAL[c] || 63; if (c >= 97 && c <= 122) c -= 32; return c; },
+  // (on the game's own picture the letters are smooth where there's room for them: see Ink. On any other canvas, pixels)
   text(g, s, x, y, col, sc) {
-    sc = sc || 1; const at = this.atlas[col || 0];
+    sc = sc || 1; const I = g.ink; if (I instanceof Ink && I.k) return g === I.low ? I.note(s, x, y, col || 0, sc) : I.write(g, s, x, y, col || 0, sc);
+    return this.pixels(g, s, x, y, col, sc);
+  },
+  pixels(g, s, x, y, col, sc) {
+    const at = this.atlas[col || 0];
     for (let i = 0; i < s.length; i++) {
       const c = this.code(s, i);
       if (c === 32) { x += 4 * sc; continue; }
@@ -806,6 +861,115 @@ Font.prototype = {
     if (line) out.push(line); return out;
   }
 };
+
+// Smooth letters. The world is drawn at 480×270 as ever; what's written goes on the game's canvas at k of its pixels to
+// one of the picture's, so a letter has k × k the detail. Each is drawn from strokes on the pixel font's own 5 × 7 grid,
+// inside the box its pixels fill, and every width is still the pixel font's: a line is as long as it was. A letter is
+// drawn once for each colour and size, onto a page, and copied after (the same number of copies as the pixel letters).
+// Points are the middles of the font's pixels: 0..4 across, 0..6 down. "@x y r" is a dot; "#…" a shape filled.
+const O_ = "M2 0C3.4 0 4 1.1 4 3C4 4.9 3.4 6 2 6C.6 6 0 4.9 0 3C0 1.1 .6 0 2 0Z";
+const SIX = "M3.3 0C1.4 .5 0 2.1 0 4C0 5.2 .8 6 2 6C3.2 6 4 5.2 4 4.2C4 3.1 3.2 2.5 2.1 2.5C1 2.5 .2 3.1 0 4";
+const NINE = "M.7 6C2.6 5.5 4 3.9 4 2C4 .8 3.2 0 2 0C.8 0 0 .8 0 1.8C0 2.9 .8 3.5 1.9 3.5C3 3.5 3.8 2.9 4 2";
+const STROKES = {
+  A: "M0 6L2 0L4 6M.75 4L3.25 4", B: "M0 0L2.2 0C3.3 0 3.8 .6 3.8 1.5C3.8 2.4 3.3 2.9 2.2 2.9L0 2.9M2.2 2.9C3.4 2.9 4 3.5 4 4.4C4 5.4 3.4 6 2.2 6L0 6Z",
+  C: "M4 1.4C3.6 .5 2.9 0 2.1 0C.7 0 0 1.2 0 3C0 4.8 .7 6 2.1 6C2.9 6 3.6 5.5 4 4.6", D: "M0 0L1.5 0C3.2 0 4 1.2 4 3C4 4.8 3.2 6 1.5 6L0 6Z",
+  E: "M4 0L0 0L0 6L4 6M0 3L3.2 3", F: "M4 0L0 0L0 6M0 3L3.2 3", G: "M3.9 1.3C3.5 .5 2.9 0 2.1 0C.7 0 0 1.2 0 3C0 4.8 .7 6 2.1 6C3.3 6 4 5.3 4 4.2L4 3.2L2.5 3.2",
+  H: "M0 0L0 6M4 0L4 6M0 3L4 3", I: "M1 0L3 0M2 0L2 6M1 6L3 6", J: "M2 0L4 0M3 0L3 4.4C3 5.5 2.4 6 1.6 6C.7 6 .1 5.5 0 4.6",
+  K: "M0 0L0 6M4 0L0 3.6M1.5 2.3L4 6", L: "M0 0L0 6L4 6", M: "M0 6L0 0L2 3.4L4 0L4 6", N: "M0 6L0 0L4 6L4 0", O: O_,
+  P: "M0 6L0 0L2.3 0C3.5 0 4 .7 4 1.6C4 2.6 3.5 3.2 2.3 3.2L0 3.2", Q: O_ + "M2.5 4.2L4 6", R: "M0 6L0 0L2.3 0C3.5 0 4 .7 4 1.6C4 2.6 3.5 3.2 2.3 3.2L0 3.2M2.1 3.2L4 6",
+  S: "M3.8 1C3.5 .3 2.9 0 2 0C.8 0 .1 .6 .1 1.5C.1 2.5 .9 2.8 2 3C3.2 3.2 4 3.5 4 4.5C4 5.4 3.2 6 2 6C1 6 .3 5.6 0 4.9", T: "M0 0L4 0M2 0L2 6",
+  U: "M0 0L0 3.9C0 5.3 .7 6 2 6C3.3 6 4 5.3 4 3.9L4 0", V: "M0 0L2 6L4 0", W: "M0 0L.9 6L2 2.2L3.1 6L4 0", X: "M0 0L4 6M4 0L0 6", Y: "M0 0L2 3L4 0M2 3L2 6", Z: "M0 0L4 0L0 6L4 6",
+  0: "M2 0C3.3 0 3.8 1.2 3.8 3C3.8 4.8 3.3 6 2 6C.7 6 .2 4.8 .2 3C.2 1.2 .7 0 2 0ZM1.5 3.8L2.5 2.2", 1: "M1 1L2 0L2 6M1 6L3 6",
+  2: "M0 1.5C.1 .5 .9 0 2 0C3.2 0 4 .6 4 1.6C4 2.6 3.2 3.3 2.2 4.1L0 6L4 6", 3: "M0 0L4 0L2 2.4C3.3 2.4 4 3.1 4 4.2C4 5.4 3.2 6 2 6C.9 6 .2 5.6 0 4.7",
+  4: "M3 6L3 0L0 4L4 4", 5: "M4 0L.3 0L.1 2.7C.7 2.2 1.3 2.1 2 2.1C3.3 2.1 4 2.9 4 4C4 5.3 3.2 6 1.9 6C.9 6 .2 5.6 0 4.8", 6: SIX, 7: "M0 0L4 0L1.6 6",
+  8: "M2 2.9C1 2.9 .3 2.4 .3 1.5C.3 .6 1 0 2 0C3 0 3.7 .6 3.7 1.5C3.7 2.4 3 2.9 2 2.9C.8 2.9 0 3.5 0 4.5C0 5.4 .8 6 2 6C3.2 6 4 5.4 4 4.5C4 3.5 3.2 2.9 2 2.9Z", 9: NINE,
+  ".": "@1.5 5.6 .8", ",": "@1.5 4.7 .75M2 4.9L1.2 6", ":": "@1.5 1.5 .8@1.5 4.5 .8", ";": "@1.5 1.5 .8@1.5 4.5 .75M2 4.7L1.2 6",
+  "!": "M2 0L2 3.9@2 5.9 .55", "?": "M0 1.5C.1 .5 .9 0 2 0C3.2 0 4 .6 4 1.5C4 2.6 2 2.8 2 4.1@2 5.9 .6", "-": "M1 3L3 3", "+": "M2 1L2 5M0 3L4 3",
+  "/": "M4 0L0 6", "(": "M3 0C1.7 1 1 2 1 3C1 4 1.7 5 3 6", ")": "M1 0C2.3 1 3 2 3 3C3 4 2.3 5 1 6", "'": "M2 0L1.3 1.9", '"': "M1 0L1 1M3 0L3 1",
+  "%": "M4 0L0 6@.6 .6 .95@3.4 5.4 .95", "=": "M0 2L4 2M0 4L4 4", "<": "M3 0L0 3L3 6", ">": "M1 0L4 3L1 6", _: "M0 6L4 6", "*": "M2 1L2 5M0 2L4 4M4 2L0 4",
+  "#": "M1 0L1 6M3 0L3 6M0 2L4 2M0 4L4 4", "&": "M4 6L.9 2.1C.2 1.2 .8 0 1.8 0C2.9 0 3.1 1.3 2.1 2L.9 2.9C-.1 3.8 0 6 1.7 6C2.9 6 3.7 5.1 4 3.8", "[": "M3 0L1 0L1 6L3 6", "]": "M1 0L3 0L3 6L1 6",
+  "\x10": "M0 1L4 5M4 1L0 5", "\x11": "M2 1C3.3 1 4 1.8 4 3C4 4.2 3.3 5 2 5C.7 5 0 4.2 0 3C0 1.8 .7 1 2 1Z", "\x12": "M0 1L4 1L4 5L0 5Z", "\x13": "M2 1L4 5L0 5Z",
+  "\x14": "#M3 0L0 3L3 6Z", "\x15": "#M1 0L4 3L1 6Z", "\x16": "#M2 5C.6 4 0 3 0 2.1C0 .9 1.5 .7 2 1.9C2.5 .7 4 .9 4 2.1C4 3 3.4 4 2 5Z",
+  "\x17": "#M2 0L2.6 1.9L4 2L3 3.3L3.5 5L2 4.1L.5 5L1 3.3L0 2L1.4 1.9Z", "\x18": "@2 3 .5", "\x19": "M2 5L2 0M.2 2L2 0L3.8 2", "\x1a": "M2 1L2 6M.2 4L2 6L3.8 4",
+  "\x1b": "#M1 1L3 1L3 5L1 5Z", "\x1c": "M1 1L3 1L3 5L1 5Z",
+  "\x81": "@2 3 .6", "\x82": "M1 2L3 4M3 2L1 4", "\x83": "M3 1.6C2.7 1.1 1.1 .8 1.1 2C1.1 3.2 3 2.8 3 4C3 5.2 1.3 4.9 1 4.4M2 0L2 6", "\x84": "M0 3L4 3", "\x85": "M0 3.6L1.5 5L4 1", "\x86": "M0 3L4 3M2.2 1L4 3L2.2 5"
+};
+const THICK = 1.1, PAGE = 512, LINES = 128;          // (a stroke's width, in the font's pixels; a page of letters, a side; lines a frame inside the world)
+function Ink() {
+  this.k = 0; this.low = null;                       // (k 0: pixel letters; low: the world's own context, whose lines are written after it's been copied up)
+  this.at = new Map(); this.pages = []; this.shelves = []; this.max = 3; this.used = 0; this.y = PAGE;
+  this.n = 0; this.S = new Array(LINES).fill(""); this.N = new Float64Array(LINES * 5);
+}
+Ink.prototype = {
+  size(k) { this.k = k; this.max = k > 2.7 ? 8 : 3; this.clear(); this.pages.length = 0; },
+  clear() { this.at.clear(); this.shelves.length = 0; this.used = 0; this.y = PAGE; },
+  // room for a letter w by h: along a shelf as high as it is, on a new shelf, on a new page; when they're all full, from the start
+  room(w, h) {
+    let f = this.shelves.find(q => q.h === h && q.x + w <= PAGE);
+    if (!f) {
+      if (this.y + h > PAGE) {
+        if (this.used === this.max) this.clear();
+        let p = this.pages[this.used]; if (!p) { const c = mk(PAGE, PAGE); p = { c, g: ctx(c) }; this.pages.push(p); } else if (p.g) p.g.clearRect(0, 0, PAGE, PAGE);
+        this.used++; this.y = 0;
+      }
+      f = { p: this.pages[this.used - 1], x: 0, y: this.y, h }; this.y += h; this.shelves.push(f);
+    }
+    const r = { c: f.p.c, g: f.p.g, x: f.x, y: f.y, w, h, m: 0 }; f.x += w; return r;
+  },
+  letter(i, col, sc) {
+    const key = i + 256 * (sc + 32 * col); let r = this.at.get(key); if (r) return r;
+    const u = this.k * sc, m = Math.ceil(u * 0.15) + 1, w = Math.ceil(font.GW[i] * u) + 2 * m, h = Math.ceil(7 * u) + 2 * m;
+    if (w > PAGE || h > PAGE) return null;
+    r = this.room(w, h); r.m = m; this.at.set(key, r);
+    const g = r.g; if (!g) return r;
+    g.save(); g.translate(r.x + m, r.y + m); g.scale(u, u); g.translate(0.5 - font.GX[i], 0.5);
+    g.strokeStyle = g.fillStyle = font.css[col]; g.lineCap = g.lineJoin = "round"; g.lineWidth = THICK;
+    strokes(g, STROKES[String.fromCharCode(font.codes[i])]); g.restore();
+    return r;
+  },
+  write(g, s, x, y, col, sc) {
+    const k = this.k, Y = Math.round(y * k);
+    for (let i = 0; i < s.length; i++) {
+      const c = font.code(s, i), n = c === 32 ? -1 : font.GI[c]; if (n < 0) { x += 4 * sc; continue; }
+      const r = this.letter(n, col, sc);
+      if (r) g.drawImage(r.c, r.x, r.y, r.w, r.h, (Math.round(x * k) - r.m) / k, (Y - r.m) / k, r.w / k, r.h / k);
+      else font.pixels(g, s[i], x, y, col, sc);
+      x += (font.GW[n] + 1) * sc;
+    }
+    return x;
+  },
+  // a line written inside the world: kept till the world is up (more in a frame than there's room for: pixels)
+  note(s, x, y, col, sc) {
+    const n = this.n * 5; if (this.n >= LINES) return font.pixels(this.low, s, x, y, col, sc);
+    this.S[this.n++] = s; this.N[n] = x; this.N[n + 1] = y; this.N[n + 2] = col; this.N[n + 3] = sc; this.N[n + 4] = this.low.globalAlpha;
+    for (let i = 0; i < s.length; i++) { const c = font.code(s, i), q = c === 32 ? -1 : font.GI[c]; x += (q < 0 ? 4 : font.GW[q] + 1) * sc; }
+    return x;
+  },
+  flush(g) {
+    if (!this.n) return;
+    const N = this.N; for (let i = 0; i < this.n; i++) { const n = i * 5; g.globalAlpha = N[n + 4]; this.write(g, this.S[i], N[n], N[n + 1], N[n + 2], N[n + 3]); }
+    g.globalAlpha = 1; this.n = 0;
+  }
+};
+// a letter's strokes, drawn with the context's pen
+function strokes(g, d) {
+  if (!d) return;
+  const full = d[0] === "#"; g.beginPath(); let any = false; const dots = [];
+  d.replace(/([MLCZ@])([^MLCZ@#]*)/g, (all, c, v) => {
+    const a = v.trim().split(/\s+/).map(Number);
+    if (c === "@") dots.push(a); else any = true;
+    if (c === "M") g.moveTo(a[0], a[1]); else if (c === "L") g.lineTo(a[0], a[1]); else if (c === "C") g.bezierCurveTo(a[0], a[1], a[2], a[3], a[4], a[5]); else if (c === "Z") g.closePath();
+  });
+  if (any) { if (full) { g.fill(); g.lineWidth = 0.9; } g.stroke(); }
+  for (const a of dots) { g.beginPath(); g.arc(a[0], a[1], a[2], 0, Math.PI * 2); g.fill(); }
+}
+// How many of the canvas's pixels one of the picture's gets, for letters (0: too few to be smooth, so pixels). S: the
+// screen's pixels to one of the picture's. A whole number of the screen's go to each of the canvas's, so the art is as
+// crisp as it was; most: the canvas's pixels at most.
+function inkFor(S, W, H, most) {
+  for (let n = 1; n < 9; n++) { const k = S / n; if (k < 1.9) return 0; if (W * H * k * k <= most) return k; }
+  return 0;
+}
 const font = new Font();
 // a line of text drawn once into its own small canvas, and copied after (the HUD's numbers: drawn again only when
 // they change)
@@ -813,11 +977,19 @@ function Label(w, h, sc) { this.sc = sc || 1; this.c = mk(w, h || 9 * this.sc); 
 Label.prototype = {
   set(s, col, shadow) {
     s = String(s); const key = s + "|" + col + "|" + shadow; if (key === this.s || !this.g) return; this.s = key;
-    this.g.clearRect(0, 0, this.c.width, this.c.height);
-    if (shadow === false) font.text(this.g, s, 0, 0, col || 0, this.sc); else font.shadow(this.g, s, 0, 0, col || 0, this.sc);
+    this.t = s; this.col = col || 0; this.flat = shadow === false; this.old = true;
     this.w = Math.min(this.c.width, font.width(s, this.sc) + this.sc);
   },
-  draw(g, x, y) { if (this.w) g.drawImage(this.c, 0, 0, this.w, this.h, Math.round(x), Math.round(y), this.w, this.h); }
+  draw(g, x, y) {
+    if (!this.w) return;
+    x = Math.round(x); y = Math.round(y);
+    if (g.ink instanceof Ink && g.ink.k && font.width(this.t, this.sc) + this.sc <= this.c.width) { if (this.flat) font.text(g, this.t, x, y, this.col, this.sc); else font.shadow(g, this.t, x, y, this.col, this.sc); return; }
+    if (this.old) {
+      this.old = false; this.g.clearRect(0, 0, this.c.width, this.c.height);
+      if (this.flat) font.text(this.g, this.t, 0, 0, this.col, this.sc); else font.shadow(this.g, this.t, 0, 0, this.col, this.sc);
+    }
+    g.drawImage(this.c, 0, 0, this.w, this.h, x, y, this.w, this.h);
+  }
 };
 // a button as the player knows it (A, or ✕ on a PlayStation controller; the key's name with a keyboard), in a badge
 function badge(g, G, b, x, y, col) {
@@ -900,7 +1072,6 @@ Menu.prototype = {
   // the panel: drawn into its own canvas when something on it changes, copied after
   render() {
     const g = this.g, G = this.G, S = this.o.screens[this.at]; if (!g) return;
-    g.clearRect(0, 0, G.w, G.h);
     const T = TOUCH(), touch = !!(T && T.on);
     let w = S.w || 236; const items = this.list, extra = S.lines ? S.lines.length * 10 + 6 : 0;
     const title = S.title || "", sub = S.sub || "", hint = typeof S.hint === "function" ? S.hint() : S.hint;
@@ -920,6 +1091,10 @@ Menu.prototype = {
     this.lh = lh; this.touch = touch; this.backAt = null;
     const x = (G.w - w) >> 1, y = S.y != null ? Math.max(4, Math.min(S.y, G.h - 4 - h)) : Math.max(4, (G.h - h) >> 1);
     this.box = { x, y, w, h };
+    // (its canvas: the panel's size, at the letters' sharpness)
+    const K = (G.ink && G.ink.k) || 1, X = Math.floor(x * K), Y = Math.floor(y * K), cx = Math.ceil((x + w) * K) - X, ch = Math.ceil((y + h) * K) - Y;
+    this.at0 = [X / K, Y / K, cx / K, ch / K]; this.c.width = cx; this.c.height = ch; g.imageSmoothingEnabled = false; g.ink = K > 1 ? G.ink : null;
+    g.setTransform(K, 0, 0, K, -X, -Y);
     g.fillStyle = "rgba(12,8,18,0.93)"; g.fillRect(x + 2, y, w - 4, h); g.fillRect(x, y + 2, w, h - 4); g.fillRect(x + 1, y + 1, w - 2, h - 2);
     g.fillStyle = "#3a2c44"; g.fillRect(x + 2, y, w - 4, 1); g.fillRect(x + 2, y + h - 1, w - 4, 1); g.fillRect(x, y + 2, 1, h - 4); g.fillRect(x + w - 1, y + 2, 1, h - 4);
     g.fillStyle = this.accent; g.fillRect(x + 2, y, 10, 1); g.fillRect(x, y + 2, 1, 8); g.fillRect(x + w - 12, y + h - 1, 10, 1); g.fillRect(x + w - 1, y + h - 10, 1, 8);
@@ -957,7 +1132,7 @@ Menu.prototype = {
     if (!this.at) return;
     const T = TOUCH();
     if (this.dirty || this.pad !== this.G.input.pad() || this.touch !== !!(T && T.on)) this.render();
-    g.drawImage(this.c, 0, 0);
+    const A = this.at0; g.drawImage(this.c, A[0], A[1], A[2], A[3]);
     // the marker: an ember that flickers beside the chosen item
     const it = this.list[this.i];
     if (it && !it.gap) { const f = !CALM && (this.G.frame >> 3) & 1, lh = this.lh || 12, two = this.cols > 1, ty = this.itemsY + (two ? this.i % this.rows : this.i) * lh + ((lh - 12) >> 1); g.fillStyle = f ? "#ffd27a" : "#ff9a3c"; g.fillRect(this.box.x + 9 + (two && this.i >= this.rows ? this.box.w / 2 : 0), ty + 2, 2, 3); }
@@ -1036,6 +1211,6 @@ function follow(cam, x, y, dt, o) {
 }
 
 window.Low2D = { game, plan, ladder, rungFor, LOOKS, TIERS, Governor, Control, TileMap, SOLID, ONEWAY, HURT, LEFT, RIGHT, UP, DOWN, art, flip, turn, silhouette, outline,
-  sheet, put, Layer, gradient, reflect, dots, Particles, Light, holeOf, glowOf, font, Font, Label, badge, Menu, optionItems, Store, follow, mk, ctx,
+  sheet, put, Layer, gradient, reflect, dots, Particles, Light, holeOf, glowOf, font, Font, Ink, inkFor, Label, badge, Menu, optionItems, Store, follow, mk, ctx,
   U, version: 1 };
 })();

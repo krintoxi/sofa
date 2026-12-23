@@ -991,6 +991,16 @@ all have the same menus, pause, options and saves, the same controller handling,
   number doesn't fill enough of the screen (a 720p TV: 2.67) it's as big as fits, still without smoothing. The
   screen is measured with the picture folded away (a canvas still 480 pixels wide made a phone held upright lay its
   page out wider than the phone, and the picture ran off its side).
+- **Smooth letters**, at the canvas's own sharpness. The world is drawn at 480×270 on a canvas of its own and copied up
+  once; the HUD, the touch controls, menus and the fade are drawn straight onto the game's canvas, which has `k` of its
+  pixels to one of the picture's (`G.ink.k`; 4 on a 1080p TV, 2 on a box that starts light). A game changes nothing: it still
+  draws in 480×270, and every line is as wide as it was in the pixel letters. A word written in `draw()` is kept and
+  written just after the world is copied up, through the camera's zoom and tilt, so it lies over everything `draw()`
+  drew: what has to dim or cover words belongs in `hud()`. A canvas of a game's own keeps the pixel letters, and
+  `reflect` works in `draw()` only. Pixel letters stay on a picture under about 900 of the screen's pixels wide, where the
+  browser draws everything itself, and on a Pi 3 or a board with 1 GB, where nobody has measured them yet: `#letters=smooth` (or
+  `game({letters: "smooth"})`) asks for them there, `#letters=pixel` for the others. When frames come late and the
+  game's own work isn't why, the letters lose sharpness before the look goes down a rung.
 - **A fixed-step loop**: the game's rules run 60 steps a second whatever is drawn. A frame that comes a whole
   number of steps after the last takes exactly that many (no judder at 60 or at 30). `G.stop(ms)` holds the world
   still for a moment (hit-stop) while the picture goes on; `G.shake(k)` shakes it (Options: off, gentle, full; off to
@@ -1077,7 +1087,8 @@ the game's, so the tests can play every stage in node with the game's own physic
 - `reflect(g, x, y, w, h, alpha, t)`: still water, mirroring what's over it in slices that sway.
 - `font` (5×7, with ✕ ○ □ △ ◀ ▶ ♥ ★ in it): `text`, `shadow`, `center`, `width`, `fit(s, sc, room)` (as `UI.fit`),
   `wrap`, `colour(css)`;
-  `Label(w)`: a line drawn once and copied after; `badge(g, G, b, x, y)`: a button in a little box.
+  `Label(w)`: a line kept, and drawn once and copied after where letters are pixels; `badge(g, G, b, x, y)`: a button in a little box.
+  A new sign needs its rows of pixels and its strokes (`STROKES`); a test holds the strokes inside the pixels' box.
 - `Menu(G, {top, screens, choose, changed})`: title, pause, options and the rest in one look, worked with the
   controller (◀ ▶ change an option), the keys, a mouse (over a row, a click), and taps on a touch screen, where its
   rows are 44 of the page's pixels high or as near as the picture has room for (a long list in two columns, where its
@@ -1087,7 +1098,7 @@ the game's, so the tests can play every stage in node with the game's own physic
 ### Checking a 2D game
 
 Every game on Low2D says how it ran, as the 3D games do: `cinder-knight ran: 2D light rung 2 of 4 480x270, 60 fps
-over 212 s (wanted 60, lowest second 57), 3 of 12720 frames late, worst 41 ms, work 4.2 ms (most 19); …`. On the box
+over 212 s (wanted 60, lowest second 57), 3 of 12720 frames late, worst 41 ms, work 4.2 ms (most 19); …; letters pixels`. On the box
 a page's console errors are what "Send a report" keeps of a page, and that line is the only measure there is of a
 real Pi: every five minutes of play and when the game is left, never off the box, never the demo. Gloamwell, which
 has an engine of its own, says the same (`gloamwell ran: FX 1 480x270, …`).

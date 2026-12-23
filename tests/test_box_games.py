@@ -2169,6 +2169,109 @@ out.font = [L2.font.width("A"), L2.font.code("✕", 0), L2.font.code("△", 0), 
         self.assertEqual(out["demo"], [False, None, 1])                       # #demo: nothing written, nothing read
         self.assertEqual(out["font"], [5, 16, 19, 3])
 
+    # canvases that write down what's drawn on them, by name: [canvas, call, ...]
+    INK = r"""
+const said = [], pen = name => { const o = { globalAlpha: 1, canvas: null }, st = []; let tx = 0;
+  const g = new Proxy(o, { get: (t, k) => k in t ? t[k] : k === "drawImage" ? (c, ...a) => { said.push([name, "copy", c.name, t.globalAlpha, a.length > 4 ? [a[4], a[5], a[6], a[7]] : a]); }
+    : k === "fillRect" ? (...a) => { said.push([name, "rect", t.fillStyle, t.globalAlpha, a]); } : k === "save" ? () => { said.push([name, "save"]); } : k === "restore" ? () => { said.push([name, "restore"]); }
+    : k === "createLinearGradient" || k === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => {}, set: (t, k, v) => { t[k] = v; return true; } }); return g; };
+let made = 0; const board = name => { const c = { name, width: 0, height: 0, style: {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1920, height: 1080 }) }; const g = pen(name); g.canvas = c; c.getContext = () => g; return c; };
+document.createElement = () => Object.assign(board("c" + (++made)));
+"""
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_smooth_letters_are_as_wide_as_the_pixel_ones(self):
+        """Every sign has strokes, inside the box its pixels fill; a line written smooth ends where it did in pixels."""
+        out = self.node(self.INK + r"""
+const F = new L2.Font(), I = new L2.Ink(); I.size(2);
+out.signs = F.rows.length; out.outside = []; out.bare = [];
+const path = []; const g = new Proxy({}, { get: (t, k) => k in t ? t[k] : (...a) => { path.push([k, a]); }, set: (t, k, v) => { t[k] = v; return true; } });
+I.room = () => ({ c: {}, g, x: 0, y: 0, w: 1, h: 1, m: 0 });
+for (let i = 0; i < F.rows.length; i++) {
+  path.length = 0; I.at.clear(); I.letter(i, 0, 1);
+  const pts = [], pen = g.lineWidth / 2; let last = null;
+  for (const [k, a] of path) {
+    if (k === "moveTo" || k === "lineTo") { pts.push([a[0], a[1], pen]); last = a; }
+    if (k === "bezierCurveTo") { for (let t = 0; t <= 1; t += 0.05) { const u = 1 - t, at = n => u * u * u * last[n] + 3 * u * u * t * a[n] + 3 * u * t * t * a[2 + n] + t * t * t * a[4 + n]; pts.push([at(0), at(1), pen]); } last = [a[4], a[5]]; }
+    if (k === "arc") pts.push([a[0], a[1], a[2]]);
+  }
+  if (!pts.length) out.bare.push(F.codes[i]);
+  const lo = F.GX[i] - 0.5, hi = lo + F.GW[i];
+  if (pts.some(([x, y, r]) => x - r < lo - 0.3 || x + r > hi + 0.3 || y - r < -0.8 || y + r > 6.8)) out.outside.push(String.fromCharCode(F.codes[i]) + F.codes[i]);
+}
+const lines = ["THE HEARTH THAT WARMED THE REACH", "SCORE 10,480  1:02.45", "A·B × C – D ✓ → $5 ★♥◀▶", "lower case, too", "", "é?"];
+const flat = L2.ctx(board("flat")), sharp = L2.ctx(board("sharp")), J = new L2.Ink(), low = L2.ctx(board("low")); J.size(8 / 3); sharp.ink = J; low.ink = J; J.low = low;
+out.ends = []; for (const l of lines) for (const z of [1, 2, 5]) { const a = L2.font.text(flat, l, 7, 3, 0, z), b = L2.font.text(sharp, l, 7, 3, 0, z), c = L2.font.text(low, l, 7, 3, 0, z); if (a !== b || a !== c) out.ends.push([l, z, a, b, c]); }
+out.widths = ["·", "×", "$", "–", "→", "✓", "?"].map(c => L2.font.width(c));
+""")
+        self.assertGreater(out["signs"], 75)
+        self.assertEqual((out["bare"], out["outside"], out["ends"]), ([], [], []))
+        self.assertEqual(out["widths"], [3, 3, 3, 5, 5, 5, 5])               # (as wide as the blank or the "?" they were)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_how_sharp_the_letters_are(self):
+        out = self.node(self.INK + r"""
+const k = (s, most) => Math.round(L2.inkFor(s, 480, 270, most) * 100) / 100, light = 1.2e6, full = 2.1e6;
+out.k = { tvLight: k(4, light), tv: k(4, full), hd: k(8 / 3, light), uhdLight: k(8, light), uhd: k(8, full), small: k(1.8, full), none: k(4, 0) };
+const run = async (hash, id) => { location.hash = hash; def("innerWidth", 1920); def("innerHeight", 1080); const cv = board(id), G = L2.game({ id, canvas: cv, update() {}, draw() {} }); G.start(); await wait(40); frames(3, 1000 / 60); return [cv, G]; };
+let [cv, G] = await run("", "a"); out.asIs = [cv.width, cv.height, G.ink.k];                    // (no graphics chip here: pixels)
+[cv, G] = await run("#letters=smooth", "b"); out.asked = [cv.width, cv.height, G.scale, cv.style.width];    // (asked for on such a box: a quarter of the TV's pixels)
+Object.assign(G.probe, { family: "desktop", software: false }); G.letters = null; G.governor(); frames(1, 1000 / 60); out.chip = [cv.width, cv.height, G.ladder[G.plan.rung].name];
+def("innerWidth", 1280); def("innerHeight", 720); G.fit(); out.before = [cv.width, cv.style.width]; frames(1, 1000 / 60); out.hd = [cv.width, cv.height, cv.style.width];
+def("innerWidth", 700); def("innerHeight", 400); G.fit(); frames(1, 1000 / 60); out.tiny = [cv.width, cv.height, G.ink.k];
+def("innerWidth", 1920); def("innerHeight", 1080); G.fit(); frames(1, 1000 / 60); out.back = cv.width;
+G.gov.lock = false; const gave = G.gov.ease(); frames(1, 1000 / 60); out.eased = [gave, cv.width]; G.gov.ease(); frames(1, 1000 / 60); out.eased.push(cv.width, G.gov.ease());   // (late frames: the letters give way before the look does)
+out.ran = G.ran().split("; ").pop(); out.rows = G.rows().some(r => r[0] === "Letters");
+// the pages of letters: never more than their share, whatever is written
+const I = new L2.Ink(); I.size(4); const g = L2.ctx(board("many")); for (let i = 0; i < 400; i++) I.write(g, "MANY COLOURS", 0, 0, L2.font.colour("#" + (0x100000 + i * 37).toString(16)), 1 + i % 5); out.pages = [I.pages.length <= I.max, I.at.size > 0];
+""")
+        self.assertEqual(out["k"], {"tvLight": 2, "tv": 4, "hd": 2.67, "uhdLight": 2.67, "uhd": 4, "small": 0, "none": 0})
+        self.assertEqual(out["asIs"], [480, 270, 0])
+        self.assertEqual(out["asked"], [960, 540, 4, "1920px"])
+        self.assertEqual(out["chip"][:2], [1920, 1080] if out["chip"][2] != "light" else [960, 540])
+        self.assertEqual(out["before"][0], 1920)                              # (the canvas is only wiped as a frame starts)
+        self.assertEqual(out["hd"], [1280, 720, "1280px"])
+        self.assertEqual(out["tiny"], [480, 270, 0])
+        self.assertEqual(out["back"], 1920)
+        self.assertEqual(out["eased"], [True, 960, 480, False])                # (a quarter of the pixels, then pixel letters, then it's the look's turn)
+        self.assertEqual(out["ran"], "letters pixels")
+        self.assertTrue(out["rows"])
+        self.assertEqual(out["pages"], [True, True])
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_words_in_the_world_and_over_it(self):
+        """A word written in the world goes up with it, at the strength it was written; the HUD, a menu and the fade come after."""
+        out = self.node(self.INK + r"""
+location.hash = "#letters=smooth"; const cv = board("tv"), font = L2.font;
+const G = L2.game({ id: "o", canvas: cv, update() {}, draw(g) { g.fillStyle = "world"; g.fillRect(0, 0, 480, 270); g.globalAlpha = 0.4; font.text(g, "W", 10, 10, 0, 1); g.globalAlpha = 1; },
+  hud(g) { g.fillStyle = "panel"; g.fillRect(5, 5, 9, 9); font.text(g, "H", 20, 20, 0, 1); } });
+G.start(); await wait(40); frames(3, 1000 / 60);
+const one = () => { said.length = 0; frames(1, 1000 / 60); return said.filter(x => x[0] === "tv").map(x => x[1] === "copy" ? "copy " + x[3] : x[1] === "rect" ? x[2] : x[1]); };
+out.plain = one(); out.world = said.filter(x => x[0] === G.off.name).map(x => x[2]);
+G.tilt = 0.1; out.lean = one(); G.tilt = 0; G.tiltV = 0;
+G.fadeK = 0.5; out.fade = one().slice(-1); G.fadeK = 0;
+// at 720p a bar on the HUD lands on whole pixels
+def("innerWidth", 1280); def("innerHeight", 720); G.fit(); frames(2, 1000 / 60); one(); const r = said.find(x => x[2] === "panel")[4].map(v => v * 8 / 3); out.whole = r.every(v => Math.abs(v - Math.round(v)) < 1e-6);
+// more words in the world than there's room for: written in pixels, nothing lost
+for (let i = 0; i < 200; i++) font.text(G.offG, "A", 0, 0, 0, 1); out.kept = G.ink.n; G.ink.n = 0;
+// a canvas of a game's own keeps the pixels
+const own = L2.ctx(board("own")); said.length = 0; font.text(own, "A", 0, 0, 0, 1); out.own = said[0][4];
+""")
+        self.assertEqual(out["plain"], ["copy 1", "copy 0.4", "panel", "copy 1"])
+        self.assertEqual(out["world"], ["world"])
+        self.assertEqual(out["lean"], ["save", "#000", "copy 1", "copy 0.4", "restore", "panel", "copy 1"])
+        self.assertEqual(out["fade"], ["#000"])
+        self.assertTrue(out["whole"])
+        self.assertEqual(out["kept"], 128)
+        self.assertEqual(out["own"], [0, 0, 5, 7])
+
+    def test_the_forge_dims_the_roads_words(self):
+        html = self.read_game("cinder-knight")
+        draw = html[html.index("\nfunction draw(g) {"):]; draw = draw[:draw.index("\n}")]
+        hud = html[html.index("function drawHudLayer(g) {"):]; hud = hud[:hud.index("\n}")]
+        self.assertNotIn("rgba(5,3,8,0.6)", draw)
+        self.assertIn('if (mode === "forge") { g.fillStyle = "rgba(5,3,8,0.6)"', hud)
+
 
 # the knight in node: the game's own rules (its first script) played from every place it can stand
 REACH_JS = r"""
