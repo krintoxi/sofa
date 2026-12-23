@@ -424,10 +424,10 @@ function side(g, b, x, right) {                       // a board's numbers: scor
   font.text(g, "NEXT", al(font.width("NEXT")), y, 1); y += 9;
   b.next.forEach((v, i) => { if (v) drawGem(g, v, al(CELL) + (right ? 0 : 0), y + i * (CELL + 2)); }); y += 3 * (CELL + 2) + 4;
   if (b.mode !== "puzzle") { font.text(g, "HOLD", al(font.width("HOLD")), y, 1); y += 9; px(g, al(CELL + 2) - (right ? 0 : 1), y - 1, CELL + 2, CELL + 2, "#14102a"); if (b.hold) drawGem(g, b.hold, al(CELL), y); y += CELL + 8; }
-  if (b.mode === "puzzle") { if (b.msgT > 0) { const M = lab("m" + b.x, 140); M.set(b.msg, 2); M.draw(g, b.x + (COLS * CELL - M.w) / 2, b.y + 60); } return; }
+  if (b.mode === "puzzle") { if (b.msgT > 0) { const M = lab("m" + b.x, 170); M.set(b.msg, 2); M.draw(g, b.x + (COLS * CELL - M.w) / 2, b.y + 60); } return; }
   font.text(g, "STAR", al(font.width("STAR")), y, 1); y += 9; px(g, al(40), y, 40, 5, "#08060c"); px(g, al(40) + 1, y + 1, Math.round(38 * b.meter), 3, b.meter >= 1 ? ((G.frame >> 3) & 1 ? "#ffd27a" : "#ffffff") : "#c06aff");
   if (b.meter >= 1) font.text(g, G.label("x") + " BEAM", al(font.width(G.label("x") + " BEAM")), y + 8, 2);
-  if (b.msgT > 0) { const M = lab("m" + b.x, 140); M.set(b.msg, 2); M.draw(g, b.x + (COLS * CELL - M.w) / 2, b.y + 60); }
+  if (b.msgT > 0) { const M = lab("m" + b.x, 170); M.set(b.msg, 2); M.draw(g, b.x + (COLS * CELL - M.w) / 2, b.y + 60); }
   if (b.sentT > 0) font.center(g, "STONES SENT", b.x + COLS * CELL / 2, b.y + 80, 3, 1);
 }
 function hud(g) {

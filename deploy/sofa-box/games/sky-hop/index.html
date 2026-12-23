@@ -502,7 +502,7 @@ SofaPad.touch.layout({ stick: "stick", buttons: [["a", "GO"]], pause: false, til
       const hStr = Math.floor(height / 10);
       drawText(ctx, hStr, VW - textW(String(hStr), 2) - 8, 10, "#f2c14e", 2);
       if (score > 0) drawText(ctx, "★ " + score, 10, 10, "#f2c14e", 1);
-      if (hiHeight > 0) drawText(ctx, "HI " + Math.floor(hiHeight / 10), 10, 22, "#9a94a8", 1);
+      if (hiHeight > 0) drawText(ctx, "HI " + Math.floor(hiHeight / 10), 10, 22, "#c8c3d4", 1);
     }
 
     if (state === "title") {
@@ -512,7 +512,7 @@ SofaPad.touch.layout({ stick: "stick", buttons: [["a", "GO"]], pause: false, til
       drawCenter(ctx, "BOUNCE UP! DON'T FALL!", 100, "#7ad8f0", 1);
       ctx.drawImage(S.frog_jump, 220, 115);
       drawCenter(ctx, "PRESS " + (SofaPad.connected() ? SofaPad.label("a") : "ENTER") + " TO JUMP", 162, "#f2c14e", 1);
-      drawCenter(ctx, "LEFT RIGHT TO STEER", 180, "#9a94a8", 1);
+      drawCenter(ctx, "LEFT RIGHT TO STEER", 180, "#c8c3d4", 1);
       if (hiHeight > 0) drawCenter(ctx, "BEST: " + Math.floor(hiHeight / 10), 200, "#b8e070", 1);
     }
     if (state === "gameover") {
@@ -536,7 +536,7 @@ SofaPad.touch.layout({ stick: "stick", buttons: [["a", "GO"]], pause: false, til
   }
   const tiltY = () => state === "gameover" ? 188 : 216;
   function drawTouch() {
-    if (state !== "playing" && SofaPad.touch.can()) drawCenter(ctx, "TILT TO STEER: " + (SofaPad.touch.wanted() ? "ON" : "OFF") + "   TAP HERE", tiltY(), "#9a94a8", 1);
+    if (state !== "playing" && SofaPad.touch.can()) drawCenter(ctx, "TILT TO STEER: " + (SofaPad.touch.wanted() ? "ON" : "OFF") + "   TAP HERE", tiltY(), "#c8c3d4", 1);
     if (SofaPad.touch.frame(false)) SofaPad.touch.draw2d(ctx, VW, VH, touchText);
   }
   SofaPad.touch.attach(cv);
@@ -549,7 +549,7 @@ SofaPad.touch.layout({ stick: "stick", buttons: [["a", "GO"]], pause: false, til
       return false;
     }
     return false;
-  });
+  }, { mouse: true });
 
   function textW(str, scale) {
     scale = scale || 1; str = String(str).toUpperCase();

@@ -47,7 +47,7 @@
      SofaPad.touch.onTap(fn, o)         fn({kind: "tap" | "swipe", x, y, dx, dy, target}) for a touch that missed the
                                          controls (page pixels); return true when it was taken. o {hold: true}: told of
                                          a hold too (kind "hold": still for half a second, told while it's held; taken,
-                                         it's no tap when it lifts)
+                                         it's no tap when it lifts); o {mouse: true}: a mouse's click is a tap too
      SofaPad.touch.tilt(on)             tilting the device moves the left stick (asks first where the browser does,
                                          so call it from a tap); wanted(), can() (a touch screen with a tilt sensor)
      SofaPad.touch.on                   shown now; SofaPad.real(): a controller (not the touch one) is connected */
@@ -195,7 +195,7 @@
   const TILTKEY = "sofa:tilt:" + location.pathname;
 
   const T = {
-    on: false, seen: false, L: null, sets: null, el: null, covered: false, drawnAt: -1e9, placedAt: -1e9, taps: [], holds: [],
+    on: false, seen: false, L: null, sets: null, el: null, covered: false, drawnAt: -1e9, placedAt: -1e9, taps: [], holds: [], clicks: [],
     pad: TP, ver: 0, coarse: false, setL: {},        // the gamepad itself (a game that reads controllers on its own); ver: changes with every touch
     box: { l: 0, t: 0, w: 1, h: 1 }, ctl: [], stick: null, look: null, s: 1, p2d: null,
     // the game's controls, as data (see the top of this file); a set: one of layout.sets
@@ -217,10 +217,10 @@
     can() { return !!(T.L && T.L.tilt && window.DeviceOrientationEvent && (T.seen || T.coarse)); },
     show() {
       if (T.on || DEMO || !T.L) return;
-      T.on = true; T.seen = true; TP.connected = true; T.ver++; dress(); place(); hint();
+      T.on = true; T.seen = true; TP.connected = true; T.ver++; dress(); fingers(); place(); hint();
     },
     // a controller or a key was used: the drawing goes (the touch player stays, holding nothing)
-    away() { if (!T.on) return; T.on = false; T.ver++; T.release(); hint(); },
+    away() { if (!T.on) return; T.on = false; T.ver++; T.release(); fingers(); hint(); },
     release() { ptrs.clear(); T.stick = T.look = null; for (let i = 0; i < 17; i++) { TC[i] = 0; TB[i].pressed = false; TB[i].value = 0; } TP.axes[0] = TP.axes[1] = TP.axes[2] = TP.axes[3] = 0; T.dpadAt = -1; tiltAxes(); },
     // each frame, before the picture's writing: whether the controls are drawn now (covered: a menu is over it)
     frame(covered) {
@@ -232,7 +232,7 @@
       T.drawnAt = now; return true;
     },
     live() { return T.on && !T.covered && performance.now() - T.drawnAt < 300; },
-    onTap(fn, o) { if (typeof fn === "function") { T.taps.push(fn); if (o && o.hold) T.holds.push(fn); } },
+    onTap(fn, o) { if (typeof fn === "function") { T.taps.push(fn); if (o && o.hold) T.holds.push(fn); if (o && o.mouse) T.clicks.push(fn); } },
     wanted() { return !!tiltWant; },
     tilting() { return tiltOn; },
     tilt(on) {
@@ -365,6 +365,7 @@
   // the page, for touch: no scrolling, zooming or callouts; the home screen's manifest and icons (each game's folder
   // has app.webmanifest and icon-192.png / icon-512.png); the hint to turn a phone held upright
   let dressed = false, hintEl = null;
+  const fingers = () => document.documentElement.classList.toggle("sofa-fingers", T.on);   // (for a page's own CSS: a touch screen is what's in use now)
   function dress() {
     if (dressed) return; dressed = true;
     const d = document, st = d.createElement("style");
@@ -373,7 +374,8 @@
       ".sofa-turn{position:fixed;left:0;right:0;text-align:center;font:600 14px/1.35 system-ui,sans-serif;color:rgba(239,230,210,.8);pointer-events:none;z-index:9;margin:0}" +
       ".sofa-tbar{position:absolute;z-index:3;top:calc(var(--u,6px)*2.4);left:calc(var(--u,6px)*2.4);display:flex;gap:calc(var(--u,6px)*1.6)}" +
       ".sofa-tbtn{padding:calc(var(--u,6px)*1) calc(var(--u,6px)*2.4);font-size:calc(var(--u,6px)*2.9);font-weight:800;text-transform:uppercase;" +
-      "background:rgba(11,13,16,.85);color:#efe6d2;border:2px solid rgba(239,230,210,.5)}";
+      "background:rgba(11,13,16,.85);color:#efe6d2;border:2px solid rgba(239,230,210,.5);position:relative}" +
+      ".sofa-tbtn::after{content:\"\";position:absolute;left:0;right:0;top:min(0px,calc((100% - 44px)/2));bottom:min(0px,calc((100% - 44px)/2))}";   // (as drawn, but a finger's height to tap)
     (d.head || d.documentElement).appendChild(st);
     d.documentElement.classList.add("sofa-touch");
     d.addEventListener("touchmove", e => { if (T.on) e.preventDefault(); }, { passive: false });   // (no pull-to-refresh, no rubber band)
@@ -403,7 +405,7 @@
   }
   function hitBtn(x, y) {
     let best = null, bd = 1e9;
-    for (const c of T.ctl) { const dx = x - c.x, dy = y - c.y, d = dx * dx + dy * dy, r = c.r * 1.3; if (d < r * r && d < bd) { bd = d; best = c; } }
+    for (const c of T.ctl) { const dx = x - c.x, dy = y - c.y, d = dx * dx + dy * dy, r = Math.max(22, c.r * 1.3); if (d < r * r && d < bd) { bd = d; best = c; } }
     return best;
   }
   function stickTo(st, x, y, r) {
@@ -420,7 +422,9 @@
     T.dpadAt = want; if (want >= 0) setBtn(DIRB[DIRN[want]], true);
   }
   T.dpadAt = -1;
+  let click = null;                                  // (a mouse's button down: where)
   function down(e) {
+    click = e.pointerType === "mouse" && e.button === 0 && T.clicks.length ? { x: e.clientX, y: e.clientY } : null;
     if (e.pointerType === "mouse" || DEMO || !T.L) return;
     if (!T.on) T.show();
     const x = e.clientX, y = e.clientY, live = T.live(), A = T.area || { l: 0, r: innerWidth };
@@ -461,6 +465,11 @@
     axes();
   }
   function up(e) {
+    if (click && e.pointerType === "mouse" && e.type === "pointerup" && !DEMO && Math.hypot(e.clientX - click.x, e.clientY - click.y) < 12) {
+      const t = { kind: "tap", x: e.clientX, y: e.clientY, dx: 0, dy: 0, target: e.target, mouse: true };
+      for (const fn of T.clicks) { let took = false; try { took = fn(t); } catch (err) { slip(err); } if (took) break; }
+    }
+    click = null;
     const role = ptrs.get(e.pointerId); if (!role) return;
     ptrs.delete(e.pointerId);
     const ms = performance.now() - (role.t0 || 0);
