@@ -2124,8 +2124,8 @@ class BoxBrowser(unittest.TestCase):
         of foe and three bosses, fields on six kinds of land. A battle on each land plays out to a winner; a shove into
         a pit kills; frost freezes water into ice; a heavy golem can't be blown back; fire spreads through forest;
         a fallen hero is revived; the Bog King's tongue pulls a hero in; a hold battle is won by lasting; a won battle
-        levels heroes up, opens the next roads and is kept; a hero joins on the road; the controls choose, move and
-        attack; the demo fights by itself and keeps nothing."""
+        levels heroes up, opens the next roads and is kept; a hero joins on the road; a hero's always in hand, and pointing
+        at a foe shows what the blow then does; the foes hurry while OK is held; the demo fights by itself and keeps nothing."""
         self.post("/box/api/open", {"url": self.base + "/box/games/rune-tactics/#test"})
         js = lambda e: self.page_value("/box/games/rune-tactics", e)
 
@@ -2144,8 +2144,8 @@ class BoxBrowser(unittest.TestCase):
         counts = json.loads(js("JSON.stringify([RT.NODES.length, Object.keys(RT.HEROES).length, RT.KINDS10.length, Object.values(RT.FOES).filter(f => f.boss).length, Object.keys(RT.THEMES).length])"))
         self.assertEqual(counts, [15, 5, 10, 3, 6])
         lands = json.loads(js("""JSON.stringify(Object.keys(RT.THEMES).map((th, k) => { RT.startBattle({ mode: 'demo', theme: th, seed: 100 + k, heroes: ['kael', 'lyra', 'orin', 'sefa', 'vesk'].map(id => ({ id, lvl: 4 })),
-               foes: ['brute', 'wolf', 'wolf', 'archer', 'shaman', 'imp', 'golem', 'bomber', 'slime', 'wraith'], foeLvl: 2 }); RT.sim(400); return [RT.mode, RT.BT.winner != null]; }))"""))
-        self.assertEqual(lands, [["result", True]] * 6)
+               foes: ['brute', 'wolf', 'wolf', 'archer', 'shaman', 'imp', 'golem', 'bomber', 'slime', 'wraith'], foeLvl: 2 }); RT.sim(400); return [RT.mode, RT.BT.winner, RT.BT.round]; }))"""))
+        self.assertEqual(lands, [["result", 0, 10], ["result", 0, 15], ["result", 0, 12], ["result", 0, 7], ["result", 0, 9], ["result", 0, 8]])   # (as before it was made over: the balance hasn't moved)
         js("""window.flat = () => { const B = RT.BT; B.f.t.fill(0); B.f.h.fill(0); B.f.fire.fill(0); B.units.length = 0; }; window.put = (u, x, y) => { u.x = x; u.y = y; RT.BT.units.push(u); return u; };
               window.mk = () => RT.startBattle({ mode: 'skirmish', theme: 'meadow', seed: 5, heroes: [{ id: 'kael', lvl: 5 }], foes: ['goblin'] }); 1""")
         rules = json.loads(js("""(() => { const out = {};
@@ -2161,12 +2161,47 @@ class BoxBrowser(unittest.TestCase):
                RT.sim(3); out.pulled = k.x === 5;
                return JSON.stringify(out); })()"""))
         self.assertEqual(rules, {"pit": True, "ice": 5, "golem": 5, "spread": True, "revived": True, "pulled": True})
-        # the controls: choose Kael, move him, attack the goblin beside him
-        ctl = json.loads(js("""(() => { mk(); flat(); const B = RT.BT; const k = put(RT.heroUnit('kael', 5), 3, 4), g = put(RT.foeUnit('goblin'), 6, 4); B.ai = [false, true];
-               let n = 0; const press = b => { RT.G.pressAt[0][b] = performance.now() + (n += 0.01); RT.sim(0.05); };   // (each press its own moment)
-               RT.cur.x = 3; RT.cur.y = 4; press('a'); const moving = RT.ui; RT.cur.x = 5; press('a'); RT.sim(0.6); const acting = RT.ui; press('a'); const aiming = RT.ui; press('a'); RT.sim(1);
-               return JSON.stringify([moving, acting, aiming, k.x, g.hp < g.max]); })()"""))
-        self.assertEqual(ctl, ["move", "act", "target", 5, True])
+        # the hands: a hero in hand at once, point and strike, the row, Back, a walk taken back, the turn's end asked for twice; what's
+        # pressed during a blow is kept; the arrows held; Back in the foes' turn
+        js("""window.press = (() => { let n = 0; return (...b) => { for (const k of b) { RT.G.pressAt[0][k] = RT.G.clock() + (n += 0.01); RT.sim(1 / 60); } }; })();
+              window.field = (...us) => { mk(); flat(); RT.BT.ai = [false, true]; const o = us.map(([k, x, y, l]) => put(RT.HEROES[k] ? RT.heroUnit(k, l || 1) : RT.foeUnit(k), x, y)); RT.sim(0.3); return o; }; 1""")
+        hands = json.loads(js("""(() => { const out = {}; let k, l, g, h;
+               [k, g] = field(['kael', 3, 4, 5], ['goblin', 6, 4]); out.inHand = [RT.sel === k, RT.ui, RT.cur.x];
+               press('right', 'right', 'right'); const seen = RT.FO.units[1].hp, stand = RT.FO.stand; press('a'); RT.sim(1); out.point = [stand, k.x, g.hp === seen && g.hp < g.max];
+               [k, g] = field(['kael', 3, 4, 5], ['goblin', 6, 4]); press('a'); const row = [RT.ui, RT.acts[RT.ai].k]; press('a'); RT.sim(1); out.row = row.concat(g.hp < g.max);
+               [k, g, h] = field(['kael', 3, 4], ['goblin', 6, 4], ['goblin', 4, 6]); press('a', 'a'); const aim = RT.ui; press('back'); const b1 = RT.ui; press('back'); const b2 = RT.ui; press('back'); out.back = [aim, b1, b2, RT.menu.at]; RT.menu.hide();
+               [k, l, g] = field(['kael', 1, 4], ['lyra', 1, 6], ['goblin', 12, 4]); press('right', 'right', 'a'); const went = [k.x, RT.sel === l]; press('back'); out.undo = went.concat(k.x, RT.sel === k);
+               press('x', 'x'); const closing = [RT.sel === null, RT.BT.side]; RT.sim(0.9); out.ends = closing.concat(RT.BT.side);
+               [k, l, g] = field(['kael', 3, 4], ['lyra', 1, 8], ['brute', 4, 4]); g.hp = g.max = 99; press('right', 'a'); const busy = RT.SEQ.length > 0; press('right', 'right', 'up'); RT.sim(1); out.kept = [busy, RT.sel === l, RT.cur.x, RT.cur.y];
+               [k, g] = field(['kael', 3, 0], ['goblin', 12, 4]); press('up', 'a'); const asked = RT.BT.side; press('a'); RT.sim(0.05); out.bar = [asked, RT.BT.side];
+               [k, g] = field(['kael', 0, 4], ['goblin', 13, 9]); const C = RT.ctlOf(0), was = C.held; let on = true, n = 1; C.held = b => on && b === 'right'; press('right'); while (RT.cur.x < 13 && n < 300) { RT.sim(1 / 60); n++; } out.held = n / 60 < 1.3; RT.cur.x = 2; on = false; RT.sim(0.5); out.letGo = RT.cur.x; C.held = was;
+               RT.endSide(); RT.sim(0.05); press('back'); out.foesBack = [RT.BT.side, RT.menu.at]; RT.menu.hide();
+               return JSON.stringify(out); })()"""))
+        self.assertEqual(hands, {"inHand": [True, "move", 3], "point": [61, 5, True], "row": ["act", "attack", True], "back": ["target", "act", "move", "pause"],
+                                 "undo": [3, True, 1, True], "ends": [True, 0, 1], "kept": [True, True, 3, 7], "bar": [0, 1], "held": True, "letGo": 2, "foesBack": [1, "pause"]}, hands)
+        # what's shown before a blow is what the blow does, on every land, with every spell; and looking touches nothing
+        shown = json.loads(js("""(() => { let a = 77; const r = () => (a = (a * 16807) % 2147483647) / 2147483647, keys = ['attack'].concat(Object.keys(RT.SKILLS)); let tried = 0, off = 0, leak = 0; const kinds = {};
+               const snap = () => JSON.stringify([RT.BT.units.map(u => ({ ...u, F: 0 })), [...RT.BT.f.t], [...RT.BT.f.fire], RT.BT.redo, RT.BT.fallen.length, RT.SEQ.length, RT.FXP.map(e => [e.t, e.k]), RT.G.stopT, RT.G.trauma]);
+               for (let n = 0; n < 220; n++) { RT.startBattle({ mode: 'skirmish', theme: Object.keys(RT.THEMES)[n % 6], seed: n + 1, heroes: ['kael', 'lyra', 'orin', 'sefa', 'vesk'].map(id => ({ id, lvl: 8 })), foes: Array.from({ length: 7 }, () => RT.KINDS10[r() * 10 | 0]) }); const B = RT.BT; B.ai = [false, false];
+                 for (const u of B.units) u.x = u.y = -9; for (const u of B.units) { for (;;) { const x = 3 + r() * 7 | 0, y = 1 + r() * 8 | 0; if (!RT.unitAt(x, y) && ![2, 3, 4].includes(B.f.t[y * 14 + x])) { u.x = x; u.y = y; break; } } u.hp = 1 + r() * u.max | 0; RT.vis(u); }
+                 const key = keys[n % keys.length]; if (key === 'revive' || n % 4 === 0) { const d = B.units[1]; d.dead = true; d.hp = 0; B.fallen.push(d); }
+                 const who = B.units.filter(u => u.hero && !u.dead && (key === 'attack' || u.skills.includes(key))); if (!who.length) continue; const u = who[r() * who.length | 0], A = RT.castable(u, key).slice(); if (!A.length) continue;
+                 const t = A[r() * A.length | 0], s = RT.standFor(u, key, t, -1); if (s < 0) continue; const s0 = snap(), F = RT.foresee(u, key, t, s); if (snap() !== s0) leak++; tried++; kinds[key] = 1; u.x = s % 14; u.y = s / 14 | 0;
+                 if (key === 'attack') RT.attack(u, RT.unitAt(t % 14, t / 14 | 0)); else RT.useSkill(u, key, t % 14, t / 14 | 0); for (let g = 0; g < 900 && RT.SEQ.length && RT.mode === 'battle'; g++) RT.sim(1 / 60);
+                 const say = (us, f) => JSON.stringify([us.map(v => [v.k, v.x, v.y, v.hp, !!v.dead]), [...f.t], [...f.fire]]); if (say(F.units, F.f) !== say(B.units, B.f)) off++; }
+               return JSON.stringify([tried > 150, Object.keys(kinds).length === keys.length, off, leak]); })()"""))
+        self.assertEqual(shown, [True, True, 0, 0])
+        # OK held in the foes' turn hurries it, to the same end; no picture's made once a battle's open; a tile drawn again by itself is
+        # the field drawn whole; a finger's row of acts is far enough apart, and every tile can be picked
+        rest = json.loads(js("""(() => { const out = {}, turn = held => { field(['kael', 3, 4, 8], ['lyra', 2, 5, 8], ['sefa', 2, 3, 8], ['brute', 5, 4], ['wolf', 6, 5], ['archer', 6, 3], ['slime', 5, 6]); const C = RT.ctlOf(0), was = C.held; C.held = b => held && b === 'a';
+                 RT.endSide(); let n = 0; while (RT.BT.side === 1 && RT.mode === 'battle' && n < 3000) { RT.sim(1 / 60); n++; } C.held = was; return [n, RT.BT.units.map(u => [u.k, u.x, u.y, u.hp]).join()]; }; const a = turn(false), b = turn(true); out.hurry = b[0] < a[0] * 0.6 && a[1] === b[1];
+               RT.startBattle({ mode: 'demo', theme: 'crypt', seed: 104, boss: 'crown', heroes: ['kael', 'lyra', 'orin', 'sefa', 'vesk'].map(id => ({ id, lvl: 5 })), foes: ['slime', 'slime', 'bomber', 'wolf'], foeLvl: 1 }); RT.prepare(); const make = document.createElement.bind(document); let made = 0; document.createElement = (t, ...q) => { if (t === 'canvas') made++; return make(t, ...q); };
+               for (let i = 0; i < 1500 && RT.mode === 'battle'; i++) { RT.sim(1 / 60); if (i % 3 === 0) { RT.draw(RT.G.g); } } delete document.createElement; out.made = made;
+               let px = 0; for (const th of ['meadow', 'ash', 'frost']) { RT.startBattle({ mode: 'skirmish', theme: th, seed: 42, heroes: [{ id: 'kael', lvl: 1 }], foes: ['goblin'] }); RT.prepare(); const B = RT.BT, t = B.f.t, look = () => RT.FC.getContext('2d').getImageData(0, 0, RT.FC.width, RT.FC.height).data.slice(), i = t.indexOf(1), w = t.indexOf(2);
+                 if (i >= 0) { t[i] = 0; B.scorch[i] = 1; RT.bakeTile(i); } if (w >= 0) { t[w] = 5; RT.bakeTile(w); } const p = look(); RT.bakeField(); const q = look(); for (let k = 0; k < p.length; k++) if (p[k] !== q[k]) px++; } out.px = px;
+               let lost = 0; for (const N of RT.NODES) { RT.startBattle({ mode: 'campaign', node: N.id, name: N.name, theme: N.theme, seed: N.seed, heroes: [{ id: 'kael', lvl: 1 }], foes: N.foes, boss: N.boss }); for (let i = 0; i < 140; i++) { const x = i % 14, y = i / 14 | 0; if (RT.pick(RT.tileX(x) + 16, RT.topY(x, y) + 2) !== i) lost++; } } out.lost = lost;
+               return JSON.stringify(out); })()"""))
+        self.assertEqual(rest, {"hurry": True, "made": 0, "px": 0, "lost": 0})
         # the campaign: a won battle levels heroes, opens the roads beyond it, is kept; a hero joins at Reedwater
         js("RT.SAVE.camp = RT.newCamp(); RT.store.save(); RT.campBattle(0); 1")
         self.assertTrue(until("RT.mode === 'battle' && RT.BT && RT.BT.node === 0", 10))

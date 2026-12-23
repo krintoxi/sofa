@@ -445,7 +445,7 @@ function pick(sx, sy) {
 // ---------------------------------------------------------------- the ground, drawn into one picture
 // GB: the picture's pixels with EDGE more on every side (so a shake shows no black); GL: the same with the lamps on it,
 // which is what's shown. Both are kept while a battle lasts: a tile that changes is drawn again where it is.
-let SLOTS = null, slotN = 0, GB = null, GL = null, GID = null, FC = null, FG = null, CUT = null, CG = null, PROPS = [], SPANS = null, LAMPS = [];
+let SKY = null, SLOTS = null, slotN = 0, GB = null, GL = null, GID = null, FC = null, FG = null, CUT = null, CG = null, PROPS = [], SPANS = null, LAMPS = [];
 const CX0 = EDGE, CY0 = EDGE;
 const outside = (x, y) => x < 0 || y < 0 || x >= MW || y >= MH;
 const HO = (x, y) => outside(x, y) ? -1 : BT.f.h[y * MW + x];
@@ -453,12 +453,13 @@ const wild = (x, y) => LD.theme === "crypt" || LD.theme === "ruins" ? hash(x + 3
 const KO = (x, y) => outside(x, y) ? wild(x, y) : BT.f.t[y * MW + x];
 const SOFT = [1, 1, 0, 0, 1, 0, 1, 0];               // (ground whose edges run into one another)
 function bakeField() {
-  if (!GB) { GB = new Uint32Array(GW * GH); FC = mk(GW, GH); FG = g2(FC); GID = FG.createImageData(GW, GH); GL = new Uint32Array(GID.data.buffer); CUT = mk(44 * 11, 46 * 2); CG = g2(CUT); SLOTS = new Int16Array(MW * MH * 3); SPANS = new Uint8Array(MW * MH * TH * 2); }
-  landOf(BT.f.theme, BT.hour); SLOTS.fill(-1); slotN = 0; placeProps(true); const rows = Math.ceil(slotN / 11); if (CUT.height < rows * 46) { CUT.height = rows * 46; CG.imageSmoothingEnabled = false; } else CG.clearRect(0, 0, CUT.width, CUT.height); tufts(); lamps(); backdropInto(); paint(0, 0, GW, GH); FG.putImageData(GID, 0, 0);
+  if (!GB) { GB = new Uint32Array(GW * GH); SKY = new Uint32Array(GW * (CY0 + OY + UP)); FC = mk(GW, GH); FG = g2(FC); GID = FG.createImageData(GW, GH); GL = new Uint32Array(GID.data.buffer); CUT = mk(44 * 11, 46 * 2); CG = g2(CUT); SLOTS = new Int16Array(MW * MH * 3); SPANS = new Uint8Array(MW * MH * TH * 2); }
+  landOf(BT.f.theme, BT.hour); SLOTS.fill(-1); slotN = 0; placeProps(true); const rows = Math.ceil(slotN / 11); if (CUT.height < rows * 46) { CUT.height = rows * 46; CG.imageSmoothingEnabled = false; } else CG.clearRect(0, 0, CUT.width, CUT.height); tufts(); lamps(); backdropInto(); SKY.set(GB.subarray(0, SKY.length)); paint(0, 0, GW, GH); FG.putImageData(GID, 0, 0);
 }
 // a tile that burnt or froze: it and what leans over it, about a hundred pixels square
 function bakeTile(i) {
   const x = i % MW, y = (i / MW) | 0, x0 = Math.max(0, CX0 + tileX(x) - 8) & ~3, y0 = Math.max(0, CY0 + topY(x, y) - 34) & ~3, x1 = Math.min(GW, x0 + TW + 20), y1 = Math.min(GH, CY0 + topY(x, y) + TH + 22);   // (from a fourth pixel: lightInto's grid)
+  for (let v = y0; v < y1 && v < CY0 + OY + UP; v++) GB.set(SKY.subarray(v * GW + x0, v * GW + x1), v * GW + x0);   // (a crown on the top row stood against the sky)
   placeProps(false); paint(x0, y0, x1, y1); FG.putImageData(GID, 0, 0, x0, y0, x1 - x0, y1 - y0);
 }
 function paint(x0, y0, x1, y1) {
@@ -1607,7 +1608,7 @@ function said() { markN++; tell(); }
 function setMarks() {
   const quiet = mode !== "battle" || BT.ai[BT.side] || SEQ.length > 0 || BT.winner != null || !sel, key = quiet ? -2 : markN; if (key === markWas && markBT === BT) return; markWas = key; markBT = BT; OV.fill(0); if (quiet) return;
   if (ui === "move") { if (SEEN.length) for (const i of SEEN) OV[i] = 4; else for (const i of R.tiles) OV[i] = 1; for (const i of STRIKE) OV[i] = 2; }
-  if (ui === "target") for (const i of AIMS.list) OV[i] = 2;
+  if (ui === "target") for (const i of AIMS.list) OV[i] = AIMS.units ? 2 : 4;   // (a spell thrown at the ground reaches half the field: pale)
   if (FO && FO.key !== "attack" && ui !== "move") for (const p of areaOf(FO.me, FO.key, xOf(FO.t), yOf(FO.t))) { const i = at(p[0], p[1]); if (i >= 0) OV[i] = 3; }
 }
 
@@ -1860,7 +1861,7 @@ function update(dt) {
   if (SEQ.length || BT.winner != null) return;
   if (BT.ai[BT.side]) {
     if (BT.bannerT > 0.55) return;                     // (0.35 s of its 0.9)
-    if (BT.aiQ.length) { const u = BT.aiQ.shift(); if (!u.dead && !u.done) { aiAct(u); step(steps(DEMO ? 9 : SEQ.length ? 5 : 6), {}); } }
+    if (BT.aiQ && BT.aiQ.length) { const u = BT.aiQ.shift(); if (!u.dead && !u.done) { aiAct(u); step(steps(DEMO ? 9 : SEQ.length ? 5 : 6), {}); } }
     else if (!walking()) endSide();
   } else yours(dt);
 }
@@ -1925,7 +1926,8 @@ function trail(g, to) {                              // small lights along the w
 }
 // by its feet: a red blade for each foe that could get at it there next turn, and how much that could be, at most
 function danger(g, i, n, sum) {
-  const x = Math.round(tileX(xOf(i)) + TW / 2), y = Math.min(VH - 34, Math.round(groundY(xOf(i), yOf(i))) + 6); if (!n) return; const k = Math.min(4, n), s = "-" + NUMS[Math.min(199, sum)], die = sum >= (FO ? FO.me.hp : sel.hp), w = k * 7 + 3 + font.width(s) + (die ? 10 : 0), x0 = Math.round(clamp(x - w / 2, 3, VW - 3 - w));
+  if (!n) return; const x = Math.round(tileX(xOf(i)) + TW / 2), Y = Math.round(groundY(xOf(i), yOf(i))), y = ui === "act" && !rowAt().up ? Math.max(26, Y - 46) : Math.min(VH - 34, Y + 6);   // (over the head while the acts are under the feet)
+  const k = Math.min(4, n), s = "-" + NUMS[Math.min(199, sum)], die = sum >= (FO ? FO.me.hp : sel.hp), w = k * 7 + 3 + font.width(s) + (die ? 10 : 0), x0 = Math.round(clamp(x - w / 2, 3, VW - 3 - w));
   plate(g, x0 - 3, y - 2, w + 5, 12); for (let q = 0; q < k; q++) signPic(g, "sword", x0 + q * 7, y); font.text(g, s, x0 + k * 7 + 2, y, 3); if (die) signPic(g, "red", x0 + w - 8, y);
 }
 function forecast(g) {
@@ -2071,9 +2073,13 @@ function mapHud(g) {
 }
 
 // ---------------------------------------------------------------- all that's written over the picture
-const LEGEND = [["shield", "COVER"], ["high", "HIGH GROUND: HARDER BLOWS"], ["low", "SLOW GOING"], ["flake", "FROZEN: MISSES A TURN"], ["pin", "PINNED: CAN'T MOVE"], ["bless", "BLESSED: +3"], ["skull", "WOULD FALL"], ["sword", "COULD BE STRUCK THERE"], ["anvil", "CAN'T BE SHOVED"]];
+const LEGEND = [["shield", "COVER"], ["high", "HIGH: HARDER BLOWS"], ["low", "SLOW GOING"], ["flake", "MISSES A TURN"], ["pin", "CAN'T MOVE"], ["bless", "BLESSED: +3"], ["skull", "WOULD FALL"], ["sword", "COULD BE STRUCK"], ["anvil", "CAN'T BE SHOVED"]];
 function hud(g) {
-  if (mode === "title") { font.center(g, "RUNE", VW / 2, 14, 2, 5); font.center(g, "TACTICS", VW / 2, 56, 4, 4); if (menu.at === "how") LEGEND.forEach((q, i) => { const x = 70 + (i % 2) * 176, y = 186 + (i >> 1) * 12; signPic(g, q[0], x, y); font.text(g, q[1], x + 12, y, 0); }); return; }
+  if (mode === "title") {
+    if (menu.at === "title" || menu.at === "confirm") { font.center(g, "RUNE", VW / 2, 14, 2, 5); font.center(g, "TACTICS", VW / 2, 56, 4, 4); }
+    else if (menu.at === "how") { plate(g, 14, 196, 452, 62); LEGEND.forEach((q, i) => { const x = 24 + (i % 3) * 148, y = 204 + ((i / 3) | 0) * 17; signPic(g, q[0], x, y); font.text(g, q[1], x + 13, y, 0); }); }
+    return;
+  }
   if (mode === "map") return mapHud(g);
   if (!BT || mode === "boot") return;
   battleHud(g); if (mode === "result") drawResult(g); if (DEMO) font.shadow(g, "DEMO", VW - 30, VH - 12, 1);
@@ -2084,14 +2090,14 @@ const menu = new L2.Menu(G, {
   top: "title", values: SAVE.opts, accent: "#9a7aff",
   screens: {
     title: { y: 104, w: 196, items: () => (SAVE.camp ? [{ t: "CARRY ON THE CAMPAIGN", act: "cont", sub: Object.keys(SAVE.camp.done).length + "/15" }] : []).concat([{ t: "NEW CAMPAIGN", act: "new" }, { t: "SKIRMISH", act: "skirmish" }, { t: "TWO PLAYERS", act: "versus" }, { t: "RECORDS", act: "records" }, { t: "OPTIONS", act: "options" }, { t: "HOW TO PLAY", act: "how" }]) },
-    confirm: { title: "START AGAIN?", sub: "THE CAMPAIGN SO FAR WILL BE LOST.", back: "title", w: 260, items: [{ t: "YES, A NEW CAMPAIGN", act: "newyes" }, { t: "NO", act: "back" }] },
+    confirm: { y: 112, title: "START AGAIN?", sub: "THE CAMPAIGN SO FAR WILL BE LOST.", back: "title", w: 260, items: [{ t: "YES, A NEW CAMPAIGN", act: "newyes" }, { t: "NO", act: "back" }] },
     skirmish: { title: "SKIRMISH", sub: "A FIELD MADE UP NOW. ALL FIVE HEROES AGAINST A WARBAND.", back: "title", w: 300, items: [{ t: "FIGHT", act: "skgo" },
       { t: "LAND", k: "land", vals: ["any", "meadow", "marsh", "ash", "frost", "ruins", "crypt"], names: { any: "ANY", meadow: "MEADOW", marsh: "MARSH", ash: "ASHLANDS", frost: "FROSTFELL", ruins: "RUINS", crypt: "CRYPT" } },
       { t: "HEROES' LEVEL", k: "hlvl", vals: [2, 4, 6, 8], names: { 2: "2", 4: "4", 6: "6", 8: "8" } }, { t: "FOES", k: "nfoes", vals: [5, 6, 7, 8, 9, 10], names: { 5: "5", 6: "6", 7: "7", 8: "8", 9: "9", 10: "10" } }] },
     versus: { title: "TWO PLAYERS", sub: "P1 LEADS THE HEROES, P2 THE WARBAND, TURN ABOUT. ONE CONTROLLER? PASS IT ROUND.", back: "title", w: 320, items: [{ t: "FIGHT", act: "vsgo" }] },
     options: { title: "OPTIONS", back: () => menu.show(BT && mode === "battle" ? "pause" : "title", 0), w: 280, items: L2.optionItems() },
     records: { title: "RECORDS", back: "title", w: 300, items: [{ t: "BACK", act: "back" }] },
-    how: { title: "HOW TO PLAY", back: "title", y: 100, w: 372, items: [{ t: "BACK", act: "back" }], lines: [] },
+    how: { title: "HOW TO PLAY", back: "title", y: 34, w: 330, items: [{ t: "BACK", act: "back" }], lines: [] },
     pause: { title: "PAUSED", back: () => menu.hide(), w: 220, items: () => [{ t: "CARRY ON", act: "resume" }, { t: "END THE TURN", act: "endturn", off: !!(BT && BT.ai[BT.side]) }, { t: "OPTIONS", act: "options" }, { t: "GIVE UP", act: "giveup" }] }
   },
   choose(it) {
@@ -2106,7 +2112,7 @@ const menu = new L2.Menu(G, {
     else if (a === "records") { menu.o.screens.records.lines = [["BATTLES WON", SAVE.wins.battles], ["CAMPAIGNS WON", SAVE.wins.campaigns], ["SKIRMISHES WON", SAVE.wins.skirmish], ["TWO-PLAYER GAMES", SAVE.versus.played + " (" + SAVE.versus.heroes + " TO " + SAVE.versus.warband + ")"]]
       .concat(NODES.filter(n => SAVE.best[n.id]).slice(-6).map(n => [n.name, SAVE.best[n.id] + " ROUNDS"])); menu.show("records"); }
     else if (a === "options") menu.show("options");
-    else if (a === "how") { const f = fingers(), A = G.label("a"); menu.o.screens.how.lines = f ? [["TAP A FOE TWICE: YOU STRIKE.", null], ["TAP YOUR HERO: HIS SPELLS.", null], ["THE ARROW AT THE TOP TAKES A WALK BACK.", null], ["TAP: THE FOES HURRY.", null]] : [["POINT AT A FOE: " + A + " STRIKES.", null], [A + " ON YOUR HERO: HIS SPELLS.", null], [G.label("b") + " TAKES A WALK BACK.", null], ["HOLD " + A + ": THE FOES HURRY.", null]]; menu.show("how"); }
+    else if (a === "how") { const f = fingers(), A = G.label("a"); menu.o.screens.how.lines = f ? [["TAP A FOE TWICE: YOU STRIKE.", null], ["TAP YOUR HERO: THEIR SPELLS.", null], ["THE ARROW AT THE TOP TAKES A WALK BACK.", null], ["TAP: THE FOES HURRY.", null]] : [["POINT AT A FOE: " + A + " STRIKES.", null], [A + " ON YOUR HERO: THEIR SPELLS.", null], [G.label("b") + " TAKES A WALK BACK.", null], ["HOLD " + A + ": THE FOES HURRY.", null]]; menu.show("how"); }
     else if (a === "back") menu.back();
     else if (a === "resume") menu.hide();
     else if (a === "endturn") { menu.hide(); endNow(); }

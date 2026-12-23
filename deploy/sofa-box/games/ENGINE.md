@@ -958,8 +958,9 @@ pixels; true when taken). `touch.onTap(fn, {hold: true})` also hears a hold, `{k
 for half a second, even where the stick or the look would start: taken, that touch steers nothing more and is no
 tap when it lifts. `touch.onTap(fn, {mouse: true})` hears a mouse's click as a tap too (Low2D asks for that; Low3D's
 menus and pointer have a mouse of their own). Low2D passes them on in the picture's pixels: `tap(x, y, G)` and `swipe(dx, dy, x, y, G)`
-in `game({...})`, and `G.press(b)` presses a button for the fixed steps' `take()`. Rune Tactics: a tile tapped takes
-the cursor there, tapped again it's A (choices and the map's places too). Cosmic Cascade: tap a column, swipe to
+in `game({...})`, and `G.press(b)` presses a button for the fixed steps' `take()`. Rune Tactics: a tile in reach
+tapped is walked to, a foe tapped is aimed at and tapped again is struck, a finger that slides or rests moves the aim
+and strikes as it lifts; it draws three buttons of its own (back, the turn's end, the menu) and has `covered()` true. Cosmic Cascade: tap a column, swipe to
 move, down to slam, up to hold. Neon Dodge: a tap goes towards the finger, and a swipe
 changes lane as soon as it's plainly one, before the finger lifts.
 
@@ -1156,7 +1157,7 @@ itself for 10 s, its work made 20 times as long). None lays anything of the page
 | Cosmic Cascade | 59 | 1 of 591 | 2.2 / 6.2 | 3.45 (111) |
 | Micro Drifters | 60 | 1 of 601 | 2.2 / 6.2 | 2.03 (29) |
 | Neon Brawler | 59.3 | 2 of 595 | 4.1 / 6.2 | 3.9 (158) |
-| Rune Tactics | 60 | 0 of 600 | 4 / 8 | 1.59 (107) |
+| Rune Tactics (before it was made over) | 60 | 0 of 600 | 4 / 8 | 1.59 (107) |
 | Shadow Heist | 58.1 | 3 of 581 | 4.1 / 10 | 3.38 (67) |
 | Void Drifter | 59.9 | 0 of 600 | 0.1 / 2.2 | 4 (4) |
 | Neon Dodge (before it was made again) | 59.9 | 0 of 602 | 0.3 / 0.8 | 2.22 (229) |
@@ -1185,8 +1186,11 @@ as it loads (about 0.1 s here; longer on a Pi 3, not yet timed on one, behind th
 Shadow Heist: about 0.45 ms of work a frame here; with `#slow=20` a heist holds the light look at 60 (5.6 ms a
 frame). Its light map is worked out a tile at a time when a lamp, a door or smoke changes it, and scaled up once
 then, so a frame only copies it (scaling it each frame cost more than the rest of the drawing).
-Rune Tactics: 0.15 ms a frame on the light look, 0.27 ms on full; with `#slow=20` it holds the light look at 60
-(4.1 ms a frame). Its field is drawn once and again only when the ground changes (forest burnt, water frozen).
+Rune Tactics: 0.37 ms a frame on the light look, 0.47 ms on rich; with `#slow=20` it holds the light look at 60, 0 of
+840 frames late (4.1 ms a frame, 8.1 at the 95th, 1.27 screens filled in 203 calls). Its field is painted once, a pixel at a
+time, behind the fade, and a tile again only when it burns or freezes, one a frame. A figure is drawn in shades of its
+materials and coloured for the land it stands in, twelve poses each way, before the battle opens; what stands in front of it is
+copied over it from the painted field. What a blow would do is the rules themselves, played on a copy of the battle (`foresee`).
 Void Drifter: 0.1 to 0.5 ms a frame here; with `#slow=20` it holds the light look at 60 (4 ms a frame, 5.3 ms in
 the Dreadnought's fight). Its ships are drawn at 32 angles once, from their outlines, a pixel at a time.
 Cosmic Cascade: about 0.35 ms a frame; with `#slow=20` it holds the light look at 60 (4.4 ms a frame). Its board's

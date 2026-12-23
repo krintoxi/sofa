@@ -9,6 +9,24 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.139
+
+**Rune Tactics, made over.** The eighth game of the round: the same fifteen battles, five heroes and rules, on a new field, with
+half the presses. A campaign you've begun goes on where it was.
+
+- **Point and strike.** A hero who's ready is always in your hand. Point at a foe and you see what the blow will do before you
+  give it: the number, whether they'd fall, where a shove would send them, and what could strike back at you there. OK (A on a
+  controller) walks over and strikes. OK on the hero opens their spells, as a row of pictures.
+- **Nothing to wait for.** You can move the next hero while the last one is still walking. Hold OK and the foes' turn goes three
+  times as fast.
+- **Back takes a walk back**, one after another, until somebody strikes a blow.
+- **The TV's remote plays it**: the arrows, OK and Back do everything. On a phone, tap a foe twice, or slide onto them and lift.
+- **Weight.** Blows wind up, land and hold for a blink; whoever's hit slides, and each kind of foe falls in its own way.
+- **A new picture.** The field fills the screen: six lands in the light of their hour, trees and grass that move in the wind,
+  fire that lights the ground round it, and every hero and foe drawn again, with twelve poses each.
+- **In pictures.** Whose turn, the round, the foes left and each figure's life are signs, not lines of writing. The campaign's
+  map is a painted country, and a won battle shows your heroes and what they've learnt.
+
 ## 1.1.138
 
 **Neon Dodge, made again.** The seventh game of the round: still three lanes, the pink jet and the yellow blocks, on a road
