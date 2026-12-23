@@ -628,6 +628,19 @@ const skin = rig.bind(m => build(m, look, "idle0")), h = gl.upload(skin.mesh, tr
 rig.pose(L3.Rig.mix(POSES.walk1, POSES.walk2, 0.25, P), 1, look.bulk); skin.pose(); gl.update(h, skin.mesh); gl.moved(h, M);
 ```
 
+**A body in motion (`Moves`).** One for each body that moves (`new L3.Moves()`). `clip(keys, poses, p)` is a timed movement
+p of the way through (0 to 1): `[[when, pose, how], …]`, how it's come to being 0 (eased), 1 (thrown: fast, then slowing: a
+blow) or 2 (gathered: slow, then fast). `to(pose, what, now, ease)` is what to show: the pose, or on the way to it from
+whatever showed before, when `what` (a word) has just changed. Nothing is made a frame.
+
+```js
+const BLOW = [[0, "back"], [0.3, "back"], [0.47, "through", 1], [1, "after"]], M_ = new L3.Moves();
+rig.pose(M_.to(hitting ? M_.clip(BLOW, POSES, t / dur) : POSES.idle0, hitting ? "blow" : "idle", now, 0.1)); skin.pose();
+```
+
+One built body (`bind`) does for every foe of a look: pose it for each in turn and send it to a buffer of that foe's own
+(`upload(skin.mesh, true)` once each, kept in a pool). WYRD moves 14 a frame on the fuller look and 6 on the plain one.
+
 The maths is WYRD's, moved into the engine unchanged: its 25 poses of 21 looks, at two sizes, bake to the same bytes as
 they did before (1,050 meshes compared).
 

@@ -1765,6 +1765,24 @@ Skin.prototype.pose = function () {
   }
   return this.mesh;
 };
+// A body in motion, without a jump in it. to(T, fam, now, ease) is the pose to show now: T as it is, or on its way there
+// from whatever showed before, when what it does (fam, a word) has just changed; ease: how long that takes, seconds.
+// clip(keys, poses, p) is a timed movement: keys [[when (0 to 1), the pose's name, how it's come to]…], p how far through;
+// how: 0 (or left out) evenly eased, 1 thrown (fast, then slowing: a blow), 2 gathered (slow, then fast)
+function Moves() { this.fam = ""; this.t0 = -1; this.ease = 0.12; this.P = {}; this.from = {}; this.shown = {}; this.mix = {}; }
+Moves.prototype = {
+  to(T, fam, now, ease) {
+    if (fam !== this.fam) { if (this.fam) { Rig.mix(this.shown, this.shown, 0, this.from); this.t0 = now; } this.fam = fam; this.ease = ease || 0.12; }
+    const e = this.t0 < 0 ? 1 : Math.max(0, Math.min(1, (now - this.t0) / this.ease)), P = e < 1 ? Rig.mix(this.from, T, e * e * (3 - 2 * e), this.mix) : T;
+    Rig.mix(P, P, 0, this.shown); return P;
+  },
+  clip(keys, poses, p) {
+    let i = 0; while (i < keys.length - 2 && p >= keys[i + 1][0]) i++;
+    const a = keys[i], b = keys[i + 1] || a, q = b === a ? 0 : Math.max(0, Math.min(1, (p - a[0]) / (b[0] - a[0] || 1))), h = b[2];
+    return Rig.mix(poses[a[1]], poses[b[1]], h === 1 ? 1 - (1 - q) * (1 - q) * (1 - q) : h === 2 ? q * q : q * q * (3 - 2 * q), this.P);
+  },
+  reset() { this.fam = ""; this.t0 = -1; }
+};
 // the clips in a set of poses, by name: walk0 … walk3 is "walk", in that order; a pose with no number is a clip of one
 Rig.clips = function (poses) {
   const out = {};
@@ -5652,7 +5670,7 @@ Car.prototype = {
   }
 };
 
-window.Low3D = { probe, family, NAMES, bench, plan, rows, line, LADDER, Governor, PRESETS, GL, Mesh, Flat, bake, M4, px, hexRGB, Rig, Skin,
+window.Low3D = { probe, family, NAMES, bench, plan, rows, line, LADDER, Governor, PRESETS, GL, Mesh, Flat, bake, M4, px, hexRGB, Rig, Skin, Moves,
   Roads, Car,
   U, Kit, Path, Pick, Route, Pointer, Popup, Chunks, Land, Trail, Particles, camera, chase, orbit, Follow, viewOf, begin, Input, Menu, Synth, game,
   Palette, Tex, RayMap, Ray, Marks, Screen, planRay, heldRay, helpersFor, wholeSteps, ladderSig, fortyOn, withForty, UI, Letters, GLYPHS, SPECIAL, wholeSize, Confetti, Banners, Emblem, Stream, Slots, touchPaint, tiltOption, version: 5 };

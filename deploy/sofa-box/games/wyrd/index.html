@@ -96,6 +96,30 @@
   #create { align-items: flex-start; padding-left: calc(var(--u) * 9); }
   #create .menu { min-width: calc(var(--u) * 62); } #create .item.row { min-width: 0; }
   #create .tag { text-align: left; max-width: calc(var(--u) * 72); }
+  /* the dock, under the map: what's carried, worn, learnt and tamed, opened beside the play, which goes on */
+  #dock { position: absolute; z-index: 4; right: calc(var(--u) * 3); top: calc(var(--u) * 26); width: calc(var(--u) * 49); box-sizing: border-box; padding: calc(var(--u) * 1); --glass: rgba(16, 20, 30, .82); --round: calc(var(--u) * 1.4); background: rgba(12, 15, 23, .96); border-radius: calc(var(--u) * 2.2); animation: dockin .16s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes dockin { from { opacity: 0; transform: translateX(calc(var(--u) * 3)); } }
+  @media (prefers-reduced-motion: reduce) { #dock { animation: none; } }
+  #dock .tabs, #dockbar { display: flex; gap: calc(var(--u) * .7); }
+  .dt { flex: 1; height: calc(var(--u) * 6.4); display: flex; align-items: center; justify-content: center; border-radius: calc(var(--u) * 1.3); background: rgba(239, 230, 210, .07); cursor: pointer; font-size: calc(var(--u) * 2.15); font-weight: 700; }
+  .dt svg.emblem { width: 58%; height: 58%; margin: 0; } .dt.on { background: var(--bone); } .dt.on svg.emblem path { fill: var(--ink); }
+  .dt.x { flex: 0 0 calc(var(--u) * 6); color: var(--bone); }
+  #dockbar { position: absolute; z-index: 3; right: calc(var(--u) * 3); top: calc(var(--u) * 26); } #dockbar .dt { flex: none; width: calc(var(--u) * 5.4); height: calc(var(--u) * 5.4); border-radius: 50%; background: rgba(16, 20, 30, .7); } #dockbar .dt:hover { background: rgba(60, 68, 88, .9); }
+  #dockgrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: calc(var(--u) * .6); margin: calc(var(--u) * .9) 0; }
+  #dock .slot { height: calc(var(--u) * 7.2); cursor: pointer; background: rgba(239, 230, 210, .06); } #dock .slot.pic { background: radial-gradient(circle at 50% 42%, color-mix(in srgb, currentColor 30%, #10141e), #10141e 78%); }
+  #dock .slot.on, #dock .slot.on.pic { box-shadow: inset 0 0 0 calc(var(--u) * .45) var(--bone); }
+  #dockgrid.worn3 { grid-template-columns: repeat(4, 1fr); } #dockgrid.worn3 .slot { height: calc(var(--u) * 10.4); font-size: calc(var(--u) * 1.9); }
+  #dockgrid.rings { grid-template-columns: repeat(4, 1fr); } #dockgrid.rings .slot { height: calc(var(--u) * 10.4); display: flex; align-items: center; justify-content: center; }
+  #dock .ring { position: absolute; left: 50%; top: 46%; width: calc(var(--u) * 7.6); height: calc(var(--u) * 7.6); transform: translate(-50%, -50%); border-radius: 50%; background: conic-gradient(var(--c) var(--p), rgba(239, 230, 210, .16) 0); }
+  #dock .ring::after { content: ""; position: absolute; inset: calc(var(--u) * .7); border-radius: 50%; background: #10141e; } #dock .ring svg.emblem { z-index: 1; left: 26%; top: 26%; width: 48%; height: 48%; }
+  #dock .slot .lv { position: absolute; z-index: 2; right: calc(var(--u) * .7); bottom: calc(var(--u) * .3); color: #fff6e0; font-weight: 700; font-size: calc(var(--u) * 2.15); }
+  #dockcard { font-size: calc(var(--u) * 2.15); line-height: 1.38; font-weight: 500; min-height: calc(var(--u) * 17); padding: 0 calc(var(--u) * .6); } #dockcard b { font-weight: 700; font-size: 1.15em; } #dockcard .better { color: #7df0b4; } #dockcard .worse { color: #ff9a7a; } #dockcard .dim { opacity: .75; }
+  #dock .does { display: flex; gap: calc(var(--u) * .7); margin-top: calc(var(--u) * .7); } #dock .do { flex: 1; text-align: center; padding: calc(var(--u) * .7) 0; border-radius: 99px; background: rgba(239, 230, 210, .12); font-weight: 600; font-size: calc(var(--u) * 2.15); cursor: pointer; } #dock .do.main { background: var(--bone); color: var(--ink); } #dock .do.no { visibility: hidden; }
+  #dock .do kbd { font: inherit; font-weight: 700; opacity: .65; margin-right: .3em; }
+  .hand #dock { right: 6px; top: 6px; bottom: 6px; width: 318px; padding: 6px; display: flex; flex-direction: column; border-radius: 14px; } .hand #dock .dt { height: 44px; border-radius: 10px; font-size: 16px; } .hand #dock .dt.x { flex-basis: 44px; } .hand #dock .tabs { gap: 4px; flex: none; }
+  .hand #dockgrid { gap: 4px; margin: 5px 0; flex: 1 1 0; min-height: 44px; overflow-y: auto; align-content: start; } .hand #dock .slot { height: 46px; } .hand #dockgrid.worn3 .slot, .hand #dockgrid.rings .slot { height: 62px; font-size: 11px; } .hand #dock .ring { width: 46px; height: 46px; } .hand #dock .ring::after { inset: 4px; } .hand #dock .slot .lv { font-size: 13px; }
+  .hand #dockcard { font-size: 12px; min-height: 0; max-height: 84px; overflow-y: auto; flex: none; } .hand #dock .does { flex: none; margin-top: 4px; } .hand #dock .do { font-size: 14px; padding: 0; line-height: 44px; } .hand #dockbar { display: none; }
+  @media (max-width: 560px) { .hand #dock { width: 62%; } .hand #dockgrid { grid-template-columns: repeat(4, 1fr); } .hand #dockcard { max-height: 46px; } }
   /* the right button's menu, at the pointer (Low3D Popup) */
   .pop { position: absolute; z-index: 5; min-width: calc(var(--u) * 30); background: rgba(16, 20, 30, .95); border-radius: calc(var(--u) * 1.4); overflow: hidden; font-size: calc(var(--u) * 2.2);  }
   .pop .pt { padding: calc(var(--u) * .5) calc(var(--u) * 1.4); color: var(--green); border-bottom: calc(var(--u) * .2) solid rgba(239, 230, 210, .2); }
@@ -152,6 +176,8 @@
     <div class="cards" id="slotcards"></div><p class="hint" id="slotsHint"></p></div>
   <div id="create" class="screen solid hidden"><h2>A new delver</h2><p class="tag plain" id="createAbout"></p>
     <div class="menu" id="createlist"></div><p class="hint" id="createHint"></p></div>
+  <div id="dockbar" class="hidden"></div>
+  <div id="dock" class="hidden"><div class="tabs" id="docktabs"></div><div id="dockgrid"></div><div id="dockcard"></div><div class="does" id="dockdoes"></div></div>
   <div id="bag" class="screen solid hidden"><h2 id="bagTitle">The bag</h2>
     <div class="bagwrap"><div class="worn" id="worn"></div><div class="grid" id="baggrid"></div>
     <div class="baglow"><div class="about" id="bagabout"></div><div class="stats" id="herostats"></div></div></div><p class="hint" id="bagHint"></p></div>
@@ -1913,14 +1939,14 @@ let G = null, H = null;
 function hero() {
   return { x: 0, z: 0, y: 0, yaw: PI, r: 0.45, hp: S.hpMax, focus: 60, act: null, at: 0, dur: 0, cdX: 0, cdY: 0, cdB: 0, cdD: 0, inv: 0, hurtT: 0, heal: 0,
     buff: { might: 0, haste: 0, guard: 0, focus: 0, cry: 0 }, swing: 0, walkT: 0, moving: 0, aimX: 0, aimZ: 0, target: null, hit: false, dead: false, gather: null, vx: 0, vz: 0, flash: 0,
-    want: "", wantT: 0, combo: 0, comboT: 0, stop: 0, pace: 0, dir: 0, back: false, lunge: 0 };
+    want: "", wantT: 0, combo: 0, comboT: 0, stop: 0, pace: 0, dir: 0, back: false, lunge: 0, slip: false, edge: 0, sure: false, fresh: 0, step: 0 };
 }
 function spawnFoe(key, x, z, lvl, elite, boss) {
   const B = boss ? BOSSES[key] : null, def = B || FOES[key], k = elite ? 2.8 : 1, L = lvl;
   const f = { key, def, boss: !!boss, elite: !!elite, x, z, y: 0, yaw: R() * TAU, home: [x, z], lvl: L, hpMax: Math.round(def.hp * lvlHp(L) * k), dmg: def.dmg * lvlDmg(L) * (elite ? 1.35 : 1),
     spd: def.spd * (elite ? 1.08 : 1), size: (def.size || 1) * (elite ? 1.35 : 1), st: "idle", t: R() * 2, cd: 0, flash: 0, slow: 0, root: 0, stun: 0, kx: 0, kz: 0,
-    walkT: R() * 4, dieT: 0, r: 0.45 * (def.size || 1) * (elite ? 1.3 : 1), aim: 0, mv: 0, phase: 0, step: 0, tele: null, fly: def.fly || 0, seen: false, adds: 0 };
-  f.hp = f.hpMax;
+    walkT: R() * 4, dieT: 0, r: 0.45 * (def.size || 1) * (elite ? 1.3 : 1), aim: 0, mv: 0, ph: 0, side: G.foes.length & 1 ? 1 : -1, poise: 0, poiseMax: 0, poiseT: 0, reel: 0, struck: 0, more: 0, phase: 0, step: 0, tele: null, fly: def.fly || 0, seen: false, adds: 0 };
+  f.hp = f.hpMax; f.poise = f.poiseMax = boss ? 24 : clamp(1.7 + def.hp / 22, 2.5, 5) * (elite ? 1.9 : 1);
   if (boss) f.r = 0.42 * def.size * (def.model ? 0.55 : 1);
   G.foes.push(f);
   return f;
@@ -1969,9 +1995,10 @@ function moveInput() {
   if (E.demo || AI.on) { mx = AI.mx; mz = AI.mz; }
   else {
     const st = input.stick(); mx = st.x; mz = st.y;
-    const ar = !arrowsTurn();                          // (the arrows walk too, unless the view has them)
-    if (input.held("left") || (ar && input.key("aL"))) mx = -1; else if (input.held("right") || (ar && input.key("aR"))) mx = 1;
-    if (input.held("up") || (ar && input.key("aU"))) mz = -1; else if (input.held("down") || (ar && input.key("aD"))) mz = 1;
+    const ar = !DOCK.on && !arrowsTurn();              // (the arrows walk too, unless the view or the dock has them)
+    const held = b => DOCK.on ? input.key(b) : input.held(b);
+    if (held("left") || (ar && input.key("aL"))) mx = -1; else if (held("right") || (ar && input.key("aR"))) mx = 1;
+    if (held("up") || (ar && input.key("aU"))) mz = -1; else if (held("down") || (ar && input.key("aD"))) mz = 1;
     if (CAM.turn && E.mode === "gl") { CAM.move(mx, mz, WAY); mx = WAY[0]; mz = WAY[1]; }   // (up: away from the eye, however it's turned)
     if (mx || mz) stopGoing();
     else { goNext(); if (GO.way.length || GO.thing) { const g = goStep(); mx = g[0]; mz = g[1]; } }
@@ -2004,28 +2031,36 @@ function asked(dt) {
   if (!H.want) return; H.wantT -= dt;
   const b = H.want; if (H.wantT <= 0) { H.want = ""; return; }
   if (b === "b") { if (dodge()) H.want = ""; }
+  else if (b === "a" && H.act === "roll") { if (H.at > H.dur * 0.42) { H.want = ""; startAttack(true); } }   // (out of a dodge: a strike that carries on where it was going)
   else if (canAct() || (b !== "a" && breaks())) { H.want = ""; if (b === "a") startAttack(); else skill(b); }
 }
 function canAct() { return !H.dead && (!H.act || H.act === "walk") && !H.gather; }
+function withYou(c) {                                 // (a creature of yours, to walk with you or carry you; or to stay behind, if it was)
+  const K = D.kin; if (c.kind === "pet") K.pet = K.pet === c.id ? null : c.id; else { K.ride = K.ride === c.id ? null : c.id; H.ride = false; }
+  G.pet.x = H.x; G.pet.z = H.z; applyRung();
+}
 function toggleRide() {
   const c = D.kin.ride && kinOf(D.kin.ride);
   if (!c) { toast("No mount yet: Summoning 18, and a saddle from the anvil", PINK); sfx("no"); return; }
   if (!canAct() && !H.ride) return;
   H.ride = !H.ride; H.gather = null; sfx(H.ride ? "mount" : "roll"); burst(H.x, H.y + 0.6, H.z, 10, WR.SKILL.summon.col, 3);
 }
-function startAttack() {
-  H.ride = false;
+function startAttack(dash) {
+  H.ride = false; if (H.fresh > 0) dash = true;
   const K = KINDS[S.kind], haste = 1 + (stat("haste") + (H.buff.haste > 0 ? 25 : 0)) / 100;
   const ranged = S.kind === "bow" || S.kind === "staff";
-  let t = nearestFoe(H.x, H.z, ranged ? 15 : 4.2, H.yaw, ranged ? 1.0 : 1.6) || nearestFoe(H.x, H.z, ranged ? 9 : 3.2);
+  let t = nearestFoe(H.x, H.z, ranged ? 15 : dash ? 5.4 : 4.2, H.yaw, ranged ? 1.0 : 1.6) || nearestFoe(H.x, H.z, ranged ? 9 : 3.2);
+  if (!ranged) for (const f of G.foes) if (f.reel > 0 && f.st !== "dead" && dist2(f.x, f.z, H.x, H.z) < (3.4 + f.r) * (3.4 + f.r)) { t = f; break; }   // (one that's reeling before any other)
   H.target = t;
   if (t) { H.yaw = Math.atan2(t.x - H.x, t.z - H.z); H.aimX = t.x; H.aimZ = t.z; }
   else { H.aimX = H.x + Math.sin(H.yaw) * 10; H.aimZ = H.z + Math.cos(H.yaw) * 10; }
   // three in a row: one way, back the other, and a heavy one down (each as much for its time as the others)
-  const melee = !ranged; H.combo = melee && H.comboT > 0 ? (H.combo + 1) % 3 : 0; H.comboT = 0;
-  H.act = "atk"; H.at = 0; H.dur = K.t / haste * (H.combo === 2 ? HEAVY : 1); H.hit = false; H.swing = (H.swing + 1) % 2; H.stop = 0;
+  const melee = !ranged, end = melee && t && t.reel > 0; H.combo = dash ? 3 : H.comboT > 0 ? (H.combo + 1) % 3 : 0; H.comboT = 0;
+  H.act = end ? "finish" : "atk"; H.at = 0; H.dur = end ? 0.62 : dash ? (ranged ? 0.34 : 0.36) / Math.sqrt(haste) : K.t / haste * (H.combo === 2 ? HEAVY : 1); H.hit = false; H.swing = (H.swing + 1) % 2; H.stop = 0;
+  H.sure = H.edge > 0; H.edge = 0; H.fresh = 0; if (end) { H.combo = 0; H.inv = 0.6; }
   // a step in, to what's just out of reach
-  H.lunge = 0; if (melee && t) { const gap = Math.sqrt(dist2(t.x, t.z, H.x, H.z)) - t.r - K.reach * 0.62; if (gap > 0) H.lunge = Math.min(gap, 2.2) / (H.dur * 0.45); }
+  H.lunge = 0; if (melee && t) { const gap = Math.sqrt(dist2(t.x, t.z, H.x, H.z)) - t.r - K.reach * 0.62; if (gap > 0) H.lunge = Math.min(gap, dash ? 3.6 : 2.2) / (H.dur * 0.45); }
+  else if (dash && melee) H.lunge = 2 / (H.dur * 0.45);
   sfx(S.kind === "bow" ? "draw" : S.kind === "staff" ? "cast" : "swing");
 }
 function heroDamage(mult, crit) {
@@ -2034,10 +2069,17 @@ function heroDamage(mult, crit) {
   if (c) d *= 1.75;
   return [Math.max(1, Math.round(d)), c];
 }
-const HIT = [0, false], BLOW = { knock: 4, stagger: 0.32 };
+const HIT = [0, false], BLOW = { knock: 4, stagger: 0.32 }, DASH = { knock: 3, poise: 2 }, END = { knock: 7, end: true, sure: true };
+// broken: a foe that's had more than it can stand reels a while, open to a finishing blow; what it was doing is lost
+function reel(f) {
+  f.reel = f.boss ? 3 : f.elite ? 2.4 : 1.9; f.poise = f.poiseMax; f.poiseT = 0; if (!f.boss) f.st = "chase"; f.cd = 0.6; f.more = 0;
+  sfx("unseal"); G.rings.push({ x: f.x, z: f.z, r: 0.3, grow: 5 * f.size, life: 0.3, col: 0x8ad0ff }); burst(f.x, f.y + 1.4 * f.size, f.z, 14, 0x8ad0ff, 5); G.shake = Math.max(G.shake, 0.12);
+}
 function hitFoe(f, mult, kx, kz, o) {
   if (f.st === "dead") return;
-  const [d, c] = heroDamage(mult);
+  const open = f.reel > 0, sure = o && o.sure != null ? o.sure : H.sure; if (open && !(o && o.end)) mult *= 1.4;
+  const [d, c] = heroDamage(mult, sure ? true : undefined);
+  if (!open) { f.poise -= (o && o.poise || mult) * (c ? 1.3 : 1); f.poiseT = 2.5; }
   f.hp -= d; f.flash = 0.14;
   if (kx || kz) { const l = Math.sqrt(kx * kx + kz * kz) || 1, k = (o && o.knock) || 2.2; if (!f.boss) { f.kx += kx / l * k; f.kz += kz / l * k; } }
   if (o && o.slow) f.slow = Math.max(f.slow, o.slow);
@@ -2048,12 +2090,13 @@ function hitFoe(f, mult, kx, kz, o) {
   const lch = stat("leech"); if (lch) H.hp = Math.min(S.hpMax, H.hp + d * lch / 100);
   if (f.st === "idle" || f.st === "home") { f.st = "chase"; f.t = 0; }
   // it lands: the blow and what it hits hang a moment, the eye is knocked along with it, and a heavy one breaks a stride
-  const melee = H.act === "atk" ? S.kind === "blade" || S.kind === "axe" : H.act !== null && H.act !== "roll" && H.act !== "walk", hang = !melee ? 0 : c || o && o.stagger ? 0.085 : 0.045;
+  const melee = H.act === "atk" || H.act === "finish" ? S.kind === "blade" || S.kind === "axe" : H.act !== null && H.act !== "roll" && H.act !== "walk", hang = !melee ? 0 : c || o && o.stagger ? 0.085 : 0.045;
   if (hang) { H.stop = Math.max(H.stop, hang); f.stop = hang; kick(f.x - H.x, f.z - H.z, c ? 0.16 : 0.08); }
   f.jolt = 0.16; if (o && o.stagger && !f.boss && !f.elite) f.stun = Math.max(f.stun, o.stagger);
   sfx(c ? "crit" : "hit"); G.shake = Math.max(G.shake, c ? 0.14 : 0.04);
   burst(f.x, f.y + 0.9 * f.size + (f.fly || 0), f.z, c ? 14 : 8, c ? 0xff8ab8 : 0xfff0d8, 4);
   if (f.hp <= 0) killFoe(f);
+  else if (f.poise <= 0 && !open && !(f.boss && f.st !== "idle")) reel(f);
 }
 const KICK = [0, 0];                                 // (the eye, knocked along by a blow: springs back in update)
 function kick(dx, dz, k) { if (CALM) return; const l = Math.sqrt(dx * dx + dz * dz) || 1; KICK[0] += dx / l * k; KICK[1] += dz / l * k; }
@@ -2102,8 +2145,13 @@ function dodge() {
   if (H.act && H.act !== "walk" && H.act !== "atk" && !breaks()) return false;   // (out of any swing, at any moment; out of a skill once it has struck)
   // the way the stick or the keys say: a roll. Standing still, a quick hop back from what's faced, eyes on it
   const mv = moveInput(), go = mv[0] || mv[1]; H.back = !go; H.dir = go ? Math.atan2(mv[0], mv[1]) : H.yaw + PI; if (go) H.yaw = H.dir;
-  H.act = "roll"; H.at = 0; H.dur = go ? 0.42 : 0.3; H.inv = 0.42; H.cdB = 0.55; H.stop = 0; H.combo = 0; H.comboT = 0; H.gather = null; H.ride = false; sfx("roll"); puff(H.x, H.z);
+  H.act = "roll"; H.at = 0; H.dur = go ? 0.42 : 0.3; H.inv = 0.42; H.cdB = 0.55; H.stop = 0; H.combo = 0; H.comboT = 0; H.gather = null; H.ride = false; H.slip = false; sfx("roll"); puff(H.x, H.z);
   return true;
+}
+// a dodge at the very moment a blow would have landed: what's about slows to a crawl for a breath, and the next blow is sure
+function slip() {
+  H.slip = true; G.slow = 0.85; H.edge = 1.8; H.cdB = Math.min(H.cdB, 0.12); H.focus = Math.min(100, H.focus + 18); sfx("blink");
+  G.rings.push({ x: H.x, z: H.z, r: 0.4, grow: 11, life: 0.4, col: 0x8ad0ff }); burst(H.x, H.y + 1, H.z, 18, 0x8ad0ff, 5);
 }
 function puff(x, z) { burst(x, W.h(x, z) + 0.15, z, 6, W.kind === "town" ? 0xc8b890 : 0x8a8078, 1.6); }
 function drink() {
@@ -2113,6 +2161,7 @@ function drink() {
   D.draughts--; H.cdD = 1.2; H.heal = S.hpMax * 0.5; sfx("drink"); burst(H.x, H.y + 1.2, H.z, 12, 0x8affb8, 3);
 }
 function heroHurt(dmg, from) {
+  if (H.act === "roll" && !H.dead) { if (!H.slip && H.at < 0.27) slip(); if (H.inv > 0) return; }
   if (H.dead || H.inv > 0 || (E.demo || AI.on) && AI.god) return;
   const arm = S.armour + (H.buff.guard > 0 ? 40 : 0), d = Math.max(1, Math.round(dmg * 100 / (100 + arm) * (0.9 + R() * 0.2)));
   H.hp -= d; H.hurtT = 0.25; H.inv = 0.25; G.shake = Math.max(G.shake, 0.22);
@@ -2139,7 +2188,7 @@ function updateHero(dt) {
   H.focus = Math.min(100, H.focus + (s.regen + (H.buff.focus > 0 ? 10 : 0)) * dt);
   if (W.kind === "town" && H.x * H.x + H.z * H.z < 3600) { H.hp = Math.min(S.hpMax, H.hp + S.hpMax * 0.2 * dt); H.focus = Math.min(100, H.focus + 20 * dt); }
   if (H.dead) { H.at += dt; return; }
-  asked(dt); H.comboT = Math.max(0, H.comboT - dt);
+  asked(dt); H.comboT = Math.max(0, H.comboT - dt); H.edge = Math.max(0, H.edge - dt); H.fresh = Math.max(0, H.fresh - dt); H.step = Math.max(0, H.step - dt * 6);
   const mv = moveInput();
   if (H.deed) { const d = H.deed; d.t += dt;
     if (d.t >= d.dur || mv[0] || mv[1] || H.act && H.act !== "walk" || H.ride) H.deed = null;
@@ -2168,15 +2217,22 @@ function updateHero(dt) {
     if (a === "atk") {
       if (H.lunge && p < 0.45) { H.x += Math.sin(H.yaw) * H.lunge * dt; H.z += Math.cos(H.yaw) * H.lunge * dt; }
       if (mv[0] || mv[1]) { const want = Math.atan2(mv[0], mv[1]); if (!H.target) H.yaw += wrap(want - H.yaw) * Math.min(1, dt * 6);   // (a swing doesn't root the feet)
-        const v = s.speed * (H.hit ? 0.6 : s.kind === "bow" || s.kind === "staff" ? 0.5 : 0.3); H.x += mv[0] * v * dt; H.z += mv[1] * v * dt;
+        const v = s.speed * (H.hit ? 0.6 : s.kind === "bow" || s.kind === "staff" ? 0.5 : 0.3); H.x += mv[0] * v * dt; H.z += mv[1] * v * dt; H.walkT += dt * v / 1.9; H.step = Math.min(1, H.step + dt * 14);
         if (H.hit && p > 0.72 && !input.held("a") && !E.demo && !AI.on) { H.at = H.dur; H.pace = v; } }                           // (and moving off ends it early)
       if (!H.hit && p >= (s.kind === "bow" ? 0.6 : 0.45)) {
-        H.hit = true;
-        if (s.kind === "bow") shoot(H.x + Math.sin(H.yaw) * 0.6, H.z + Math.cos(H.yaw) * 0.6, H.target ? Math.atan2(H.target.x - H.x, H.target.z - H.z) : H.yaw, { speed: 30, from: "hero", kind: "arrow", mult: K.k, life: 0.7 });
-        else if (s.kind === "staff") shoot(H.x + Math.sin(H.yaw) * 0.8, H.z + Math.cos(H.yaw) * 0.8, H.target ? Math.atan2(H.target.x - H.x, H.target.z - H.z) : H.yaw, { speed: 19, from: "hero", kind: "fire", mult: K.k, life: 0.85, splash: 1.8 });
-        else if (H.combo === 2) { if (swingHits(K.reach * 1.12, K.arc, K.k * HEAVY, BLOW)) G.rings.push({ x: H.x + Math.sin(H.yaw) * 1.4, z: H.z + Math.cos(H.yaw) * 1.4, r: 0.4, grow: 4.5, life: 0.22, col: BONE }); }
+        H.hit = true; const third = H.combo === 2, dash = H.combo === 3;
+        if (s.kind === "bow") shoot(H.x + Math.sin(H.yaw) * 0.6, H.z + Math.cos(H.yaw) * 0.6, H.target ? Math.atan2(H.target.x - H.x, H.target.z - H.z) : H.yaw, third ? { speed: 40, from: "hero", kind: "arrow", mult: K.k * HEAVY, life: 0.6, pierce: 3, big: 1, poise: 2, sure: H.sure } : { speed: 30, from: "hero", kind: "arrow", mult: K.k, life: 0.7, sure: H.sure });
+        else if (s.kind === "staff") shoot(H.x + Math.sin(H.yaw) * 0.8, H.z + Math.cos(H.yaw) * 0.8, H.target ? Math.atan2(H.target.x - H.x, H.target.z - H.z) : H.yaw, { speed: dash ? 26 : 19, from: "hero", kind: "fire", mult: K.k * (third ? HEAVY : 1), life: 0.85, splash: third ? 3 : 1.8, big: third ? 1 : 0, poise: third ? 2 : 0, sure: H.sure });
+        else if (dash) { if (swingHits(K.reach * 1.15, 1.5, K.k * 1.2, DASH)) G.rings.push({ x: H.x + Math.sin(H.yaw) * 1.6, z: H.z + Math.cos(H.yaw) * 1.6, r: 0.3, grow: 4, life: 0.2, col: 0x8ad0ff }); }
+        else if (third) { if (swingHits(K.reach * 1.12, K.arc, K.k * HEAVY, BLOW)) G.rings.push({ x: H.x + Math.sin(H.yaw) * 1.4, z: H.z + Math.cos(H.yaw) * 1.4, r: 0.4, grow: 4.5, life: 0.22, col: BONE }); }
         else swingHits(K.reach, K.arc, K.k, null);
       }
+    } else if (a === "finish") {                       // the finishing blow: up, and down on it with everything
+      if (H.lunge && p < 0.45) { H.x += Math.sin(H.yaw) * H.lunge * dt; H.z += Math.cos(H.yaw) * H.lunge * dt; }
+      if (!H.hit && p >= 0.47) { H.hit = true; const f = H.target;
+        if (f && f.st !== "dead" && dist2(f.x, f.z, H.x, H.z) < (4.4 + f.r) * (4.4 + f.r)) { hitFoe(f, f.boss ? 3.4 : 3, f.x - H.x, f.z - H.z, END); f.reel = 0; H.stop = f.stop = 0.13; kick(f.x - H.x, f.z - H.z, 0.34); G.shake = Math.max(G.shake, 0.26);
+          H.focus = Math.min(100, H.focus + 22); H.hp = Math.min(S.hpMax, H.hp + S.hpMax * 0.05); G.rings.push({ x: f.x, z: f.z, r: 0.5, grow: 9, life: 0.32, col: 0xffd28a }); burst(f.x, f.y + f.size, f.z, 22, 0xffd28a, 7); sfx("boom");
+          for (const g of G.foes) if (g !== f && g.st !== "dead" && g.st !== "sleep" && !g.boss && dist2(g.x, g.z, f.x, f.z) < 9) { const l = Math.sqrt(dist2(g.x, g.z, f.x, f.z)) || 1; g.kx += (g.x - f.x) / l * 5; g.kz += (g.z - f.z) / l * 5; g.stun = Math.max(g.stun, 0.4); } } }   // (and those about it are thrown back)
     } else if (a === "roll") { const v = (H.back ? 10.5 : 12.5) * (1 - p * p * 0.75); H.x += Math.sin(H.dir) * v * dt; H.z += Math.cos(H.dir) * v * dt; if (!H.back) H.pace = s.speed; }
     else if (a === "Whirl") { H.yaw += dt * 20; if (!H.hit && p > 0.3) { H.hit = true; swingHits(3.2, TAU, 1.7, { knock: 3 }); G.rings.push({ x: H.x, z: H.z, r: 0.6, grow: 6, life: 0.3, col: 0xefe6d2 }); } }
     else if (a === "Lunge") { const v = 18; H.x += Math.sin(H.yaw) * v * dt; H.z += Math.cos(H.yaw) * v * dt;
@@ -2187,8 +2243,8 @@ function updateHero(dt) {
     else if (a === "Frost Ring") { if (!H.hit && p > 0.4) { H.hit = true; G.rings.push({ x: H.x, z: H.z, r: 0.6, grow: 13, life: 0.4, col: 0x9ad8ff });
       for (const f of G.foes) if (f.st !== "dead" && f.st !== "sleep" && dist2(f.x, f.z, H.x, H.z) < 30) hitFoe(f, 1.4, f.x - H.x, f.z - H.z, { slow: 3.5, knock: 1 }); } }
     if (H.at >= H.dur) {
-      H.act = null; if (a === "atk") H.comboT = 0.45; else if (a === "roll") { puff(H.x, H.z); if (!(mv[0] || mv[1])) H.pace = 0; }
-      if (a === "atk" && (E.demo || AI.on ? AI.attack : input.held("a")) && !nearNode()) startAttack();   // (held: it goes on swinging)
+      H.act = null; if (a !== "roll") H.sure = false; if (a === "atk") H.comboT = 0.45; else if (a === "roll") { puff(H.x, H.z); H.fresh = 0.14; if (!(mv[0] || mv[1])) H.pace = 0; }
+      if ((a === "atk" || a === "finish") && (E.demo || AI.on ? AI.attack : input.held("a")) && !nearNode()) startAttack();   // (held: it goes on swinging)
     }
   }
   if (H.act === "walk" || !H.act) {
@@ -2510,20 +2566,28 @@ function pickUp(dt) {
 const maxDraughts = () => 5 + Math.floor(D.level / 10);
 
 // ---------------------------------------------------------------- the foes' turn
+// They take turns: two at a time come in and strike, the rest hold off a step out and circle, looking for theirs. A blow
+// is warned of on the ground, the way it will go (it stops turning just before), and thrown with a step in: to be
+// dodged, or walked out of. One that's had more than it can stand reels.
+const TURNS = 2, SWINGT = 0.32;
+const swung = f => f.boss || f.def.act !== "melee" ? 0 : f.def.reach + H.r + 0.45;   // (how far its blow goes)
 function updateFoes(dt) {
-  const hx = H.x, hz = H.z;
+  const hx = H.x, hz = H.z; let turns = 0;
+  for (let i = 0; i < G.foes.length; i++) { const f = G.foes[i]; if (f.def.act === "melee" && (f.st === "wind" || f.st === "strike")) turns++; }
   for (let i = 0; i < G.foes.length; i++) {
     const f = G.foes[i];
     f.flash = Math.max(0, f.flash - dt); if (f.jolt > 0) f.jolt -= dt;
     if (f.stop > 0 && f.st !== "dead") { f.stop -= dt; continue; }
     f.walkT += dt;
-    if (f.st === "dead") { f.dieT += dt; continue; }
+    if (f.st === "dead") { f.dieT += dt; if (f.kx || f.kz) { const x = f.x + f.kx * dt * 6, z = f.z + f.kz * dt * 6; if (W.inside(x, z)) { f.x = x; f.z = z; f.y = W.h(x, z); } f.kx *= Math.max(0, 1 - dt * 6); f.kz *= Math.max(0, 1 - dt * 6); if (Math.abs(f.kx) + Math.abs(f.kz) < 0.05) f.kx = f.kz = 0; } continue; }   // (thrown as it falls)
     if (f.st === "sleep") { if (dist2(f.x, f.z, hx, hz) < 13 * 13 && !H.dead) wakeBoss(f); continue; }
     const dx = hx - f.x, dz = hz - f.z, d = Math.sqrt(dx * dx + dz * dz), def = f.def;
     f.slow = Math.max(0, f.slow - dt); f.root = Math.max(0, f.root - dt); f.stun = Math.max(0, f.stun - dt); f.cd = Math.max(0, f.cd - dt);
     if (f.kx || f.kz) { f.x += f.kx * dt * 6; f.z += f.kz * dt * 6; f.kx *= Math.max(0, 1 - dt * 8); f.kz *= Math.max(0, 1 - dt * 8); if (Math.abs(f.kx) + Math.abs(f.kz) < 0.05) f.kx = f.kz = 0; }
-    if (f.boss) { updateBoss(f, dt, dx, dz, d); continue; }
-    if (f.stun > 0) { f.st = f.st === "wind" ? "chase" : f.st; continue; }
+    if (f.poiseT > 0) f.poiseT -= dt; else if (f.poise < f.poiseMax) f.poise = Math.min(f.poiseMax, f.poise + dt * 2);
+    if (f.reel > 0) { f.reel -= dt; f.mv = 0; if (f.boss) { f.y = W.h(f.x, f.z); continue; } }
+    else if (f.boss) { if (f.poise <= 0 && f.st === "idle") reel(f); else updateBoss(f, dt, dx, dz, d); continue; }
+    if (f.stun > 0 || f.reel > 0) { f.st = f.st === "wind" ? "chase" : f.st; continue; }
     const spd = f.spd * (f.slow > 0 ? 0.5 : 1) * (f.root > 0 ? 0 : 1);
     f.mv = 0;
     switch (f.st) {
@@ -2551,26 +2615,36 @@ function updateFoes(dt) {
           f.x += Math.sin(a) * spd * dt; f.z += Math.cos(a) * spd * dt; f.mv = 1;
           if (d < 3.2 && f.cd <= 0) { f.st = "wind"; f.t = def.wind; }
         } else {
-          if (d > def.reach * 0.8 + H.r) { f.x += Math.sin(f.yaw) * spd * dt; f.z += Math.cos(f.yaw) * spd * dt; f.mv = 1; }
-          else if (f.cd <= 0) { f.st = "wind"; f.t = def.wind * (f.elite ? 0.85 : 1); }
+          const near = def.reach * 0.8 + H.r, mine = f.cd <= 0 && (turns < TURNS || f.elite);
+          if (mine) { if (d > near) { f.x += Math.sin(f.yaw) * spd * dt; f.z += Math.cos(f.yaw) * spd * dt; f.mv = 1; } else { f.st = "wind"; f.t = f.windT = def.wind * (f.elite ? 0.9 : 1.12) + 0.08; turns++; } }
+          else {                                     // not its turn: a step out, going round
+            const hold = near + 1.15, k = d > hold + 0.7 ? 1 : d < hold - 0.35 ? -0.6 : 0, r = d < hold + 2 ? 0.42 * f.side : 0, sx = Math.sin(f.yaw), sz = Math.cos(f.yaw);
+            f.x += (sx * k + sz * r) * spd * dt; f.z += (sz * k - sx * r) * spd * dt; f.mv = k > 0 ? 1 : k || r ? 0.45 : 0;
+          }
         }
         break; }
       case "wind":
-        f.t -= dt; f.yaw += wrap(Math.atan2(dx, dz) - f.yaw) * Math.min(1, dt * (def.act === "melee" ? 3 : 8));
+        f.t -= dt; if (def.act !== "melee" || f.t > 0.18) f.yaw += wrap(Math.atan2(dx, dz) - f.yaw) * Math.min(1, dt * (def.act === "melee" ? 5 : 8));
         if (f.t <= 0) {
-          f.st = "strike"; f.t = 0.3;
+          f.st = "strike"; f.t = SWINGT; f.struck = 0;
           if (def.act === "ranged") { const n = f.elite ? 3 : 1; for (let k = 0; k < n; k++) shootFoe(f, f.yaw + (k - (n - 1) / 2) * 0.22); }
           else if (def.act === "swoop") { f.dash = 0.3; }
-          else if (d < def.reach + H.r + 0.4 && Math.abs(wrap(Math.atan2(dx, dz) - f.yaw)) < 1.1) heroHurt(f.dmg, f);
           sfx(def.act === "ranged" ? "spit" : "claw");
         }
         break;
       case "strike":
         f.t -= dt;
         if (f.dash > 0) { f.dash -= dt; f.x += Math.sin(f.yaw) * 13 * dt; f.z += Math.cos(f.yaw) * 13 * dt; if (!f.hitH && dist2(f.x, f.z, hx, hz) < 1.4) { f.hitH = 1; heroHurt(f.dmg, f); } }
-        if (f.t <= 0) { f.st = "chase"; f.cd = (def.act === "ranged" ? 1.8 : 1.0) + R() * 0.6; f.hitH = 0; }
+        if (def.act === "melee" && !f.struck) {
+          if (d > def.reach * 0.6 + H.r) { f.x += Math.sin(f.yaw) * 6 * dt; f.z += Math.cos(f.yaw) * 6 * dt; }
+          if (f.t <= SWINGT - 0.09) { f.struck = 1; if (d < swung(f) && Math.abs(wrap(Math.atan2(dx, dz) - f.yaw)) < 0.95) heroHurt(f.more ? Math.round(f.dmg * 0.6) : f.dmg, f); }
+        }
+        if (f.t <= 0) {
+          if (def.act === "melee" && f.elite && !f.more && !H.dead && d < swung(f) + 1.5) { f.more = 1; f.st = "wind"; f.t = f.windT = 0.34; break; }   // (a keeper swings twice)
+          f.st = "chase"; f.more = 0; f.cd = (def.act === "ranged" ? 1.8 : 1.0) + R() * 0.6; f.hitH = 0; }
         break;
     }
+    f.ph += dt * 4.8 * Math.max(0.5, Math.abs(f.mv)) * (f.mv < 0 ? -1 : 1);   // (its stride, never a jump in it)
     // apart from each other, out of the props, inside the floor
     for (let j = i + 1; j < G.foes.length; j++) {
       const g = G.foes[j]; if (g.st === "dead" || g.st === "sleep") continue;
@@ -2585,16 +2659,16 @@ function updateFoes(dt) {
 function shootFoe(f, yaw) {
   G.shots.push({ x: f.x, z: f.z, y: f.y + 1 + (f.fly || 0) * 0.6, vx: Math.sin(yaw) * 11, vz: Math.cos(yaw) * 11, yaw, life: 1.6, r: 0.4, from: "foe", kind: "bolt", dmg: f.dmg, col: f.def.bolt || 0xff7a4a });
 }
-function updateShots(dt) {
+function updateShots(dt, fd) {                       // (fd: a foe's own time, slower for a breath after a slip)
   for (let i = G.shots.length - 1; i >= 0; i--) {
-    const s = G.shots[i]; s.life -= dt; s.x += s.vx * dt; s.z += s.vz * dt;
+    const s = G.shots[i], k = s.from === "foe" ? fd : dt; s.life -= k; s.x += s.vx * k; s.z += s.vz * k;
     let gone = s.life <= 0 || !W.inside(s.x, s.z, -0.05) || W.h(s.x, s.z) > s.y + 0.3;
     if (!gone && s.from === "hero") {
       for (let k = 0; k < G.foes.length; k++) {
         const f = G.foes[k]; if (f.st === "dead" || f.st === "sleep" || f === s.last) continue;
         const rr2 = f.r + s.r + (f.boss ? 0.6 : 0); if (dist2(s.x, s.z, f.x, f.z) > rr2 * rr2) continue;
-        if (s.splash) { for (const g of G.foes) if (g.st !== "dead" && g.st !== "sleep" && dist2(g.x, g.z, s.x, s.z) < s.splash * s.splash) hitFoe(g, g === f ? s.mult : s.mult * 0.6, s.vx, s.vz, { knock: 1.2 }); burst(s.x, s.y, s.z, 14, 0xff8a3a, 5); G.rings.push({ x: s.x, z: s.z, r: 0.3, grow: 6, life: 0.25, col: 0xff8a3a }); }
-        else hitFoe(f, s.mult, s.vx, s.vz, { knock: 1.0 });
+        if (s.splash) { for (const g of G.foes) if (g.st !== "dead" && g.st !== "sleep" && dist2(g.x, g.z, s.x, s.z) < s.splash * s.splash) hitFoe(g, g === f ? s.mult : s.mult * 0.6, s.vx, s.vz, { knock: s.big ? 3 : 1.2, poise: s.poise || 0, sure: !!s.sure }); burst(s.x, s.y, s.z, 14, 0xff8a3a, 5); G.rings.push({ x: s.x, z: s.z, r: 0.3, grow: 6, life: 0.25, col: 0xff8a3a }); }
+        else hitFoe(f, s.mult, s.vx, s.vz, { knock: s.big ? 3 : 1.0, poise: s.poise || 0, sure: !!s.sure });
         s.last = f;
         if (s.pierce > 0) s.pierce--; else { gone = true; break; }
       }
@@ -3018,7 +3092,7 @@ function prepareGL() {
   // the bodies this floor needs, each pose baked once (kept from floor to floor)
   heroBody(true);
   for (const f of G.foes) bodyFor(f);
-  if (w.folk) for (const p of w.folk) bodyOf("folk:" + p.who + p.x, p.style, ["idle0", "idle1", "walk0", "walk1", "walk2", "walk3"].concat(p.who === "smith" ? ["smith0", "smith1"] : p.who === "weaver" ? ["weave0", "weave1"] : p.who === "herbalist" ? ["reach"] : []));
+  if (w.folk) for (const p of w.folk) bodyOf("folk:" + p.who + p.x, p.style, MOVE.off ? ["idle0", "idle1", "walk0", "walk1", "walk2", "walk3"].concat(p.who === "smith" ? ["smith0", "smith1"] : p.who === "weaver" ? ["weave0", "weave1"] : p.who === "herbalist" ? ["reach"] : []) : STILL);
 }
 function buildNodeCells() {
   if (!GPU || !GPU.nodeCells.length) return;
@@ -3074,7 +3148,7 @@ function poseOf(b, p, sway, must) {
   }
   return sway && has[p + "~"] || has[p] || has.idle0;
 }
-function freeBody(b) { if (b.g3 && b.g3 === E.g3) { for (const p in b.h) E.g3.free(b.h[p]); if (b.mh) E.g3.free(b.mh); } b.h = {}; b.spr = {}; b.skin = b.mh = null; }
+function freeBody(b) { if (b.g3 && b.g3 === E.g3) { for (const p in b.h) E.g3.free(b.h[p]); if (b.mh) E.g3.free(b.mh); if (b.pool) for (const h of b.pool) E.g3.free(h); } b.h = {}; b.spr = {}; b.skin = b.mh = b.pool = null; }
 // a new frame: what was put by since the last is given back now, before anything is drawn (never what this frame drew)
 // a foe's body, made again if it was made for the other way of drawing (the picture was changed from 3D to 2D, or back)
 function bodyNow(f) { const b = f.bodyRef; if (b && !b.gone && b.g3 === E.g3 && b.mode === E.mode) { b.at = PLAYED; return b; } return (f.bodyRef = bodyFor(f, true)); }
@@ -3086,7 +3160,7 @@ function putBodiesBy() {
   for (const [k, b] of BODIES) { if (PLAYED - b.at < KEPT || k === heroKey || k === "fire" || W.folk && k.startsWith("folk:")) continue;
     BODIES.delete(k); b.gone = true; GONE.push(b); const i = HEROES.indexOf(k); if (i >= 0) HEROES.splice(i, 1); if (MOVE.b === b) MOVE.b = null; }
 }
-function bodiesFrame() { BAKEN = BAKEU; BAKEU = 0; while (GONE.length) freeBody(GONE.pop()); }
+function bodiesFrame() { FRAME++; MOVING = 0; BAKEN = BAKEU; BAKEU = 0; while (GONE.length) freeBody(GONE.pop()); }
 function bodyOf(key, style, poses, lazy) {
   let b = BODIES.get(key);
   if (b && b.g3 === E.g3 && b.mode === E.mode) { b.at = PLAYED; return b; }
@@ -3099,6 +3173,7 @@ function bodyOf(key, style, poses, lazy) {
 }
 const FLATPOSE = new Set(["idle0", "walk0", "walk2", "swing1", "chop1", "draw0", "cast1", "spin", "roll", "hit", "fall1", "mine1", "cheer", "roar", "ride", "hew1", "smith1", "kneel1", "reach", "weave0", "bind0"]);
 const HERO_POSES = ["idle0", "idle1", "walk0", "walk1", "walk2", "walk3", "swing0", "swing1", "swing2", "chop0", "chop1", "chop2", "draw0", "draw1", "cast0", "cast1", "spin", "roar", "roll", "hit", "fall0", "fall1", "mine0", "mine1", "cheer", "ride", "hew0", "hew1", "smith0", "smith1", "kneel0", "kneel1", "reach", "bind0", "bind1"];
+const STILL = ["idle0"];                              // (3D: a body that moves needs no pose ahead but the one it stands in till then)
 const FOE_POSES = ["idle0", "idle1", "walk0", "walk1", "walk2", "walk3", "swing0", "swing1", "chop0", "chop1", "cast0", "cast1", "hit", "fall0", "fall1", "roar", "spin"];
 // The delver: nothing baked ahead. The plain look in GL is one body moved (heroMoves) and bakes no pose at all; a
 // mantle or a relic, and the 2D look, bake a pose when it's first shown (poseOf). Its last few looks are kept (four:
@@ -3117,7 +3192,7 @@ function heroBody(force) {
 }
 function bodyFor(f, lazy) {
   const def = f.def;
-  if (def.rig) return bodyOf("rig:" + def.rig + (f.elite ? "!" : ""), f.elite ? Object.assign({}, STYLES[def.rig], { eyes: PINK }) : STYLES[def.rig], FOE_POSES, lazy);
+  if (def.rig) return bodyOf("rig:" + def.rig + (f.elite ? "!" : ""), f.elite ? Object.assign({}, STYLES[def.rig], { eyes: PINK }) : STYLES[def.rig], E.mode === "gl" && !MOVE.off ? STILL : FOE_POSES, lazy);
   return modelBody(def.model, def.tint);
 }
 function modelBody(name, tint) {
@@ -3151,26 +3226,107 @@ const FLATLIGHT = { sun: [-0.45, 0.8, 0.4], sunCol: [1, 0.95, 0.85], amb: [0.45,
 // from more than one joint, so a delver with either keeps a mesh a pose (baked as it's first shown); so does the 2D look.
 // Each look of the delver kept (heroBody) keeps its own moved body (hb.skin, hb.mh), so going back to one binds nothing;
 // what it's doing (the walk, a swing half eased in) carries on from look to look.
-const MOVE = { key: "", g3: null, b: null, fam: "", t0: -1, ease: 0.12, at: -1, P: {}, from: {}, shown: {}, mix: {}, off: false };   // (off: a mesh a pose, for #test's before and after)
+const MOVE = { key: "", g3: null, b: null, at: -1, mv: new L3.Moves(), off: false };   // (off: a mesh a pose, for #test's before and after)
 function heroMoves(hb, hp) {
   const st = hb.style;
   if (E.mode !== "gl" || st.mantle || st.relic || MOVE.off) return null;
   if (!hb.skin) { hb.skin = RIG.bind(m => buildBody(m, st, "idle0", 1, 0), 2048); hb.mh = E.g3.upload(hb.skin.mesh, true); }
   if (MOVE.b !== hb) {
-    if (MOVE.g3 !== E.g3) { MOVE.fam = ""; MOVE.t0 = -1; }
+    if (MOVE.g3 !== E.g3) MOVE.mv.reset();
     MOVE.b = hb; MOVE.key = heroKey; MOVE.g3 = E.g3; MOVE.at = -1;   // (posed before it's drawn, even in the same moment)
   }
   if (MOVE.at === G.t) return hb.mh;                 // (drawn twice a frame on the fuller look: once for its shadow)
-  let T, fam;
-  if (/^walk\d$/.test(hp)) { const ph = H.walkT * 2, i = Math.floor(ph); T = L3.Rig.mix(POSES[WALK[i % 4]], POSES[WALK[(i + 1) % 4]], ph - i, MOVE.P); fam = "walk"; }
-  else if (hp === "idle0" || hp === "idle1") { T = L3.Rig.mix(POSES.idle0, POSES.idle1, 0.5 - 0.5 * Math.cos(G.t * 0.8 * PI), MOVE.P); fam = "idle"; }
-  else { T = L3.Rig.mix(POSES[hp] || POSES.idle0, POSES[hp] || POSES.idle0, 0, MOVE.P); fam = hp; }
-  if (!st.tool && (st.relic ? false : st.weapon === "bow") && (fam === "walk" || fam === "idle")) { const fl = T.foreL || (T.foreL = [0, 0, 0]), al = T.armL || (T.armL = [0, 0, 0]); fl[0] = 1.35; fl[1] = fl[2] = 0; al[0] = 0.2; al[1] = 0.1; al[2] = 0; }   // (a bow held ready, upright: as buildBody holds it)
-  if (fam !== MOVE.fam) { if (MOVE.fam) { L3.Rig.mix(MOVE.shown, MOVE.shown, 0, MOVE.from); MOVE.t0 = G.t; } MOVE.fam = fam; MOVE.ease = /\d$/.test(hp) && fam !== "walk" && fam !== "idle" ? 0.07 : 0.12; }
-  const e = MOVE.t0 < 0 ? 1 : clamp((G.t - MOVE.t0) / MOVE.ease, 0, 1), P = e < 1 ? L3.Rig.mix(MOVE.from, T, e * e * (3 - 2 * e), MOVE.mix) : T;
-  L3.Rig.mix(P, P, 0, MOVE.shown);
+  const M_ = MOVE.mv, T = M_.P, act = H.act, clip = !H.dead && !workOf() && !(SHOW && SHOW.pose) && CLIPS[act === "atk" ? S.kind + H.combo : act === "finish" ? "finish" : act], bowUp = !st.tool && !st.relic && st.weapon === "bow"; let fam, ease = 0;
+  if (clip) { M_.clip(clip, POSES, H.dur ? clamp(H.at / H.dur, 0, 1) : 0); fam = act + H.combo + H.swing; ease = 0.07; if (H.step > 0) legsOf(T, H.walkT * 2, H.step * 0.85); }
+  else if (/^walk\d$/.test(hp)) { const ph = H.walkT * 2, i = Math.floor(ph); L3.Rig.mix(POSES[WALK[i % 4]], POSES[WALK[(i + 1) % 4]], ph - i, T); fam = "walk"; }
+  else if (!H.act && H.hurtT > 0.08 && /^idle/.test(hp)) { L3.Rig.mix(POSES.hit, POSES.hit, 0, T); fam = "hurt"; ease = 0.05; }   // (knocked back a moment by a blow)
+  else if (hp === "idle0" || hp === "idle1") { L3.Rig.mix(POSES.idle0, POSES.idle1, 0.5 - 0.5 * Math.cos(G.t * 0.8 * PI), T); fam = "idle"; }
+  else { L3.Rig.mix(POSES[hp] || POSES.idle0, POSES[hp] || POSES.idle0, 0, T); fam = hp; ease = /\d$/.test(hp) ? 0.07 : 0.12; }
+  if (bowUp && (fam === "walk" || fam === "idle")) { const fl = T.foreL || (T.foreL = [0, 0, 0]), al = T.armL || (T.armL = [0, 0, 0]); fl[0] = 1.35; fl[1] = fl[2] = 0; al[0] = 0.2; al[1] = 0.1; al[2] = 0; }   // (a bow held ready, upright: as buildBody holds it)
+  const P = M_.to(T, fam, G.t, ease || 0.12);
   RIG.pose(P, 1, st.bulk || 1); hb.skin.pose(); E.g3.update(hb.mh, hb.skin.mesh);
   MOVE.at = G.t; return hb.mh;
+}
+// Every blow and skill as a movement: gathered, thrown (the third number 1: fast, then slowing), carried through. The
+// blow lands where the rules say it does (updateHero): 0.45 of the way, a bow's at 0.6, a finishing blow's at 0.47
+const CLIPS = {
+  blade0: [[0, "swing0"], [0.3, "swing0"], [0.47, "swing1", 1], [0.7, "swing2"], [1, "swing2"]],
+  blade1: [[0, "swing2"], [0.3, "swing2"], [0.47, "swing1", 1], [0.7, "swing0"], [1, "swing0"]],
+  blade2: [[0, "chop0"], [0.34, "chop0"], [0.48, "chop1", 1], [0.76, "chop1"], [1, "chop2"]],
+  blade3: [[0, "swing0"], [0.2, "swing0"], [0.42, "cast1", 1], [0.8, "cast1"], [1, "swing1"]],
+  axe0: [[0, "chop0"], [0.32, "chop0"], [0.47, "chop1", 1], [0.7, "chop1"], [1, "chop2"]],
+  axe1: [[0, "hew0"], [0.3, "hew0"], [0.47, "swing1", 1], [0.7, "swing2"], [1, "swing2"]],
+  axe2: [[0, "chop0"], [0.36, "chop0"], [0.48, "chop1", 1], [0.78, "chop1"], [1, "chop2"]],
+  axe3: [[0, "chop0"], [0.22, "chop0"], [0.44, "chop1", 1], [0.8, "chop1"], [1, "chop2"]],
+  bow0: [[0, "draw1"], [0.4, "draw0"], [0.6, "draw0"], [0.68, "draw1", 1], [1, "draw1"]],
+  staff0: [[0, "cast0"], [0.34, "cast0"], [0.47, "cast1", 1], [1, "cast1"]],
+  finish: [[0, "swing0"], [0.2, "chop0"], [0.4, "chop0"], [0.5, "chop1", 1], [0.85, "chop1"], [1, "chop2"]],
+  "Whirl": [[0, "swing0"], [0.18, "spin", 1], [0.82, "spin"], [1, "swing2"]],
+  "Lunge": [[0, "swing0"], [0.2, "cast1", 1], [1, "cast1"]],
+  "Cleave": [[0, "swing0"], [0.2, "chop0"], [0.38, "chop0"], [0.5, "chop1", 1], [0.8, "chop1"], [1, "chop2"]],
+  "Warcry": [[0, "chop2"], [0.28, "roar", 1], [0.85, "roar"], [1, "idle0"]],
+  "Volley": [[0, "draw1"], [0.3, "draw0"], [0.5, "draw0"], [0.58, "draw1", 1], [1, "draw1"]],
+  "Snare": [[0, "idle0"], [0.45, "reach"], [0.7, "reach"], [1, "idle0"]],
+  "Frost Ring": [[0, "cast0"], [0.34, "cast0"], [0.46, "chop1", 1], [0.75, "chop1"], [1, "idle0"]],
+  "Blink": [[0, "cast0"], [1, "cast1"]]
+};
+CLIPS.bow1 = CLIPS.bow2 = CLIPS.bow3 = CLIPS.bow0; CLIPS.staff1 = CLIPS.staff2 = CLIPS.staff3 = CLIPS.staff0;
+// a pose's legs from the stride under it, k of the way: feet that keep walking while the arms fight
+const STRIDE = {}, LEGS = ["legR", "shinR", "footR", "legL", "shinL", "footL"];
+function legsOf(P, ph, k) {
+  const i = Math.floor(ph), W_ = L3.Rig.mix(POSES[WALK[i % 4]], POSES[WALK[(i + 1) % 4]], ph - i, STRIDE);
+  for (const j of LEGS) { const a = P[j] || (P[j] = [0, 0, 0]), b = W_[j]; for (let n = 0; n < 3; n++) a[n] += ((b ? b[n] : 0) - a[n]) * k; }
+}
+// The foes and the folk move too (3D): one body a look, bound to the skeleton, posed for each of them that's near in
+// turn and sent to a buffer of its own (b.pool). As many as MOVED() a frame; past that, and for a mantle, a mesh a pose.
+const FOECLIP = {
+  swing: [[0, "idle0"], [0.7, "swing0"], [1, "swing0"]], swung: [[0, "swing0"], [0.3, "swing1", 1], [0.7, "swing2"], [1, "swing2"]],
+  chop: [[0, "idle0"], [0.75, "chop0"], [1, "chop0"]], chopped: [[0, "chop0"], [0.3, "chop1", 1], [0.7, "chop1"], [1, "chop2"]],
+  cast: [[0, "idle0"], [0.7, "cast0"], [1, "cast0"]], thrown: [[0, "cast0"], [0.3, "cast1", 1], [1, "cast1"]],
+  fall: [[0, "fall0"], [0.35, "fall0"], [1, "fall1", 2]]
+};
+let FRAME = 0, MOVING = 0;
+const MOVED = () => rich() ? 14 : 6;
+function strideOf(M_, ph) { const i = Math.floor(ph), j = (i % 4 + 4) % 4; return L3.Rig.mix(POSES[WALK[j]], POSES[WALK[(j + 1) % 4]], ph - i, M_.P); }
+function foeShows(f, M_) {                            // what a foe is doing, as a pose on its way: its name (so a change is eased) and how fast it's come to
+  const heavy = f.def.wind >= 0.48;
+  if (f.st === "dead") { M_.clip(FOECLIP.fall, POSES, clamp(f.dieT / 0.55, 0, 1)); return M_.to(M_.P, "dead", G.t, 0.1); }
+  if (f.reel > 0) { L3.Rig.mix(POSES.hit, POSES.idle1, 0.35 + 0.35 * Math.sin(G.t * 5 + f.side), M_.P); const h = M_.P.head, c = M_.P.chest; if (h) h[1] = Math.sin(G.t * 4) * 0.35; if (c) c[1] = Math.sin(G.t * 4 + 1) * 0.16; return M_.to(M_.P, "reel", G.t, 0.12); }
+  if (f.flash > 0.05 && f.st !== "wind" && f.st !== "strike" && !f.boss) return M_.to(L3.Rig.mix(POSES.hit, POSES.hit, 0, M_.P), "hit", G.t, 0.05);
+  if (!f.boss && f.st === "wind") { const p = 1 - f.t / (f.windT || f.def.wind || 0.4); M_.clip(f.def.act === "ranged" ? FOECLIP.cast : heavy ? FOECLIP.chop : FOECLIP.swing, POSES, clamp(p, 0, 1)); return M_.to(M_.P, "wind" + f.more, G.t, 0.1); }
+  if (!f.boss && f.st === "strike") { M_.clip(f.def.act === "ranged" ? FOECLIP.thrown : heavy ? FOECLIP.chopped : FOECLIP.swung, POSES, clamp(1 - f.t / SWINGT, 0, 1)); return M_.to(M_.P, "strike" + f.more, G.t, 0.04); }
+  const name = foePose(f);
+  if (/^walk/.test(name)) return M_.to(strideOf(M_, f.ph), "walk", G.t, 0.14);
+  if (/^idle/.test(name)) return M_.to(L3.Rig.mix(POSES.idle0, POSES.idle1, 0.5 - 0.5 * Math.cos(f.walkT * PI), M_.P), "idle", G.t, 0.18);
+  return M_.to(L3.Rig.mix(POSES[name], POSES[name], 0, M_.P), name, G.t, /[01]$/.test(name) ? 0.09 : 0.14);
+}
+function folkShows(p, M_) {
+  const name = folkPose(p, G.t); if (/^walk/.test(name)) return M_.to(strideOf(M_, p.walkT * 2), "walk", G.t, 0.2);
+  if (/^idle/.test(name)) return M_.to(L3.Rig.mix(POSES.idle0, POSES.idle1, 0.5 - 0.5 * Math.cos((G.t * 0.7 + p.x) * PI), M_.P), "idle", G.t, 0.25);
+  return M_.to(L3.Rig.mix(POSES[name], POSES[name], 0, M_.P), name, G.t, name === "smith1" ? 0.1 : 0.22);
+}
+function bodyMoves(q, b, shows) {
+  const st = b.style; if (E.mode !== "gl" || MOVE.off || b.model || !st || st.mantle || st.relic || b.g3 !== E.g3 || b.gone) return null;
+  if (q.movedAt === FRAME) return q.movedAs;          // (drawn twice a frame on the fuller look: once for its shadow)
+  if (MOVING >= MOVED()) return null; MOVING++;
+  if (!b.skin) b.skin = RIG.bind(m => buildBody(m, st, "idle0", 1, 0), 2048);
+  if (b.usedAt !== FRAME) { b.usedAt = FRAME; b.used = 0; }
+  const M_ = q.moves || (q.moves = new L3.Moves()), pool = b.pool || (b.pool = []);
+  RIG.pose(shows(q, M_), 1, st.bulk || 1); b.skin.pose();
+  const h = pool[b.used] || (pool[b.used] = E.g3.upload(b.skin.mesh, true)); b.used++; E.g3.update(h, b.skin.mesh);
+  q.movedAt = FRAME; return (q.movedAs = h);
+}
+// a foe that's one piece (a spider, a bat, a jelly): it leans back before it strikes, springs, bobs as it runs, and
+// is knocked about by a blow
+function foeMat(M, f, fy, s, sy, t) {
+  let lean = 0, fwd = 0, roll = 0, up = 0; const heavy = f.def.wind >= 0.48 ? 1.25 : 1;
+  if (f.st === "dead") { const p = Math.min(1, f.dieT * 2.6); roll = p * 1.35 * f.side; up = Math.sin(p * PI) * 0.35; }
+  else if (f.reel > 0) { roll = Math.sin(t * 5 + f.side) * 0.22; lean = Math.sin(t * 4) * 0.12; }
+  else if (f.st === "wind") { const p = smooth(0, 0.7, 1 - f.t / (f.windT || f.def.wind || 0.4)); lean = -0.34 * p * heavy; fwd = -0.3 * p; up = 0.08 * p; }
+  else if (f.st === "strike") { const p = 1 - f.t / SWINGT, q = p < 0.3 ? p / 0.3 : 1 - smooth(0.45, 1, p); lean = 0.36 * q * heavy; fwd = 0.5 * q; up = p < 0.3 ? 0.18 * Math.sin(p / 0.3 * PI) : 0; }
+  else if (f.mv) { lean = Math.sin(f.ph * 3.1) * 0.07 + 0.05; roll = Math.cos(f.ph * 3.1) * 0.05; up = Math.abs(Math.sin(f.ph * 3.1)) * 0.06; }
+  if (f.jolt > 0 && f.st !== "dead") lean -= f.jolt * 2;
+  M4.model(M, f.x + Math.sin(f.yaw) * fwd * f.size, fy + up * f.size, f.z + Math.cos(f.yaw) * fwd * f.size, f.yaw, lean, roll, s); if (sy !== 1) { M[4] *= sy; M[5] *= sy; M[6] *= sy; } return M;
 }
 // which pose a body shows now
 // Work that shows: each job's two poses (the first half of a stroke, then the second) and the tool in hand. tree, ore,
@@ -3193,7 +3349,8 @@ function heroPose() {
   if (H.dead) return H.at < 0.35 ? "fall0" : "fall1";
   { const g = workOf(); if (g) return workPose(g); }
   const a = H.act, p = H.dur ? H.at / H.dur : 0;
-  if (a === "atk") { const k = p < 0.32 ? 0 : p < 0.7 ? 1 : 2, blade = S.kind === "blade"; return H.combo === 2 && blade ? ATTACK.axe[k] : ATTACK[S.kind][H.combo === 1 && blade ? 2 - k : k]; }
+  if (a === "atk") { const k = p < 0.32 ? 0 : p < 0.7 ? 1 : 2, blade = S.kind === "blade"; return H.combo === 3 && blade ? (k ? "cast1" : "swing0") : H.combo === 2 && blade ? ATTACK.axe[k] : ATTACK[S.kind][H.combo === 1 && blade ? 2 - k : k]; }
+  if (a === "finish") return p < 0.44 ? "chop0" : "chop1";
   if (a === "roll") return H.back ? "swing2" : "roll";
   if (a === "Whirl") return "spin";
   if (a === "Lunge") return "swing1";
@@ -3354,7 +3511,7 @@ function movers(g3, t, cast, fn) {
   const w = W, near = (x, y, z, r) => cast ? Math.abs(x - cam.tx) < 28 && Math.abs(z - cam.tz) < 28 : g3.sees(x, y, z, r) && (SEE === Infinity || dist2(x, z, cam.x, cam.z) < (SEE + r) * (SEE + r));
   // the townsfolk
   if (w.folk) for (const p of w.folk) { const b = BODIES.get("folk:" + p.who + p.x); if (!b) continue; const pose = folkPose(p, t);
-    const h = near(p.x, 1, p.z, 1.5) && poseOf(b, pose); if (!h) continue; fn(h, matOf(MAT, p.x, w.h(p.x, p.z), p.z, p.yaw || 0, 1), 1, 1, 1, 0, 0.35); }
+    const h = near(p.x, 1, p.z, 1.5) && (bodyMoves(p, b, folkShows) || poseOf(b, pose)); if (!h) continue; fn(h, matOf(MAT, p.x, w.h(p.x, p.z), p.z, p.yaw || 0, 1), 1, 1, 1, 0, 0.35); }
   // the foes and the powers
   for (let i = 0; i < G.foes.length; i++) {
     const f = G.foes[i];
@@ -3366,20 +3523,19 @@ function movers(g3, t, cast, fn) {
     let h, s = f.size, sy = 1, yaw = f.yaw;
     if (b.model) {
       h = b.h.idle0;
-      const mvA = f.mv > 0 ? Math.sin(f.walkT * 12) : 0;
-      sy = 1 + (f.st === "wind" ? -0.12 : f.st === "strike" ? 0.12 : 0) + mvA * 0.05 + Math.sin(t * 2 + i) * 0.03;
+      const mvA = f.mv ? Math.sin(f.ph * 6.2) : 0;
+      sy = 1 + (f.st === "wind" ? -0.1 * smooth(0, 0.6, 1 - f.t / (f.windT || f.def.wind || 0.4)) : f.st === "strike" ? 0.1 * clamp(f.t / SWINGT, 0, 1) : 0) + mvA * 0.05 + Math.sin(t * 2 + i) * 0.03;
       if (f.st === "dead") { sy = Math.max(0.15, 1 - f.dieT * 1.5); }
       if (def.act === "swoop" || def.model === "bat") sy *= 1 + Math.sin(t * 18 + i) * 0.15;
       if (def.model && f.boss) s = f.size;
       if (f.jolt > 0 && f.st !== "dead") sy *= 1 - f.jolt * 1.4;
-    } else h = poseOf(b, foePose(f));
+    } else h = bodyMoves(f, b, foeShows) || poseOf(b, foePose(f));
     if (!h) continue;
     const fl = f.flash > 0 ? 2.4 : 1, cold = f.slow > 0 ? 0.75 : 1;
-    fn(h, matOf(MAT, f.x, fy, f.z, yaw, s, sy), fl * cold, fl * cold, fl, f.elite || f.boss ? 0.04 : 0, f.elite ? 0.9 : 0.35);
+    fn(h, b.model && !f.boss ? foeMat(MAT, f, fy, s, sy, t) : matOf(MAT, f.x, fy, f.z, yaw, s, sy), fl * cold, fl * cold, fl, f.elite || f.boss ? 0.04 : 0, f.elite ? 0.9 : 0.35);
   }
   // the delver
   const hb = heroBody(false), hp = heroPose();
-  const blink = H.inv > 0 && H.act !== "roll" && H.act !== "Lunge" && H.act !== "Blink" && (t * 20) % 2 < 1;
   const sway = (hb.style.mantle || hb.style.relic) && ((t * 5) & 1);
   let rideY = 0;
   if (H.ride && D.kin.ride) { const c = kinOf(D.kin.ride), b = modelBody(c.model, c.tint), g = model(c.model); rideY = (g.y0 + g.h) * c.size * 0.72 - 0.75;
@@ -3387,7 +3543,7 @@ function movers(g3, t, cast, fn) {
   if (D.kin.pet && G.pet && !pendingWorld) { const c = kinOf(D.kin.pet), b = modelBody(c.model, c.tint), q = G.pet, py = w.h(q.x, q.z) + (c.fly ? c.fly + Math.sin(t * 3) * 0.15 : 0);
     if (near(q.x, py + 0.5, q.z, 1.5)) fn(b.h.idle0, matOf(MAT, q.x, py, q.z, q.yaw, c.size, 1 + (q.mv ? Math.sin(t * 13) * 0.07 : Math.sin(t * 2) * 0.03)), 1, 1, 1, 0.06, 0.6); }
   for (let i = 0; i < w.nodes.length; i++) { const nd = w.nodes[i]; if (nd.kind === "fire" && nd.on && near(nd.x, nd.y + 0.5, nd.z, 1.5)) fn(fireLogs().h.idle0, matOf(MAT, nd.x, nd.y, nd.z, nd.x * 3, 1), 1, 1, 1, 0, 0.2); }
-  const hm = !blink && !pendingWorld ? heroMoves(hb, hp) || poseOf(hb, hp, sway, true) : null;
+  const hm = !pendingWorld ? heroMoves(hb, hp) || poseOf(hb, hp, sway, true) : null;
   if (hm && !cast && hidden()) fn(hm, heroMat(MAT, rideY), 0.35, 1.5, 0.8, 0.85, 0, true);   // (seen through what's in front, in the box's green)
   else if (hm) fn(hm, heroMat(MAT, rideY), H.hurtT > 0 ? 2 : 1, H.hurtT > 0 ? 0.8 : 1, H.hurtT > 0 ? 0.8 : 1, 0, 0.45);
 }
@@ -3407,8 +3563,9 @@ function fxRing(m, x, y, z, r0, r1, rC, gC, bC, a, add, segs, a0, a1) {
   for (let k = 0; k < n && m.n + 6 <= m.cap; k++) {
     const p = from + (to - from) * k / n, q = from + (to - from) * (k + 1) / n, cp = Math.sin(p), sp = Math.cos(p), cq = Math.sin(q), sq = Math.cos(q);
     S_[1] = y;
-    S_[0] = x + cp * r0; S_[2] = z + sp * r0; m.v(rC, gC, bC, a, add); S_[0] = x + cq * r1; S_[2] = z + sq * r1; m.v(rC, gC, bC, a, add); S_[0] = x + cp * r1; S_[2] = z + sp * r1; m.v(rC, gC, bC, a, add);
-    S_[0] = x + cp * r0; S_[2] = z + sp * r0; m.v(rC, gC, bC, a, add); S_[0] = x + cq * r0; S_[2] = z + sq * r0; m.v(rC, gC, bC, a, add); S_[0] = x + cq * r1; S_[2] = z + sq * r1; m.v(rC, gC, bC, a, add);
+    // (faces up: wound the other way it's culled, and no one sees it)
+    S_[0] = x + cp * r0; S_[2] = z + sp * r0; m.v(rC, gC, bC, a, add); S_[0] = x + cp * r1; S_[2] = z + sp * r1; m.v(rC, gC, bC, a, add); S_[0] = x + cq * r1; S_[2] = z + sq * r1; m.v(rC, gC, bC, a, add);
+    S_[0] = x + cp * r0; S_[2] = z + sp * r0; m.v(rC, gC, bC, a, add); S_[0] = x + cq * r1; S_[2] = z + sq * r1; m.v(rC, gC, bC, a, add); S_[0] = x + cq * r0; S_[2] = z + sq * r0; m.v(rC, gC, bC, a, add);
   }
 }
 function fxQuad(m, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, rC, gC, bC, a, add) {
@@ -3423,8 +3580,8 @@ function slashAt(way, yaw, ang, r) {                 // a point of it, from its 
   if (way >= 2) { const f = Math.cos(ang) * r, sx = Math.cos(yaw) * 0.16, sz = -Math.sin(yaw) * 0.16; SL[0] = Math.sin(yaw) * f + sx; SL[1] = Math.sin(ang) * r; SL[2] = Math.cos(yaw) * f + sz; }
   else { SL[0] = Math.sin(yaw + ang) * r; SL[1] = (way ? -1 : 1) * ang * 0.22; SL[2] = Math.cos(yaw + ang) * r; }
 }
-function fxSlash(m, x, y, z, yaw, way, arc, reach, q, a) {
-  const n = 14, S_ = m.s, down = way >= 2, from = down ? 1.9 : way === 1 ? -arc / 2 - 0.2 : arc / 2 + 0.2, to = down ? -0.55 : -from;
+function fxSlash(m, x, y, z, yaw, way, arc, reach, q, a, foe) {   // (foe: in a foe's red, not the delver's light)
+  const n = foe ? 9 : 14, g0 = foe ? 120 : 246, b0 = foe ? 96 : 226, g1 = foe ? 60 : 190, b1 = foe ? 60 : 120, S_ = m.s, down = way >= 2, from = down ? 1.9 : way === 1 ? -arc / 2 - 0.2 : arc / 2 + 0.2, to = down ? -0.55 : -from;
   for (let k = 0; k < n && m.n + 12 <= m.cap; k++) {
     const p0 = k / n, p1 = (k + 1) / n, a0 = from + (to - from) * q * p0, a1 = from + (to - from) * q * p1;
     const w0 = 0.06 + 0.4 * p0 * p0, w1 = 0.06 + 0.4 * p1 * p1, l0 = 215 * p0 * p0 * a | 0, l1 = 215 * p1 * p1 * a | 0;
@@ -3432,8 +3589,8 @@ function fxSlash(m, x, y, z, yaw, way, arc, reach, q, a) {
     slashAt(way, yaw, a1, reach * (1 - w1)); const cx = x + SL[0], cy = y + SL[1], cz = z + SL[2]; slashAt(way, yaw, a0, reach * (1 - w0)); const dx = x + SL[0], dy = y + SL[1], dz = z + SL[2];
     // (both ways round: it's seen from either side)
     for (let sd = 0; sd < 2; sd++) for (let c = 0; c < 6; c++) { const v = SLV[sd ? 5 - c : c];
-      if (v === 0) { S_[0] = ax; S_[1] = ay; S_[2] = az; m.v(255, 246, 226, l0, 127); } else if (v === 1) { S_[0] = bx; S_[1] = by; S_[2] = bz; m.v(255, 246, 226, l1, 127); }
-      else if (v === 2) { S_[0] = cx; S_[1] = cy; S_[2] = cz; m.v(255, 190, 120, l1 >> 3, 127); } else { S_[0] = dx; S_[1] = dy; S_[2] = dz; m.v(255, 190, 120, l0 >> 3, 127); } }
+      if (v === 0) { S_[0] = ax; S_[1] = ay; S_[2] = az; m.v(255, g0, b0, l0, 127); } else if (v === 1) { S_[0] = bx; S_[1] = by; S_[2] = bz; m.v(255, g0, b0, l1, 127); }
+      else if (v === 2) { S_[0] = cx; S_[1] = cy; S_[2] = cz; m.v(255, g1, b1, l1 >> 3, 127); } else { S_[0] = dx; S_[1] = dy; S_[2] = dz; m.v(255, g1, b1, l0 >> 3, 127); } }
   }
 }
 // a column of light over a drop: two soft planes crossed, bright down the middle and at the foot, gone at the edges and
@@ -3463,6 +3620,11 @@ function gemAt(g) {
 }
 let cR = 0, cG = 0, cB = 0;                          // (a colour taken apart, without making an array each time)
 const col3 = c => { cR = (c >> 16) & 255; cG = (c >> 8) & 255; cB = c & 255; };
+// reeling: four small lights going round over its head
+function fxReel(m, f, t) {
+  const y = f.y + (f.fly || 0) + (f.boss && f.def.model ? 0.8 : 2.15) * f.size, r = 0.3 * Math.min(1.6, f.size) + 0.1;
+  for (let k = 0; k < 4; k++) { const a = t * 5 + k * TAU / 4; fxDisc(m, f.x + Math.cos(a) * r, y + Math.sin(t * 7 + k) * 0.06, f.z + Math.sin(a) * r, 0.13, 170, 224, 255, 255, 127, 5); }
+}
 function fxWorld(m, t) {
   const w = W, gy = (x, z) => w.h(x, z) + 0.06;
   // smoke from Hearthrim's chimneys: a few grey puffs that rise, drift with the wind, grow and thin
@@ -3476,7 +3638,14 @@ function fxWorld(m, t) {
   // the target: a ring under it; the elite: a pink one always
   for (let i = 0; i < G.foes.length; i++) { const f = G.foes[i]; if (!f.seen || f.st === "dead" || f.st === "sleep") continue;
     if (f.elite) fxRing(m, f.x, gy(f.x, f.z), f.z, f.r * 1.5, f.r * 1.5 + 0.12, 255, 46, 136, 200, 127, 18);
-    if (f.st === "wind" && !f.boss) fxRing(m, f.x, gy(f.x, f.z), f.z, f.r * 1.2, f.r * 1.2 + 0.1, 255, 80, 80, 150 + (Math.sin(t * 30) * 80 | 0), 127, 14); }
+    if (f.boss) { if (f.reel > 0) fxReel(m, f, t); continue; }
+    if (f.reel > 0) { fxReel(m, f, t); fxRing(m, f.x, gy(f.x, f.z), f.z, f.r * 1.35, f.r * 1.35 + 0.14, 138, 208, 255, 170 + (Math.sin(t * 9) * 60 | 0), 127, 16); }
+    // the blow that's coming: where it'll go, filling out to its edge as it comes, and a flash at the last moment to move
+    if (f.st === "wind") { const p = clamp(1 - f.t / (f.windT || f.def.wind || 0.4), 0, 1), y = Math.max(gy(f.x, f.z), gy(f.x + Math.sin(f.yaw) * 1.6, f.z + Math.cos(f.yaw) * 1.6)) + 0.1, last = f.t < 0.18, R1 = swung(f);
+      if (R1) { fxRing(m, f.x, y, f.z, f.r * 0.6, R1, 255, 58, 74, 50 + p * 80 | 0, 127, 9, f.yaw - 0.85, f.yaw + 0.85); fxRing(m, f.x, y, f.z, Math.max(f.r, R1 * p - 0.16), R1 * p + 0.04, 255, last ? 214 : 84, last ? 190 : 84, 255, 127, 9, f.yaw - 0.85, f.yaw + 0.85); }
+      else fxRing(m, f.x, y, f.z, f.r * 1.2, f.r * 1.2 + 0.1, 255, 80, 80, 150 + (Math.sin(t * 30) * 80 | 0), 127, 14);
+      if (last) fxDisc(m, f.x, f.y + (f.fly || 0) + 1.55 * f.size, f.z, 0.34 * f.size, 255, 120, 110, 230, 127, 7); }
+    else if (f.st === "strike" && swung(f)) { const p = 1 - f.t / SWINGT; if (p > 0.12 && p < 0.9) fxSlash(m, f.x, f.y + (f.fly || 0) * 0.6 + 0.85 * f.size, f.z, f.yaw, f.def.wind >= 0.48 ? 2 : f.more, 1.7, swung(f), clamp((p - 0.12) / 0.3, 0, 1), clamp((0.9 - p) / 0.5, 0, 1) * 0.8, true); } }
   if (H.target && H.target.st !== "dead" && H.target.seen) fxRing(m, H.target.x, gy(H.target.x, H.target.z), H.target.z, H.target.r * 1.25 + 0.1, H.target.r * 1.25 + 0.22, 239, 230, 210, 170, 127, 16);
   // warnings on the ground: red, filling as their moment comes
   for (const te of G.tele) {
@@ -3495,14 +3664,20 @@ function fxWorld(m, t) {
   for (const tr of G.traps) fxRing(m, tr.x, gy(tr.x, tr.z) + 0.05, tr.z, 1.1, 1.3, 57, 255, 136, tr.armed > 0 ? 90 : 170 + (Math.sin(t * 8) * 60 | 0), 127, 14);
   // a melee swing: a crescent of light behind the blade, thin and faint where it began, wide and bright where it is; the
   // second comes back the other way, the third comes down from over the head
-  if (H.act === "atk" && (S.kind === "blade" || S.kind === "axe")) { const p = H.at / H.dur; if (p > 0.3 && p < 0.85) { const K = KINDS[S.kind];
-    fxSlash(m, H.x, H.y + 1.02, H.z, H.yaw, S.kind === "axe" ? 3 : H.combo, K.arc, K.reach * (H.combo === 2 ? 1.12 : 1), clamp((p - 0.3) / 0.24, 0, 1), clamp((0.85 - p) / 0.3, 0, 1)); } }
+  if ((H.act === "atk" && H.combo !== 3 || H.act === "finish") && (S.kind === "blade" || S.kind === "axe")) { const p = H.at / H.dur; if (p > 0.3 && p < 0.85) { const K = KINDS[S.kind];
+    fxSlash(m, H.x, H.y + 1.02, H.z, H.yaw, H.act === "finish" ? 2 : S.kind === "axe" ? (H.combo === 1 ? 0 : 3) : H.combo, K.arc, K.reach * (H.act === "finish" ? 1.35 : H.combo === 2 ? 1.12 : 1), clamp((p - 0.3) / 0.24, 0, 1), clamp((0.85 - p) / 0.3, 0, 1)); } }
+  // a strike out of a dodge, or a lunge: a spear of light down the way it went
+  if (H.act === "atk" && H.combo === 3 && !(S.kind === "bow" || S.kind === "staff") || H.act === "Lunge") { const p = clamp(H.at / H.dur, 0, 1), a = p < 0.2 ? 0 : (1 - p) * 230 | 0, fx = Math.sin(H.yaw), fz = Math.cos(H.yaw), L0 = 2.2, L1 = 1.7 * Math.min(1, p * 2.4), y = H.y + 1;
+    if (a) for (let k = 0; k < 2; k++) { const wx = k ? 0 : fz * 0.2, wy = k ? 0.2 : 0, wz = k ? 0 : -fx * 0.2, tx = H.x + fx * L1, tz = H.z + fz * L1, bx = H.x - fx * L0, bz = H.z - fz * L0;
+      fxQuad(m, tx, y, tz, H.x + wx, y + wy, H.z + wz, bx, y, bz, H.x - wx, y - wy, H.z - wz, 190, 230, 255, a, 127); } }
+  // sure of the next blow (after a slip): a cold light about the hands
+  if (H.edge > 0) fxRing(m, H.x, H.y + 0.95, H.z, 0.55, 0.68, 138, 208, 255, 120 + (Math.sin(t * 16) * 60 | 0), 127, 14);
   if (H.act === "Whirl") fxRing(m, H.x, H.y + 0.9, H.z, 1.6, 3.2, 239, 230, 210, 120, 127, 24);
   // what flies
   for (const s of G.shots) {
-    col3(s.from === "hero" ? (s.kind === "fire" ? 0xff8a3a : 0xefe6d2) : s.col); const rC = cR, gC = cG, bC = cB, fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), L = s.kind === "arrow" ? 1.1 : 0.7, wd = s.kind === "arrow" ? 0.07 : 0.28;
+    col3(s.from === "hero" ? (s.kind === "fire" ? 0xff8a3a : 0xefe6d2) : s.col); const rC = cR, gC = cG, bC = cB, fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), bg = s.big ? 1.7 : 1, L = (s.kind === "arrow" ? 1.1 : 0.7) * bg * (s.big ? 1.6 : 1), wd = (s.kind === "arrow" ? 0.07 : 0.28) * bg;
     fxQuad(m, s.x - fz * wd, s.y, s.z + fx * wd, s.x + fz * wd, s.y, s.z - fx * wd, s.x + fz * wd - fx * L, s.y, s.z - fx * wd - fz * L, s.x - fz * wd - fx * L, s.y, s.z + fx * wd - fz * L, rC, gC, bC, 240, 127);
-    if (s.kind !== "arrow") fxDisc(m, s.x, s.y, s.z, 0.32, rC, gC, bC, 255, 127, 6);
+    if (s.kind !== "arrow") fxDisc(m, s.x, s.y, s.z, 0.32 * bg, rC, gC, bC, 255, 127, 6);
   }
   // what lies on the ground
   for (const d of G.drops) {
@@ -3721,6 +3896,7 @@ function hudAct(ui, x, y, r, em, key, k, ready, col, flash, u) {
   if (key) { const kw = Math.max(ui.width(key, 0.62 * u) + 5 * u, 9 * u); ui.panel(x - kw / 2, y + r - 3.5 * u, kw, 8.5 * u, 4.2 * u, BONE, 0.95); ui.text(key, x, y + r - 1.4 * u, 0.62 * u, INK, 1, 0.5); }
 }
 function drawHUD(now) {
+  const kl0 = HS.kl.a || "A";
   const ui = E.ui, [w, h] = E.size(), thumbs = !!(window.SofaPad && window.SofaPad.touch && window.SofaPad.touch.on), u = h / (thumbs ? 210 : h < 480 ? 205 : 270), S1 = Math.max(1, Math.round(u)), M = Math.round(8 * u), t = G.t;
   ui.begin(w, h);
   if (SHOW && !SHOW.hud) { ui.end(); return; }
@@ -3731,6 +3907,13 @@ function drawHUD(now) {
   // hurt: the picture's edges redden for a moment, and keep a slow beat when there's little life left
   const low = HS.k < 0.28 && !H.dead ? (1 - HS.k / 0.28) * (0.3 + 0.2 * Math.sin(t * 5)) : 0, red = Math.max(H.hurtT > 0 ? H.hurtT * 2.4 : 0, low);
   if (red > 0.02) { const e = h * 0.24; ui.fade(0, 0, w, e, HURT, red * 0.7, 1); ui.fade(0, h - e, w, e, HURT, red * 0.7, 0); ui.fade(0, 0, e, h, HURT, red * 0.7, 3); ui.fade(w - e, 0, e, h, HURT, red * 0.7, 2); }
+  if (G.slow > 0 && !CALM) { const a = clamp(G.slow * 3, 0, 1) * 0.2, e = h * 0.2; ui.fade(0, 0, w, e, 0x4aa8ff, a, 1); ui.fade(0, h - e, w, e, 0x4aa8ff, a, 0); ui.fade(0, 0, e, h, 0x4aa8ff, a, 3); ui.fade(w - e, 0, e, h, 0x4aa8ff, a, 2); }   // (a breath of slow time)
+  // over a foe that's been hurt: its life, and under it how near it is to breaking
+  let shown = 0; for (let i = 0; i < G.foes.length && shown < 10; i++) { const f = G.foes[i]; if (f.boss || !f.seen || f.st === "dead" || f.hp >= f.hpMax && !f.elite) continue;
+    if (dist2(f.x, f.z, H.x, H.z) > 260 || !project(f.x, f.y + (f.fly || 0) + (f.def.rig ? 2.25 : 1.7) * f.size, f.z, w, h, PRJ)) continue; shown++;
+    const bw = (f.elite ? 34 : 22) * u, x = PRJ[0] - bw / 2, y = PRJ[1], k = f.hp / f.hpMax, q = f.reel > 0 ? 1 : 1 - f.poise / f.poiseMax;
+    ui.panel(x - u, y - u, bw + 2 * u, 4.6 * u, 2.2 * u, GLASS, 0.7); ui.panel(x, y, Math.max(2 * u, bw * k), 2.6 * u, 1.3 * u, f.elite ? PINK : HURT, 1); if (q > 0.03) ui.rect(x, y + 4.4 * u, bw * clamp(q, 0, 1), 1.1 * u, f.reel > 0 ? 0xffffff : 0x8ad0ff, 0.95);
+    if (f.reel > 0 && !(S.kind === "bow" || S.kind === "staff") && dist2(f.x, f.z, H.x, H.z) < 30) { const kw = Math.max(ui.width(kl0, 0.75 * u) + 5 * u, 10 * u); ui.panel(PRJ[0] - kw / 2, y - 13 * u, kw, 10 * u, 5 * u, 0x8ad0ff, 1); ui.text(kl0, PRJ[0], y - 10.6 * u, 0.75 * u, INK, 1, 0.5); } }
   // what each blow did: it jumps out, then rises and goes
   for (let i = 0; i < G.nums.length; i++) { const n = G.nums[i]; if (!project(n.x, n.y + (1 - (1 - n.t) * (1 - n.t)) * 1.3, n.z, w, h, PRJ)) continue;
     const big = n.slow ? 0.8 : n.col === PINK ? 1.5 : 1.05, k = u * big * (1 + 0.8 * Math.max(0, 1 - n.t * 7)); ui.text(n.v, PRJ[0], PRJ[1] - 3.5 * k, k, n.col, clamp(2 - n.t * 2, 0, 1), 0.5, INK); }
@@ -3749,7 +3932,7 @@ function drawHUD(now) {
   // what's on the delver: a mark each, its ring running out
   let bx = bx0 + 6 * u; for (const k in H.buff) if (H.buff[k] > 0) { const c = k === "cry" ? 0xffd28a : CALMCOL, y = thumbs ? y0 + 17 * u : y0 - 17 * u; ui.disc(bx, y, 6.5 * u, GLASS, 0.7); ui.dial(bx, y, 5.5 * u, 6.4 * u, 0, TAU * clamp(H.buff[k] / (k === "cry" ? 8 : 60), 0, 1), c, 1); HICON[k].draw(ui, bx, y, 3.3 * u, c, 1); bx += 16 * u; }
   // what the delver can do, bottom right: a draught, the two skills, the dodge (on a touch screen, up beside the life: its own buttons are down there)
-  const K = KINDS[S.kind], ar = (thumbs ? 8.5 : 12) * u, gap = (thumbs ? 20 : 29) * u, ax = thumbs ? bx0 + bw + 18 * u : w - M - ar - gap * 3, ay = thumbs ? y0 : h - M - ar - 5 * u, kl = HS.kl;
+  const K = KINDS[S.kind], ar = (thumbs ? 8.5 : 12) * u, gap = (thumbs ? 20 : 29) * u, dk = DOCK.on && !thumbs ? Math.min(h * 0.51, Math.max(0, w - M - ar * 2 - gap * 3 - bx0 - bw - 6 * u)) : 0, ax = thumbs ? bx0 + bw + 18 * u : w - M - ar - gap * 3 - dk, ay = thumbs ? y0 : h - M - ar - 5 * u, kl = HS.kl;
   hudAct(ui, ax, ay, ar, HICON.flask, thumbs ? "" : kl.rb, H.cdD > 0 ? H.cdD / 1.2 : 0, D.draughts > 0, 0xff8a9a, 0, u);
   ui.disc(ax + ar * 0.78, ay - ar * 0.72, 4.6 * u, D.draughts > 0 ? 0xff5f74 : 0x4a4f5c, 1); ui.text(HS.drS, ax + ar * 0.78, ay - ar * 0.72 - 2.4 * u, 0.68 * u, 0xffffff, 1, 0.5);
   hudAct(ui, ax + gap, ay, ar, HICON[K.x.name], thumbs ? "" : kl.x, H.cdX / K.x.cd, H.focus >= K.x.cost, CALMCOL, H.cdX > 0 ? 0 : HS.rx, u);
@@ -3784,7 +3967,7 @@ function drawHUD(now) {
   if (ka > 0) hudHeld(ui, px, py, HICON.pack, HS.packS, HS.pc >= HS.pm ? PINK : BONE, ka, u);
   if (D.glow > 0) { const gx = M + lr, gy2 = thumbs ? y0 + 22 * u : y0 - lr - 9 * u; ui.disc(gx, gy2, 6.5 * u, GLASS, 0.7); EMBLEMS.fire.draw(ui, gx, gy2, 3.6 * u, WR.SKILL.fire.col, 1); }
   // the power's life, top centre
-  if (G.boss && G.boss.st !== "sleep") { const b = G.boss, bw2 = Math.round(Math.min(w * 0.42, 210 * u)); ui.text(b.def.name, w / 2, M, 1.1 * u, BONE, 1, 0.5, INK); bar(ui, (w - bw2) / 2, M + 12 * u, bw2, 5.5 * u, b.hp / b.hpMax, PINK); }
+  if (G.boss && G.boss.st !== "sleep") { const b = G.boss, q = b.reel > 0 ? 1 : 1 - b.poise / b.poiseMax, bw2 = Math.round(Math.min(w * 0.42, 210 * u)); ui.text(b.def.name, w / 2, M, 1.1 * u, BONE, 1, 0.5, INK); bar(ui, (w - bw2) / 2, M + 12 * u, bw2, 5.5 * u, b.hp / b.hpMax, PINK); if (q > 0.02) ui.rect((w - bw2) / 2 + 2 * u, M + 18.6 * u, (bw2 - 4 * u) * clamp(q, 0, 1), 1.4 * u, b.reel > 0 ? 0xffffff : 0x8ad0ff, 0.95); }
   // what the button does here
   const nd = !H.dead && !H.act && nearNode();
   if (nd && !(nd.kind === "urn")) { const label = nodeLabel(nd), k = 0.8 * u, lw = ui.width(label, k), kw = Math.max(ui.width(kl.a, k) + 5 * u, 11 * u), tw = lw + kw + 10 * u;
@@ -3793,7 +3976,7 @@ function drawHUD(now) {
   if (H.gather) { const p = H.gather.t / H.gather.dur; if (project(H.x, H.y + 2.4, H.z, w, h, PRJ)) { ui.dial(PRJ[0], PRJ[1], 4 * u, 6 * u, 0, TAU, GLASS, 0.7); ui.dial(PRJ[0], PRJ[1], 4 * u, 6 * u, 0, TAU * clamp(p, 0, 1), GREEN, 1); } }
   // what just happened, right, over the buttons; what's said, high in the middle
   let ty = thumbs ? y0 + lr + 12 * u : h - M - 50 * u;  // (on a touch screen, down the left, clear of the buttons)
-  for (let i = G.toasts.length - 1; i >= 0; i--) { const q = G.toasts[i], a = clamp(q.t * 2, 0, 1), sl = clamp((3.2 - q.t) * 6, 0, 1), k = 0.78 * u, tw = ui.width(q.text, k), iw = q.em ? 11 * u : 0, off = (1 - sl) * (1 - sl) * 30 * u, x = thumbs ? M - off : w - M - tw - iw - 12 * u + off;
+  for (let i = G.toasts.length - 1; i >= 0; i--) { const q = G.toasts[i], a = clamp(q.t * 2, 0, 1), sl = clamp((3.2 - q.t) * 6, 0, 1), k = 0.78 * u, tw = ui.width(q.text, k), iw = q.em ? 11 * u : 0, off = (1 - sl) * (1 - sl) * 30 * u, x = thumbs ? M - off : w - M - dk - tw - iw - 12 * u + off;
     ui.panel(x, ty, tw + iw + 12 * u, 13 * u, 6.5 * u, GLASS, 0.62 * a); if (q.em) q.em.draw(ui, x + 9 * u, ty + 6.5 * u, 4 * u, q.col, a); ui.text(q.text, x + 6 * u + iw, ty + 3.8 * u, k, q.col, a); ty += (thumbs ? 1 : -1) * 15.5 * u; }
   if (G.sayT > 0 && !POPS.busy) { const cut = G.say.search(/ [\x18\u00b7] /), head = cut > 0 ? G.say.slice(0, cut) : G.say, sub = cut > 0 ? G.say.slice(cut + 3) : HS.titleT < 4 && G.say === G.title ? G.sub : "";
     const a = clamp(G.sayT * 1.5, 0, 1), k = ui.fit(head, (thumbs ? 1.25 : 1.7) * u, w * (thumbs ? 0.6 : 0.8)), y = Math.round(h * (thumbs ? 0.31 : 0.2)), lw = ui.width(head, k), ln = Math.min(1, ((G.sayN || 3) - G.sayT) * 3) * Math.max(lw * 0.5, 30 * u);
@@ -4000,7 +4183,7 @@ const pointer = new L3.Pointer({ on: onPoint, ok: pointOk, touch: true, hover: (
 
 // ---------------------------------------------------------------- the controller and the keys
 const KEYS = { ArrowUp: "aU", ArrowDown: "aD", ArrowLeft: "aL", ArrowRight: "aR", w: "up", s: "down", a: "left", d: "right", W: "up", S: "down", A: "left", D: "right",
-  Enter: "a", j: "a", J: "a", e: "a", E: "a", " ": "space", k: "x", K: "x", l: "y", L: "y", q: "rb", Q: "rb", f: "lb", F: "lb", r: "lt", R: "lt", i: "select", I: "select", Tab: "select",
+  Enter: "enter", Delete: "del", j: "a", J: "a", e: "a", E: "a", " ": "space", k: "x", K: "x", l: "y", L: "y", q: "rb", Q: "rb", f: "lb", F: "lb", r: "lt", R: "lt", i: "select", I: "select", Tab: "select",
   Escape: "back", Backspace: "back", BrowserBack: "back", GoBack: "back", p: "start", P: "start", z: "camL", Z: "camL", c: "camR", C: "camR", v: "view", V: "view" };
 const input = new L3.Input({ keys: KEYS, on: onButton, top: () => menu.top(), connected: hints });
 const kb = b => "<kbd>" + esc(input.pad() ? keyLabel(b) : { a: "Space", b: "Esc" }[b] || keyLabel(b)) + "</kbd>";
@@ -4009,8 +4192,10 @@ const ARROWS = { aU: "up", aD: "down", aL: "left", aR: "right" };
 function onButton(b, how) {
   if (E.demo) return;
   used();
+  if (b === "enter") { if (DOCK.on && !dockGone()) { if (how === "press") dockDo(); return; } b = "a"; }
   if (b === "space") b = menu.at ? "a" : "b";        // (the space bar: a dodge in play, and yes in a menu, never back)
-  if (ARROWS[b]) { if (arrowsTurn()) return; b = ARROWS[b]; }   // (an arrow key: a direction like any other, but the orbit view's while playing)
+  if (b === "del") { if (DOCK.on && how === "press") dockSalvage(); return; }
+  if (ARROWS[b]) { if (!DOCK.on && arrowsTurn()) return; b = ARROWS[b]; if (dockButton(b, how === "release" ? "release" : "press")) return; }   // (an arrow key: a direction like any other, but the orbit view's while playing)
   synth.start(); volumes();
   if (how === "release") return;
   if (menu.at === "bag" && how === "press") {
@@ -4022,6 +4207,7 @@ function onButton(b, how) {
   if (menu.button(b, how)) return;
   if (state !== "play" || !H || pendingWorld) return;
   if (G.fallen) return;
+  if (DOCK.on && (input.pad() || b === "select" || b === "back") && dockButton(b, how)) return;   // (at a keyboard the letters go on fighting: the arrows, Enter and Delete are the dock's)
   if (how !== "press" && b !== "a") return;
   if (b === "a") { if (how !== "press") return; const nd = nearNode(); if (nd && nd.kind !== "urn" && !nearestFoe(H.x, H.z, 3.2) && canAct()) interact(nd); else if (canAct()) startAttack(); else ask("a"); }
   else if (b === "x" || b === "y") { if (canAct() || breaks()) skill(b); else ask(b); }
@@ -4030,7 +4216,7 @@ function onButton(b, how) {
   else if (b === "lb") lightFire();
   else if (b === "lt") toggleRide();
   else if (b === "start" || b === "back") openPause();
-  else if (b === "select") openBag();
+  else if (b === "select") openDock("bag");
   else if (b === "view" && E.mode === "gl") cycleView();
 }
 const act = (b, what) => `<span data-b="${b}">${kb(b)} ${what}</span>`;   // (a button's name and what it does here: a mouse can press it too)
@@ -4308,20 +4494,110 @@ function setAbout(it) {
   return `<b style="color:${hex(set.col)}">${esc(set.name.replace(/^the /, "The "))} set</b>, ${w.n} of 3 worn: ${pieces}<br>` +
     `<span class="${on(2)}">Two: ${bonus(set.two)}</span> · <span class="${on(3)}">All three: ${bonus(set.three)}</span><br>`;
 }
-function wearFocused() {
-  const i = menu.i, it = D.bag[i]; if (!it) return;
+function wear(i) {                                    // (what was worn goes where it was)
+  const it = D.bag[i]; if (!it) return false;
   const cur = D.gear[it.k]; D.gear[it.k] = it; if (cur) D.bag[i] = cur; else D.bag.splice(i, 1);
-  recalc(); heroBody(false); sfx("ok"); store(); renderBag(); menu.focus(i);
+  recalc(); heroBody(false); sfx("ok"); store(); return true;
 }
+function wearFocused() { const i = menu.i; if (wear(i)) { renderBag(); menu.focus(i); } }
+// ---- the dock: the bag, the gear, the skills and the creatures, opened under the map while the play goes on (the play
+// still has the stick, the skills, the dodge and the draught). A controller or a remote: its button opens it and closes
+// it, the arrows choose, A does, X salvages, LB the next page, B away with it. A mouse: rest on a thing to read it,
+// press it to wear it, the right button for what else. A finger: one tap reads it, another does it
+const DOCKS = ["bag", "gear", "skills", "kin"], DOCKC = { bag: 6, gear: 4, skills: 4, kin: 4 };
+const DOCK = { on: false, at: "bag", i: 0, n: 0, t: 0, was: [], pop: null, sure: null };
+const DOCKIC = { bag: HICON.pack, gear: ITEMIC.chest || ITEMIC.blade, skills: EMBLEMS.smith || HICON.dodge, kin: EMBLEMS.summon };
+const dockGone = () => state !== "play" || !!menu.at || !H || H.dead || pendingWorld || E.demo || !!(G && G.fallen);
+function openDock(at) { if (dockGone()) return; DOCK.on = true; if (at) DOCK.at = at; DOCK.i = 0; $("dock").classList.remove("hidden"); hoverAt(null); sfx("move"); renderDock(); }
+function closeDock() { if (!DOCK.on) return; DOCK.on = false; DOCK.sure = null; if (DOCK.pop) DOCK.pop.close(); $("dock").classList.add("hidden"); }
+const kinList = () => WR.KIN.filter(c => D.kin.have.indexOf(c.id) >= 0);
+function renderDock() {
+  const at = DOCK.at, g = $("dockgrid"), slot = (i, html, cls, col) => `<div class="slot ${cls || ""}" data-i="${i}"${col != null ? ` style="color:${hex(col)}"` : ""}>${html}</div>`;
+  $("docktabs").innerHTML = DOCKS.map(k => `<div class="dt${k === at ? " on" : ""}" data-tab="${k}" aria-label="${k}">${DOCKIC[k].svg(BONE)}</div>`).join("") + '<div class="dt x" data-tab="x" aria-label="close">\u2715</div>';
+  g.className = at === "bag" ? "" : at === "gear" ? "worn3" : "rings";
+  if (at === "bag") { DOCK.n = 30; g.innerHTML = Array.from({ length: 30 }, (_, i) => BAG.cell(D.bag[i] || null, i, null)).join(""); }
+  else if (at === "gear") { DOCK.n = WORN.length; g.innerHTML = WORN.map((k, i) => BAG.cell(D.gear[k], i, [k, SLOTNAME[k]]).replace('<div class="slot', `<div data-i="${i}" class="slot`)).join(""); }
+  else if (at === "skills") { DOCK.n = WR.SKILLS.length; g.innerHTML = WR.SKILLS.map((k, i) => { const sk = WR.SKILL[k], L = lv(k); return slot(i, `<span class="ring" style="--c:${hex(sk.col)};--p:${L >= WR.MAX ? 100 : Math.round(WR.into(D.sk[k]) * 100)}%">${EMBLEMS[k].svg(sk.col)}</span><span class="lv">${L}</span>`); }).join(""); }
+  else { const list = kinList(); DOCK.n = Math.max(1, list.length); g.innerHTML = list.map((c, i) => slot(i, `<span class="k">${esc(c.name)}</span>${D.kin.pet === c.id || D.kin.ride === c.id ? '<span class="up">\u25cf</span>' : ""}`, "", D.kin.pet === c.id || D.kin.ride === c.id ? GREEN : null)).join("") || slot(0, '<span class="k">None yet</span>', "empty"); }
+  DOCK.i = clamp(DOCK.i, 0, DOCK.n - 1); dockSaw(); dockPick(DOCK.i);
+}
+// what the page shows, by what it's made of: made again only when one of them has changed
+function dockHas(k) { const at = DOCK.at; return at === "bag" ? D.bag[k] || null : at === "gear" ? D.gear[WORN[k]] || null : at === "skills" ? Math.round(WR.into(D.sk[WR.SKILLS[k]]) * 100) + lv(WR.SKILLS[k]) * 1000 : k === 0 ? D.kin.pet : k === 1 ? D.kin.ride : k === 2 ? D.kin.have.length : null; }
+function dockSaw() { DOCK.was.length = 0; for (let k = 0; k < 30 && (DOCK.at !== "gear" || k < WORN.length) && (DOCK.at !== "skills" || k < WR.SKILLS.length); k++) DOCK.was.push(dockHas(k)); }
+function dockPick(i) {
+  const g = $("dockgrid"), at = DOCK.at; if (i !== DOCK.i) DOCK.sure = null; DOCK.i = i;
+  for (let k = 0; k < g.children.length; k++) g.children[k].classList.toggle("on", k === i);
+  const el = g.children[i]; if (el && el.scrollIntoView && g.scrollHeight > g.clientHeight + 2) el.scrollIntoView({ block: "nearest" });
+  let card = "", main = "", also = "";
+  if (at === "bag" || at === "gear") {
+    const it = at === "bag" ? D.bag[i] : D.gear[WORN[i]], cur = it && at === "bag" ? D.gear[it.k] : null;
+    if (!it) card = at === "bag" ? `<b>${D.bag.length} of 30</b><br><span class="dim">${D.coin} coin, ${D.thread} thread</span>` : `<b>${esc(SLOTNAME[WORN[i]])}</b><br><span class="dim">Nothing worn there</span>`;
+    else { const diff = Math.round(itemScore(it) - itemScore(cur)), L = itemLines(it, true);
+      card = `<b style="color:${hex(itemCol(it))}">${esc(it.n)}</b>${at === "bag" ? ` <span class="${diff >= 0 ? "better" : "worse"}">${diff >= 0 ? "\u25b2" : "\u25bc"}</span>` : ""}<br>` + L.slice(0, 5).join("<br>") + (L.length > 5 ? ` <span class="dim">and ${L.length - 5} more</span>` : "");
+      if (at === "bag") { main = "Wear"; also = it.m ? "" : DOCK.sure === it ? "Sure?" : "Salvage"; } }
+  } else if (at === "skills") { const k = WR.SKILLS[i], sk = WR.SKILL[k], L = lv(k); card = `<b style="color:${hex(sk.col)}">${esc(sk.name)} ${L}</b><br>${esc(sk.about)}` + (L < WR.MAX ? `<br><span class="dim">${Math.round(WR.into(D.sk[k]) * 100)}% of the way to ${L + 1}</span>` : ""); }
+  else { const c = kinList()[i]; if (!c) card = "<b>No creatures yet</b><br><span class=\"dim\">Some take to you as you work: bind them at a kinstone</span>";
+    else { const on = D.kin.pet === c.id || D.kin.ride === c.id; card = `<b>${esc(c.name)}</b><br>${esc(c.about)}`; main = on ? "Leave behind" : c.kind === "pet" ? "Walk with it" : "Make it your mount"; } }
+  $("dockcard").innerHTML = card;
+  const touch = !!(window.SofaPad && SofaPad.touch.on), key = b => touch ? "" : `<kbd>${esc(input.pad() ? keyLabel(b) : { a: "Enter", x: "Del" }[b])}</kbd> `;
+  $("dockdoes").innerHTML = `<div class="do main${main ? "" : " no"}" data-does="a">${key("a")}${main}</div><div class="do${also ? "" : " no"}" data-does="x">${key("x")}${also}</div>`;
+}
+function dockDo() {
+  if (DOCK.at === "bag") { if (wear(DOCK.i)) renderDock(); else sfx("no"); }
+  else if (DOCK.at === "kin") { const c = kinList()[DOCK.i]; if (c) { withYou(c); sfx("ok"); store(); renderDock(); } }
+}
+function dockSalvage() {                              // (a rare thing or better is asked about once more: it's done in the middle of a fight)
+  const it = DOCK.at === "bag" && D.bag[DOCK.i]; if (!it || it.m) { sfx("no"); return; }
+  if (it.r >= 2 && DOCK.sure !== it) { DOCK.sure = it; dockPick(DOCK.i); sfx("move"); return; }
+  const v = salvage(DOCK.i); DOCK.sure = null; toast(salvageSays(v), GREEN); renderDock();
+}
+function dockTab(k) { if (k === "x") { closeDock(); return; } DOCK.at = k; DOCK.i = 0; DOCK.sure = null; sfx("move"); renderDock(); }
+function dockButton(b, how) {                         // true: it was the dock's
+  if (!DOCK.on || dockGone()) return false;
+  const c = innerWidth <= 560 && DOCK.at === "bag" && $("view").classList.contains("hand") ? 4 : DOCKC[DOCK.at], i = DOCK.i, n = DOCK.n;
+  if (b === "left" || b === "right" || b === "up" || b === "down") { if (how === "release") return true; const to = b === "left" ? i - 1 : b === "right" ? i + 1 : b === "up" ? i - c : i + c; if (to >= 0 && to < n) { sfx("move"); dockPick(to); } return true; }
+  if (how !== "press") return b === "a" || b === "x" || b === "b" || b === "lb";
+  if (b === "a") dockDo(); else if (b === "x") dockSalvage(); else if (b === "lb") dockTab(DOCKS[(DOCKS.indexOf(DOCK.at) + 1) % DOCKS.length]); else if (b === "b" || b === "back" || b === "select") closeDock(); else return false;
+  return true;
+}
+function updateDock(dt) {                             // (each step: gone with the play it's beside, and the row of tabs there only for a mouse)
+  const gone = dockGone(), bar = !gone && !DOCK.on && MOUSED && !input.pad() && !(window.SofaPad && SofaPad.touch.on);
+  if (bar !== DOCK.bar) { DOCK.bar = bar; const el = $("dockbar"); if (bar && !el.firstChild) el.innerHTML = DOCKS.map(k => `<div class="dt" data-tab="${k}" aria-label="${k}">${DOCKIC[k].svg(BONE)}</div>`).join(""); el.classList.toggle("hidden", !bar); }
+  if (!DOCK.on) return; if (gone) { closeDock(); return; }
+  DOCK.t -= dt; if (DOCK.t > 0) return; DOCK.t = 0.25;
+  for (let k = 0; k < DOCK.was.length; k++) if (dockHas(k) !== DOCK.was[k]) { renderDock(); return; }
+}
+let MOUSED = false; addEventListener("pointermove", e => { if (e.pointerType === "mouse") MOUSED = true; }, { passive: true });
+(function dockPointer() {
+  const cell = e => { const el = e.target.closest && e.target.closest("#dockgrid [data-i]"); return el ? +el.dataset.i : -1; };
+  let from = null, picked = -1;
+  for (const id of ["dock", "dockbar"]) { const el = $(id);
+    for (const n of ["pointerdown", "touchstart", "mousedown", "click"]) el.addEventListener(n, e => e.stopPropagation(), { passive: true });   // (never the world's behind it)
+    el.addEventListener("contextmenu", e => e.preventDefault()); }
+  $("dock").addEventListener("pointerover", e => { const i = e.pointerType === "mouse" ? cell(e) : -1; if (i >= 0 && i !== DOCK.i) dockPick(i); });
+  $("dock").addEventListener("pointerdown", e => { from = [e.clientX, e.clientY]; picked = DOCK.i; });
+  $("dockbar").addEventListener("pointerup", e => { const t = e.target.closest("[data-tab]"); e.stopPropagation(); if (t) openDock(t.dataset.tab); });
+  $("dock").addEventListener("pointerup", e => {
+    e.stopPropagation(); if (!from || Math.abs(e.clientX - from[0]) + Math.abs(e.clientY - from[1]) > 12) return;
+    from = null; const t = e.target.closest("[data-tab]"), d = e.target.closest("[data-does]"), i = cell(e);
+    if (t) dockTab(t.dataset.tab); else if (d) { if (d.dataset.does === "a") dockDo(); else dockSalvage(); }
+    else if (i >= 0 && e.button === 2) { dockPick(i); if (DOCK.at !== "bag" || !D.bag[i]) return;
+      const it = D.bag[i]; if (!DOCK.pop) DOCK.pop = new L3.Popup($("view")); DOCK.pop.show(e.clientX, e.clientY, [{ name: "Wear", act: dockDo }].concat(it.m ? [] : [{ name: "Salvage " + salvageSays(salvageValue(it)), act: () => { DOCK.sure = it; dockSalvage(); } }], [{ name: "Cancel", act: null }]), it.n); }
+    else if (i >= 0) { if (e.pointerType === "mouse" || picked === i) { dockPick(i); dockDo(); } else dockPick(i); }
+  });
+})();
 // what a piece gives back: ore of its metal, coin, and from a Rare up thread (a knot tied in it at the Loom is a thread
 // more); what was forged at the anvil gives no thread (its metal and coin, as ever), or thread could be made from copper
 function salvageValue(it) { return { ore: 1 + it.r + (it.up >> 1), coin: Math.round((4 + it.lvl * 2) * (1 + it.r * 0.8)), thread: it.forged ? 0 : WR.salvageThread(it.r, !!it.set, it.tied | 0) }; }
 const salvageSays = v => "+" + v.ore + " ore, +" + v.coin + " coin" + (v.thread ? ", +" + v.thread + " thread" : "");
+function salvage(i) {
+  const it = D.bag[i], v = salvageValue(it); D.ore[it.tier] += v.ore; D.coin += v.coin; D.thread += v.thread; keepGems(it); D.bag.splice(i, 1);
+  sfx("smash"); store(); return v;
+}
 function salvageFocused() {
   const i = menu.i, it = D.bag[i]; if (!it) return;
   if (it.m) { sfx("no"); $("bagabout").innerHTML += '<br><span class="worse">Mastery is kept: it can\'t be salvaged.</span>'; return; }
-  const v = salvageValue(it); D.ore[it.tier] += v.ore; D.coin += v.coin; D.thread += v.thread; keepGems(it); D.bag.splice(i, 1);
-  sfx("smash"); store(); renderBag(); menu.focus(i);
+  const v = salvage(i); renderBag(); menu.focus(i);
   $("bagabout").innerHTML += `<br><span class="better">Salvaged: +${v.ore} ${ORES[it.tier]}, +${v.coin} coin${v.thread ? ", +" + v.thread + " thread" : ""}</span>` +
     '<br><span class="dim">At the anvil it would have taught Smithing too.</span>';
 }
@@ -4422,7 +4698,7 @@ function renderShop() {
     const K = D.kin, here = !!nearNodeOf("kin");
     for (const id of K.found) { const c = kinOf(id); SHOP.push({ label: "Bind the " + c.name + (here ? "" : " (at a kinstone)"), col: WR.SKILL.summon.col, pay: here ? { need: ["summon", c.lvl] } : { coin: 1e9 }, act: () => bind(c) }); }
     for (const id of K.have) { const c = kinOf(id), on = c.kind === "pet" ? K.pet === id : K.ride === id;
-      SHOP.push({ label: (c.kind === "pet" ? (on ? "With you: " : "Walk with the ") : (on ? "Your mount: " : "Ride the ")) + c.name + " · " + c.about, pay: {}, col: on ? GREEN : null, act: () => { if (c.kind === "pet") K.pet = on ? null : id; else { K.ride = on ? null : id; H.ride = false; } G.pet.x = H.x; G.pet.z = H.z; applyRung(); } }); }
+      SHOP.push({ label: (c.kind === "pet" ? (on ? "With you: " : "Walk with the ") : (on ? "Your mount: " : "Ride the ")) + c.name + " · " + c.about, pay: {}, col: on ? GREEN : null, act: () => withYou(c) }); }
     const next = WR.KIN.find(c => K.have.indexOf(c.id) < 0 && K.found.indexOf(c.id) < 0);
     if (next) SHOP.push({ label: "Next: a " + next.name + ", at Summoning " + next.lvl + (next.kind === "mount" ? ": a saddle from the anvil calls it" : ": it shows itself while you're " + TRADE[next.found]), pay: { coin: 1e9 }, act: () => {} });
   } else if (shopKind === "stash") {
@@ -4635,15 +4911,16 @@ function update(dt) {
   if (G.cheerT > 0) G.cheerT -= dt;
   G.titleT = (G.titleT || 0) - dt; if (G.titleT <= 0) { G.titleT = 0.5; titles(); }
   updateFest(dt);
+  updateDock(dt);
   if (menu.at && (menu.at !== focusAt || menu.i !== focusI)) { focusAt = menu.at; focusI = menu.i; const it = menu.items()[menu.i]; if (it && it.scrollIntoView) it.scrollIntoView({ block: "nearest" }); }
   if (state !== "play" && !E.demo) { if (state === "title" && H) { H.act = null; } return; }
   updateWorldChange(dt);
   if (pendingWorld) return;
   if (E.demo || AI.on) aiThink(dt);
   D.time += dt; PLAYED += dt;
-  updateHero(dt); updateNodes(dt); updatePet(dt); updateFoes(dt);
+  updateHero(dt); updateNodes(dt); updatePet(dt); const fd = dt * (G.slow > 0 ? 0.28 : 1); G.slow = Math.max(0, (G.slow || 0) - dt); updateFoes(fd);
   if (W.over && STREAM) { W.clock += dt; STREAM.update(E.mode === "gl" && E.g3 ? E.g3 : NOGPU, H.x, H.z); }
-  if (BAKES.length) bakeStep(); updateShots(dt); updateTele(dt); pickUp(dt); updateFallen(dt);
+  if (BAKES.length) bakeStep(); updateShots(dt, fd); updateTele(fd); pickUp(dt); updateFallen(dt);
   if (G.endT > 0) { G.endT -= dt; if (G.endT <= 0) startEnding(); }
   if (G.boss && H.dead) { G.boss.st = G.boss.st === "dead" ? "dead" : "idle"; }
   saveT += dt; if (saveT > 45) { saveT = 0; store(); }
@@ -4668,13 +4945,13 @@ const E = L3.game({
 });
 if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() { return D; }, get W() { return W; }, get S() { return S; }, E, menu,
   sim: (sec) => { for (let i = 0, n = Math.round(sec * 60); i < n; i++) update(1 / 60); return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
-  go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
+  openDock, closeDock, DOCK, press: b => onButton(b, "press"), go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
   killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI,
   begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
   gainSkill, lightFire, toggleRide, bind, kinOf, lv, WR, EMBLEMS, packCount, packMax, openShop, shopDo: i => shopDo({ dataset: { i } }), SHOP: () => SHOP, master,
   moves: on => { MOVE.off = !on; return !MOVE.off; },
   bodies: () => { const o = { bodies: BODIES.size, gl: 0, sprites: 0, heroes: 0, heroGl: 0, moved: 0, queued: BAKES.length };   // (what's baked: GL meshes, 2D sets of eight pictures)
-    for (const [k, b] of BODIES) { const n = Object.keys(b.h).length; o.gl += n; o.sprites += Object.keys(b.spr).length; if (b.mh) o.moved++; if (k.startsWith("hero:")) { o.heroes++; o.heroGl += n; } }
+    for (const [k, b] of BODIES) { const n = Object.keys(b.h).length; o.gl += n; o.sprites += Object.keys(b.spr).length; if (b.mh) o.moved++; if (b.pool) o.moved += b.pool.length; if (k.startsWith("hero:")) { o.heroes++; o.heroGl += n; } }
     return o; },
   point: (b, x, y) => onPoint(b, x, y), pointAt: (b, x, y, z) => { const r = $("view").getBoundingClientRect(), o = [0, 0, 0]; if (!project(x, y, z, r.width, r.height, o)) return false; onPoint(b, o[0] + r.left, o[1] + r.top); return true; },
   GO, playStyle, pointedAt, pop: () => POP, ROUTE, walkable,

@@ -9,6 +9,32 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.127
+
+**WYRD: a fight you can read, moves worth learning, and the bag beside the play.**
+
+- **Foes that move.** Every person-shaped foe near you, and the folk of Hearthrim, now move from one stance to the next as the
+  delver does; they used to jump between them. Beasts lean back, spring, bob as they run and are knocked about.
+- **They take turns, and they warn.** Two come in at a time while the rest circle, looking for their moment. A blow shows on
+  the ground first, the way it will go, fills out, and flashes as it's thrown: step out of it, or dodge. Keepers swing twice.
+- **Warnings you can see.** Rings and arcs on the ground were drawn face down in 3D, so nobody ever saw them: bosses' cones and
+  rings among them, the mark under what you're fighting, and the pink one under a keeper. They're there now.
+- **A dodge at the moment.** Leave as the blow would have landed and everything about you slows for a breath; your next blow is
+  sure to be a critical one, and the next dodge is ready at once.
+- **Strike out of a dodge.** Attack as you come out of a roll and it carries on into a long thrust (a quick shot or bolt with a
+  bow or a staff).
+- **Break them, and finish them.** Every blow wears down a foe's footing, the blue line under its life. When it goes it reels,
+  bosses too: walk up and strike for a finishing blow, three blows' worth, that throws back the rest and mends you a little.
+- **The bow and the staff have a third blow too**: a shot that goes through three, a bolt that bursts wide.
+- **Skills are thrown, not held**: each has its gathering, its strike and its follow-through, and your feet keep walking under a
+  swing. The delver no longer blinks out of sight when hurt.
+- **The dock.** Your bag, what you wear, your skills and your creatures open under the map while the game goes on (Select on a
+  pad, I on a keyboard, the small buttons under the map with a mouse, Bag on a phone). Wear a find without stopping; salvage it
+  there too, and a rare one is asked about first. The full bag is still in the pause menu.
+- For games made with Low3D: `Moves` takes a body from pose to pose with no jump in it, and plays a timed movement from a few
+  named poses.
+
+
 ## 1.1.125
 
 **WYRD, made over: a fight that flows, and a screen you read at a glance.**
