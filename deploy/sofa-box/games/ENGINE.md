@@ -1067,11 +1067,14 @@ the game's, so the tests can play every stage in node with the game's own physic
   `take(b, ms)`: a press kept a moment, so a fixed step never misses one (and a jump pressed just before landing
   still jumps). `x()` and `y()` lean as far as the stick is pushed, all the way from three quarters. A press the menu
   took is never the game's, and neither is one `on()` answers with `true`. `stick2()` is the right stick.
-- `G.sit([pads])`: who's playing (a controller's number, or 0 for the keys, the remote and the phone); the title clears it.
-  One player is heard on whatever's in their hand; with more, each has their own, and stays with it while another is down
-  or finished. `G.lead`: who pressed last (who chose to play sits first). `G.joins(who, ms)`, for A on a choosing screen or
-  Start in play: the first player's own number when a new player has sat down (give it to them: they may have changed
-  hands), or `null` when it's the one already playing, with another thing in hand. `G.here(n)`: controller n is connected.
+- `G.sit([pads])`: who's playing (a controller's number, or 0 for the keys, the remote and the phone); the title
+  clears it. One player is heard on whatever's in their hand; with more, each has their own, and stays with it while
+  another is down or finished. `G.lead`: who pressed or tapped last (who chose to play sits first); `G.pair()`: two to
+  play at once from a menu, `[first, second or null]`. `G.joins(who, ms)`, for A on a choosing screen or Start in
+  play: the first player's own number when a new player has sat down (give it to them: they may have changed hands),
+  or `null` when it's the one already playing, with another thing in hand; give `ms` in play, where someone who goes
+  over to a controller and presses Start means to pause. `control.press(b)`: a tap on that player's own part.
+  `G.here(n)`: controller n is connected.
 - `TileMap(w, h, ts)`: tiles drawn once into 256-pixel chunks and copied after. `paint(g, x, y, kind, map, px, py)`
   draws a tile (it can look at its neighbours); `flags[kind]` says `SOLID`, `ONEWAY` (a ledge you jump up through)
   or `HURT`. A changed tile (a wall broken, a ledge crumbling) is drawn again where it is, not its whole chunk.

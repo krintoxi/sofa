@@ -1168,7 +1168,7 @@ function onButton(b, how, who) {
     return;
   }
   if ((mode === "play" || mode === "intro") && b === "start") {
-    const first = who && P.length === 1 && !DEMO ? G.joins(who, 5000) : null;
+    const first = who && P.length === 1 && !DEMO ? G.joins(who, 20000) : null;
     if (first != null) { P[0].padN = first; P[0].pad = G.control(first); joinedPads = [first, who]; const fi = [0, 1, 2].find(i => !P.some(p => p.fi === i)); picks[1] = fi; const np = newFighter(1, fi, who); np.x = camX + 40; P.push(np); score[1] = 0; banner(np.F.name + " JOINS", 1.4); synth.play("ok"); return true; }
     pause();
   }

@@ -1307,8 +1307,8 @@ function drawTitle(g) {
 }
 let sel = null, flowKind = "quick";
 function openGarage(kind) {
-  flowKind = kind;
-  const was = P[0], rest = kind === "trial" ? [] : P.slice(1).filter(p => G.here(p.pad)), first = rest.length ? was.pad : G.lead;
+  flowKind = kind;                                   // (back from choosing a track: the same players; from the title: who chose it)
+  const was = P[0], rest = kind === "trial" || !G.seats.length ? [] : P.slice(1).filter(p => G.here(p.pad)), first = rest.length ? was.pad : G.lead;
   sel = [{ pad: first, ci: was ? was.ci : 0, colI: was ? COLS.indexOf(was.col) : 0, done: false }];
   rest.forEach(p => sel.push({ pad: p.pad, ci: p.ci, colI: COLS.indexOf(p.col), done: false })); G.sit(sel.map(s => s.pad));
   menu.hide(); setMode("garage");
