@@ -261,9 +261,9 @@ class WyrdMenus(unittest.TestCase):
         self.open("phone")
         self.p.value(BAG)
         self.until("document.getElementById('view').classList.contains('hand')", 10)
-        out = self.p.value("""(() => { WY.openDock("bag"); const d = document.getElementById("dock").getBoundingClientRect(), v = document.getElementById("view").getBoundingClientRect(); let low = 99, small = 99;
+        out = self.p.value("""(() => { WY.openDock("bag"); for (const a of document.getElementById("dock").getAnimations()) a.finish(); const d = document.getElementById("dock").getBoundingClientRect(), v = document.getElementById("view").getBoundingClientRect(); let low = 99, small = 99;
           for (const e of document.querySelectorAll("#dock .slot, #dock .dt, #dock .do:not(.no)")) { const r = e.getBoundingClientRect(); low = Math.min(low, r.width, r.height); }
-          for (const e of document.querySelectorAll("#dockcard, #dockcard *")) small = Math.min(small, parseFloat(getComputedStyle(e).fontSize)); return [low, small, d.left >= v.left && d.right <= v.right && d.bottom <= v.bottom + 1]; })()""")
+          for (const e of document.querySelectorAll("#dockcard, #dockcard *")) small = Math.min(small, parseFloat(getComputedStyle(e).fontSize)); return [low, small, d.left >= v.left && d.right <= v.right && d.bottom <= v.bottom + 1, d.left, d.right, d.bottom, v.left, v.right, v.bottom]; })()""")   # (once it has slid in)
         self.assertGreaterEqual(out[0], 44)
         self.assertGreaterEqual(out[1], 11.9)
         self.assertTrue(out[2], out)

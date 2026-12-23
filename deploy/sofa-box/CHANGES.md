@@ -28,6 +28,7 @@ GitHub builds the card and makes the release by itself.
 - **The bow and the staff have a third blow too**: a shot that goes through three, a bolt that bursts wide.
 - **Skills are thrown, not held**: each has its gathering, its strike and its follow-through, and your feet keep walking under a
   swing. The delver no longer blinks out of sight when hurt.
+- **The Mire Eel is an eel**: half as long and dark, with a glowing stripe. It was seven metres of plain light that hid the fight.
 - **The dock.** Your bag, what you wear, your skills and your creatures open under the map while the game goes on (Select on a
   pad, I on a keyboard, the small buttons under the map with a mouse, Bag on a phone). Wear a find without stopping; salvage it
   there too, and a rare one is asked about first. The full bag is still in the pause menu.
