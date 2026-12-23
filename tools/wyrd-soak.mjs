@@ -138,9 +138,10 @@ try {
     await ev("WY.begin(); WY.level(30); " + (FLAT ? "WY.E.force = 'flat'; WY.E.renderer(false); " : "") + "WY.D.time = 0; window.__round = " + ROUND + "; 1");
     for (let n = 0; n < ROUNDS; n++) { await ev(`window.__round(${n})`); await look("round " + (n + 1)); }
   }
-  // the second half against the first: medians, so one round's odd moment isn't a trend
+  // the second half against the first: medians, so one round's odd moment isn't a trend. (In 2D each foe about has its
+  // pictures, a canvas each: they come and go with who's met, some hundreds either way.)
   const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; }, w = rows.slice(Math.min(3, rows.length >> 2)), half = w.length >> 1, grew = [];
-  const LIMIT = { heap: 1.5, backing: 2, gpu: 1.5, buffers: 12, textures: 1, elements: 60, listeners: 4, drops: 12, foes: 40, nodes: 40, blocks: 40, bodies: 6, stash: 4, save: 2048 };
+  const LIMIT = { heap: 1.5, backing: 2, gpu: 1.5, buffers: 12, textures: 1, elements: FLAT ? 400 : 60, listeners: 4, drops: 12, foes: 40, nodes: 40, blocks: 40, bodies: 6, stash: 4, save: 2048 };
   for (const k of Object.keys(LIMIT)) { const a = med(w.slice(0, half).map(r => r[k])), b = med(w.slice(half).map(r => r[k])), up = b - a; if (up > LIMIT[k]) grew.push(`${k} ${a.toFixed(1)} to ${b.toFixed(1)}`); }
   const errs = rows[rows.length - 1].errs;
   console.log(grew.length ? "still growing: " + grew.join(", ") : "nothing grows from the first half to the second"); if (errs.length) console.log("errors: " + errs.join(" | "));

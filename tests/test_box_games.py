@@ -3132,7 +3132,7 @@ out.far = far; out.turned = turned; out.checked = checked; out.counts = counts;
         at most 650 triangles whatever its hair; in any gear (each piece any tier, or none, a charm or none) with the
         heaviest blade, a bow or a staff at most 840; the same at work, the heaviest tool in hand and the weapon slung
         on the back, at most 900; with a mastery mantle and weapon (every kind, the heaviest armour) at most 900, and as
-        much with a tool in hand and the mastery weapon slung; each of Hearthrim's folk at most 750. The block's own
+        much with a tool in hand and the mastery weapon slung; the mantle over an ordinary weapon at most 1050; each of Hearthrim's folk at most 750. The block's own
         delvers (DRESS) keep to the same. (The delver's style is made outside the marked blocks, so one like it is made
         here: a broad build, a pack, each piece's tier and trim.) Built once and moved, as the delver is drawn, each of
         those looks stands where it stands baked, at work too."""
@@ -3171,7 +3171,7 @@ out.mastery = []; for (const t of [null, tool]) { let most = [0];
   for (const c of cuts) for (const h of T) for (const ch of T) for (const gl of T) for (const bo of T) for (const kind of ["blade", "axe", "bow", "staff"]) {
     const A = { helm: h, chest: ch, gloves: gl, boots: bo }, n = count(master(c, A, kind, t), "idle0", 0); if (n > most[0]) most = [n, c, A, kind]; }
   out.mastery.push(Math.max(tris(master(most[1], most[2], most[3], t), 0), tris(master(most[1], most[2], most[3], t), 1))); }
-// a mantle over an ordinary weapon (slung, or in the hand): the same budget
+// a mantle over an ordinary weapon (slung, or in the hand)
 let mixed = 0; for (const c of cuts) for (const h of T) for (const ch of T) for (const gl of T) for (const bo of T) for (const w of [heaviest, "bow", "staff"]) for (const t of [null, tool])
   mixed = Math.max(mixed, count(delver(c, { helm: h, chest: ch, gloves: gl, boots: bo }, w, true, { tool: t, mantle: { look: "signal", col: 0xff8a2a, mark: "mine" } }), "idle0"));
 out.mixed = mixed;
@@ -3200,7 +3200,7 @@ out.far = far; out.counts = counts; out.checked = looks.length;
         self.assertLessEqual(out["working"], 900, out["tool"])
         self.assertLessEqual(out["mastery"][0], 900)
         self.assertLessEqual(out["mastery"][1], 900)                         # (at work: the slung staff without its four small lights)
-        self.assertLessEqual(out["mixed"], 900, out["heaviest"])
+        self.assertLessEqual(out["mixed"], 1050, out["heaviest"])            # (a mantled body is baked, a mesh a pose: drawn, never moved point by point, so it may weigh more)
         self.assertEqual(sorted(out["folk"]), ["folk1", "folk2", "folk3", "herbalist", "smith", "weaver"])
         for who, n in out["folk"].items():
             self.assertLessEqual(n, 750, who)

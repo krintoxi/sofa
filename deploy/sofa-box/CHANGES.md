@@ -27,13 +27,22 @@ Hearthrim's square; and a round spent on what the game keeps in memory when it's
   takes no thread.
 - **People at the Loom.** The delver throws a shuttle wound with the cloth's own colour, and the town's weaver works at
   her loom instead of standing beside it. Hoods are open now, with a face inside.
-- **Made to be left on.** What the game no longer needs is let go: the bodies of foes not seen for three minutes, finds
-  left lying far off for ten or, past eighty at once, the oldest (a Legendary, a set piece and mastery gear stay), and
-  the note kept of each rock and tree once it has grown back.
-  The stash stops at 40 for what the anvil makes too. A menu nobody touches for two minutes rests, a delver left
-  standing for five is given the pause menu, and the sound stops ten minutes into a rest or when the page is hidden. Any
-  button wakes it.
+- **The menus answer to a mouse and a finger.** WYRD is played by pointing and clicking on a computer, but its menus
+  took no mouse: now the row under it is chosen and a click takes it, the hint's buttons can be pressed, and the wheel
+  or a finger scrolls a long shop. The other Low3D games' menus take a mouse as well.
+- **Words that can be read.** Nothing in WYRD's menus is under 23 px on a TV (some were 14), a chosen row is always dark on
+  light (one with a colour of its own was written in that colour: green on green, at worst), and in the hand every row
+  is at least 44 px high (they were 11 to 22). The bag is laid out again: the whole of it clear of the screen's edges,
+  each piece by what it is, its card and your figures side by side.
+- **Made to be left on.** What the game no longer needs is let go: the bodies of foes not seen for three minutes, the
+  buffers each new place made for its sparks, finds left lying far off for ten minutes or, past eighty at once, the
+  oldest (a Legendary, a set piece and mastery gear stay). The stash stops at 40 for what the anvil makes too. Over 136
+  minutes of play sped up, what WYRD held in the graphics chip's memory went from 13 MB to 40 before, and stays between
+  5 and 9 now. A menu nobody touches for two minutes rests (the page's work went from 8% of its time to under 2%), a
+  delver left standing for five is given the pause menu, and the sound stops ten minutes into a rest. Any button wakes
+  it. Asked for less movement by the computer's own setting, the picture no longer shakes.
 - For whoever works on it: `tools/wyrd-soak.mjs` plays WYRD round after round and says what still grows.
+
 ## 1.1.122
 
 **The box's screens, measured: a ring on the app you're on, nothing written too small for a TV, and phone buttons a
