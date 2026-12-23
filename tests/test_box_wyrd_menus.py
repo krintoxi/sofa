@@ -1,0 +1,175 @@
+"""WYRD's menus and its long run, in a real browser: a mouse and a finger work them as a controller does, every word can
+be read from a sofa and in the hand, and what a long evening leaves behind is let go.
+
+1.1.124. Until then a mouse did nothing in the menus of a game played by pointing and clicking, a finger couldn't scroll
+a long shop, a chosen row in a colour of its own was written in that colour on the light, and a phone's rows were 22 px."""
+import functools
+import http.server
+import os
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+import unittest
+
+from tests.test_box_speed import BOX, Page, chrome, free_port
+
+SIZES = {"tv": (960, 540, 2, False), "phone": (667, 375, 2, True)}
+BAG = """(() => { const W = window.WY, D = W.D, kinds = ["weapon", "helm", "chest", "gloves", "boots", "ring", "charm"]; D.bag.length = 0;
+  for (let i = 0; i < 24; i++) { const s = kinds[i % 7], it = W.makeItem(s, i % 6, 20 + i, i % 5, s === "weapon" ? "blade" : null); D.bag.push(i % 5 === 3 ? W.makeSetPiece(it) || it : it); }
+  for (const s of kinds) D.gear[s] = W.makeItem(s, 3, 30, 2, s === "weapon" ? "blade" : null);
+  D.sk.weave = W.WR.TOTAL[62]; D.fibre = [8, 6, 4, 0, 2, 0]; D.cloth = [9, 5, 3, 4, 2, 0]; D.ore = [6, 4, 2, 0, 0, 0]; D.thread = 40; D.coin = 2400; W.recalc(); return 1; })()"""
+# every word on the screen that's up: the smallest, the chosen row's contrast with what's under it, the lowest row
+LOOK = """(() => { const scr = document.querySelector("#view > .screen:not(.hidden)"), rgb = c => c.match(/[\\d.]+/g).map(Number);
+  const lum = c => { const f = c.slice(0, 3).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * f[0] + .7152 * f[1] + .0722 * f[2]; };
+  let small = 99, what = "", low = 99, row = 999;
+  for (const el of scr.querySelectorAll("*")) { const r = el.getBoundingClientRect(); if (!r.width) continue; const cs = getComputedStyle(el);
+    if ([...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) { const px = parseFloat(cs.fontSize); if (px < small) { small = px; what = el.className + ": " + el.textContent.slice(0, 30); } }
+    if (el.matches(".item:not(.slot):not(.card)")) row = Math.min(row, r.height); }
+  const on = scr.querySelector(".item.on:not(.slot):not(.card)");
+  if (on) { const bg = lum(rgb(getComputedStyle(on).backgroundColor)); for (const el of [on, ...on.querySelectorAll("span:not(.xp)")]) { const f = lum(rgb(getComputedStyle(el).color)); low = Math.min(low, (Math.max(f, bg) + .05) / (Math.min(f, bg) + .05)); } }
+  return { small, what, low, row, sideways: document.documentElement.scrollWidth > innerWidth }; })()"""
+
+
+@unittest.skipUnless(chrome(), "needs Chrome")
+class WyrdMenus(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        class Quiet(http.server.SimpleHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+        cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=BOX))
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.dir, cls.port = tempfile.mkdtemp(), free_port()
+        cls.chrome = subprocess.Popen([chrome(), "--headless=new", "--no-sandbox", "--no-first-run", "--disable-dev-shm-usage", "--remote-debugging-port=%d" % cls.port, "--user-data-dir=" + cls.dir,
+                                       "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--mute-audio", "--window-size=960,540", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cls.p = Page(cls.port, "about:blank")
+        cls.p.call("Page.enable")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.p.close()
+        cls.chrome.terminate()
+        cls.chrome.wait(10)
+        cls.server.shutdown()
+        cls.server.server_close()
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def until(self, what, secs=60):
+        for _ in range(int(secs * 5)):
+            if self.p.value(what):
+                return
+            time.sleep(0.2)
+        self.fail("never: " + what)
+
+    def open(self, size):
+        w, h, scale, touch = SIZES[size]
+        self.p.call("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": scale, "mobile": touch})
+        self.p.call("Emulation.setTouchEmulationEnabled", {"enabled": touch, "maxTouchPoints": 5 if touch else 1})
+        self.p.call("Page.navigate", {"url": "http://127.0.0.1:%d/games/wyrd/index.html?%s#test" % (self.server.server_port, time.time())})
+        self.until("!!(window.WY && WY.E.ready && WY.W)")
+        self.p.value("WY.begin()")
+        self.until("WY.W.kind === 'town' && !document.querySelector('#view > .screen:not(.hidden)')")
+        self.p.value("WY.level(34); 1")
+        self.assertEqual(self.p.value(BAG), 1)
+
+    def middle(self, sel):
+        return self.p.value("(() => { const r = document.querySelector(%r).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()" % sel)
+
+    def mouse(self, kind, at, **more):
+        self.p.call("Input.dispatchMouseEvent", dict({"type": kind, "x": at[0], "y": at[1]}, **more))
+
+    def click(self, sel):
+        at = self.middle(sel)
+        self.mouse("mouseMoved", [at[0] - 9, at[1]])
+        self.mouse("mouseMoved", at)
+        self.mouse("mousePressed", at, button="left", buttons=1, clickCount=1)
+        self.mouse("mouseReleased", at, button="left", clickCount=1)
+
+    def test_a_mouse_works_the_menus(self):
+        self.open("tv")
+        self.p.value("WY.menu.show('pause'); 1")
+        at = self.middle("#pause [data-do=skills]")
+        self.mouse("mouseMoved", [at[0] - 9, at[1]])
+        self.mouse("mouseMoved", at)
+        self.assertEqual(self.p.value("document.querySelector('#pause .on').dataset.do"), "skills")     # the one under it is chosen
+        self.click("#pause [data-do=skills]")
+        self.assertEqual(self.p.value("WY.menu.at"), "skills")
+        self.click("#skillsHint [data-b=b]")                                 # …and the hint's Back is a button
+        self.assertEqual(self.p.value("WY.menu.at"), "pause")
+        self.click("#pause [data-do=resume]")
+        self.assertFalse(self.p.value("WY.menu.at"))
+        self.p.value("WY.openShop('loom'); 1")
+        self.assertGreater(self.p.value("(() => { const l = document.getElementById('shoplist'); return l.scrollHeight - l.clientHeight; })()"), 100)
+        self.mouse("mouseWheel", self.middle("#shoplist"), deltaX=0, deltaY=400)
+        self.until("document.getElementById('shoplist').scrollTop > 50", 5)
+
+    def test_a_finger_scrolls_a_long_shop_and_taps_a_row(self):
+        self.open("phone")
+        self.p.value("WY.openShop('loom'); 1")
+        self.assertTrue(self.p.value("document.getElementById('view').classList.contains('hand')"))
+        x, y = self.middle("#shoplist")
+        first = self.p.value("[WY.menu.i, WY.D.cloth.join()]")
+        self.p.call("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y + 60}]})
+        for i in range(1, 9):
+            self.p.call("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x, "y": y + 60 - i * 15}]})
+        self.p.call("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        self.assertGreater(self.p.value("document.getElementById('shoplist').scrollTop"), 60)
+        self.assertEqual(self.p.value("[WY.menu.i, WY.D.cloth.join()]"), first)   # (drawn along, not tapped: nothing chosen)
+        self.p.value("WY.menu.show('pause'); 1")
+        x, y = self.middle("#pause [data-do=skills]")
+        self.p.call("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+        self.p.call("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        self.until("WY.menu.at === 'skills'", 5)
+
+    def test_every_word_can_be_read(self):
+        shops = ["loom", "smith", "stash", "kin", "herbalist", "furnace"]
+        screens = ["WY.menu.show('%s')" % s for s in ("title", "slots", "create", "pause", "bag", "skills", "options", "graphics", "box", "fallen", "ending")] + ["WY.openShop('%s')" % s for s in shops]
+        for size, least, row in (("tv", 11.5, 0), ("phone", 10, 43.9)):      # (the TV's page is drawn at twice: 23 px; the bag's thirty slots are the phone's 10)
+            self.open(size)
+            for show in screens:
+                self.p.value(show + "; 1")
+                m = self.p.value(LOOK)
+                self.assertGreaterEqual(m["small"], least, (size, show, m["what"]))
+                self.assertGreaterEqual(m["low"], 4.5, (size, show))
+                self.assertGreaterEqual(m["row"], row, (size, show))
+                self.assertFalse(m["sideways"], (size, show))
+            self.p.value("WY.menu.show('bag'); 1")
+            off = self.p.value("(() => { const v = document.getElementById('view').getBoundingClientRect(); return [...document.querySelectorAll('#bag .slot, #bag .about')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.left < v.left + 4 || r.right > v.right - 4 || r.bottom > v.bottom); }).length; })()")
+            self.assertEqual(off, 0, size)                                   # the whole bag is on the screen, clear of its edges
+
+    def test_left_alone_it_rests_and_any_button_wakes_it(self):
+        self.open("tv")
+        self.p.value("WY.menu.hide(); WY.play(0); 1")
+        self.until("WY.W.kind === 'town'")
+        self.p.value("WY.idle(301); 1")                                      # a delver nobody has moved for five minutes: the pause menu
+        self.until("WY.menu.at === 'pause'", 10)
+        self.until("WY.resting()", 10)
+        self.p.value("window.t0 = WY.G.t; 1")
+        time.sleep(1.0)
+        self.assertEqual(self.p.value("WY.G.t - t0"), 0)                     # …where nothing moves for no one
+        self.p.press("ArrowDown", 40)
+        self.assertFalse(self.p.value("WY.resting()"))
+        self.assertGreater(self.p.value("WY.G.t - t0"), 0)
+        self.p.value("WY.idle(700); 1")
+        self.assertTrue(self.p.value("WY.resting()"))
+        self.mouse("mouseMoved", [300, 300])
+        self.mouse("mouseMoved", [320, 300])
+        self.assertFalse(self.p.value("WY.resting()"))
+
+    def test_what_a_long_evening_leaves_is_let_go(self):
+        self.open("tv")
+        out = self.p.value("""(() => { const W = WY, D = W.D, put = (r, x, t) => W.G.drops.push({ kind: "item", item: W.makeItem("helm", 1, 10, r), x, z: 0, y: 0, t }); W.play(0); const G = W.G; G.drops.length = 0; const hx = W.H.x;
+          put(1, hx + 300, 700); put(4, hx + 300, 700); put(1, hx + 300, 10); put(1, hx + 5, 700); W.sim(21); const far = G.drops.map(d => [d.item.r, Math.round(d.x - hx)]);
+          for (let i = 0; i < 200; i++) put(1, hx + 300, 0); W.sim(21); const many = G.drops.length;
+          D.bag.length = 0; while (D.bag.length < 30) D.bag.push(W.makeItem("ring", 1, 12, 1)); D.stash = []; while (D.stash.length < 40) D.stash.push(W.makeItem("ring", 1, 12, 1));
+          D.bars = [99, 99, 99, 99, 99, 99]; D.coin = 90000; W.openShop("smith"); const bars = D.bars.join(); for (let i = 0; i < 5; i++) W.shopDo(i);
+          return { far, many, stash: D.stash.length, same: D.bars.join() === bars }; })()""")
+        self.assertEqual(sorted(r for r, _ in out["far"]), [1, 1, 4])        # the old far one went: not the new, the near or the Legendary
+        self.assertLessEqual(out["many"], 80)
+        self.assertEqual([out["stash"], out["same"]], [40, True])            # nowhere to put it: not made, and nothing spent
+
+
+if __name__ == "__main__":
+    unittest.main()
