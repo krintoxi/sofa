@@ -16,6 +16,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.request
 from unittest import mock
 
 from tests import video
@@ -167,9 +168,19 @@ class Starting(OnADrive):
         main = places.status(LIB)["places"][0]
         self.assertEqual((main["connected"], "free" in main), (False, False))
 
+        self.assertTrue(self.healthz()["library_away"])  # (Sofa for Windows reads it there)
+
         for _ in range(3):
             self.assertFalse(watcher.look())             # said once, not every twenty seconds
         self.assertEqual(len(self.activity("isn't connected")), 1)
+
+    def healthz(self):
+        srv = web.Server(("127.0.0.1", 0), web.Handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        with urllib.request.urlopen("http://127.0.0.1:%d/healthz" % srv.server_address[1], timeout=30) as r:
+            return json.load(r)
 
     def test_it_comes_back_by_itself(self):
         self.fill()
@@ -187,6 +198,7 @@ class Starting(OnADrive):
         self.assertFalse(LIB.changed())
         self.assertEqual(len(self.activity("drive is back")), 1)
         self.assertIsNone(places.away_status())
+        self.assertNotIn("library_away", self.healthz())
         self.start_again()                               # and the next start shows the lists at once, as before
         places.look()
         self.assertTrue(LIB.load_saved())

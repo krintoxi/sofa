@@ -18,6 +18,26 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 - **Nothing is forgotten meanwhile.** The library's saved lists, seek-bar pictures, hover previews, details of files,
   copies made ahead and the conversion queue are kept however long the drive is away. The Inbox, uploads and downloads
   wait for it, and a recording that ends meanwhile is kept and filed when it's back.
+- **Sofa for Windows says it too.** One notification names the library's folder, and says that Sofa runs without it until its
+  drive is connected.
+
+## 1.5.67 (2026-12-22)
+
+Sofa for Windows, the icon by the clock and the installer:
+
+- **Open Sofa works while Sofa is stopped or still starting.** A click opened a page that couldn't load. Now Sofa is
+  started if need be, a notification says so, and the page opens as soon as it's there.
+- **The address for phones and TVs can be copied**: click it in the menu. It was grey and only to be read.
+- **What can't be opened is said.** The Inbox on a drive that isn't connected, a browser or the log that Windows
+  doesn't open, a start Windows refused: nothing happened before, now a notification says what and what to do. With Keep
+  no logs on, the menu says that no log is kept.
+- **Sharp on a laptop's screen.** Windows drew the icon and its menu for a 100% screen and stretched them on the 125%
+  to 200% most laptops use. The menu and the installer are dark when Windows' apps are dark.
+- The icon says **Sofa is stopping** while it does, and every line of the menu has its own key.
+- **The installer says less.** Shorter pages, and the library's box has a name for a screen reader.
+- **A library folder that can't be used is said on the page where it's chosen**, so another can be. The installer took
+  it, and Sofa then never started: it stops when it can't make the library's folders.
+- **A library drive that isn't connected is named.** Sofa can't start without it, and only said that it keeps stopping.
 
 ## 1.5.66 (2026-12-22)
 
