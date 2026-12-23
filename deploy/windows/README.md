@@ -11,7 +11,7 @@ How to install and use it: [docs/install.md, "On Windows"](../../docs/install.md
 
 | | |
 |---|---|
-| `sofa.iss` | the installer (Inno Setup 6) |
+| `sofa.iss` | the installer (Inno Setup 6.6 or newer: the dark pages) |
 | `sofa-tray.pyw` | what the Start menu and "start with Windows" run: the app in the notification area (`sofa/winapp.py`) |
 | `wizard-*.bmp` | the installer's pictures (Sofa's icon on its own dark background, at 100% and 200%), made from `client/icons/icon-maskable-512.png` with macOS's `sips` |
 | `sofa.ico`, `sofa-stopped.ico` | the app's icons: Sofa's own colours while it runs, grey while it starts or is stopped. Made from `client/icons/icon-512.png` at 16 to 256 pixels (PNG inside the .ico); the grey one through macOS's Generic Gray colour profile |
@@ -40,7 +40,7 @@ GitHub builds it on `windows-latest` from every change to Sofa (`.github/workflo
 5. On `main`: a release `sofa-v<version>` with the installer and its SHA-256, and the release `sofa-for-windows`
    with the newest as `sofa-windows-x64-setup.exe`.
 
-On a Windows PC of your own (Python 3.9 or newer, Inno Setup 6): `python tools\windows-build.py`, then
+On a Windows PC of your own (Python 3.9 or newer, Inno Setup 6.6 or newer): `python tools\windows-build.py`, then
 `"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=1.5.9 deploy\windows\sofa.iss`.
 
 When GitHub can't build it: step 1 runs on a Mac or Linux too (`python3 tools/windows-build.py`). Only `iscc` needs
@@ -77,6 +77,9 @@ To move to a newer Python or ffmpeg: the version, address and SHA-256 in `tools/
   or a conversion in it may still be going: **Restart Sofa** in the menu does that.
 - **Quit**, signing out, shutting down and the installer ask the server to stop through a named event it watches
   (`SOFA_STOP_EVENT`): it takes back its Bonjour and SSDP announcements first, the way SIGTERM is used elsewhere.
+- **Open Sofa** (the icon, its menu, the Start menu) while Sofa is stopped starts it, says so, and opens the browser once
+  it answers. What Windows can't open (a browser, the log, an Inbox on a drive that isn't there) is said in a notification.
+- The app is drawn at the screen's own scale (per monitor), and its menu is dark when Windows' apps are.
 - One app per Sofa folder: opening Sofa from the Start menu again opens the browser instead.
 - Windows' own versions of what Sofa uses elsewhere: Bonjour through Windows' DNS-SD service (no Apple Bonjour
   needed; Windows 10 1809 and newer), staying awake with `SetThreadExecutionState` (not `caffeinate`), drive letters

@@ -43,13 +43,17 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 ; Windows 10 1809: Windows' own Bonjour (DNS-SD) and what Python 3.14 needs
 MinVersion=10.0.17763
-WizardStyle=modern
+; dynamic: dark when Windows' apps are dark (Inno Setup 6.6 or newer)
+WizardStyle=modern dynamic
 SetupIconFile=sofa.ico
 UninstallDisplayIcon={app}\deploy\windows\sofa.ico
 UninstallDisplayName=Sofa
 LicenseFile=..\..\build\windows\LICENSE.txt
 WizardImageFile=wizard-100.bmp,wizard-200.bmp
 WizardSmallImageFile=wizard-small-100.bmp,wizard-small-200.bmp
+; (the same ones on dark pages, or Inno Setup shows its own box there)
+WizardImageFileDynamicDark=wizard-100.bmp,wizard-200.bmp
+WizardSmallImageFileDynamicDark=wizard-small-100.bmp,wizard-small-200.bmp
 OutputDir=..\..\build\windows
 OutputBaseFilename=sofa-{#AppVersion}-windows-x64-setup
 Compression=lzma2/max
@@ -68,12 +72,12 @@ SignedUninstaller=yes
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
-FinishedLabel=Sofa is installed. It runs from its icon in the notification area, by the clock (at first behind the ^ arrow there: drag it out to keep it in view). Click the icon to open Sofa; right-click it for its menu.
+FinishedLabel=Sofa is installed. Its icon is by the clock, at first behind the ^ arrow there: drag it out to keep it in view.%n%nClick the icon to open Sofa. Right-click it for the address for phones and TVs, the Inbox folder and the rest.
 
 [Tasks]
-Name: "startup"; Description: "Start Sofa when I sign in to Windows (it waits in the notification area, by the clock)"
+Name: "startup"; Description: "Start Sofa when I sign in to Windows (it waits by the clock)"
 Name: "desktopicon"; Description: "A Sofa icon on the desktop"; Flags: unchecked
-Name: "longpaths"; Description: "Allow file paths longer than 260 characters (a setting for all of Windows: deep folders of long episode names; Windows asks for permission)"; Flags: unchecked
+Name: "longpaths"; Description: "Allow file paths longer than 260 characters (for all of Windows, which asks for permission)"; Flags: unchecked
 
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -87,7 +91,7 @@ Name: "{autodesktop}\Sofa"; Filename: "{#Python}\pythonw.exe"; Parameters: """{#
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Sofa"; ValueData: """{#Python}\pythonw.exe"" ""{#Tray}"" --background"; Tasks: startup; Flags: uninsdeletevalue
 
 [Run]
-Filename: "{#Python}\pythonw.exe"; Parameters: """{#Tray}"" --first-run"; WorkingDir: "{app}"; Description: "Start Sofa now"; Flags: postinstall nowait skipifsilent
+Filename: "{#Python}\pythonw.exe"; Parameters: """{#Tray}"" --first-run"; WorkingDir: "{app}"; Description: "Start Sofa now (it opens in your browser after a few seconds)"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]
 Filename: "{#Python}\pythonw.exe"; Parameters: """{#Tray}"" --quit"; WorkingDir: "{app}"; Flags: runhidden waituntilterminated; RunOnceId: "QuitSofa"
@@ -162,27 +166,25 @@ begin
   LibraryPage := CreateInputDirPage(wpSelectDir,
     'Your library',
     'Where should Sofa keep your shows, movies and music?',
-    'Sofa makes these folders here: Shows, Movies, Music, Music Videos, and an Inbox. Drop new things in the Inbox ' +
-    'and Sofa names them and files them away. Your media never goes anywhere else.' + #13#10#13#10 +
-    'A big drive is a good place (D:\Media, say). More folders, on other drives too, can be added later on ' +
-    'Sofa''s Server page, under Storage.',
+    'Sofa makes these folders here: Shows, Movies, Music, Music Videos and an Inbox. Drop new things in the Inbox ' +
+    'and Sofa names them and files them away. Your media stays there.' + #13#10#13#10 +
+    'A big drive is a good place (D:\Media, say). Folders on other drives can be added later on Sofa''s Server ' +
+    'page, under Storage.',
     False, '');
-  LibraryPage.Add('');
+  LibraryPage.Add('Folder for your library:');
   LibraryPage.Values[0] := ExpandConstant('{%USERPROFILE}\Entertainment');
 
   FirewallPage := CreateInputOptionPage(LibraryPage.ID,
     'TVs and phones at home',
     'Should they be able to reach Sofa through Windows Firewall?',
-    'Your TVs, phones, tablets and the Sofa apps open Sofa over your home network: Sofa answers on port 8090 and ' +
-    'tells the devices at home that it''s there (SSDP for TVs, Bonjour for the apps). Windows Firewall blocks all ' +
-    'of that until it''s allowed.' + #13#10#13#10 +
-    'Ticked, Sofa''s own copy of Python, in Sofa''s folder, may accept connections on private networks (what ' +
-    'Windows calls a home network), never on public ones such as a cafe''s Wi-Fi. Windows asks once whether ' +
-    '"Network Command Shell" may make changes: that''s Windows'' own firewall tool adding this. Nothing else on ' +
-    'this computer is opened.' + #13#10#13#10 +
+    'Your TVs, phones and tablets open Sofa over your home network. Windows Firewall keeps them out until you ' +
+    'allow it.' + #13#10#13#10 +
+    'Ticked, Windows asks once whether "Network Command Shell" may make changes: that''s its own firewall tool, ' +
+    'adding this for Sofa. Private (home) networks are let in. Public ones, such as a cafe''s Wi-Fi, never ' +
+    'are.' + #13#10#13#10 +
     'Windows 11 starts every new network as Public. If yours is, Sofa''s icon says so and opens the setting ' +
-    '(Settings, Network && internet, your network: Private). Not ticked, Sofa still works on this computer ' +
-    '(http://localhost:8090), and Windows asks about Python itself when Sofa starts.',
+    '(Settings, Network && internet, your network: Private).' + #13#10#13#10 +
+    'Not ticked, only this computer can open Sofa, until you allow it when Windows asks about Python.',
     False, False);
   FirewallPage.Add('Allow Sofa on private (home) networks');
   FirewallPage.Values[0] := True;
@@ -277,12 +279,19 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  py, script, netsh, longpaths: String;
+  py, script, netsh, longpaths, library: String;
 begin
   if CurStep = ssPostInstall then
   begin
-    if LibraryDir('') <> '' then                     // a first install: the library's folders where they were asked for
-      TrayCommand('--set-library "' + AddBackslash(LibraryDir('')) + '."', True);     // (no \" at the end of D:\)
+    library := LibraryDir('');
+    if library <> '' then                            // a first install: the library's folders where they were asked for
+    begin
+      TrayCommand('--set-library "' + AddBackslash(library) + '."', True);            // (no \" at the end of D:\)
+      if not DirExists(AddBackslash(library) + 'Inbox') and not WizardSilent then
+        MsgBox('Sofa couldn''t make its folders in ' + library + '. Windows may not let you write there, or the ' +
+               'drive may be full or gone. Sofa is installed all the same: choose another folder on its Server ' +
+               'page, under Storage.', mbError, MB_OK);
+    end;
     if not WizardIsTaskSelected('startup') then
       RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Sofa');
     py := ExpandConstant('{#Python}\python.exe');
@@ -300,8 +309,9 @@ begin
     else if WizardIsTaskSelected('longpaths') then
       RunElevated(ExpandConstant('{cmd}'), '/s /c "' + longpaths + '"');
     if WantFirewall and not FirewallRuleExists and not WizardSilent then
-      MsgBox('Windows Firewall wasn''t changed (the permission was declined). Sofa works on this computer; for TVs ' +
-             'and phones, allow Sofa when Windows asks, or run this installer again.', mbInformation, MB_OK);
+      MsgBox('Windows Firewall wasn''t changed, so only this computer can open Sofa for now.' + #13#10#13#10 +
+             'To let TVs and phones in, run this installer again and answer Yes when Windows asks about "Network ' +
+             'Command Shell", or allow Python if Windows asks about it.', mbInformation, MB_OK);
     if WizardSilent and WasRunning then
       TrayCommand('--background', False);          // an update done quietly: Sofa back as it was
   end;

@@ -17,7 +17,9 @@ What it does, in place of what launchd does on a Mac and systemd on Linux:
 - stops it cleanly when asked (Quit, signing out, shutting down, the installer): an event the server watches
   (windows.watch_stop_event), so it says goodbye on the network first;
 - the icon: grey while Sofa starts or is stopped, Sofa's own colours once it answers. Clicking it opens Sofa. Its menu:
-  Open Sofa, the address for phones and TVs, Restart, Start with Windows, Open the log, Open the Inbox folder, Quit;
+  Open Sofa, the address for phones and TVs (a click copies it), Restart, Start with Windows, Open the log, Open the
+  Inbox folder, Quit. Opening Sofa while it's stopped starts it first; what can't be opened is said, not ignored;
+- the icon and the menu are drawn at the screen's own scale, and the menu is dark when Windows' apps are (look_right());
 - Start with Windows is the "Sofa" value under HKCU\\...\\Run (the installer adds it when that box is ticked;
   Task Manager's Startup apps can switch it off too, and the menu shows that);
 - the home network: when Windows has it as Public (what Windows 11 makes of a new network), Windows Firewall keeps
@@ -484,10 +486,11 @@ NIM_ADD, NIM_MODIFY, NIM_DELETE, NIM_SETVERSION = 0, 1, 2, 4
 NIF_MESSAGE, NIF_ICON, NIF_TIP, NIF_INFO, NIF_SHOWTIP = 0x01, 0x02, 0x04, 0x10, 0x80
 NIIF_INFO, NIIF_WARNING, NIIF_RESPECT_QUIET_TIME = 0x01, 0x02, 0x80
 MF_STRING, MF_GRAYED, MF_CHECKED, MF_SEPARATOR = 0x0, 0x1, 0x8, 0x800
+CF_UNICODETEXT, GMEM_MOVEABLE = 13, 0x0002
 TPM_RIGHTBUTTON, TPM_RETURNCMD, TPM_NONOTIFY = 0x0002, 0x0100, 0x0080
 IMAGE_ICON, LR_LOADFROMFILE, SM_CXSMICON, SM_CYSMICON = 1, 0x10, 49, 50
 
-ID_OPEN, ID_ADDRESS, ID_STATE, ID_TOGGLE, ID_RESTART, ID_STARTUP, ID_LOG, ID_INBOX, ID_QUIT, ID_NETWORK = range(100, 110)
+ID_OPEN, ID_COPY, ID_STATE, ID_TOGGLE, ID_RESTART, ID_STARTUP, ID_LOG, ID_INBOX, ID_QUIT, ID_NETWORK = range(100, 110)
 
 if windows.ON:
     _u32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -567,10 +570,22 @@ if windows.ON:
     _u32.GetSystemMetrics.restype = ctypes.c_int
     _u32.MessageBoxW.argtypes = [wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.UINT]
     _u32.MessageBoxW.restype = ctypes.c_int
+    _u32.OpenClipboard.argtypes = [wintypes.HWND]
+    _u32.OpenClipboard.restype = wintypes.BOOL
+    _u32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+    _u32.SetClipboardData.restype = wintypes.HANDLE
+    _k32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+    _k32.GlobalAlloc.restype = wintypes.HANDLE
+    _k32.GlobalLock.argtypes = [wintypes.HANDLE]
+    _k32.GlobalLock.restype = ctypes.c_void_p
+    _k32.GlobalUnlock.argtypes = [wintypes.HANDLE]
+    _k32.GlobalFree.argtypes = [wintypes.HANDLE]
+    _k32.GlobalFree.restype = wintypes.HANDLE
     _s32.Shell_NotifyIconW.argtypes = [wintypes.DWORD, ctypes.POINTER(_NOTIFYICONDATAW)]
     _s32.Shell_NotifyIconW.restype = wintypes.BOOL
 
 STATE_TEXT = {"starting": "Sofa is starting", "running": "Sofa is running", "stopped": "Sofa is stopped",
+              "stopping": "Sofa is stopping",
               "silent": "Sofa isn't answering (Restart Sofa may help)",
               "waiting": "Sofa stopped; starting it again shortly", "failing": "Sofa keeps stopping (see the log)"}
 
@@ -586,20 +601,82 @@ def tip_text(state, addresses, port_number, network=None):
 
 
 def menu_lines(state, addresses, port_number, network=None):
-    """The menu's lines under Open Sofa: [(id, label)]. Only ID_NETWORK is something to click; the rest say how it is."""
-    lines = [(ID_STATE, STATE_TEXT.get(state, "Sofa").replace("Sofa", "Sofa %s" % __version__, 1))]
+    """The menu's lines under Open Sofa: [(id, label)]. ID_STATE says how Sofa is and isn't clicked (when it keeps
+    stopping, the line opens the log); the others are, so what a person has to act on isn't grey. (In a label, &
+    underlines the key that chooses it: && is one &.)"""
+    lines = [(ID_LOG if state == "failing" else ID_STATE,
+              STATE_TEXT.get(state, "Sofa").replace("Sofa", "Sofa %s" % __version__, 1))]
     if kept_out(network):
-        lines.append((ID_ADDRESS, "Phones and TVs can't reach it: Windows has %s as Public" % network_words(network)))
-        lines.append((ID_NETWORK, "Make this network Private (Windows settings)..."))
+        lines.append((ID_NETWORK, "Phones and TVs can't reach it: Windows has %s as Public"
+                      % network_words(network).replace("&", "&&")))
+        lines.append((ID_NETWORK, "Make this network &Private (Windows settings)..."))
     elif addresses:
-        lines.append((ID_ADDRESS, "Phones and TVs at home: http://%s:%d" % (addresses[0], port_number)))
+        lines.append((ID_COPY, "&Copy the address for phones and TVs: http://%s:%d" % (addresses[0], port_number)))
     return lines
+
+
+def log_line(no_logs, exists):
+    """The menu's line for the log: (whether it can be clicked, label)."""
+    if no_logs and not exists:
+        return False, "No log is kept (Keep no logs is on)"
+    return True, "Open the &log"
+
+
+def copy_text(text, hwnd=None):
+    """Put `text` on the clipboard; True when it's there (another program may be holding the clipboard)."""
+    for _ in range(10):
+        if _u32.OpenClipboard(hwnd):
+            break
+        time.sleep(0.03)
+    else:
+        return False
+    try:
+        data = (text + "\0").encode("utf-16-le")
+        block = _k32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+        where = _k32.GlobalLock(block) if block else None
+        if not where:
+            return False
+        ctypes.memmove(where, data, len(data))
+        _k32.GlobalUnlock(block)
+        _u32.EmptyClipboard()
+        if _u32.SetClipboardData(CF_UNICODETEXT, block):           # (Windows owns the block from here on)
+            return True
+        _k32.GlobalFree(block)
+        return False
+    finally:
+        _u32.CloseClipboard()
+
+
+def look_right():
+    """Before the first window. The icon and the menu at the screen's own scale: without this Windows draws them for a
+    100% screen and stretches them, blurred, on the 125% to 200% most laptops use. And a dark menu when Windows' apps
+    are dark: uxtheme's own switch for that has no name, only a number (135, the same since Windows 10 1903), so a
+    Windows without it keeps the light menu."""
+    try:
+        _u32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))                 # per monitor, version 2
+    except (OSError, AttributeError):
+        pass
+    try:
+        if sys.getwindowsversion().build >= 18362:
+            ctypes.WinDLL("uxtheme")[135](1)                                    # SetPreferredAppMode(AllowDark)
+    except (OSError, AttributeError):
+        pass
+
+
+def fresh_menu_colours():
+    """Light or dark as Windows is now (it may have been switched since the last menu)."""
+    try:
+        if sys.getwindowsversion().build >= 18362:
+            ctypes.WinDLL("uxtheme")[136]()                                     # FlushMenuThemes
+    except (OSError, AttributeError):
+        pass
 
 
 class TrayApp:
     def __init__(self, keeper, open_when_ready=False, welcome=False):
         self.keeper, self.open_when_ready, self.welcome = keeper, open_when_ready, welcome
         self.hwnd, self.icon_added, self.shown_state = None, False, None
+        self.seen = None                                       # the state at the last tick
         self.answered, self.unanswered = None, 0               # the server that answered last; looks in a row without one
         self.looked_after, self.look_now = None, threading.Event()       # a server just started is looked at straight away
         self.network, self.network_told = None, set()          # home_network(), and the networks already told about
@@ -674,8 +751,46 @@ class TrayApp:
     def port(self):
         return self.keeper.port or port()
 
+    def open_thing(self, what, title, text):
+        """Open an address, a folder or a file; one that can't be opened is said."""
+        try:
+            os.startfile(what)
+        except OSError as exc:
+            log("couldn't open %s: %r" % (what, exc))
+            self.balloon(title, text, warning=True)
+
     def open_sofa(self):
-        os.startfile("http://localhost:%d/" % self.port())
+        url = "http://localhost:%d/" % self.port()
+        self.open_thing(url, "Windows couldn't open a browser", "Sofa is at %s on this PC." % url)
+
+    def open_or_start(self):
+        """Open Sofa, asked by the icon, its menu or the Start menu. A page that can't load is no answer: until Sofa
+        runs, it's started if need be, a notification says so, and the page opens when it's there."""
+        state = self.keeper.state
+        if state == "running":
+            self.open_sofa()
+        elif state == "silent":
+            self.balloon("Sofa isn't answering", "Its page can't open until it does. If it stays that way, right-click "
+                         "the Sofa icon: Restart Sofa.", warning=True)
+        else:
+            self.open_when_ready = True
+            if not self.keeper.wanted:
+                self.start_server()
+            if self.keeper.wanted:
+                self.balloon("Sofa is starting", "It opens in your browser as soon as it's ready.")
+
+    def start_server(self):
+        try:
+            self.keeper.start()
+        except OSError as exc:
+            log("couldn't start the server: %r" % (exc,))
+            self.keeper.wanted, self.keeper.state = False, "failing"
+            self.seen = None                                   # (said again when it was tried again)
+
+    def stop_server(self, timeout=15):
+        """(Stopping takes a few seconds, the icon says so meanwhile.)"""
+        self.update_icon("stopping")
+        self.keeper.stop(timeout)
 
     def look_at_health(self):
         """One look at whether the server answers; returns the seconds until the next. Looks are counted, not time: a
@@ -720,9 +835,9 @@ class TrayApp:
                 wait = 3600
 
     def tick(self):
-        before = self.keeper.state
         state = self.keeper.tick(answering=lambda: self.answered is not None and self.answered is self.keeper.server,
                                  hung=lambda: self.unanswered >= HUNG_AFTER)
+        before, self.seen = self.seen, state                   # (since the last tick: the menu changes it in between)
         if self.keeper.server is not self.looked_after:
             self.looked_after = self.keeper.server
             self.look_now.set()
@@ -754,29 +869,35 @@ class TrayApp:
             self.balloon("Sofa isn't answering", "It's still running, but hasn't answered for a few minutes. If it stays "
                          "that way, right-click the Sofa icon: Restart Sofa.", warning=True)
         if state == "failing" and before != "failing":
-            self.balloon("Sofa keeps stopping", "It stopped five times in two minutes, so it's left stopped. "
-                         "Right-click the Sofa icon: Open the log, or Start Sofa.", warning=True)
+            self.open_when_ready = False
+            if len(self.keeper.stops) >= self.keeper.give_up[0]:
+                self.balloon("Sofa keeps stopping", "It stopped five times in two minutes, so it's left stopped. "
+                             "Right-click the Sofa icon: Open the log, or Start Sofa.", warning=True)
+            else:
+                self.balloon("Sofa couldn't start", "Windows didn't start it. Right-click the Sofa icon: Start Sofa "
+                             "tries again, Open the log says more.", warning=True)
         self.update_icon(state)
 
     def menu(self):
         state = self.keeper.state
         m = _u32.CreatePopupMenu()
-        _u32.AppendMenuW(m, MF_STRING, ID_OPEN, "Open Sofa")
+        _u32.AppendMenuW(m, MF_STRING, ID_OPEN, "&Open Sofa")
         _u32.SetMenuDefaultItem(m, ID_OPEN, False)
         for item, label in menu_lines(state, self.addresses, self.port(), self.network):
-            _u32.AppendMenuW(m, MF_STRING | (MF_GRAYED if item != ID_NETWORK else 0), item, label.replace("&", "&&"))
+            _u32.AppendMenuW(m, MF_STRING | (MF_GRAYED if item == ID_STATE else 0), item, label)
         _u32.AppendMenuW(m, MF_SEPARATOR, 0, None)
         if self.keeper.wanted:
-            _u32.AppendMenuW(m, MF_STRING, ID_RESTART, "Restart Sofa")
-            _u32.AppendMenuW(m, MF_STRING, ID_TOGGLE, "Stop Sofa")
+            _u32.AppendMenuW(m, MF_STRING, ID_RESTART, "&Restart Sofa")
+            _u32.AppendMenuW(m, MF_STRING, ID_TOGGLE, "S&top Sofa")
         else:
-            _u32.AppendMenuW(m, MF_STRING, ID_TOGGLE, "Start Sofa")
-        _u32.AppendMenuW(m, MF_STRING | (MF_CHECKED if starts_with_windows() else 0), ID_STARTUP, "Start with Windows")
+            _u32.AppendMenuW(m, MF_STRING, ID_TOGGLE, "S&tart Sofa")
+        _u32.AppendMenuW(m, MF_STRING | (MF_CHECKED if starts_with_windows() else 0), ID_STARTUP, "Start with &Windows")
         _u32.AppendMenuW(m, MF_SEPARATOR, 0, None)
-        _u32.AppendMenuW(m, MF_STRING, ID_LOG, "Open the log")
-        _u32.AppendMenuW(m, MF_STRING, ID_INBOX, "Open the Inbox folder")
+        can, label = log_line(settings().get("no_logs"), os.path.exists(LOG))
+        _u32.AppendMenuW(m, MF_STRING | (0 if can else MF_GRAYED), ID_LOG, label)
+        _u32.AppendMenuW(m, MF_STRING, ID_INBOX, "Open the &Inbox folder")
         _u32.AppendMenuW(m, MF_SEPARATOR, 0, None)
-        _u32.AppendMenuW(m, MF_STRING, ID_QUIT, "Quit Sofa")
+        _u32.AppendMenuW(m, MF_STRING, ID_QUIT, "&Quit Sofa")
         return m
 
     def show_menu(self, x=None, y=None):
@@ -784,6 +905,7 @@ class TrayApp:
             pt = wintypes.POINT()
             _u32.GetCursorPos(ctypes.byref(pt))
             x, y = pt.x, pt.y
+        fresh_menu_colours()
         m = self.menu()
         _u32.SetForegroundWindow(self.hwnd)                 # (or the menu doesn't close when you click elsewhere)
         choice = _u32.TrackPopupMenu(m, TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY, x, y, 0, self.hwnd, None)
@@ -794,32 +916,47 @@ class TrayApp:
 
     def command(self, choice):
         if choice == ID_OPEN:
-            self.open_sofa()
+            self.open_or_start()
         elif choice == ID_RESTART:
-            self.keeper.restart()
+            self.stop_server()
+            self.start_server()
         elif choice == ID_TOGGLE:
             if self.keeper.wanted:
-                self.keeper.stop()
+                self.open_when_ready = False
+                self.stop_server()
             else:
-                self.keeper.start()
+                self.start_server()
         elif choice == ID_STARTUP:
             set_starts_with_windows(not starts_with_windows())
         elif choice == ID_LOG:
             if not os.path.exists(LOG):
                 log("the log was opened from the menu")
-            os.startfile(LOG)
+            self.open_thing(LOG, "Windows couldn't open the log", "It's here: %s" % LOG)
         elif choice == ID_INBOX:
-            os.makedirs(inbox_folder(), exist_ok=True)
-            os.startfile(inbox_folder())
+            folder = inbox_folder()
+            try:
+                os.makedirs(folder, exist_ok=True)
+            except OSError:
+                pass                                           # (a drive that isn't there: opening it says so)
+            self.open_thing(folder, "Can't open the Inbox folder",
+                            "If it's on another drive, connect it and try again. It should be here: %s" % folder)
         elif choice == ID_NETWORK:
-            os.startfile(NETWORK_SETTINGS)
+            self.open_thing(NETWORK_SETTINGS, "Windows couldn't open its settings",
+                            "Open Settings, Network & internet, your network's Properties, and choose Private network.")
+        elif choice == ID_COPY and self.addresses:
+            url = "http://%s:%d" % (self.addresses[0], self.port())
+            if copy_text(url, self.hwnd):
+                self.balloon("Address copied", "Open %s on phones and TVs at home." % url)
+            else:
+                self.balloon("Windows couldn't copy it", "The address for phones and TVs: %s" % url, warning=True)
         elif choice == ID_QUIT:
             self.quit()
+            return
         self.tick()
 
     def quit(self, timeout=15):
         log("quitting (the server is asked to stop)")
-        self.keeper.stop(timeout)
+        self.stop_server(timeout)
         self.remove_icon()
         if self.hwnd:
             _u32.DestroyWindow(self.hwnd)
@@ -829,7 +966,7 @@ class TrayApp:
             if msg == WM_TRAY:
                 event = lparam & 0xFFFF
                 if event in (NIN_SELECT, NIN_KEYSELECT):
-                    self.open_sofa()
+                    self.open_or_start()
                 elif event == WM_CONTEXTMENU:
                     self.show_menu(ctypes.c_short(wparam & 0xFFFF).value, ctypes.c_short((wparam >> 16) & 0xFFFF).value)
                 return 0
@@ -837,12 +974,7 @@ class TrayApp:
                 self.tick()
                 return 0
             if msg == WM_OPEN:
-                if self.keeper.state == "running":
-                    self.open_sofa()
-                else:
-                    self.open_when_ready = True
-                    if not self.keeper.wanted:
-                        self.keeper.start()
+                self.open_or_start()
                 return 0
             if msg in (WM_QUIT_APP, WM_CLOSE):
                 self.quit()
@@ -869,11 +1001,7 @@ class TrayApp:
                 log("Settings -> Apps now says Sofa %s" % __version__)
         except Exception as exc:                               # (a setting for show: never in the way of Sofa)
             log("couldn't say the version in Settings -> Apps: %r" % (exc,))
-        try:
-            self.keeper.start()
-        except OSError as exc:
-            log("couldn't start the server: %r" % (exc,))
-            self.keeper.wanted, self.keeper.state = False, "failing"
+        self.start_server()
         msg = _MSG()
         while _u32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
             _u32.TranslateMessage(ctypes.byref(msg))
@@ -937,6 +1065,7 @@ def main(argv=None):
         ctypes.WinDLL("shell32").SetCurrentProcessExplicitAppUserModelID(APP_ID)
     except (OSError, AttributeError):
         pass
+    look_right()
     app = TrayApp(Keeper(), open_when_ready=not args.background, welcome=not args.background)
     app.run()
     _k32.CloseHandle(mutex)

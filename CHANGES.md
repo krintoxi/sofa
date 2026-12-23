@@ -18,6 +18,22 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
   switched off" has a button to sign in instead, and these pages, a finished share link's too, are in Sofa's own
   colours. Apps still get the plain answer.
 
+## 1.5.67 (2026-12-22)
+
+Sofa for Windows, the icon by the clock and the installer:
+
+- **Open Sofa works while Sofa is stopped or still starting.** A click opened a page that couldn't load. Now Sofa is
+  started if need be, a notification says so, and the page opens as soon as it's there.
+- **The address for phones and TVs can be copied**: click it in the menu. It was grey and only to be read.
+- **What can't be opened is said.** The Inbox on a drive that isn't connected, a browser or the log that Windows
+  doesn't open, a start Windows refused: nothing happened before, now a notification says what and what to do. With Keep
+  no logs on, the menu says that no log is kept.
+- **Sharp on a laptop's screen.** Windows drew the icon and its menu for a 100% screen and stretched them on the 125%
+  to 200% most laptops use. The menu and the installer are dark when Windows' apps are dark.
+- The icon says **Sofa is stopping** while it does, and every line of the menu has its own key.
+- **The installer says less and tells more.** Shorter pages, the library's box has a name for a screen reader, and a
+  folder where Sofa can't make its own is said at once, with where to choose another.
+
 ## 1.5.65 (2026-12-22)
 
 - **The web app is easier to read and to press.** Measured on the main pages, from a phone to a wide screen, from the
