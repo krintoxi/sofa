@@ -30,6 +30,10 @@ half the presses. A campaign you've begun goes on where it was.
 - **No more stand-offs.** About one made-up field in fifty was cut in two by water and cliffs, so a skirmish on it couldn't be
   finished. Now everyone can get to everyone.
 
+**Sofa's page no longer sticks on its opening screen.** The box sent a few bytes too many after some of Sofa's
+answers, and the browser could lose the next one. Then a page opened from the box stayed on its opening screen until
+it was opened again.
+
 ## 1.1.138
 
 **Neon Dodge, made again.** The seventh game of the round: still three lanes, the pink jet and the yellow blocks, on a road
