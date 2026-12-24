@@ -24,6 +24,7 @@ anew. A Sofa Box, a phone and a tablet keep the picture and the speed they had.
 - **No waiting for the land.** It's made a little in each picture as you walk.
 - Options, Graphics, "Stone, lamps and shine" turns it off, and "Grass" sets how much grows. It's the same world either way: every tree
   and every wall is where it was, and your delvers are as you left them.
+
 ## 1.1.151
 
 **Creatures that move without work.** The engine our 3D games share can now keep a creature's shapes on the graphics chip and move it
