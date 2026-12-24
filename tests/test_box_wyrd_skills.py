@@ -65,12 +65,12 @@ class WyrdSkills(unittest.TestCase):
 
     def test_nine_strings_cut_and_hold_those_before_you(self):
         self.ready()
-        r = self.p.value("""(() => { const H = wield("blade", [[0, 2], [2, 4], [-3, 3.5], [0, -2.5], [0, 8]]); const x = WY.G.foes.map(f => f.x); tap("3"); const act = H.act; WY.sim(0.3); const early = lost(); WY.sim(0.12); const root = WY.G.foes.map(f => f.root > 0.9); WY.sim(1); return { act, early, lost: lost(), root, focus: H.focus }; })()""")
+        r = self.p.value("""(() => { const H = wield("blade", [[0, 2], [2, 4], [-3, 3.5], [0, -2.5], [0, 8]]); const x = WY.G.foes.map(f => f.x); tap("3"); const act = H.act; WY.sim(0.3); const early = lost(); WY.sim(0.12); const root = WY.G.foes.map(f => f.root > 0.9); WY.sim(1); return { act, early, lost: lost(), root, back: H.castF }; })()""")
         self.assertEqual((r["act"], r["early"]), ("Strings", [0] * 5), r)
         for k in range(3):
             self.assertTrue(1.9 < r["lost"][k] < 2.5, r)
         self.assertEqual((r["lost"][3:], r["root"]), ([0, 0], [True, True, True, False, False]), r)   # (one behind, one too far)
-        self.assertLessEqual(r["focus"], 90, r)                                # (15 at most comes back, and what a second gives)
+        self.assertLessEqual(r["back"], 15, r)                                 # (of its focus, 15 at most comes back)
 
     def test_the_last_shear_cuts_deepest_down_its_middle(self):
         self.ready()
@@ -112,13 +112,20 @@ class WyrdSkills(unittest.TestCase):
 
     def test_moths_fly_at_what_comes_for_you(self):
         self.ready()
-        r = self.p.value("""(() => { const H = wield("staff", [[0, 4], [3, 3], [-3, 3]]); WY.G.foes[1].st = "sleep"; WY.G.foes[2].st = "idle"; WY.G.foes[2].stun = 99; tap("3"); const act = H.act; WY.sim(0.6); const five = WY.MOTHS.filter(m => m.on).length, had = H.focus; H.act = null; let still = 0; for (let i = 0; i < 300; i++) { WY.sim(1 / 60); H.focus = 50; if (H.stop > 0) still++; } return { act, five, had, lost: lost(), left: WY.MOTHS.filter(m => m.on).length, still }; })()""")
+        r = self.p.value("""(() => { const H = wield("staff", [[0, 4], [3, 3], [-3, 3]]); WY.G.foes[1].st = "sleep"; WY.G.foes[2].st = "idle"; WY.G.foes[2].stun = 99; tap("3"); const act = H.act; for (let i = 0; i < 36; i++) { WY.G.foes[1].st = "sleep"; WY.sim(1 / 60); } const five = WY.MOTHS.filter(m => m.on).length; H.act = null; let still = 0, gave = 0; for (let i = 0; i < 300; i++) { WY.G.foes[1].st = "sleep"; H.focus = 50; WY.sim(1 / 60); gave = Math.max(gave, H.focus - 50); if (H.stop > 0) still++; } return { act, five, gave, lost: lost(), left: WY.MOTHS.filter(m => m.on).length, still }; })()""")
         self.assertEqual((r["act"], r["five"], r["left"], r["still"]), ("Moths", 5, 0, 0), r)
         self.assertAlmostEqual(r["lost"][0], 3, delta=0.45, msg=r)
         self.assertEqual(r["lost"][1:], [0, 0], r)                             # (asleep, or going about its business: let be)
+        self.assertLess(r["gave"], 0.5, r)                                     # (a moth's hit gives no focus back)
+        # with a menu open nothing goes on: neither they nor a thistle strike what stands still behind it
+        self.assertEqual(self.p.value("(() => { const H = wield('staff', [[0, 4]]); tap('3'); WY.sim(0.4); WY.press('start'); const at = WY.menu.at, a = lost()[0], age = WY.MOTHS[0].age; WY.sim(4); const b = lost()[0], same = WY.MOTHS[0].age === age; WY.press('start'); WY.sim(3); return [!!at, a, b, same, lost()[0] > 2]; })()"), [True, 0, 0, True, True])
+        self.assertEqual(self.p.value("(() => { const H = wield('bow', [[0, 1.5]]); tap('3'); WY.sim(0.1); WY.press('start'); WY.sim(1); const a = lost()[0]; WY.press('start'); WY.sim(0.4); return [a, lost()[0] > 1]; })()"), [0, True])
         # none near: they go out by themselves. Another weapon in hand, or another place: they're gone
         self.assertEqual(self.p.value("(() => { const H = wield('staff', [[0, 40]]); tap('3'); WY.sim(5); const a = WY.MOTHS.filter(m => m.on).length; WY.sim(4.5); return [a, WY.MOTHS.filter(m => m.on).length]; })()"), [5, 0])
         self.assertEqual(self.p.value("(() => { const H = wield('staff', [[0, 40]]); tap('3'); WY.sim(1); axe(12, 'bow'); WY.sim(0.1); return WY.MOTHS.filter(m => m.on).length; })()"), 0)
+        self.p.value("(() => { const H = wield('staff', [[0, 40]]); tap('3'); WY.sim(1); WY.toWorld('town', 0); return 1; })()")
+        self.until("WY.W.kind === 'town'")
+        self.assertEqual(self.p.value("WY.MOTHS.filter(m => m.on).length"), 0)
 
     def test_powers_stand_through_all_of_them(self):
         """in a lair: none of the newer abilities moves, slows, holds or stuns a power, and the moths fly only at whom the
@@ -131,12 +138,24 @@ class WyrdSkills(unittest.TestCase):
         self.p.value(AXE)
         self.p.value("""window.power = (kind, gap) => { const W = WY, H = axe(12, kind), f = W.G.boss; W.G.foes.length = 0; W.G.foes.push(f); f.st = "idle"; f.t = 999; f.hp = f.hpMax = 1e6; f.poise = f.poiseMax = 1e6; f.reel = 0; f.slow = f.root = f.stun = f.kx = f.kz = 0; H.x = f.x; H.z = f.z + f.r + gap; H.yaw = Math.PI; H.last = null; return f; }; 1""")
         for kind, key, gap in (("axe", "3", 2), ("axe", "4", 2), ("blade", "3", 2), ("blade", "4", 2), ("bow", "3", 0.6), ("bow", "4", 6), ("staff", "4", 4)):
-            r = self.p.value("(() => { const f = power('%s', %s); tap('%s'); const act = WY.H.act; let held = 0; for (let i = 0; i < 100; i++) { WY.sim(1 / 60); f.t = 999; WY.H.inv = 1; held = Math.max(held, f.slow, f.root, f.stun, Math.abs(f.kx), Math.abs(f.kz)); } return [act, f.hp < 1e6, held]; })()" % (kind, gap, key))
+            r = self.p.value("(() => { const f = power('%s', %s); tap('%s'); const act = WY.H.act; let held = 0, hung = 0; for (let i = 0; i < 100; i++) { WY.sim(1 / 60); f.t = 999; WY.H.inv = 1; held = Math.max(held, f.slow, f.root, f.stun, f.reel, Math.abs(f.kx), Math.abs(f.kz)); if (f.stop > 0) hung++; } return [act, f.hp < 1e6, held, hung <= 8]; })()" % (kind, gap, key))
             self.assertTrue(r[0])
-            self.assertEqual(r[1:], [True, 0], (kind, key, r))
-        still = "for (let i = 0; i < 240; i++) { WY.sim(1 / 60); f.t = 999; WY.H.inv = 1; }"
-        self.assertEqual(self.p.value("(() => { const f = power('staff', 4); tap('3'); %s return f.hp; })()" % still), 1e6)
-        self.assertLess(self.p.value("(() => { const f = power('staff', 4); tap('3'); WY.H.last = f; %s return f.hp; })()" % still), 1e6)
+            self.assertEqual(r[1:], [True, 0, True], (kind, key, r))
+        # one in the middle of its move goes through with it: at most a tenth of a second later than if nothing had struck it
+        self.p.value("""window.moveTime = (kind, key) => { const f = power(kind, 3), H = WY.H; f.step = 0; f.t = 0; WY.sim(1 / 60); const began = f.st; if (key) WY.press(key); let n = 0; while (f.st === "move" && n < 600) { WY.sim(1 / 60); H.inv = 1; H.hp = WY.S.hpMax; n++; } return [began, n, f.step]; }; 1""")
+        for kind, key in (("axe", "s4"), ("blade", "s3"), ("blade", "s4"), ("bow", "s4"), ("staff", "s4")):
+            bare, struck = self.p.value("[moveTime('%s', ''), moveTime('%s', '%s')]" % (kind, kind, key))
+            self.assertEqual((bare[0], struck[0], bare[2]), ("move", "move", struck[2]), (kind, key))
+            self.assertLessEqual(struck[1] - bare[1], 8, (kind, key, bare, struck))
+        # the moths: not at a power nobody has struck, nor at what it calls; then, a blow landed by hand, at that one alone
+        r = self.p.value("""(() => { const f = power("staff", 4), W = WY, H = W.H, add = Object.assign({}, f, { boss: false, elite: false, st: "chase", stun: 99, cd: 99, x: H.x + 3, z: H.z, home: [H.x + 3, H.z], r: 0.6, hp: 1e6, hpMax: 1e6 }); W.G.foes.push(add);
+          const go = sec => { for (let i = 0; i < sec * 60; i++) { W.sim(1 / 60); f.t = 999; add.stun = 99; H.inv = 1; H.focus = Math.max(H.focus, 50); } }, cast = () => { H.act = null; H.cds.fill(0); tap("3"); };
+          cast(); go(3.5); const none = [f.hp, add.hp]; go(6); H.act = null; H.yaw = Math.PI; W.startAttack(); go(1); const hand = f.hp, near = add.hp; f.poise = 0.1; f.poiseT = 9; cast(); go(3.4); const after = [hand - f.hp, near - add.hp, f.reel]; go(6); const h2 = f.hp; cast(); go(3.5); return { none, hand, after, stale: h2 - f.hp }; })()""")
+        self.assertEqual(r["none"], [1e6, 1e6], r)
+        self.assertLess(r["hand"], 1e6, r)
+        self.assertGreater(r["after"][0], 0, r)
+        self.assertEqual(r["after"][1:], [0, 0], r)                            # (not at what stands beside it; and no moth breaks it)
+        self.assertEqual(r["stale"], 0, r)                                     # (a hand that has left off long since leads them nowhere)
 
     def test_a_dodge_gives_it_up(self):
         self.ready()
