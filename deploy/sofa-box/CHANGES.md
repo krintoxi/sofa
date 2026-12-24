@@ -41,6 +41,57 @@ one, from level 8, beside the axe's.
 - **With a TV's own remote** you can walk, dodge and fight: tap an arrow to walk, Play for the abilities (each at an arrow, a dodge on OK),
   Rewind for a draught, Fast forward to dodge.
 
+## 1.1.144
+
+**Cosmic Cascade, made over.** The eleventh game of the round: the same rules, puzzles, scores and speeds, under six skies. Solved
+puzzles, bests, wins and today's score are kept.
+
+- **Six skies**: first light over a world with its cities still lit, twin suns over the dunes, a ring of old stones round something
+  green, a galaxy, a dying star, and the edge of a black hole. In Endless the sky changes every second level, while you play; each ten
+  puzzles have one of their own.
+- **Gems cut and lit**, each colour a shape of its own; a wild that turns, stones with fire in their cracks, and the gems a puzzle
+  wants cleared set in gold with a star.
+- **It answers at once.** While a board clears, the next gem already hangs over it: move it, slam it, swap it or fire the beam, and
+  it's done the moment it's let go. Before, those presses were lost. A mouse works too.
+- **Weight.** A slam leaves a streak and shakes the pile under it. A line lights up, breaks into shards, and what stood on it falls.
+  Stones come down burning, what you send flies across to the other board, and a full tube of starlight burns a column from the top.
+- **Pictures for words.** The next gems, the one held, the starlight and the level (a planet, with a light for each gem on the way to
+  the next) stand beside the board. The puzzles are a map of sixty stars, joined up as you solve them. Results, the choice of who
+  to play and what's new to you are pictures too. Records is gone from the menu: your best is beside the board as you play, your
+  highest level and longest chain are with the results, the puzzles solved are on the map, wins are under each face. The number of two-player matches is kept but no longer shown.
+- **Three pilots** to play against: a snail, a robot and something with too many eyes. They watch their gems, and mind losing.
+- **On a phone** the pause button no longer covers where the gems come in, and against someone the buttons stand beside the boards
+  and not over them. One player by touch and one on a controller works: before, each press on the controller cancelled the finger.
+- **With a TV remote** a hint is in the pause menu. Two Players says when it needs a controller; before, one board stood there with nobody
+  to play it.
+- **Fixed:** in the last ten puzzles the hint left out the fifth gem, and could say there was no way when there was one. On a keyboard,
+  R starts a puzzle again (the screen said ESC, which pauses). Screen shake is seen: the setting did nothing here.
+
+For whoever makes games: `Low2D.Paint` holds what these skies and gems are made with, and a touch layout can stack its buttons
+(`column`), place its pause button (`pauseAt`) and stay up beside a second player's controller (`SofaPad.touch.stay`).
+
+## 1.1.143
+
+**Pair Up, made over.** The tenth game of the round: the same twelve boards, stars and rules, on a real table. Boards cleared, best turns
+and the board of the day are kept.
+
+- **A picture under the cards.** Each pair you find leaves the table and uncovers its part of one: two koi, two swans, a whale and her
+  calf, two owls on a snowy branch, the sun and the moon. Twelve boards, twelve pictures, and the Boards screen is now those twelve as
+  cards: face down until they're open, blank until they're won.
+- **Four tables**: a garden's by lantern light, a ship's with its chart and rope, a cabin's by the fire, an observatory's among the stars.
+- **The cards are enamel on paper**, lit from one side. Each colour has a cut of its own, so twins can be told apart without telling
+  the colours apart.
+- **It answers at once.** A card asked for while two are showing is kept, and turns as soon as you've seen them; before, the press was
+  lost. The cursor goes only to cards still in play. Point with a mouse, too.
+- **Weight.** A card lifts, turns in perspective and is put down; a pair fly to each other and clap, and what they showed flies to
+  your side of the table; two cards that swap cross over the others where you can follow them.
+- **A pup, a cat or a fox** to play against, easy to hard: a face that watches the cards, and a paw that reaches over the table to
+  turn one.
+- **Pictures for words.** A candle burns down a turn at a time past its three stars. What's been found lies beside the board. A
+  board's end, the choice of who to play and how many cards are pictures; twins and swaps are shown once, the first time you
+  meet them. How to play and Records are gone from the menu: the best of each board is on the Boards screen, wins are under
+  each face, and the day's best is on its line. The number of games played is kept but no longer shown.
+
 ## 1.1.141
 
 **WYRD is now Kharrow.** The game and the world it's in have a new name: the lands of Kharrow. The town
@@ -49,6 +100,32 @@ in the middle of it, which was Hearthrim, is Brinkstead.
 - Your delvers, their gear, your options and your links are as they were: the game keeps them where it always did.
 - Its address is the same, so a phone that had WYRD on its home screen still opens it. The name under the icon may stay WYRD until the
   game is added again.
+
+## 1.1.140
+
+**Cinder Knight, made over.** The ninth game of the round: the same sixteen stages, four bosses and moves, in a land you can see
+at last. A journey you've begun goes on where it was.
+
+- **The land behind the dark.** A fault in how the dark was laid hid everything behind the stages: the hills, the furnaces, the
+  crystal caves and the spire were there and never seen. Now they are, and all of it is drawn again: burnt woods under a low sun,
+  brick kilns with fires behind bars, blue caves over still water, a frozen spire under the moon, with what belongs there standing
+  and hanging about each stage. Your ember, the torches and the lanterns light the ground round them.
+- **A new knight**, with a burning plume and a cloak that follows, sixteen poses, and every foe and boss redrawn, much larger for the
+  bosses. A blow can reach all of a boss you can see.
+- **Presses are kept.** A jump, a strike, a dash or a draught pressed a moment too early happens as soon as it can. A dash gets you out
+  of a draught or the end of a blow, and a jump out of a dash.
+- **Weight.** The third blow in a row goes further and hits harder; foes slide back, break off what they were doing and fly when
+  they're beaten, and can be knocked into thorns and pools. A boss shakes apart.
+- **You see it coming.** A sign over a foe's head says what it's about to do: gold costs a heart, red two.
+- **Fairer.** One mistake costs one heart (a blow that threw you into thorns cost two). Raise the shield just as a blow lands and it
+  costs no glow and throws the foe back. Frost veils, which stood in the way unseen, can be seen. The boss's room can't be left by
+  jumping over its gate, and stays still while you jump.
+- **In pictures.** Hearts, shards, embers, the boss's head by its strength, the road as one painted country, the forge and a stage's
+  end: signs and numbers, few words. A new move is shown by the knight doing it, with its button. What each button does is shown
+  once, when you first need it, and again when you pause.
+- A phone shows DASH and SHIELD only once you've learned them, and the road, the forge and a stage's end can be tapped.
+- **Mended:** a pause just as you reached the way out left you stuck there; CARRY ON could begin a new journey when the last one had been
+  erased; the shrine taught its move again on each visit; the button that closed a new move's picture also jumped or struck.
 
 ## 1.1.139
 

@@ -38,7 +38,9 @@
                                          | "lr" (◀ and ▶ in the bottom corners, the buttons over ▶: steering only)
                                          | "none", look: true (drag on the right: the right stick), buttons: [["a",
                                          "JUMP"], ["x", "HIT"], …] (the first the big one, bottom right), pause: "start"
-                                         | false, tilt: "x" | "xy" | false, sets: { name: {...} } }; use(name) picks a set
+                                         | false, pauseAt: 0..1 (how far across the top it sits: 0.5, the middle),
+                                         column: true (the buttons one above another, for a narrow strip at the side),
+                                         tilt: "x" | "xy" | false, sets: { name: {...} } }; use(name) picks a set
      SofaPad.touch.frame(covered)       each frame, before drawing: true when the controls are drawn now (covered: a
                                          menu is over the picture, which is worked by tapping instead)
      SofaPad.touch.draw(paint, w, h)    draws them through paint.disc / ring / text into a picture w × h over the
@@ -50,6 +52,8 @@
                                          it's no tap when it lifts); o {mouse: true}: a mouse's click is a tap too
      SofaPad.touch.tilt(on)             tilting the device moves the left stick (asks first where the browser does,
                                          so call it from a tap); wanted(), can() (a touch screen with a tilt sensor)
+     SofaPad.touch.stay                 true: someone plays by touch beside another player, so a controller or a key
+                                         used doesn't hide it (a game sets it for its two-player games)
      SofaPad.touch.on                   shown now; SofaPad.real(): a controller (not the touch one) is connected */
 (function () {
   if (window.SofaPad) return;
@@ -186,7 +190,8 @@
     vibrationActuator: { type: "dual-rumble", reset: () => Promise.resolve("complete"),
       playEffect(type, o) { buzz(o && o.duration, Math.max((o && o.strongMagnitude) || 0, (o && o.weakMagnitude) || 0)); return Promise.resolve("complete"); } } };
   // vibration for rumble, where the browser has it (not iPhone Safari): a buzz as long as the rumble, a weak one none
-  function buzz(ms, k) { if (k < 0.15 || !navigator.vibrate) return; try { navigator.vibrate(Math.max(15, Math.min(400, Math.round((ms || 120) * (0.4 + 0.6 * Math.min(1, k)))))); } catch (e) { /* none here */ } }
+  function buzz(ms, k) { const U = navigator.userActivation; if (k < 0.15 || !navigator.vibrate || (U && !U.hasBeenActive)) return;   // (a browser won't before the first touch)
+    try { navigator.vibrate(Math.max(15, Math.min(400, Math.round((ms || 120) * (0.4 + 0.6 * Math.min(1, k)))))); } catch (e) { /* none here */ } }
   const media = q => { try { return matchMedia(q).matches; } catch (e) { return false; } };
   const BONE = 0xefe6d2, INK = 0x0b0d10;
   const DIRB = { up: 12, down: 13, left: 14, right: 15 };
@@ -195,7 +200,7 @@
   const TILTKEY = "sofa:tilt:" + location.pathname;
 
   const T = {
-    on: false, seen: false, L: null, sets: null, el: null, covered: false, drawnAt: -1e9, placedAt: -1e9, taps: [], holds: [], clicks: [],
+    on: false, seen: false, stay: false, L: null, sets: null, el: null, covered: false, drawnAt: -1e9, placedAt: -1e9, taps: [], holds: [], clicks: [],
     pad: TP, ver: 0, coarse: false, setL: {},        // the gamepad itself (a game that reads controllers on its own); ver: changes with every touch
     box: { l: 0, t: 0, w: 1, h: 1 }, ctl: [], stick: null, look: null, s: 1, p2d: null,
     // the game's controls, as data (see the top of this file); a set: one of layout.sets
@@ -220,7 +225,8 @@
       T.on = true; T.seen = true; TP.connected = true; T.ver++; dress(); fingers(); place(); hint();
     },
     // a controller or a key was used: the drawing goes (the touch player stays, holding nothing)
-    away() { if (!T.on) return; T.on = false; T.ver++; T.release(); fingers(); hint(); },
+    // (stay: one plays by touch beside another on a controller or the keys: what they press takes nothing away)
+    away() { if (!T.on || T.stay) return; T.on = false; T.ver++; T.release(); fingers(); hint(); },
     release() { ptrs.clear(); T.stick = T.look = null; for (let i = 0; i < 17; i++) { TC[i] = 0; TB[i].pressed = false; TB[i].value = 0; } TP.axes[0] = TP.axes[1] = TP.axes[2] = TP.axes[3] = 0; T.dpadAt = -1; tiltAxes(); },
     // each frame, before the picture's writing: whether the controls are drawn now (covered: a menu is over it)
     frame(covered) {
@@ -304,7 +310,7 @@
   const NUM = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, select: 8, start: 9 };
   function norm(L) {                                 // the layout as it's used: buttons by number, the stick's kind
     const src = L.src || L, out = { src, stick: src.stick == null ? "stick" : src.stick, look: !!src.look, tilt: src.tilt === false ? null : src.tilt || "xy",
-      pause: src.pause === false ? null : src.pause || "start", none: !!src.none, buttons: [], top: [], app: src.app !== false, color: src.color != null ? src.color : null };
+      pause: src.pause === false ? null : src.pause || "start", pauseAt: src.pauseAt == null ? 0.5 : src.pauseAt, column: !!src.column, none: !!src.none, buttons: [], top: [], app: src.app !== false, color: src.color != null ? src.color : null };
     const list = (from, to) => { for (const b of from || []) {
       const name = Array.isArray(b) ? b[0] : b.b, word = Array.isArray(b) ? b[1] : b.t;
       if (NUM[name] != null) to.push({ i: NUM[name], name, word: word ? String(word).toUpperCase() : "" });
@@ -348,7 +354,8 @@
     const inner = Math.max(big + small + 10 * s, n > 2 ? gap / (2 * Math.sin(Math.PI / 4 / Math.max(1, Math.min(4, n - 1) - 1))) : 0);
     L.buttons.forEach((b, k) => {
       let x = px, y = py, rr = big;
-      if (k > 0) {
+      if (k > 0 && L.column) { y = py - big - small - 10 * s - (k - 1) * gap; rr = small; }
+      else if (k > 0) {
         const ring = k <= 4 ? 0 : 1, list = ring ? null : ANG[Math.min(4, n - 1)], j = k - 1;
         const a = (ring ? 198 + (j - 4) * 27 : list[j]) * Math.PI / 180, d = ring ? inner + gap : inner;
         x = px + Math.cos(a) * d; y = py + Math.sin(a) * d; rr = small;
@@ -357,7 +364,7 @@
     });
     // (the seldom pressed: small, beside the pause button, clear of the corners where games keep their maps)
     L.top.forEach((b, k) => ctl.push({ i: b.i, label: label("touch", b.name), word: b.word, x: (L0 + R0) / 2 + (k + 1) * 46 * s, y: T0 + m * 0.5 + 18 * s, r: 18 * s, col: BONE, small: true }));
-    if (L.pause) ctl.push({ i: NUM[L.pause], pause: true, x: (L0 + R0) / 2, y: T0 + m * 0.5 + 16 * s, r: 16 * s, col: BONE });
+    if (L.pause) ctl.push({ i: NUM[L.pause], pause: true, x: L.pauseAt === 0.5 ? (L0 + R0) / 2 : Math.max(L0 + m * 0.5 + 16 * s, Math.min(R0 - m * 0.5 - 16 * s, L0 + (R0 - L0) * L.pauseAt)), y: T0 + m * 0.5 + 16 * s, r: 16 * s, col: BONE });
     T.ctl = ctl;
     hint();
   }

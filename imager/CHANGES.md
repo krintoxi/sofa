@@ -1,6 +1,6 @@
 # EdgeFlash: what's new
 
-The Mac app in this folder. Each build on `main` replaces the zip on the
+The Mac app in this folder. Each build on `main` puts its zip on the
 [`sofa-box-imager` release](https://github.com/krintoxi/sofa/releases/tag/sofa-box-imager). Its version is `VERSION`
 here. Until 0.3.0 its changes were written up with Sofa Box OS's, in `deploy/sofa-box/CHANGES.md`.
 

@@ -96,9 +96,10 @@ build/EdgeFlash.app/Contents/MacOS/EdgeFlash --inspect FILE   # what it makes of
 
 GitHub builds and tests it on every change to this folder (`.github/workflows/imager.yml`) on three of its
 Macs: Apple silicon on macOS 26 and macOS 15, and an Intel Mac. The unsigned app is kept with each run as
-the `edgeflash-mac-unsigned` artifact, and each build on main replaces the zip on the
+the `edgeflash-mac-unsigned` artifact, and each build on main puts its zip on the
 [`sofa-box-imager` release](https://github.com/krintoxi/sofa/releases/tag/sofa-box-imager) (a pre-release, so it
-never becomes the repository's latest), the one fixed place to download the newest app.
+never becomes the repository's latest), the one fixed place to download the newest app. The version before it stays
+beside it, so a download link from a few minutes earlier still works; older ones go (`scripts/old-zips.sh`).
 
 ## Which disks it may write
 

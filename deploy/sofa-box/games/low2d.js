@@ -1426,7 +1426,31 @@ function follow(cam, x, y, dt, o) {
   if (o.maxH) cam.y = clamp(cam.y, 0, Math.max(0, o.maxH - cam.h));
 }
 
+// ---------------------------------------------------------------- pictures painted a pixel at a time
+// A colour is one number, as the picture keeps it (hex("#rrggbb")); a ramp is a few of them, dark to light (hexes("0a1030
+// 1a2a5e")), and tone(ramp, t, d) picks along it, dithered by d. fill(w, h, f) paints a canvas with f(x, y, d); board(w, h) is
+// one to paint a few lines at a time: its pixels in .u, on the canvas .c once put(). They're only ever written, never read
+// back, so a browser that hides canvases from a page (or keeps them on the graphics card) loses nothing.
+const Paint = (() => {
+  const hyp = Math.hypot, sets = new Map(), BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + 0.5) / 16);
+  const hex = h => { const v = parseInt(h.slice(1), 16); return (0xff000000 | (v & 255) << 16 | v & 0xff00 | v >> 16) >>> 0; };
+  const hexes = s => { let r = sets.get(s); if (!r) sets.set(s, r = s.split(" ").map(h => hex("#" + h))); return r; };   // (each made once)
+  const dither = (x, y) => BAY[(y & 3) * 4 + (x & 3)];
+  const tone = (S, t, d) => S[Math.min(S.length - 1, Math.floor((t < 0 ? 0 : t > 1 ? 1 : t) * (S.length - 1) + d * 0.98))];
+  const mix = (a, b, t) => { t = t < 0 ? 0 : t > 1 ? 1 : t; const r = a & 255, g = a >> 8 & 255, l = a >> 16 & 255; return (0xff000000 | (l + ((b >> 16 & 255) - l) * t) << 16 | (g + ((b >> 8 & 255) - g) * t) << 8 | r + ((b & 255) - r) * t) >>> 0; };
+  const board = (w, h) => { const c = mk(w, h), g = ctx(c), id = g.createImageData(w, h); return { w, h, c, u: new Uint32Array(id.data.buffer), put() { g.putImageData(id, 0, 0); return c; } }; };
+  const fill = (w, h, f) => { const B = board(w, h); let k = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) B.u[k++] = f(x, y, dither(x, y)); return B.put(); };
+  const NOISE = (() => { const r = U.rand(5), a = new Float32Array(4096); for (let i = 0; i < 4096; i++) a[i] = r(); return a; })();
+  const spot = (x, y) => NOISE[((y & 63) << 6) | (x & 63)];
+  const noise = (x, y) => { const X = Math.floor(x), Y = Math.floor(y); let u = x - X, v = y - Y; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); const a = spot(X, Y), b = spot(X + 1, Y), c = spot(X, Y + 1), d = spot(X + 1, Y + 1); return a + (b - a) * u + (c - a + (a - b - c + d) * u) * v; };
+  const rnd = (i, j) => { let h = Math.imul(i, 374761393) + Math.imul(j, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };   // (0 to 1, the same for the same two)
+  // distances, under nought inside: an ellipse, and a line with a thickness at each end
+  const ellipse = (x, y, cx, cy, rx, ry) => (hyp((x - cx) / rx, (y - cy) / ry) - 1) * Math.min(rx, ry);
+  const line = (x, y, ax, ay, bx, by, ra, rb) => { const dx = bx - ax, dy = by - ay, t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1); return hyp(x - ax - t * dx, y - ay - t * dy) - (ra + ((rb == null ? ra : rb) - ra) * t); };
+  return { hex, hexes, dither, tone, mix, board, fill, spot, noise, rnd, ellipse, line };
+})();
+
 window.Low2D = { game, plan, ladder, rungFor, LOOKS, TIERS, Governor, Control, TileMap, SOLID, ONEWAY, HURT, LEFT, RIGHT, UP, DOWN, art, flip, turn, silhouette, outline,
-  sheet, put, Layer, gradient, reflect, dots, Particles, Light, Shade, fan, pool, corners, Puffs, Clouds, pics, holeOf, glowOf, font, Font, Ink, inkFor, Label, badge, Menu, optionItems, Store, follow, mk, ctx,
+  sheet, put, Layer, gradient, reflect, dots, Particles, Light, Shade, fan, pool, corners, Puffs, Clouds, pics, holeOf, glowOf, font, Font, Ink, inkFor, Label, badge, Menu, optionItems, Store, follow, Paint, mk, ctx,
   U, version: 1 };
 })();

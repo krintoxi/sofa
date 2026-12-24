@@ -1912,14 +1912,70 @@ class BoxBrowser(unittest.TestCase):
                 time.sleep(0.2)
             return False
         self.assertTrue(until("typeof PU === 'object' && PU.mode === 'title'", 30))
-        js("window.errs = []; addEventListener('error', e => errs.push(String(e.message))); 1")
+        js("window.errs = []; PU.SAVE.seen.turn = 1; addEventListener('error', e => errs.push(String(e.message))); 1")
         for act, board in (("next", 1), ("again", 1)):
-            js("(() => { PU.menu.hide(); if (!PU.GAME) PU.startGame({ kind: 'ladder', board: 0 }); window.was = PU.GAME; was.ended = true; was.endT = 2; return 1; })()")
-            self.assertTrue(until("PU.menu.at === 'done'"), act)
-            up = js("(() => { PU.menu.o.choose({ act: '%s' }); PU.sim(0.1); return PU.menu.at || ''; })()" % act)
-            self.assertEqual(up, "", act)
+            js("(() => { if (!PU.GAME) PU.startGame({ kind: 'ladder', board: 0 }); window.was = PU.GAME; was.ended = true; was.endT = 2.05; return 1; })()")
+            self.assertTrue(until("PU.over"), act)
+            up = js("(() => { PU.choose('%s'); PU.sim(0.1); PU.onButton('a', 'press', 0); PU.tapAt(240, 238); return !!PU.over; })()" % act)
+            self.assertFalse(up, act)
             self.assertTrue(until("PU.GAME && PU.GAME !== was && PU.mode === 'play'"), act)
-            self.assertEqual(js("[PU.GAME.o.board, PU.menu.at || '', errs.length]"), [board, "", 0], act)
+            self.assertEqual(js("[PU.GAME.o.board, !!PU.over, errs.length]"), [board, False, 0], act)
+
+    def test_pair_up_plays(self):
+        """Pair Up in the box's browser: every board can be played to its end with all three stars and uncovers its picture; a
+        press while two cards show is kept, and turns its card as soon as the miss has been seen; with two playing the miss
+        stays for both, and a press made then isn't the next player's; a swap drops what was asked for; a pair leaves the
+        table; the paw finishes a game against each of the three; the boards and the choosing screens answer the arrows, OK
+        and Back, a tap, and nothing in a fade; what's new on a board is shown once."""
+        self.post("/box/api/open", {"url": self.base + "/box/games/pair-up/#test"})
+        js = lambda e: self.page_value("/box/games/pair-up", e)
+
+        def until(expr, secs=15):
+            end = time.time() + secs
+            while time.time() < end:
+                try:
+                    if js(expr):
+                        return True
+                except (StopIteration, OSError, KeyError):
+                    pass
+                time.sleep(0.2)
+            return False
+        self.assertTrue(until("typeof PU === 'object' && PU.mode === 'title'", 30))
+        js("""window.errs = []; addEventListener('error', e => errs.push(String(e.message))); PU.G.opts.shake = 0;
+              window.st = o => { PU.startGame(o); PU.sim(1.3); }; window.C = () => PU.GAME.cards;
+              window.some = () => { const a = C().find(c => !c.up && !c.done); return [a, C().find(c => c.f === a.f && c !== a), ...C().filter(c => c.f !== a.f && !c.done && !c.up)]; }; 1""")
+        kept = js("""(() => { st({ kind: 'ladder', board: 1 }); const [a, b, n, m, o] = some(), out = []; PU.ask(a.i); PU.ask(n.i); PU.sim(0.1); PU.ask(o.i); out.push(o.up);
+              PU.sim(0.45); out.push(o.up, a.up, n.up, PU.GAME.turns); st({ kind: 'ladder', board: 1 }); const [c, d, e] = some(); PU.ask(c.i); PU.ask(d.i); PU.sim(0.05); PU.ask(e.i); PU.sim(0.3);
+              out.push(c.done, e.up); PU.sim(1); out.push(c.gone && d.gone, PU.GAME.found[1].length); return out; })()""")
+        self.assertEqual(kept, [False, True, False, False, 1, True, True, True, 1])
+        duel = js("""(() => { st({ kind: 'duel' }); const [a, b, n, m, o] = some(), out = []; PU.ask(a.i); PU.ask(n.i); PU.sim(0.6); PU.ask(o.i); out.push(a.up, n.up); PU.sim(0.6);
+              out.push(o.up, PU.GAME.who); st({ kind: 'ladder', board: 7 }); PU.GAME.misses = 2; const [c, d, e, f, g] = some(); PU.ask(c.i); PU.ask(e.i); PU.sim(0.1); PU.ask(g.i); PU.sim(0.6);
+              out.push(C().some(c => c.up), C().filter(c => c.st > 0).length); return out; })()""")
+        self.assertEqual(duel, [True, True, False, 2, False, 2])
+        ends = json.loads(js("""(() => { const out = []; for (let k = 0; k < 12; k++) { st({ kind: 'ladder', board: k }); const N = PU.GAME.faces.length;
+              for (let f = 0; f < N; f++) { const p = C().filter(c => c.f === f); PU.ask(p[0].i); PU.ask(p[1].i); PU.sim(0.5); } PU.sim(3); const g = PU.GAME; out.push([g.ended, g.stars, g.pairs === N, g.whole, !!PU.over]); }
+              return JSON.stringify([out, Object.keys(PU.SAVE.boards).length, PU.SAVE.open, errs]); })()"""))
+        self.assertEqual(ends, [[[True, 3, True, 1, True]] * 12, 12, 12, []])
+        # the picture's really there: many colours where the cards lay, none of them the cards' back
+        js("""setTimeout(() => { const L = PU.GAME.L, g = (PU.G.offG && PU.G.offG.canvas.width === 480 ? PU.G.offG : PU.G.g), k = g.canvas.width / 480, d = g.getImageData(L.x0 * k, L.y0 * k, L.W * k, L.H * k).data, s = new Set();
+              for (let i = 0; i < d.length; i += 4 * 97) s.add(d[i] >> 4 << 8 | d[i + 1] >> 4 << 4 | d[i + 2] >> 4); window.shown = s.size; }, 300); 1""")
+        self.assertTrue(until("window.shown"))
+        self.assertGreater(js("shown"), 12)
+        games = json.loads(js("""(() => { const out = []; for (let k = 0; k < 3; k++) { PU.SAVE.opts.cpu = k; st({ kind: 'cpu' }); let i = 0;
+              while (!PU.GAME.ended && i++ < 4000) { if (PU.GAME.who === 1 && !PU.GAME.lock) { const f = C().filter(c => !c.up && !c.done); PU.ask(f[(Math.random() * f.length) | 0].i); } PU.sim(0.1); }
+              out.push(PU.GAME.ended && PU.GAME.score[1] + PU.GAME.score[2] === PU.GAME.faces.length); } return JSON.stringify([out, errs]); })()"""))
+        self.assertEqual(games, [[True, True, True], []])
+        # the screens
+        js("PU.toTitle(); PU.menu.o.choose({ act: 'boards' }); PU.onButton('left', 'press', 0); PU.onButton('up', 'press', 0); 1")
+        self.assertEqual(js("[PU.mode, PU.boardAt]"), ["boards", 4])
+        js("PU.onButton('back', 'press', 0); 1")
+        self.assertEqual(js("[PU.mode, PU.menu.at]"), ["title", "title"])
+        js("PU.SAVE.seen = { turn: 1 }; PU.toBoards(); PU.onButton('up', 'press', 0); PU.onButton('left', 'press', 0); PU.onButton('a', 'press', 0); PU.onButton('back', 'press', 0); 1")
+        self.assertTrue(until("PU.mode === 'play' && PU.learn && PU.learn.t > 0.3 && !PU.G.fadeFn"))
+        self.assertEqual(js("[PU.GAME.o.board, PU.learn.what]"), [4, "twins"])
+        self.assertEqual(js("(() => { PU.tapAt(240, 130); return [!!PU.learn, PU.SAVE.seen.twins, C().some(c => c.up)]; })()"), [False, 1, False])
+        js("PU.toTitle(); PU.menu.o.choose({ act: 'cpu' }); PU.onButton('up', 'press', 0); PU.onButton('up', 'press', 0); PU.onButton('left', 'press', 0); 1")
+        self.assertEqual(js("[PU.mode, PU.pick.row, PU.SAVE.opts.cpu, errs.length]"), ["pick", 0, 1, 0])
 
     def test_micro_drifters_plays(self):
         """Micro Drifters in the box's browser: twelve tracks in four settings, four cars, five cups. The bots get round
@@ -2334,7 +2390,8 @@ class BoxBrowser(unittest.TestCase):
         solved with the gems they give (and start with nothing lined up), a solved one is kept, the hint finds a way;
         endless gets faster and ends, its best kept; in versus a big clear sends stones across, the sky falls in a
         long round, and a match against the computer is played to two wins; the board of the day is the same for
-        everyone that day; the demo plays by itself and keeps nothing."""
+        everyone that day; what's pressed while a board clears is kept for the next gem; a press at the results plays
+        again; a damaged save is mended; the demo plays by itself and keeps nothing."""
         self.post("/box/api/open", {"url": self.base + "/box/games/cosmic-cascade/#test"})
         js = lambda e: self.page_value("/box/games/cosmic-cascade", e)
 
@@ -2379,7 +2436,21 @@ class BoxBrowser(unittest.TestCase):
         daily = json.loads(js("""(() => { CC.startGame({ kind: 'daily' }); const a = CC.B[0].next.concat([CC.B[0].piece.v]).join(); CC.startGame({ kind: 'daily' }); const b = CC.B[0].next.concat([CC.B[0].piece.v]).join();
                CC.GAME.t = 179.9; CC.sim(0.5); return JSON.stringify([a === b, CC.B[0].over, CC.GAME.ended]); })()"""))
         self.assertEqual(daily, [True, True, True])
+        kept = json.loads(js("""(() => { const G = CC.G, was = G.o.update; G.o.update = () => {}; CC.startGame({ kind: 'endless' }); const b = CC.B[0], C = CC.COLS, step = n => { for (let i = 0; i < n; i++) CC.sim(1 / 60); };
+               b.g[13 * C] = b.g[13 * C + 1] = 1; b.next = [2, 3, 4]; b.piece.v = 1; b.piece.c = 2; CC.land(b); const clearing = !!b.anim; step(3);
+               for (const k of ['right', 'a']) { G.press(k); step(1); } const waits = b.anim && !b.g[13 * C + 4]; step(24); G.o.update = was;
+               return JSON.stringify([clearing, waits, b.g[13 * C + 4], b.piece.v]); })()"""))
+        self.assertEqual(kept, [True, True, 2, 3])                                             # aimed and slammed while the last ones cleared
+        js("CC.startGame({ kind: 'endless' }); CC.B[0].score = 40; CC.B[0].over = true; CC.sim(2); 1")
+        self.assertTrue(until("!!CC.over", 5))
+        js("CC.onButton('a', 'press'); 1")
+        self.assertTrue(until("CC.mode === 'play' && !CC.over && !CC.GAME.ended && CC.B[0].score === 0", 10))      # A: again
         self.assertEqual(js("JSON.stringify(errs)"), "[]")
+        js("""localStorage.setItem('cosmic-cascade', JSON.stringify({ v: 2, endless: { score: 900, level: 'x' }, solved: { 3: 1, 77: 1 }, daily: [], cpu: 4, opts: { sound: 3, cpu: 9 } })); location.reload(); 1""")
+        time.sleep(1)
+        self.assertTrue(until("typeof CC === 'object' && CC.mode === 'title'"))
+        self.assertEqual(json.loads(js("JSON.stringify([CC.SAVE.endless, CC.SAVE.solved, CC.SAVE.daily, CC.SAVE.cpu, CC.SAVE.opts.sound, CC.SAVE.opts.music, CC.SAVE.opts.cpu])")),
+                         [{"score": 900, "level": 0, "chain": 0}, {"3": 1}, {}, [0, 0, 0], 3, 6, 2])
         js("localStorage.removeItem('cosmic-cascade'); location.hash = '#demo-test'; location.reload(); 1")
         time.sleep(1)
         self.assertTrue(until("typeof CC === 'object' && window.SofaStats.demo === true && CC.mode === 'play'", 30))
@@ -2525,8 +2596,9 @@ class BoxBrowser(unittest.TestCase):
     def test_cinder_knight_plays(self):
         """Cinder Knight in the box's browser, on the 2D engine: the first stage of each region plays a while with every
         move and nothing thrown; a boss's bar shows only once you're in its room, its gates shut behind you and open
-        when it falls, leaving its move; a shard and a stage's end are kept; the forge spends shards and embers; the
-        demo plays itself, says so, and keeps nothing."""
+        when it falls, leaving its move; a shard and a stage's end are kept (a pause at the door loses nothing); the
+        forge spends shards and embers; a press is kept until it can be used, one mistake costs one heart; the land
+        behind shows through the dark; the demo plays itself, says so, and keeps nothing."""
         self.post("/box/api/open", {"url": self.base + "/box/games/cinder-knight/#test"})
         js = lambda e: self.page_value("/box/games/cinder-knight", e)
 
@@ -2554,7 +2626,7 @@ class BoxBrowser(unittest.TestCase):
         room = json.loads(js("JSON.stringify({ on: CK.ST.bossOn, awake: CK.ST.boss.awake, gate: CK.ST.map.at(CK.ST.gates[0].x, CK.ST.gates[0].y), dash: CK.MV.dash })"))
         self.assertEqual(room, {"on": True, "awake": True, "gate": 10, "dash": False})
         js("CK.KN.hp = 99; CK.hitBoss(CK.ST.boss, 999); 1")
-        time.sleep(1.8)
+        until("CK.MV.dash", 8)
         down = json.loads(js("JSON.stringify({ on: CK.ST.bossOn, done: CK.ST.bossDone, gate: CK.ST.map.at(CK.ST.gates[0].x, CK.ST.gates[0].y), dash: CK.MV.dash,"
                              " kept: !!JSON.parse(localStorage.getItem('cinder-knight')).slots[0].learned.dash })"))
         self.assertEqual(down, {"on": False, "done": True, "gate": 9, "dash": True, "kept": True})
@@ -2563,11 +2635,48 @@ class BoxBrowser(unittest.TestCase):
         time.sleep(0.6)
         self.assertGreater(js("JSON.parse(localStorage.getItem('cinder-knight')).slots[0].shards[0]"), 0)
         js("CK.KN.x = CK.ST.exit.x; CK.KN.y = CK.ST.exit.y; 1")
-        time.sleep(1.5)
+        until("CK.mode === 'tally'", 8)
         clear = json.loads(js("(() => { const s = JSON.parse(localStorage.getItem('cinder-knight')).slots[0]; return JSON.stringify({ mode: CK.mode, best: s.best['1-1'] > 0, reached: s.reached }); })()"))
         self.assertEqual(clear, {"mode": "tally", "best": True, "reached": 1})
         forge = json.loads(js("(() => { CK.slot.embers = 100; CK.slot.shards[1] = 7; CK.buy(CK.FORGE[0]); return JSON.stringify({ blade: CK.slot.forge.blade, embers: CK.slot.embers, spent: CK.slot.spent }); })()"))
         self.assertEqual(forge, {"blade": 1, "embers": 40, "spent": 3})
+        self.assertEqual(js("errs.length"), 0, js("JSON.stringify(errs)"))
+        # a stop at the door doesn't lose the stage's end: it comes once you go on
+        js("CK.loadStage(0); CK.setMode('play'); CK.KN.x = CK.ST.exit.x; CK.KN.y = CK.ST.exit.y; 1")
+        until("CK.ST.cleared")
+        js("CK.onButton('start', 'press'); 1")
+        time.sleep(1)
+        self.assertEqual(js("CK.mode"), "pause")
+        js("CK.menu.o.choose({ act: 'resume' }, 'pause'); 1")
+        until("CK.mode === 'tally'", 6)
+        js("CK.onButton('a', 'press'); CK.onButton('a', 'press'); 1")
+        until("CK.mode === 'map'", 6)
+        # leaving a stage, then Back as it fades: the road all the same, and nothing stuck
+        js("CK.loadStage(0); CK.setMode('play'); CK.onButton('start', 'press'); CK.menu.o.choose({ act: 'leave' }, 'pause'); CK.onButton('back', 'press'); 1")
+        until("CK.mode === 'map' && !CK.menu.at", 6)
+        self.assertEqual(js("errs.length"), 0, js("JSON.stringify(errs)"))
+        # a strike pressed while the last one's still ending is kept, and comes as soon as it can
+        kept = json.loads(js("(() => { CK.loadStage(0); CK.setMode('play'); const k = CK.KN; k.swing = 0; k.atkCD = 0.1; k.bS = 0.2; k.bSK = 'f'; k.bSF = 1; return JSON.stringify(k.swing); })()"))
+        self.assertEqual(kept, 0)
+        until("CK.KN.swing === 1", 3)
+        # one mistake costs one heart: a blow, and the thorns it threw you in; then the last safe ground again
+        self.assertTrue(js("(() => { const k = CK.KN; CK.loadStage(0); k.hp = 5; k.hitT = 0; k.x0 = k.x; CK.hurtKnight(1, k.x + 9); CK.hazard(false); return k.hazT > 0; })()"))
+        until("CK.KN.hazT <= 0 && CK.KN.ground", 8)
+        hurt = json.loads(js("JSON.stringify({ hp: CK.KN.hp, back: Math.abs(CK.KN.x - CK.KN.x0) < 40, dead: CK.KN.dead })"))
+        self.assertEqual(hurt, {"hp": 4, "back": True, "dead": False})
+        # a knocked foe breaks off its thrust, and does you no harm by touch while it slides
+        foe = json.loads(js("(() => { CK.loadStage(1); const f = CK.ST.foes.find(q => q.kind === 'husk'); f.hp = 9; f.st = 1; f.t = 0.4; CK.hitFoe(f, 2, 1, 3); return JSON.stringify({ st: f.st, reel: f.reel > 0, on: f.on, hp: f.hp }); })()"))
+        self.assertEqual(foe, {"st": 3, "reel": True, "on": True, "hp": 7})
+        # what's behind the stage shows through the dark, on every look; and a frost veil can be seen
+        lit = ("(() => { const c = document.createElement('canvas'); c.width = 48; c.height = 27; const g = c.getContext('2d'); g.drawImage(CK.G.g.canvas, 0, 0, 48, 27);"
+               " const d = g.getImageData(0, 4, 48, 10).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i] + d[i + 1] + d[i + 2]; return n / (d.length / 4); })()")
+        for look, least in (("light", 75), ("rich", 60)):                 # (it was 57 and 52 when the dark hid it all)
+            js("CK.SAVE.opts.fx = '%s'; CK.G.options(CK.SAVE.opts); CK.loadStage(0); CK.setMode('play'); CK.ST.title = 0; 1" % look)
+            time.sleep(1.2)
+            self.assertGreater(js(lit), least, look)
+        veil = json.loads(js("(() => { CK.loadStage(13); const [x, y] = CK.ST.veils[0], c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d');"
+                             " CK.paintTile(g, x, y, 8, CK.ST.map, 0, 0); const d = g.getImageData(0, 0, 16, 16).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return JSON.stringify([CK.ST.veils.length > 0, n]); })()"))
+        self.assertEqual(veil, [True, 256])
         self.assertEqual(js("errs.length"), 0, js("JSON.stringify(errs)"))
         # the demo: it plays by itself, says so, and keeps nothing
         js("localStorage.removeItem('cinder-knight'); location.hash = '#demo-test'; location.reload(); 1")

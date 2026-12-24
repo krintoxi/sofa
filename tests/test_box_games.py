@@ -386,6 +386,34 @@ console.log(JSON.stringify(out));
         self.assertEqual(out["lrlog"], ["left press 1", "left release 1", "right press 1", "right release 1"])
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_touch_beside_a_controller(self):
+        """Two play, one by touch and one on a controller (stay): what the controller presses takes neither the controls
+        nor a finger's tap away; with one playing, a controller used hides them as ever."""
+        out = self.node(r"""
+let heard = 0; T.onTap(() => { heard++; return true; }); media.coarse = true; T.layout({ stick: "none", buttons: [["a", "GO"]] }); T.attach(canvas); tap(400, 200); frames(2); heard = 0;
+const xbox = mk(0, XBOX); pads[0] = xbox; frame();
+const press = () => { xbox.buttons[0].pressed = true; frame(); xbox.buttons[0].pressed = false; frame(); };
+T.stay = true; for (let i = 0; i < 5; i++) { press(); key("ArrowLeft"); tap(300, 100); frame(); } out.stay = [T.on, heard];
+T.stay = false; press(); out.alone = T.on;
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(out, {"stay": [True, 5], "alone": False})
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_where_the_buttons_sit(self):
+        """A layout may stack its buttons in a column at the side (column) and say how far across the top the pause button
+        is (pauseAt); one that says neither keeps the corner and the middle."""
+        out = self.node(r"""
+const at = (o, set) => { T.layout(Object.assign({ stick: "none", buttons: [["a", "GO"], ["x", "HIT"], ["y", "HOLD"]] }, o)); T.use(set || null); T.attach(canvas); tap(400, 200); frame(); T.frame(false); const c = T.ctl; const [a, x, y] = c.filter(k => !k.pause), p = c.find(k => k.pause); return { a, x, y, p, w: T.area.r - T.area.l, l: T.area.l, r: T.area.r }; };
+media.coarse = true;
+let q = at({}); out.corner = [q.x.x < q.a.x - 20, Math.abs(q.p.x - (q.l + q.r) / 2) < 0.01];
+q = at({ sets: { two: { column: true, pauseAt: 0 } } }, "two"); out.column = [q.x.x === q.a.x && q.y.x === q.a.x, q.a.y - q.x.y >= q.a.r + q.x.r, q.x.y - q.y.y >= q.x.r * 2, q.p.x - q.p.r >= q.l, q.p.x < q.l + q.w / 4];
+q = at({ pauseAt: 1 }); out.right = [q.p.x + q.p.r <= q.r, q.p.x > q.l + q.w * 0.75];
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(out, {"corner": [True, True], "column": [True] * 5, "right": [True, True]})
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_hidden_without_a_touch_screen(self):
         """No touch screen (the box, a computer): nothing shown, drawn, joined or asked for; a mouse is no touch. A
         controller or a key used hides the controls again, and the next touch brings them back."""
@@ -604,6 +632,7 @@ console.log(JSON.stringify(out)); })();
         self.assertEqual(L["rune-tactics"]["stick"], "none")                # its tiles are tapped: a D-pad would cover them
         self.assertIn("tap: (x, y) => tapAt(x, y)", found["rune-tactics"][0])          # a tile tapped
         self.assertIn("swipe: (dx, dy) => swipeBy(dx, dy)", found["cosmic-cascade"][0])  # a gem swiped
+        self.assertEqual(L["cosmic-cascade"]["sets"]["versus"]["stick"], "none")   # two boards: a D-pad would cover your own
         self.assertTrue(L["void-drifter"]["look"] and L["ironmaw"]["look"])  # aiming with the right thumb
         if "wyrd" in L:                                                   # (once Kharrow is on the list)
             self.assertEqual([b for b, w in L["wyrd"]["buttons"]][:1], ["a"])
@@ -2544,6 +2573,70 @@ console.log(JSON.stringify({ bad: bad.slice(0, 5), late, empty: empty / 80000, f
 let top = 0; for (let b = 0; b < 6000; b++) top = Math.max(top, R.tempoAt(b)); console.log(JSON.stringify([bad, top, R.OF.flat().length]));""")
         self.assertEqual(out[:2], [[], 200])
         self.assertGreater(out[2], 25)
+
+
+class ThePairs(unittest.TestCase):
+    """Pair Up's rules, in node: each face twice, the same numbers the same board, room at the sides of every board, twins in
+    twos, and a cursor that gets to every card that's left with the four arrows."""
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_the_boards(self):
+        import re
+        with open(os.path.join(BOX, "games", "pair-up", "index.html"), encoding="utf-8") as f:
+            rules = re.findall(r"<script>(.*?)</script>", f.read(), re.S)[0]
+        self.assertIn("window.PairRules", rules)
+        r = subprocess.run(["node", "-e", "const window = {};" + rules + """
+          const P = window.PairRules, rnd = s => () => (s = s * 16807 % 2147483647) / 2147483647, out = [];
+          for (const b of P.BOARDS) {
+            const n = b.c * b.r, a = P.deal(b, rnd(77)), again = P.deal(b, rnd(77)), L = P.layout(b), count = {}; for (const f of a.deck) count[f] = (count[f] || 0) + 1;
+            let lost = 0; const r = rnd(5);                        // boards with some cards gone: from each one left, the arrows get to every other
+            for (let t = 0; t < 60; t++) {
+              const live = [...Array(n).keys()].filter(() => r() < 0.15 + t / 80); if (live.length < 2) continue; const on = i => live.includes(i);
+              for (const from of live) { const seen = new Set([from]), q = [from]; while (q.length) { const i = q.pop(); for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = P.walk(b, i, x, y, on); if (k >= 0 && !on(k)) lost++; if (k >= 0 && !seen.has(k)) { seen.add(k); q.push(k); } } } if (seen.size !== live.length) lost++; }
+            }
+            out.push({ n, pairs: P.pairsOf(b), twice: Object.values(count).every(v => v === 2) && Object.keys(count).length === P.pairsOf(b), same: JSON.stringify(a) === JSON.stringify(again),
+              faces: new Set(a.faces.map(String)).size, twins: !b.twins || a.faces.every((f, i) => i & 1 ? a.faces[i - 1][0] === f[0] && a.faces[i - 1][1] !== f[1] : true),
+              side: L.x0, fits: L.y0 >= 6 && L.y0 + L.H <= 264 && L.w >= 30, stars: [P.par(b), P.two(b), P.two(b) + 1].map(t => P.starsFor(b, t)), lost });
+          }
+          console.log(JSON.stringify(out));"""], capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout)
+        self.assertEqual([b["pairs"] for b in out], [6, 8, 10, 12, 12, 15, 15, 15, 16, 16, 20, 20])
+        for i, b in enumerate(out):
+            self.assertTrue(b["twice"] and b["same"] and b["twins"] and b["fits"], (i, b))
+            self.assertEqual((b["faces"], b["stars"], b["lost"]), (b["pairs"], [3, 2, 1], 0), (i, b))
+            self.assertGreaterEqual(b["side"], 53, (i, b))
+
+
+class TheCascade(unittest.TestCase):
+    """Cosmic Cascade's rules, in node: sixty puzzles that start with nothing lined up and can be solved with the gems they
+    give, a hint worked out a step at a time that always finds the way, and gems seen to fall where the rules say they do."""
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_the_rules(self):
+        import re
+        with open(os.path.join(BOX, "games", "cosmic-cascade", "index.html"), encoding="utf-8") as f:
+            rules = re.findall(r"<script>(.*?)</script>", f.read(), re.S)[0]
+        self.assertIn("window.CascadeRules", rules)
+        r = subprocess.run(["node", "-e", "const window = {};" + rules + """
+          const R = window.CascadeRules, out = { puzzles: R.PUZZLES.length, lined: 0, stars: 0, unsolved: [], falls: 0, hopeless: null, gems: [] };
+          for (let i = 0; i < R.PUZZLES.length; i++) {
+            const P = R.decodePuzzle(i), g = P.g.slice(), S = R.search(P.g, P.seq); if (R.findMatches(P.g)) out.lined++; if (R.starsLeft(P.g)) out.stars++; out.gems.push(P.seq.length);
+            while (!S.step(150)); if (S.way) S.way.forEach((c, k) => R.drop(g, c, P.seq[k])); if (!S.way || R.starsLeft(g)) out.unsolved.push(i + 1);
+          }
+          const none = new Uint8Array(R.COLS * R.ROWS); none[(R.ROWS - 1) * R.COLS] = 1 | R.STAR; const H = R.search(none, [2, 3]); while (!H.step(10)); out.hopeless = H.way;
+          let s = 7; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;      // boards with holes in them: each gem falls as far as it should
+          for (let t = 0; t < 500; t++) {
+            const a = new Uint8Array(R.COLS * R.ROWS), gone = []; for (let c = 0; c < R.COLS; c++) for (let k = Math.floor(rnd() * 13); k >= 0; k--) a[(R.ROWS - 1 - k) * R.COLS + c] = 1 + Math.floor(rnd() * 6);
+            for (let i = 0; i < a.length; i++) if (a[i] && rnd() < 0.2) gone.push([i, a[i]]);
+            const seen = a.slice(), real = a.slice(); for (const [i] of gone) seen[i] = real[i] = 0; const F = R.falls(a, gone); for (const [c, from] of F) seen[from * R.COLS + c] = 0; for (const [c, , to, v] of F) seen[to * R.COLS + c] = v;
+            R.gravity(real); if (seen.join() !== real.join()) out.falls++;
+          }
+          console.log(JSON.stringify(out));"""], capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout)
+        self.assertEqual((out["puzzles"], out["lined"], out["stars"], out["unsolved"], out["falls"], out["hopeless"]), (60, 0, 60, [], 0, None))
+        self.assertEqual(sorted(set(out["gems"])), [2, 3, 4, 5])
 
 
 class TheCinderKnight(unittest.TestCase):
