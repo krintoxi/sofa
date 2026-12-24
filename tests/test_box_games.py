@@ -1019,8 +1019,12 @@ class TheEngine(unittest.TestCase):
     def test_offline_and_from_the_box(self):
         js = self.read("low3d.js")
         self.assertNotRegex(js, r"""(src|href|url)\s*[=(]\s*["']?(https?:)?//""")
-        for online in ("fetch(", "XMLHttpRequest", "WebSocket", "importScripts", "@import", "<link"):
+        for online in ("XMLHttpRequest", "WebSocket", "importScripts", "@import", "<link", "sendBeacon", "EventSource"):
             self.assertNotIn(online, js)
+        # the engine asks for a file in one place only, Packs: the game's own folder, on the address the page came from,
+        # and never sent on to another (test_packs_only_from_the_game_s_own_folder). A game's page still asks for none itself
+        self.assertEqual(js.count("fetch"), js[js.index("function Packs(o)"):js.index("function Slots(o)")].count("fetch") + js[js.index("// ---------------------------------------------------------------- packs:"):js.index("function Packs(o)")].count("fetch"))
+        self.assertEqual(re.findall(r"\bfetch\((.{0,90})", js), ['p.url, { mode: "same-origin", credentials: "same-origin", redirect: "error", signal: stop '])
         self.assertNotRegex(js, r"buttons\[16\]")                     # Home is the box's
         on_engine = []
         for g in CATALOG["games"]:
@@ -1028,7 +1032,7 @@ class TheEngine(unittest.TestCase):
             if "../low3d.js" in html:                                    # pad.js first: the engine's input reads it
                 on_engine.append(g["id"])
                 self.assertLess(html.index('src="../pad.js"'), html.index('src="../low3d.js"'), g["id"])
-                for online in ("fetch(", "XMLHttpRequest", "WebSocket"):
+                for online in ("fetch(", "XMLHttpRequest", "WebSocket", "<base"):
                     self.assertNotIn(online, html, g["id"])
         self.assertIn("tidewing", on_engine)
         self.assertIn("ironmaw", on_engine)
@@ -2950,8 +2954,8 @@ class TheBigWorld(unittest.TestCase):
     nears and given back as it leaves), Mesh.stamp (a thing made once, set down many times), Land.part (one part of the
     land into a mesh), Confetti and Banners (both in the game's own writing)."""
 
-    def node(self, script):
-        r = subprocess.run(["node", "-e", RIG_JS.replace(", B = JSON.parse(require(\"fs\").readFileSync(process.argv[2], \"utf8\"))", "") + script + "\nconsole.log(JSON.stringify(out));",
+    def node(self, script, waits=False):
+        r = subprocess.run(["node", "-e", RIG_JS.replace(", B = JSON.parse(require(\"fs\").readFileSync(process.argv[2], \"utf8\"))", "") + ("(async () => {" + script + "\nconsole.log(JSON.stringify(out)); process.exit(0); })().catch(e => { console.error(e); process.exit(1); });" if waits else script + "\nconsole.log(JSON.stringify(out));"),
                             os.path.join(BOX, "games", "low3d.js")], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
@@ -3018,6 +3022,192 @@ out.part = [p.n / 3, x0, x1, z0, z1, up, land.cellOf(-10), land.cellOf(0)];
         self.assertEqual(out["reset"], [0, True, 0])
         self.assertEqual(out["added"], [6, 127, 127])
         self.assertEqual(out["part"], [16, -10, 0, -10, -5, True, 4, 8])    # 4 × 2 cells, two triangles each, facing up
+
+    # a canvas that measures: a letter's width from its code, a capital 0.72 of the size high
+    MEASURE = r"""
+document.createElement = () => { const c = { width: 0, height: 0, style: {}, inked: [] }, t = { font: "", canvas: c };
+  const g = new Proxy(t, { get: (o, k) => k in o ? o[k] : k === "measureText" ? s => { const m = +(/(\d+)px/.exec(o.font) || [0, 30])[1]; let w = 0; for (const ch of s) w += (0.35 + ((ch.charCodeAt(0) * 7) % 11) / 25) * m; return { width: w, actualBoundingBoxAscent: m * 0.72 }; }
+    : k === "fillText" ? (ch, x, y) => { c.inked.push([ch, x, y]); } : () => ({ addColorStop() {} }), set: (o, k, v) => { o[k] = v; return true; } });
+  c.getContext = () => g; return c; };
+const FACE = { face: "Any", weight: 700 }, SPANISH = "\u00e1\u00e9\u00ed\u00f3\u00fa\u00fc\u00f1\u00bf\u00a1\u00e7\u00e0\u00e2\u00ea\u00c1\u00c9\u00cd\u00d3\u00da\u00dc\u00d1\u00c7\u00c0\u00c2\u00ca\u2026";
+"""
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_letters_with_their_accents(self):
+        """Every language written in our letters, in pixels and smooth; and the plain letters where they always were, so
+        a game in English draws what it did, from a sheet the size it was."""
+        out = self.node(self.MEASURE + r"""
+const ui = new L3.UI(), L = ui.L; ui.begin(480, 270); const plain = Object.keys(L3.GLYPHS);
+out.plain = [L.plain === plain.length, plain.every((c, i) => L.GI[plain[i].charCodeAt(0)] >= 0), plain.every((c, i) => L.GU[i] === i % 42 * 6 && L.GV[i] === (i / 42 | 0) * 8 && L.GT[i] === 0 && L.GH[i] === 7)];
+out.missing = [...SPANISH].filter(c => L.GI[L.code(c, 0)] < 0); out.raw = [...SPANISH].filter(c => c < "\u0100" && L.GI[c.charCodeAt(0)] < 0);   // (a page may look for the letter itself)
+const places = new Set(), over = []; for (let i = 0; i < L.rows.length; i++) { for (let y = 0; y < L.GH[i]; y++) for (let x = 0; x < 5; x++) { const at = (L.GU[i] + x) + "," + (L.GV[i] + y); if (places.has(at)) over.push(i); places.add(at); } if (L.GV[i] + L.GH[i] > 40 || L.GU[i] + 5 > 256) over.push(i); }
+out.over = over; out.same = ["\u00e9", "\u00c9"].map(c => ui.width(c, 1)).concat(ui.width("E", 1));
+ui.text("E", 10, 20, 2, 1); ui.text("\u00e9", 10, 20, 2, 1); ui.text("\u00e7", 10, 20, 2, 1); { const seen = {}; out.twins = []; for (const c in L.GI) if (L.GI[c] >= 0 && !(c >= 224 && c < 255)) { const k = L.GT[L.GI[c]] + ":" + L.rows[L.GI[c]]; if (seen[k]) out.twins.push([seen[k], c]); seen[k] = c; } }
+out.high = [0, 1, 2].map(i => [ui.q[i * 16 + 1], ui.q[i * 16 + 5]]);
+const s = new L3.UI(FACE); s.begin(1920, 1080); s.text("Plain words, 1 2 3", 0, 0, 6, 1); out.small = [s.sw, s.sh, s.tall, s.sheet().inked.some(q => q[0] > "\u00a0" && q[0] !== "\u2026")]; s.text("Wait\u2026", 0, 0, 6, 1); out.dots = [s.tall, s.letters().at[0x85] >= 0];
+const first = JSON.stringify(s.letters().list.filter(q => !q.up)); s.text("a\u00f1o", 0, 40, 6, 1); out.tall = [s.sw, s.sh, s.tall, s.sheet().inked.some(q => q[0] === "\u00f1"), JSON.stringify(s.letters().list.filter(q => !q.up)) === first];
+const Z = s.letters(); out.caps = ["\u0178", "\u00ff", "\u0152", "\u0153"].filter(c => Z.list[Z.at[Z.code(c, 0)]].s !== c); out.lost = [...SPANISH].filter(c => !(Z.at[Z.code(c, 0)] >= 0)); out.off = Z.list.filter(q => q.u + q.w > 512 || q.v + q.up + Z.line > 512 || (q.up ? q.v < 257 : q.v + Z.line > 256)).length;
+const early = new L3.UI(Object.assign({ marks: true }, FACE)); out.early = [early.tall, early.sh]; s.again(); out.again = [s.tall, s.sh, s.letters() !== Z];
+""")
+        self.assertEqual(out["plain"], [True, True, True])
+        self.assertEqual((out["missing"], out["raw"], out["over"], out["lost"], out["off"]), ([], [], [], [], 0))
+        self.assertEqual((out["twins"], out["caps"], out["dots"]), ([], [], [False, True]))   # (no two alike; … in English too)
+        self.assertEqual(out["same"], [5, 5, 5])                            # (a mark takes no width)
+        self.assertEqual(out["high"], [[20, 34], [16, 34], [20, 38]])       # E; its mark two rows above; the hook two below
+        self.assertEqual(out["small"], [512, 256, False, False])            # English: the sheet it was,
+        self.assertEqual(out["tall"], [512, 512, True, True, True])         # and twice that from the first mark, nothing moved
+        self.assertEqual((out["early"], out["again"]), ([True, 512], [True, 512, True]))
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_text_box(self):
+        """Lines broken between words, a boxful at a time, letter by letter; a press shows the rest, then goes on."""
+        out = self.node(self.MEASURE + r"""
+const T = "\u00a1Juncal estaba ah\u00ed desde el principio!  \u00bfQu\u00e9 har\u00e1? Us\u00f3 algo y envi\u00f3\nunapalabralargu\u00edsimaquenocabe fin, y  otra. ", flat = s => s.replace(/\s/g, "");
+out.wide = []; out.lost = [];
+for (const look of [null, FACE]) for (const h of [216, 1080]) { const ui = new L3.UI(look); ui.begin(h * 16 / 9, h);
+  for (let room = 20; room < 900; room += 37) for (const k of [1, 2, 2.5]) { const l = ui.wrap(T, k, room); if (l.some(x => x.length > 1 && ui.width(x, k) > room + 1e-6)) out.wide.push([h, room, k]); if (flat(l.join("")) !== flat(T)) out.lost.push([h, room, k]); } }
+const ui = new L3.UI(); ui.begin(480, 270); out.lines = ui.wrap("one two  three\n\nfour", 1, 48);
+const heard = [], S = new L3.Speech({ rows: 2, cps: 30, rest: 0.5, on: c => heard.push(c) }); out.shut = [S.open, S.press(), S.step(1)];
+const draw = w => { ui.begin(480, 270); S.draw(ui, 0, 0, w, 1, 1); return ui.n; };
+S.say("One. Two three four five six seven"); out.before = S.press(); draw(60); out.pages = [S.pages, S.page, S.full, ui.n];
+let t = 0; while (S.seen < 4) { S.step(1 / 60); t += 1 / 60; } const dot = t; while (S.seen < 5) { S.step(1 / 60); t += 1 / 60; } out.rest = [Math.round(dot * 100), Math.round((t - dot) * 100)];
+out.some = draw(60); out.presses = []; while (S.open) { out.presses.push(S.press()); draw(60); } out.heard = heard.join("");
+S.say(T); draw(150); const kept = []; for (const w of [150, 90, 300, 60, 200]) { const was = S.seen; draw(w); kept.push(S.seen >= was && S.seen >= S.from && S.seen <= S.end()); for (let i = 0; i < 30; i++) S.step(1 / 60); if (S.full) S.press(); } out.kept = kept;
+S.say("a\u0301"); draw(90); out.one = S.s.length; S.say(""); draw(90); out.none = [S.full, S.press(), S.open];
+const Q = new L3.Speech({ cps: 0, rows: 1 }); Q.say("all of it at once"); Q.draw(ui, 0, 0, 60, 1, 1); out.once = [Q.full, Q.seen === Q.end(), Q.press(), Q.full];
+const E2 = new L3.Speech({ rows: 2, cps: 0 }); E2.say("Has ganado.\nSubes al nivel 5.\n"); E2.draw(ui, 0, 0, 200, 1, 1); out.last = E2.pages;
+// the arrow never on the words, and none where it isn't wanted
+out.under = 0; out.boxes = 0; for (const [w, h, k, look] of [[384, 216, 1, null], [1920, 1080, 6, FACE]]) { const u = new L3.UI(look); for (let room = 60; room < 320; room += 7) { const B = new L3.Speech({ cps: 0 }); B.say(T + T + T); while (B.open) {
+  u.begin(w, h); B.draw(u, 0, 0, room * k, k, 1); const A = u.n - 1, at = i => [0, 2, 4, 6].map(j => u.q[i * 16 + j]).concat([1, 3, 5, 7].map(j => u.q[i * 16 + j])), a = at(A), lo = Math.min(...a.slice(0, 4)), top = Math.min(...a.slice(4)); out.boxes++;
+  for (let i = 0; i < A; i++) { const q = at(i); if (Math.max(...q.slice(0, 4)) > lo && Math.max(...q.slice(4)) > top) { out.under++; break; } } B.press(); } } }
+const N = new L3.Speech({ cps: 0, arrow: false }); N.say("go"); ui.begin(480, 270); N.draw(ui, 0, 0, 90, 1, 1); out.bare = ui.n;
+""")
+        self.assertEqual((out["wide"], out["lost"]), ([], []))
+        self.assertEqual(out["lines"], ["one two", "three", "", "four"])
+        self.assertEqual(out["shut"], [False, "", False])
+        self.assertEqual((out["before"], out["pages"]), ("", [2, 0, False, 0]))      # (nothing to press before it has been drawn)
+        self.assertEqual(out["rest"], [13, 53])                                       # a letter a thirtieth, a full stop's wait after it
+        self.assertEqual(out["some"], 4)                                              # (a space isn't drawn)
+        self.assertEqual(out["presses"], ["all", "next", "all", "done"])
+        self.assertEqual(out["heard"], "One.")
+        self.assertEqual(out["kept"], [True] * 5)
+        self.assertEqual((out["last"], out["under"], out["bare"]), (1, 0, 2))
+        self.assertGreater(out["boxes"], 60)
+        self.assertEqual((out["one"], out["none"], out["once"]), (1, [True, "done", False], [True, True, "next", True]))
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_pictures_beside_the_letters(self):
+        """Coloured pictures on a sheet of their own, drawn with the letters in one call; a list without any draws as it
+        did; places given back are used again, so icons that come and go for a week take no more room."""
+        out = self.node(self.MEASURE + r"""
+const said = [], gl = new Proxy({}, { get: (t, k) => typeof k !== "string" ? undefined : /^[A-Z0-9_]+$/.test(k) ? k : k in t ? t[k] : (...a) => { said.push([k, ...a]); return k === "createTexture" ? { n: said.length } : {}; }, set: (t, k, v) => { t[k] = v; return true; } });
+const g3 = { gl, canvas: { width: 640, height: 360 }, calls: 0, asked: [], vao: null, prog(n) { this.asked.push(n); return n; }, use: () => ({ uView: 1, uTex: 2, uPics: 3 }), picture: () => ({}) };
+const art = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }, kinds = () => said.map(a => a[0]).filter(k => /tex.*Image|drawArrays|generate/.test(k)), done = () => { const k = kinds(); said.length = 0; const r = [g3.asked.splice(0), k]; return r; };
+const ui = new L3.UI(); ui.begin(640, 360); out.none = ui.pic("fern", 0, 0); ui.text("AB", 4, 4, 2, 1); ui.end(); ui.show(g3); out.plain = done();
+const P = ui.pictures(); out.same = P === ui.pictures({ size: 64 }); out.added = [P.add("fern", art(64, 64)), P.add("face", art(300, 400), 120, 160), P.add("huge", art(900, 900))]; out.size = [P.size("fern"), P.size("face"), P.size("huge"), P.has("face")];
+ui.show(g3); out.still = done();                                    // (none in the list yet)
+const list = () => { ui.begin(640, 360); ui.panel(0, 0, 100, 60, 4, 1); ui.pic("fern", 10, 10); ui.pic("face", 80, 10, 60, 80, 0.5, true); ui.text("FERN", 10, 90, 2, 1); ui.end(); };
+list(); ui.show(g3); out.first = done(); out.calls = g3.calls; const v = ui.vf, fern = P.at.get("fern"), face = P.at.get("face"), i = ui.n - 6;
+const q = [...Array(ui.n).keys()].filter(i => ui.q[i * 16 + 14] === 1); out.pics = q.length; out.uv = [v[q[0] * 30 + 2] * 512 === fern.x, v[q[0] * 30 + 3] * 512 === -fern.y, ui.q[q[1] * 16 + 8] === face.x + face.w, ui.q[q[1] * 16 + 10] === face.x, ui.vu[q[1] * 120 + 19]];
+P.add("leaf", art(32, 32)); list(); ui.show(g3); out.later = done(); list(); ui.show(g3); out.again = done()[1];
+ui.begin(640, 360); ui.text("AB", 4, 4, 2, 1); ui.end(); ui.show(g3); out.back = done();
+// the 2D canvas: cut from the sheet itself, and turned round
+const drawn = [], ctx = new Proxy({ canvas: { width: 640, height: 360 } }, { get: (t, k) => k in t ? t[k] : (...a) => { drawn.push([k, ...a]); }, set: (t, k, x) => { t[k] = x; return true; } });
+const flat = new L3.UI(); flat.pics = P; flat.begin(640, 360); flat.pic("fern", 10, 20); flat.pic("face", 80, 10, 60, 80, 0.5, true); flat.end(); flat.show(null, ctx);
+out.flat = drawn.filter(a => a[0] === "drawImage").map(a => [a[1] === P.c, ...a.slice(2)]); out.turned = drawn.filter(a => a[0] === "scale" || a[0] === "translate"); out.want = [fern.x, fern.y, face.x, face.y];
+// a year of icons and portraits: never two in one place, never out of room, nothing kept of those that went
+const B = new L3.Pictures(), rnd = L3.U.rand(5), on = []; let no = 0, over = 0, most = 0;
+for (let i = 0; i < 20000; i++) { if (on.length >= 14) B.drop(on.splice(rnd() * on.length | 0, 1)[0]); const big = rnd() < 0.2 && on.filter(n => n[0] === "p").length < 3, n = (big ? "p" : "i") + i; if (B.add(n, art(8, 8), big ? 120 : 64, big ? 160 : 64)) on.push(n); else no++;
+  if (i % 50 === 0) { const l = [...B.at.values()].map(p => p.r); for (let a = 0; a < l.length; a++) { if (l[a].X + l[a].W > 512 || l[a].Y + l[a].H > 512) over++; for (let b = 0; b < a; b++) if (l[a].X < l[b].X + l[b].W && l[b].X < l[a].X + l[a].W && l[a].Y < l[b].Y + l[b].H && l[b].Y < l[a].Y + l[a].H) over++; } } most = Math.max(most, B.free.length + B.news.length + B.shelves.length + B.at.size); }
+out.year = [no, over, most < 120]; for (const n of on) B.drop(n); out.empty = [B.at.size, B.free.length, B.y];
+// one kept for good and the rest in every size, region after region: what a new sheet would take, this one takes
+const C = new L3.Pictures(), side = () => 20 + (rnd() * 111 | 0); C.add("coin", art(24, 24)); let worse = 0, met = 0;
+for (let k = 0; k < 1500; k++) { const F = new L3.Pictures(); F.add("coin", art(24, 24)); const set = [0, 1, 2, 3, 4, 5].map(i => ["r" + i, side(), side()]); let a = 0, b = 0; for (const [n, w, h] of set) { if (C.add(n, art(8, 8), w, h)) a++; if (F.add(n, art(8, 8), w, h)) b++; } if (a < b - 1) worse++;
+  const l = [...C.at.values()].map(p => p.r); for (let a = 0; a < l.length; a++) for (let b = 0; b < a; b++) if (l[a].X < l[b].X + l[b].W && l[b].X < l[a].X + l[a].W && l[a].Y < l[b].Y + l[b].H && l[b].Y < l[a].Y + l[a].H) met++; for (const [n] of set) C.drop(n); }
+out.regions = [worse, met, C.shelves.length < 3, C.add("big", art(8, 8), 400, 400)];
+// the same size again stays where it was; a broken or unloaded one is refused and costs nothing
+const M = new L3.Pictures(); for (const n of ["a", "b", "c"]) M.add(n, art(64, 64)); const was = M.at.get("c").x; M.drop("a"); M.add("c", art(64, 64)); out.stays = M.at.get("c").x === was; const v0 = M.ver;
+out.broken = [M.add("b", { naturalWidth: 0, naturalHeight: 0, width: 64, height: 64 }, 64, 64), M.add("x", art(0, 0), 64, 64), M.has("b"), M.has("x"), M.ver - v0];
+""")
+        self.assertEqual((out["none"], out["same"]), (False, True))
+        self.assertEqual(out["plain"], [["ui"], ["drawArrays"]])
+        self.assertEqual(out["still"], [["uiPics", "ui"], ["texImage2D", "generateMipmap", "drawArrays"]])   # (sent when added: behind the fade, not when first shown)
+        self.assertEqual((out["added"], out["size"]), ([True, True, False], [[64, 64], [120, 160], None, True]))
+        self.assertEqual(out["first"], [["uiPics"], ["drawArrays"]])          # one call, letters and all
+        self.assertEqual((out["calls"], out["pics"], out["uv"]), (3, 2, [True, True, True, True, 127]))
+        self.assertEqual(out["later"], [["uiPics"], ["texSubImage2D", "generateMipmap", "drawArrays"]])  # (only what's new is sent)
+        self.assertEqual(out["again"], ["drawArrays"])
+        self.assertEqual(out["back"], [["ui"], ["drawArrays"]])
+        x, y, fx, fy = out["want"]
+        self.assertEqual(out["flat"], [[True, x, y, 64, 64, 10, 20, 64, 64], [True, fx, fy, 120, 160, 80, 10, 60, 80]])
+        self.assertEqual(out["turned"], [["translate", 220, 0], ["scale", -1, 1]])
+        self.assertEqual((out["year"], out["empty"]), ([0, 0, True], [0, 0, 8]))
+        self.assertEqual((out["regions"], out["stays"], out["broken"]), ([0, 0, True, True], True, [False, False, True, False, 0]))
+
+    PACKS = r"""
+const asked = [], live = new Set(), files = {}, sleep = ms => new Promise(r => setTimeout(r, ms)), soonish = () => new Promise(r => setImmediate(r));
+const until = async f => { for (let i = 0; i < 2000; i++) { if (f()) return; await sleep(5); } throw new Error("never: " + f); };   // (waited for, not timed)
+// a server: a file's bytes, or how it fails
+globalThis.fetch = (url, o) => { asked.push([url, o.mode, o.redirect]); const n = url.replace(/^.*\//, "").replace(/\?.*/, ""), f = files[n]; return new Promise((yes, no) => {
+  const dead = () => no(Object.assign(new Error("aborted"), { name: "AbortError" })); if (o.signal) o.signal.addEventListener("abort", dead);
+  setImmediate(() => { if (f === "line" || (f && f.fails > 0 && f.fails--)) return no(new TypeError("no line")); if (f === "never") return; if (f == null) return yes({ ok: false, status: 404 });
+    const b = f.data || new Uint8Array(f.size || 10), cut = [b.slice(0, b.length >> 1), b.slice(b.length >> 1)]; yes({ ok: true, status: 200, headers: new Map([["Content-Length", String(b.length)]]), body: { getReader: () => ({ read: async () => { await soonish(); return cut.length ? { done: false, value: cut.shift() } : { done: true }; } }) } }); }); }); };
+const make = (o) => new L3.Packs(Object.assign({ open: (b, n) => { live.add(n); return { n, size: b.byteLength }; }, close: (v, n) => { live.delete(n); } }, o)), fails = p => p.then(() => "came", e => e.message);
+"""
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_packs_only_from_the_game_s_own_folder(self):
+        out = self.node(self.PACKS + r"""
+const P = make(); out.bad = []; for (const n of ["../wyrd/x.bin", "/etc/x", "//far.example/x", "https://far.example/x", "a/../../x", "a\\b", "x?y", "x#y", "%2e%2e/x", ".", "..", "", "a//b", " x", "x:80", "data:,x", null, 7]) { const r = await fails(P.load(n)); if (!/no such file/.test(r)) out.bad.push([n, r]); try { P.soon(n); out.bad.push(n); } catch (e) { /* as it should */ } }
+out.base = ["../", "/", "https://far.example/", "a//", "//x/", "packs/../.."].filter(b => { try { new L3.Packs({ base: b }); return true; } catch (e) { return false; } });
+out.none = asked.length; files["fern.bin"] = {}; files["moss.json"] = { data: new TextEncoder().encode('{"name":"\u00f1u"}') };
+await P.load("birds/fern.bin"); await new L3.Packs({ base: "" }).load("fern.bin"); const J = new L3.Packs({ base: "data", files: { "moss.json": { v: "a b", bytes: 15 } } }); out.json = (await J.load("moss.json"))[0].name; out.unlisted = [await fails(J.load("fern.bin")), await fails(J.load("constructor"))]; out.asked = asked;
+""", waits=True)
+        self.assertEqual((out["bad"], out["base"], out["none"], out["json"]), ([], [], 0, "\u00f1u"))
+        self.assertEqual(out["asked"], [[u, "same-origin", "error"] for u in ("packs/birds/fern.bin", "fern.bin", "data/moss.json?v=a%20b")])
+        self.assertTrue(all("no such file" in m for m in out["unlisted"]), out["unlisted"])
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_packs_come_and_go(self):
+        """Two hundred opened, never more than a few kept; the ones on the screen stay; a failed line is tried again."""
+        out = self.node(self.PACKS + r"""
+const P = make({ keep: 4 }); let most = 0; for (let i = 0; i < 200; i++) { files["p" + i] = { size: 1000 + i }; const [v] = await P.load("p" + i); if (v.size !== 1000 + i || P.get("p" + i) !== v) out.wrong = i; most = Math.max(most, live.size); } out.most = most; out.left = [...live]; out.kept = P.at.size;
+P.hold("p196"); P.get("p197"); await P.load("p5"); await P.load("p6"); out.used = [...live].sort(); await P.load("p7"); await P.load("p8"); out.held = live.has("p196"); P.release("p196"); await P.load("p9"); out.freed = live.has("p196");
+const six = ["p10", "p11", "p12", "p13", "p14", "p15"]; const got = await P.load(...six); out.six = [got.map(v => v.n).join() === six.join(), six.every(n => P.get(n))]; await P.load("p16"); out.after = live.size;
+asked.length = 0; const same = P.load("p20", "p21"), also = P.load("p20"); P.soon("p22", "p23"); P.load("p24"); out.part = P.progress("p20", "p21", "p16"); await Promise.all([same, also]); await until(() => P.progress("p24", "p23", "p22") === 1); out.order = asked.map(a => a[0].slice(6)); out.done = P.progress("p24", "p23");
+files.shaky = { fails: 2 }; out.shaky = [(await P.load("shaky"))[0].n, asked.filter(a => /shaky/.test(a[0])).length]; files.dead = "line"; out.dead = [await fails(P.load("dead")), asked.filter(a => /dead/.test(a[0])).length, P.at.has("dead")];
+out.gone = [await fails(P.load("nowhere")), asked.filter(a => /nowhere/.test(a[0])).length]; files.dead = {}; out.back = (await P.load("dead"))[0].n;
+const Q = make({ stall: 300, most: 5000 }); files.big = { size: 6000 }; out.big = await fails(Q.load("big")); files.never = "never"; const t = Date.now(); out.never = await fails(Q.load("never")); out.tries = asked.filter(a => /never/.test(a[0])).length;
+const early = fails(P.load("p30")); P.drop("p30"); out.let = await early; await sleep(20); out.ghost = live.has("p30"); const B = new L3.Packs({ open() { throw new Error("damaged"); } }); out.damaged = [await fails(B.load("p1")), B.at.size, B.busy];
+// what a game does wrong, or at an odd moment, stops nothing: a close() that throws, an open() that answers later, a pack let go of in its own open()
+process.on("uncaughtException", e => (out.said = (out.said || []).concat(e.message))); let shut = 0;
+const T = new L3.Packs({ keep: 1, close() { shut++; throw new Error("twice given back"); } }); for (const n of ["p1", "p2", "p3", "p4"]) await T.load(n); T.clear(); await until(() => (out.said || []).length >= 4); out.throws = [shut, T.at.size];
+let gate = null; const at = n => until(() => gate && gate.n === n), Z = new L3.Packs({ keep: 1, open: (b, n) => new Promise((yes, no) => { gate = { n, yes, no }; }), close: v => { out.late = (out.late || []).concat(v); } });
+const z1 = Z.load("p1"); await at("p1"); out.early2 = Z.get("p1"); gate.yes("p1!"); await z1; out.then = Z.get("p1"); const z2 = fails(Z.load("p2")); await at("p2"); gate.no(new Error("no picture in it")); out.decode = await z2;
+gate = null; const z4 = Z.load("p2"); await at("p2"); gate.yes("p2!"); out.decode2 = (await z4)[0]; const z3 = fails(Z.load("p3")); await at("p3"); Z.drop("p3"); out.mid = await z3; gate.yes("p3!"); await until(() => out.late.length > 1); out.closed = out.late;
+const K = make({ keep: 2 }); const k1 = K.load("p1"); K.release("p1"); await k1; for (const n of ["p2", "p3", "p4"]) await K.load(n); out.early3 = K.at.has("p1"); K.hold("p4"); for (const n of ["p5", "p6", "p7"]) await K.load(n); out.still = !!K.get("p4"); K.clear();
+const I = make({ open(b, n) { live.add("I" + n); I.clear(); return n; }, close: (v, n) => { live.delete("I" + n); } }); await fails(I.load("p1")); await sleep(5); out.inside = [...live].filter(n => n[0] === "I");
+asked.length = 0; const N = make(); for (let i = 0; i < 30; i++) { N.soon("absent"); await sleep(4); } out.nags = asked.length; await fails(N.load("absent")); out.asks = asked.length;
+const AC = globalThis.AbortController; delete globalThis.AbortController; const O = make({ stall: 300 }); files.never2 = "never"; out.old = await Promise.all([fails(O.load("never")), fails(O.load("never2")), fails(O.load("p1"))]); globalThis.AbortController = AC; O.clear();
+P.clear(); out.empty = [live.size, P.at.size, P.queue.length]; await until(() => !P.busy && !Q.busy); out.idle = [P.busy, Q.busy];
+""", waits=True)
+        self.assertNotIn("wrong", out)
+        self.assertEqual((out["most"], out["kept"], out["left"]), (4, 4, ["p196", "p197", "p198", "p199"]))
+        self.assertEqual(out["used"], ["p196", "p197", "p5", "p6"])           # (198 and 199 were used longest ago)
+        self.assertEqual((out["held"], out["freed"], out["six"], out["after"]), (True, False, [True, True], 4))
+        self.assertEqual(out["order"], ["p20", "p21", "p24", "p22", "p23"])   # (asked for once; what's waited for goes first)
+        self.assertTrue(0 < out["part"] < 1, out["part"]); self.assertEqual(out["done"], 1)
+        self.assertEqual((out["shaky"], out["dead"], out["back"]), (["shaky", 3], ["no line", 3, False], "dead"))
+        self.assertEqual(out["gone"], ["Packs: nowhere answered 404", 1])     # (not there: asked once)
+        self.assertEqual((out["big"], out["never"], out["tries"]), ("Packs: big is too big", "Packs: never stopped coming", 3))
+        self.assertEqual((out["let"], out["ghost"], out["damaged"]), ("Packs: p30 was let go", False, ["damaged", 0, 0]))
+        self.assertEqual((out["throws"], out["said"]), ([4, 0], ["twice given back"] * 4))
+        self.assertEqual((out["early2"], out["then"], out["decode"], out["decode2"]), (None, "p1!", "no picture in it", "p2!"))
+        self.assertEqual((out["mid"], out["closed"]), ("Packs: p3 was let go", ["p1!", "p3!"]))
+        self.assertEqual((out["early3"], out["still"], out["inside"]), (False, True, []))
+        self.assertEqual((out["nags"], out["asks"]), (1, 2))                  # (asked for every frame, a file that isn't there is fetched once)
+        self.assertEqual(out["old"], ["Packs: never stopped coming", "Packs: never2 stopped coming", "came"])
+        self.assertEqual((out["empty"], out["idle"]), ([0, 0, 0], [0, 0]))
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_paper_in_the_air_and_lines_that_stack(self):

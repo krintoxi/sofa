@@ -9,6 +9,35 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.149
+
+**Games too big for one page.** The third piece of work on the engine our 3D games share. The games you have look and play as they did.
+
+- **A game can keep its data in files of its own** and fetch them while it plays: the creatures of one region, say. It shows how far it
+  is, keeps the last few and lets go of the rest, so a long game doesn't fill a small box's memory.
+- **Only its own files.** The engine asks for them from the game's own folder, on the address the page came from, and from nowhere else.
+  The games still need nothing from the internet.
+
+This version comes together with 1.1.146, 1.1.147 and 1.1.148, below: Kharrow's third and great abilities for the blade, the bow and
+the staff, accents and a text box for the games' lettering, and coloured pictures in it.
+
+## 1.1.148
+
+**Pictures in a game's own writing.** The second piece of work on the engine our 3D games share. The games you have look and play as
+they did.
+
+- **Icons, portraits and cards in full colour** beside the letters, over the game's picture, drawn together with them in one go: it
+  costs a small box next to nothing.
+
+## 1.1.147
+
+**The games' own lettering can write Spanish.** Work on the engine our 3D games share, for the games to come. The games you have look
+and play as they did.
+
+- **Accents**, in the pixel letters and the smooth ones: á é í ó ú ü ñ ¿ ¡, ç à â ê, and the other letters of western Europe.
+- **A text box** for what somebody says: a few lines at a time, letter by letter, with a wait at a full stop. A press shows the rest, the
+  next goes on.
+
 ## 1.1.146
 
 **Kharrow: every weapon has its great blows.** The blade, the bow and the staff get their third ability, from level 3, and their great

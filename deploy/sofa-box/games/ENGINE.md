@@ -826,6 +826,21 @@ is a smudge however it's drawn. The sheet is made again when the page's font has
 `panel(x, y, w, h, r, col, a)` round corners, `ring`, `dial(x, y, r0, r1, from, to, col, a)` part of a ring (0 is straight up,
 clockwise: a cooldown, a level), `fade(x, y, w, h, col, a, way)` and `halo(x, y, r, col, a)`. Kharrow's HUD uses them all.
 
+**Accents.** Both letterings have the letters of the other languages written in ours: á é í ó ú ü ñ ¿ ¡, ç à â ê and the rest of
+Latin-1, with œ and … (curly quotes and long dashes are written as the plain ones). In pixels a mark stands two rows above
+the line and its letter gives up its top row for the gap, so leave a line about 10 k. The smooth ones have a second half
+of the sheet (512×512), made when the first of them is written: a game in English keeps the small one ("…" is on it too, where the face leaves room). That takes a moment
+(3 ms on a fast Mac), so a game that knows its language says `lettering: { …, marks: true }` and has it from the start; twice as
+fine, the taller sheet is some 2.7 MB more of the graphics chip's memory. Low2D's letters don't have them yet.
+
+**A text box (`Speech`).** `new L3.Speech({ rows: 3, cps: 45, rest: 0.2, on })` says something a few lines at a time, letter by letter:
+`say(text)`, `step(dt)` (true when there's something new to draw), `draw(ui, x, y, w, k, col, a, shade)`, and `press()`, which shows the
+rest of this boxful (`"all"`), goes on to the next (`"next"`) or closes it (`"done"`). It waits at a full stop, and half as long at a
+comma; `on(letter)` is for its sound; `cps: 0` shows each boxful at once, and `arrow: false` leaves out the arrow that asks
+for a press (lines that go on by themselves). Lines break again when the picture's size
+changes, and it goes on from the letter it was at. The panel behind it is the game's own; `height(k)` is how high the lines are.
+`ui.wrap(s, k, room)` gives the lines of any text.
+
 **What's written on the picture (`UI`, as `E.ui`).** A list of quads in the picture's own pixels, drawn after the
 game's `draw()` with one call (through the 2D context where there's no WebGL): `begin(w, h)`, then `rect`, `frame`,
 `line`, `disc`, `arrow`, `quad` and `text(s, x, y, k, colour, alpha, align, shade)` (the 5×7 pixel font Low2D
@@ -834,6 +849,26 @@ line's width, and `fit(s, k, room)` the biggest whole `k`, `k` at most, at which
 crisp on a wide picture and still on the screen of a 4:3 tablet or a 720-line TV (Halogen's ran off both sides). `hold()` keeps
 what's in the list so far (a map's lines, a panel) and `rewind()` goes back to there, so only what changes is built
 again; build it when it changes (ten times a second is plenty), not every frame.
+
+**Pictures on it (`ui.pictures()`, `pic`).** Icons, portraits, a card's face: coloured pictures on one sheet beside the letters',
+drawn in the list's own order and in the same one call. `const P = E.ui.pictures()` (`{ size: 512, pixel: true }`: the sheet's side, a
+power of two; hard edges for pixel art), `P.add("fern", canvasOrImage, 64, 64)` puts one there (keep it near the size it's
+shown at), and `ui.pic("fern", x, y, w, h, a, flip)` draws it. `P.drop(name)` gives its place back; `add` says false when there's
+no room, or the image isn't loaded. Adding is work (that piece is sent to the graphics chip and the sheet's smaller sizes made again), so add behind a fade
+(with something in the list, or nothing is sent) or one a frame, and keep what a list shows on the sheet while it shows. A sheet of 512 (the safe size for a phone) is 1 MB here and 1.3 MB on the chip;
+without one, a list draws exactly as before. A list that has pictures reads two sheets for each of its pixels.
+
+**A game's own files (`Packs`).** For a game too big to be one page: a region's creatures, a chapter's words, fetched while it plays and
+let go of again. `const P = new L3.Packs({ keep: 6, files: { "marsh.bin": { v: "3f9a", bytes: 812344 } }, open(bytes, name), close(value,
+name) })`: the files are in `packs/` beside the game's page. `await P.load("marsh.bin", "reeds.bin")` has them open (behind a loading
+screen, with `P.progress(…)`), `P.soon("hill.bin")` fetches one while there's time, `P.get(name)` is what `open` made of it (it may answer with a promise: a picture decoded), or null.
+Past `keep`, the one used longest ago is closed; `hold(name)` keeps one that's on the screen and `release(name)` lets it go. `close`
+gives back what `open` made: buffers on the graphics chip, pictures on a sheet. They open one at a time, a file that
+stops coming is tried twice more, and one over 16 MB (`most`) is refused; for the box keep them to 1 MB or less, and name them `.bin` or `.json`.
+This is the one place the engine asks for a file, and only for one in the game's own folder on the address the page came
+from: it can't name another address, and an answer that sends it elsewhere is refused. A game's page still never asks for one
+itself (`tests/test_box_games.py` checks both). Put `v` (the start of the file's sha256) on every file of a game that goes to
+the site: a web cache keeps what it had at an address.
 
 **A moment worth marking (`Confetti`, `Banners`).** Both write into `E.ui`, so they are part of the picture's one
 call for what's written on it, and a frame of either makes no garbage.

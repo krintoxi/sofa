@@ -721,6 +721,19 @@ const UI_FS = `
 precision mediump float;
 uniform sampler2D uTex; varying vec2 vUV; varying vec4 vCol;
 void main() { float a = texture2D(uTex, vUV).a * vCol.a; gl_FragColor = vec4(vCol.rgb * a, a); }`;
+// and with coloured pictures among it: a corner whose v is below nought is cut from the pictures' sheet instead (its
+// colours are kept multiplied by how solid they are). Only for a list that has one: letters alone cost what they did
+const UIPICS_FS = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D uTex, uPics; varying vec2 vUV; varying vec4 vCol;
+void main() {
+  float a = texture2D(uTex, vUV).a * vCol.a; vec4 p = texture2D(uPics, vec2(vUV.x, -vUV.y)) * vCol.a;
+  gl_FragColor = vUV.y < -0.001 ? p : vec4(vCol.rgb * a, a);
+}`;
 
 function GL(canvas, opts) {
   opts = opts || {};
@@ -741,7 +754,7 @@ function GL(canvas, opts) {
     still: () => mk(STILL_VS, STILL_FS, ""), stillWind: () => mk(STILL_VS, STILL_FS, "#define WIND\n"),
     stillShade: () => mk(STILL_VS, STILL_FS, "#define SHADE\n"), stillWindShade: () => mk(STILL_VS, STILL_FS, "#define WIND\n#define SHADE\n"), cast: () => mk(CAST_VS, CAST_FS, ""), move: () => mk(MOVE_VS, STILL_FS, ""), dome: () => mk(DOME_VS, DOME_FS, ""),
     water: () => mk(WATER_VS, WATER_FS, ""), waterRich: () => mk(WATER_VS, WATER_FS, "#define RICH\n"),
-    fx: () => mk(FX_VS, FX_FS, ""), fxDots: () => mk(FX_VS, FX_FS, "#define DOTS\n"), ui: () => mk(UI_VS, UI_FS, ""),
+    fx: () => mk(FX_VS, FX_FS, ""), fxDots: () => mk(FX_VS, FX_FS, "#define DOTS\n"), ui: () => mk(UI_VS, UI_FS, ""), uiPics: () => mk(UI_VS, UIPICS_FS, ""),
     bright: () => mk(BLOOM_VS, BRIGHT_FS, ""), blur: () => mk(BLOOM_VS, BLUR_FS, ""), glowAdd: () => mk(BLOOM_VS, GLOWADD_FS, ""), grade: () => mk(BLOOM_VS, GRADE_FS, "") };
   this.flip = 0; this.skyVP = new Float32Array(16); this.tint = new Float32Array([1, 1, 1]);
   this.vp = new Float32Array(16); this.view = new Float32Array(16); this.proj = new Float32Array(16); this.m = new Float32Array(16);
@@ -3175,18 +3188,40 @@ const GLYPHS = {
   "\x1b": [0, 14, 14, 14, 14, 14, 0], "\x1c": [0, 14, 10, 10, 10, 14, 0]                                                                       // pips, full and empty
 };
 const SPECIAL = { 0x2715: 16, 0x25cb: 17, 0x25a1: 18, 0x25b3: 19, 0x25c0: 20, 0x25b6: 21, 0x2665: 22, 0x2605: 23, 0xb7: 24, 0x2191: 25, 0x2193: 26, 0xd7: 16 };
+// The letters of the other languages written in ours (all of Latin-1, and Œ and …), apart from GLYPHS, which Low2D and
+// the games' icons read. A mark (á, ñ, ü) stands two rows above the line and its letter gives up its top row for the gap
+// between them, so a line's height and every plain letter stay as they are. As with the plain ones, small letters are
+// written as capitals.
+const UNDER = { A: [14, 17, 17, 31, 17, 17], E: [31, 16, 30, 16, 16, 31], I: [14, 4, 4, 4, 4, 14], O: [14, 17, 17, 17, 17, 14], U: [17, 17, 17, 17, 17, 14], N: [17, 25, 21, 19, 17, 17], Y: [17, 10, 4, 4, 4, 4] };
+const OVER = { "\u0300": [8, 4], "\u0301": [2, 4], "\u0302": [4, 10], "\u0303": [13, 22], "\u0308": [0, 10], "\u030a": [4, 10] };   // ` ´ ^ ~ ¨ °
+const MARKED = {                                     // code: [rows above the line, its rows]
+  0xa1: [0, 4, 0, 4, 4, 4, 4, 4], 0xbf: [0, 4, 0, 4, 8, 16, 17, 14], 0xc7: [0, 14, 17, 16, 16, 16, 17, 14, 4, 8],                              // ¡ ¿ Ç
+  0xc6: [0, 15, 20, 20, 31, 20, 20, 23], 0xd8: [0, 13, 18, 21, 21, 21, 9, 22], 0xdf: [0, 14, 17, 18, 22, 17, 17, 22], 0xd0: [0, 14, 9, 9, 29, 9, 9, 14], 0xde: [0, 16, 30, 17, 17, 30, 16, 16],   // Æ Ø ß Ð Þ
+  0xab: [0, 0, 5, 10, 20, 10, 5, 0], 0xbb: [0, 0, 20, 10, 5, 10, 20, 0], 0xaa: [0, 6, 10, 6, 0, 14, 0, 0], 0xba: [0, 4, 10, 4, 0, 14, 0, 0], 0xb0: [0, 4, 10, 4, 0, 0, 0, 0],               // « » ª º °
+  0x85: [0, 0, 0, 0, 0, 0, 0, 21], 0x8c: [0, 15, 20, 20, 23, 20, 20, 15]                                                                     // … Œ (the codes they're kept under)
+};
+for (let c = 0xc0; c < 0xde; c++) { const d = String.fromCharCode(c).normalize("NFD"); if (OVER[d[1]] && UNDER[d[0]]) MARKED[c] = [2].concat(OVER[d[1]], 0, UNDER[d[0]]); }
+MARKED[0xc5] = [2, 4, 10, 4].concat(UNDER.A);              // (Å: its ring closes on the letter; with the gap it would be Â)
+MARKED[0xff] = [2].concat(OVER["\u0308"], 0, UNDER.Y);   // (ÿ: the only one whose capital isn't among them)
+const MORE = { 0x2026: 0x85, 0x152: 0x8c, 0x153: 0x8c, 0x178: 0xff, 0x2018: 39, 0x2019: 39, 0x201c: 34, 0x201d: 34, 0x201e: 34, 0x2013: 45, 0x2014: 45 };   // (kept under another code, or written as the plain sign)
 function Letters() {
   this.GI = new Int16Array(256).fill(-1); this.rows = [];
   for (const k in GLYPHS) { this.GI[k.charCodeAt(0)] = this.rows.length; this.rows.push(GLYPHS[k]); }
+  this.plain = this.rows.length; const up = [];
+  for (const c in MARKED) { this.GI[c] = this.rows.length; up[this.rows.length] = MARKED[c][0]; this.rows.push(MARKED[c].slice(1)); }
+  for (let c = 0xe0; c < 0xff; c++) if (c !== 0xf7) this.GI[c] = this.GI[c - 32];
   const n = this.rows.length; this.GX = new Uint8Array(n); this.GW = new Uint8Array(n);
+  this.GU = new Uint8Array(n); this.GV = new Uint8Array(n); this.GT = new Uint8Array(n); this.GH = new Uint8Array(n);   // where each is on the sheet, its rows above the line, its rows in all
   for (let i = 0; i < n; i++) {
+    const j = i - this.plain; this.GT[i] = up[i] || 0; this.GH[i] = this.rows[i].length;
+    this.GU[i] = (j < 0 ? i : j) % UI_COLS * 6; this.GV[i] = j < 0 ? ((i / UI_COLS) | 0) * 8 : 17 + ((j / UI_COLS) | 0) * 11;
     let lo = 5, hi = -1;
-    for (let y = 0; y < 7; y++) for (let b = 0; b < 5; b++) if ((this.rows[i][y] >> (4 - b)) & 1) { lo = Math.min(lo, b); hi = Math.max(hi, b); }
+    for (let y = 0; y < this.rows[i].length; y++) for (let b = 0; b < 5; b++) if ((this.rows[i][y] >> (4 - b)) & 1) { lo = Math.min(lo, b); hi = Math.max(hi, b); }
     if (hi < 0) { this.GX[i] = 0; this.GW[i] = 3; } else { this.GX[i] = lo; this.GW[i] = hi - lo + 1; }
   }
 }
 Letters.prototype = {
-  code(s, i) { let c = s.charCodeAt(i); if (c > 255) c = SPECIAL[c] || 63; if (c >= 97 && c <= 122) c -= 32; return c; },
+  code(s, i) { let c = s.charCodeAt(i); if (c > 255) c = SPECIAL[c] || MORE[c] || 63; if (c >= 97 && c <= 122) c -= 32; return c; },
   width(s, k) {
     k = k || 1; let w = 0;
     for (let i = 0; i < s.length; i++) { const c = this.code(s, i), g = c === 32 ? -1 : this.GI[c]; w += (g < 0 ? 4 : this.GW[g] + 1) * k; }
@@ -3199,6 +3234,8 @@ let LETTERS = null;
 // it does for the pixels (capitals 7 k high, now any k, not only whole ones), so a game's sums stay the same.
 // (Under 480 lines a small letter is a smudge however it's drawn: there the pixels write, as they do without it.) Small
 // letters are small, and figures are all as wide as each other, so a number that counts doesn't shiver.
+// The other languages' letters (á ñ ¿ ç, all of Latin-1) have a second sheet's worth of room under the first: it's only
+// made when one of them is first written (or at the start, with `marks`), so a game in English keeps the small sheet.
 const SOFT_W = 512, SOFT_H = 256, SOFT_EM = 30;
 const SOFT_SIGN = { 16: "x", 17: "o", 18: "q", 19: "t", 20: "l", 21: "r", 22: "h", 23: "s", 24: ".", 25: "u", 26: "d", 27: "p", 28: "o" };   // (the pixel font's own signs, drawn as shapes)
 function SoftLetters(o) {
@@ -3219,16 +3256,26 @@ SoftLetters.prototype = {
       const sign = c < 32, adv = sign ? cap * (c === 24 ? 0.45 : 1.12) : c > 47 && c < 58 ? digit : g.measureText(String.fromCharCode(c)).width, w = Math.ceil(adv) + 4;
       if (x + w > SOFT_W) { y += this.line; if (y < 130 && y + this.line > 129) y = 130; x = y < 130 ? 258 : 2; }
       if (y + this.line > SOFT_H) return false;
-      this.at[c] = this.list.length; this.list.push({ c, u: x, v: y, w, adv: adv / this.unit, pad: !sign && c > 47 && c < 58 ? (digit - g.measureText(String.fromCharCode(c)).width) / 2 : 0 }); x += w + 1;
+      this.at[c] = this.list.length; this.list.push({ c, u: x, v: y, w, adv: adv / this.unit, pad: !sign && c > 47 && c < 58 ? (digit - g.measureText(String.fromCharCode(c)).width) / 2 : 0, up: 0, s: sign ? "" : String.fromCharCode(c) }); x += w + 1;
+    }
+    { const adv = g.measureText("\u2026").width, w = Math.ceil(adv) + 4; if (x + w > SOFT_W) { x = 2; y += this.line; }   // (… is written in English too: up here, if there's room)
+      if (y + this.line <= SOFT_H) { this.at[0x85] = this.list.length; this.list.push({ c: 0x85, u: x, v: y, w, adv: adv / this.unit, pad: 0, up: 0, s: "\u2026" }); } }
+    this.up = Math.ceil(em * 0.2); x = 2; y = SOFT_H + 2;   // (a capital's mark stands higher than any plain letter)
+    const more = Object.keys(MARKED).map(Number).filter(c => this.at[c] < 0); for (let c = 0xe0; c < 0xff; c++) if (this.at[c] < 0 && c !== 0xf7) more.push(c); more.push(0x9c, 0x9f);
+    for (const c of more) {
+      const s = c === 0x85 ? "\u2026" : c === 0x8c ? "\u0152" : c === 0x9c ? "\u0153" : c === 0x9f ? "\u0178" : String.fromCharCode(c), adv = g.measureText(s).width, w = Math.ceil(adv) + 4;
+      if (x + w > SOFT_W) { x = 2; y += this.line + this.up; } if (y + this.line + this.up > SOFT_H * 2) break;
+      this.at[c] = this.list.length; this.list.push({ c, u: x, v: y, w, adv: adv / this.unit, pad: 0, up: this.up, s }); x += w + 1;
     }
     return true;
   },
-  code(s, i) { const c = s.charCodeAt(i); return SPECIAL[c] || c < 256 && c || (c === 0x2019 ? 39 : c === 0x2013 || c === 0x2014 ? 45 : 63); },
+  code(s, i) { const c = s.charCodeAt(i); return SPECIAL[c] || c < 256 && c || (c === 0x153 ? 0x9c : c === 0x178 ? 0x9f : MORE[c] || 63); },
   width(s, k) { let w = 0; for (let i = 0; i < s.length; i++) { const n = this.at[this.code(s, i)]; w += n < 0 ? this.space : this.list[n].adv; } return w * (k || 1); },
-  ink(g) {
+  ink(g, tall) {                                     // (tall: the marked ones too)
     g.font = this.font; g.textBaseline = "alphabetic"; g.fillStyle = g.strokeStyle = "#fff"; g.lineCap = g.lineJoin = "round";
     for (const q of this.list) {
-      if (q.c > 31) { g.fillText(String.fromCharCode(q.c), q.u + 2 + q.pad, q.v + this.base); continue; }
+      if (q.up && !tall) continue;
+      if (q.c > 31) { g.fillText(q.s, q.u + 2 + q.pad, q.v + q.up + this.base); continue; }
       const h = this.cap, r = h * 0.42, x = q.u + q.w / 2, y = q.v + this.base - h / 2, sg = SOFT_SIGN[q.c]; g.lineWidth = h * 0.15; g.beginPath();
       if (sg === "x") { g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x + r, y - r); g.lineTo(x - r, y + r); g.stroke(); }
       else if (sg === "o") { g.arc(x, y, r, 0, TAU); g.stroke(); } else if (sg === "p") { g.arc(x, y, r, 0, TAU); g.fill(); } else if (sg === ".") { g.arc(x, y, h * 0.1, 0, TAU); g.fill(); }
@@ -3241,21 +3288,69 @@ SoftLetters.prototype = {
     }
   }
 };
+// Pictures: coloured ones for what's written on the screen (an icon, a portrait, a card's face), kept together on one
+// sheet beside the letters', so a HUD full of them is still one draw call. new Pictures({size: the sheet's side, a power
+// of two (512), pixel: true: hard-edged when it's drawn larger (pixel art)}); a game's own is ui.pictures(o).
+//   add(name, picture, w, h): a canvas or a loaded image onto the sheet, w × h there (left out: its own size; keep it
+//     near the size it's shown at). The same name again at the same size takes the old one's place; at another it may move,
+//     so build the list again. false: it isn't loaded, or it's broken (an older one of its name stays), or there's no
+//     room (an older one is gone: drop some and add it again)
+//   drop(name), clear(), has(name), size(name): [w, h] or null
+// Each add is a piece of work (a copy, and that piece sent to the graphics chip): behind a fade, or one a frame. What a
+// list shows must stay on the sheet as long as the list does.
+const PIC_EDGE = 4;                                  // (each one's edge goes on this far round it, so nothing beside it shows through when it's drawn small)
+function Pictures(o) {
+  o = o || {}; this.side = o.size || 512; this.pixel = !!o.pixel; this.c = document.createElement("canvas"); this.c.width = this.c.height = this.side;
+  this.g = this.c.getContext("2d", { willReadFrequently: true }); this.at = new Map(); this.free = []; this.shelves = []; this.y = this.side >> 6; this.ver = 0; this.news = [];
+}
+Pictures.prototype = {
+  has(name) { return this.at.has(name); },
+  size(name) { const p = this.at.get(name); return p ? [p.w, p.h] : null; },
+  place(W, H) {                                      // room for W × H: a place given back, on a shelf with others about as high, or a new shelf
+    let best = -1; for (let i = 0; i < this.free.length; i++) { const f = this.free[i]; if (f.W >= W && f.H >= H && (best < 0 || f.W * f.H < this.free[best].W * this.free[best].H)) best = i; }
+    const had = best >= 0 ? this.free[best] : null, take = () => this.free.splice(best, 1)[0]; if (had && had.W * had.H <= W * H * 2) return take();
+    let on = null; for (const f of this.shelves) if (f.H >= H && f.H <= H * 1.3 && f.x + W <= this.side && (!on || f.H < on.H)) on = f;
+    if (!on && W <= this.side) { const i = this.shelves.findIndex(f => !f.x && f.H >= H); if (i >= 0) { const f = this.shelves[i]; on = { x: 0, y: f.y, H }; f.y += H; f.H -= H; this.shelves.splice(i, f.H ? 0 : 1, on); } }   // (cut from an empty one)
+    if (!on) { if (W > this.side || this.y + H > this.side) return had && take(); on = { x: 0, y: this.y, H }; this.y += H; this.shelves.push(on); }
+    const r = { X: on.x, Y: on.y, W, H: on.H }; on.x += W; return r;
+  },
+  add(name, pic, w, h) {
+    const E = PIC_EDGE, g = this.g, w0 = "naturalWidth" in pic ? pic.naturalWidth : pic.width, h0 = "naturalHeight" in pic ? pic.naturalHeight : pic.height;
+    if (!(w0 > 0 && h0 > 0)) return false; w = Math.max(1, Math.round(w || w0)); h = Math.max(1, Math.round(h || h0));
+    const W = w + E * 2, T = h + E * 2, old = this.at.get(name);
+    let r = old && old.r.W >= W && old.r.H >= T && ((old.w === w && old.h === h) || old.r.W * old.r.H <= W * T * 2) ? old.r : null;
+    if (!r) { this.drop(name); r = this.place(W, T); } if (!r) return false;
+    const x = r.X + E, y = r.Y + E, c = this.c; g.clearRect(r.X, r.Y, r.W, r.H); g.imageSmoothingEnabled = !this.pixel; g.imageSmoothingQuality = "high"; g.drawImage(pic, x, y, w, h);
+    g.imageSmoothingEnabled = false; g.drawImage(c, x, y, w, 1, x, r.Y, w, E); g.drawImage(c, x, y + h - 1, w, 1, x, y + h, w, E);
+    const H = h + E * 2; g.drawImage(c, x, r.Y, 1, H, r.X, r.Y, E, H); g.drawImage(c, x + w - 1, r.Y, 1, H, x + w, r.Y, E, H);
+    this.at.set(name, { x, y, w, h, r }); this.ver++; this.news.push(r); if (this.news.length > 64) this.news.splice(0, 32); return true;
+  },
+  drop(name) {                                       // (a shelf nobody is on any more joins the empty one before it, so sizes can change over a long game)
+    const p = this.at.get(name); if (!p) return false; this.at.delete(name); if (!this.at.size) { this.clear(); return true; }
+    this.free.push(p.r); const live = new Set(); for (const q of this.at.values()) live.add(q.r.Y); if (live.has(p.r.Y)) return true;
+    this.free = this.free.filter(f => live.has(f.Y)); const S = [];
+    for (const f of this.shelves) { const l = S[S.length - 1]; if (!live.has(f.y)) { f.x = 0; if (l && !l.x) { l.H += f.H; continue; } } S.push(f); }
+    if (!S[S.length - 1].x) this.y = S.pop().y; this.shelves = S; return true;
+  },
+  clear() { this.at.clear(); this.free.length = this.shelves.length = 0; this.y = this.side >> 6; }   // (a strip left clear at the top: a smoothed edge of the letters' first row reads a little above it)
+};
 const UI_COLS = 42, UI_W = 256, UI_H = 128;        // the picture the letters and shapes are cut from: 6 × 8 cells, then shapes
-// o: {face, weight}: smooth letters from that font (see SoftLetters); without it, the pixels
+// o: {face, weight, marks}: smooth letters from that font (see SoftLetters; marks: with the accents from the start);
+// without it, the pixels
 function UI(o) {
   if (!LETTERS) LETTERS = new Letters();
-  this.look = o && o.face ? o : null; this.soft = null; this.sw = this.look ? SOFT_W : UI_W; this.sh = this.look ? SOFT_H : UI_H;
+  this.look = o && o.face ? o : null; this.soft = null; this.sw = this.look ? SOFT_W : UI_W; this.tall = !!(this.look && o.marks); this.sh = this.look ? this.tall ? SOFT_H * 2 : SOFT_H : UI_H;
   this.L = LETTERS; this.cap = 512; this.q = new Float32Array(this.cap * 16); this.n = 0; this.w = 320; this.h = 180;
   this.mesh = null; this.handle = null; this.tex = null; this.dirty = false; this.g3 = null; this.tints = new Map(); this.atlas = null;
+  this.pics = null; this.shown = 0; this.ptex = null; this.pg3 = null; this.pver = -1;   // (the pictures' sheet; whether the list has any; the sheet on the graphics chip, and which of its changes it has)
 }
 UI.prototype = {
   sheet() {                                          // the letters and a few shapes, white: made once
     if (this.atlas) return this.atlas;
     const fine = this.look && this.gl ? 2 : 1, c = document.createElement("canvas"); c.width = this.sw * fine; c.height = this.sh * fine;   // (smooth: twice as fine for a graphics chip)
     const g = c.getContext("2d"), L = this.L; g.scale(fine, fine); g.fillStyle = "#fff";
-    if (this.look) this.letters().ink(g);
-    for (let i = 0; i < L.rows.length; i++) for (let y = 0; y < 7; y++) for (let b = 0; b < 5; b++) if ((L.rows[i][y] >> (4 - b)) & 1) g.fillRect((i % UI_COLS) * 6 + b, ((i / UI_COLS) | 0) * 8 + y, 1, 1);
+    if (this.look) this.letters().ink(g, this.tall);
+    for (let i = 0; i < L.rows.length; i++) for (let y = 0; y < L.GH[i]; y++) for (let b = 0; b < 5; b++) if ((L.rows[i][y] >> (4 - b)) & 1) g.fillRect(L.GU[i] + b, L.GV[i] + y, 1, 1);
     g.fillRect(0, 40, 8, 8);                           // a block (bars, lines)
     g.beginPath(); g.arc(20, 48, 7.5, 0, TAU); g.fill();   // a disc, 16 across at 12 40
     g.beginPath(); g.moveTo(32, 55); g.lineTo(40, 41); g.lineTo(48, 55); g.lineTo(40, 51); g.closePath(); g.fill();   // an arrowhead, 16 across at 32 40
@@ -3266,12 +3361,13 @@ UI.prototype = {
     return (this.atlas = c);
   },
   letters() { return this.soft || (this.soft = new SoftLetters(this.look)); },
-  // the sheet made again (the page's font has come)
+  // the sheet made again (the page's font has come), and made taller (the first letter with a mark on it)
+  grow() { const L = this.soft; this.tall = true; this.sh = SOFT_H * 2; this.again(); this.soft = L; },
   again() { this.soft = this.atlas = null; this.tints.clear(); if (this.g3 && this.g3.gl && this.tex) { this.g3.gl.deleteTexture(this.tex); this.g3.gl.deleteBuffer(this.buf); } this.g3 = null; this.dirty = true; },
-  begin(w, h) { this.fine = !!this.look && h >= 480; this.n = 0; this.base = 0; this.w = w; this.h = h; return this; },
+  begin(w, h) { this.fine = !!this.look && h >= 480; this.n = 0; this.base = 0; this.shown = 0; this.w = w; this.h = h; return this; },
   // what's in the list so far stays (a map's lines, a panel): rewind() goes back to here, to build the rest again
-  hold() { this.base = this.n; return this; },
-  rewind() { this.n = this.base || 0; return this; },
+  hold() { this.base = this.n; this.kept = this.shown; return this; },
+  rewind() { this.n = this.base || 0; this.shown = this.base ? this.kept : 0; return this; },
   room() { if (this.n < this.cap) return; this.cap *= 2; const q = new Float32Array(this.cap * 16); q.set(this.q); this.q = q; },
   // any four corners (clockwise from the top left), cut from the sheet at u v (in its pixels), a colour and how solid
   quad(x0, y0, x1, y1, x2, y2, x3, y3, u0, v0, u1, v1, col, a) {
@@ -3311,13 +3407,55 @@ UI.prototype = {
     for (let i = 1; i <= n; i++) { const s1 = Math.sin(from + st * i), c1 = -Math.cos(from + st * i); this.quad(x + s0 * r1, y + c0 * r1, x + s1 * r1, y + c1 * r1, x + s1 * r0, y + c1 * r0, x + s0 * r0, y + c0 * r0, 2, 42, 6, 46, col, a); s0 = s1; c0 = c1; }
   },
   arrow(x, y, r, turn, col, a) {                     // an arrowhead pointing up, turned clockwise by turn
-    const c = Math.cos(turn), s = Math.sin(turn), P = (px, py, k) => k ? x + (px * c - py * s) * r : y + (px * s + py * c) * r;
-    this.quad(P(-1, -1, 1), P(-1, -1, 0), P(1, -1, 1), P(1, -1, 0), P(1, 1, 1), P(1, 1, 0), P(-1, 1, 1), P(-1, 1, 0), 32, 40, 48, 56, col, a);
+    const c = Math.cos(turn), s = Math.sin(turn);
+    this.quad(x + (s - c) * r, y - (s + c) * r, x + (c + s) * r, y + (s - c) * r, x + (c - s) * r, y + (s + c) * r, x - (c + s) * r, y + (c - s) * r, 32, 40, 48, 56, col, a);
+  },
+  // coloured pictures: pictures(o) is this list's sheet of them (made the first time; see Pictures), and pic() draws one
+  // of them at x y, w × h (left out: as big as it is there), a: how solid, flip: the other way round. false: it isn't there
+  pictures(o) { return this.pics || (this.pics = new Pictures(o)); },
+  pic(name, x, y, w, h, a, flip) {
+    const p = this.pics && this.pics.at.get(name); if (!p) return false; if (w == null) w = p.w; if (h == null) h = p.h;
+    const X = x + w, Y = y + h; this.quad(x, y, X, y, X, Y, x, Y, flip ? p.x + p.w : p.x, p.y, flip ? p.x : p.x + p.w, p.y + p.h, 0xffffff, a); this.q[this.n * 16 - 2] = 1; this.shown = 1; return true;
+  },
+  // the pictures' sheet on the graphics chip: made whole the first time, then only what's new
+  send(g3) {
+    const gl = g3.gl, P = this.pics; gl.activeTexture(gl.TEXTURE1);
+    if (this.pg3 !== g3 || !this.ptex) { this.pg3 = g3; this.ptex = gl.createTexture(); this.pver = -1; }
+    gl.bindTexture(gl.TEXTURE_2D, this.ptex);
+    if (this.pver !== P.ver) {
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); const n = P.ver - this.pver;
+      if (this.pver < 0 || n > P.news.length) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, P.c);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, P.pixel ? gl.NEAREST : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST);
+      } else for (let i = P.news.length - n; i < P.news.length; i++) { const r = P.news[i]; gl.texSubImage2D(gl.TEXTURE_2D, 0, r.X, r.Y, gl.RGBA, gl.UNSIGNED_BYTE, P.g.getImageData(r.X, r.Y, r.W, r.H)); }
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.generateMipmap(gl.TEXTURE_2D); this.pver = P.ver;
+    }
+    gl.activeTexture(gl.TEXTURE0);
   },
   width(s, k) { return this.fine ? this.letters().width(String(s), k) : this.L.width(String(s), k); },
   // the biggest whole k, k at most, at which a line is no wider than room (1 at the least): a line that's crisp on a
   // wide picture and still on the screen on a narrower one (a 4:3 tablet, a TV's 720 lines)
   fit(s, k, room) { s = String(s); if (this.fine) { const w = this.width(s, k); return w > room ? k * room / w : k; } k = Math.max(1, Math.round(k || 1)); while (k > 1 && this.L.width(s, k) > room) k--; return k; },
+  // a text broken into lines no wider than room, between words (a word wider than that is cut), and wherever it has a \n:
+  // wrap() gives the lines, breaks() where each starts and ends in the text (start, end, start, end …)
+  wrap(s, k, room) { s = String(s); const b = this.breaks(s, k, room), out = []; for (let i = 0; i < b.length; i += 2) out.push(s.slice(b[i], b[i + 1])); return out; },
+  breaks(s, k, room) {
+    const L = this.fine ? this.letters() : this.L, out = [], gap = this.fine ? 0 : 1; k = this.fine ? k || 1 : Math.max(1, Math.round(k || 1)); room = room / k + gap;
+    let from = 0, sp = -1, w = 0; const cut = e => { while (e > from && s.charCodeAt(e - 1) === 32) e--; out.push(from, e); };   // (no spaces at a line's end)
+    for (let i = 0; i <= s.length; i++) {
+      const c = i < s.length ? s.charCodeAt(i) : 10;
+      if (c === 10) { cut(i); from = i + 1; sp = -1; w = 0; continue; }
+      if (c === 32) sp = i;
+      const n = L.code(s, i), a = this.fine ? (L.at[n] < 0 ? L.space : L.list[L.at[n]].adv) : c === 32 || L.GI[n] < 0 ? 4 : L.GW[L.GI[n]] + 1;
+      if (w + a > room + 1e-6 && i > from && c !== 32) {
+        if (sp > from) { cut(sp); from = sp + 1; } else { cut(i); from = i; }
+        i = from - 1; sp = -1; w = 0; continue;           // (the new line measured from its start)
+      }
+      w += a;
+    }
+    return out;
+  },
   // a line of text, its top left at x y, each of the font's pixels k of the picture's (a whole number); align: 0 from
   // x, 0.5 centred on it, 1 ending at it; shade: a dark copy behind (a colour)
   text(s, x, y, k, col, a, align, shade) {
@@ -3330,10 +3468,10 @@ UI.prototype = {
       const c = L.code(s, i);
       if (c === 32) { x += 4 * k; continue; }
       const gi = L.GI[c]; if (gi < 0) { x += 4 * k; continue; }
-      const u = (gi % UI_COLS) * 6 + L.GX[gi], v = ((gi / UI_COLS) | 0) * 8, w = L.GW[gi];
+      const u = L.GU[gi] + L.GX[gi], v = L.GV[gi], w = L.GW[gi], h = L.GH[gi], top = y - L.GT[gi] * k, foot = top + h * k;
       this.room(); const q = this.q, o = this.n++ * 16;   // (written here, not through quad(): a call would make each number anew)
-      q[o] = x; q[o + 1] = y; q[o + 2] = x + w * k; q[o + 3] = y; q[o + 4] = x + w * k; q[o + 5] = y + 7 * k; q[o + 6] = x; q[o + 7] = y + 7 * k;
-      q[o + 8] = u; q[o + 9] = v; q[o + 10] = u + w; q[o + 11] = v + 7; q[o + 12] = col; q[o + 13] = al; q[o + 14] = 0; q[o + 15] = 0;
+      q[o] = x; q[o + 1] = top; q[o + 2] = x + w * k; q[o + 3] = top; q[o + 4] = x + w * k; q[o + 5] = foot; q[o + 6] = x; q[o + 7] = foot;
+      q[o + 8] = u; q[o + 9] = v; q[o + 10] = u + w; q[o + 11] = v + h; q[o + 12] = col; q[o + 13] = al; q[o + 14] = 0; q[o + 15] = 0;
       x += (w + 1) * k;
     }
     return x;
@@ -3344,9 +3482,9 @@ UI.prototype = {
     if (shade != null) this.write(s, x + Math.max(1, Math.round(k * 0.45)), y + Math.max(1, Math.round(k * 0.55)), k, shade, a * 0.8);
     for (let i = 0; i < s.length; i++) {
       const n = L.at[L.code(s, i)]; if (n < 0) { x += L.space * k; continue; }
-      const g = L.list[n], x0 = x - 2 * u, x1 = x0 + g.w * u, y0 = y - top, y1 = y0 + tall; this.room(); const q = this.q, o = this.n++ * 16;
+      const g = L.list[n], x0 = x - 2 * u, x1 = x0 + g.w * u, y0 = y - top - g.up * u, y1 = y0 + tall + g.up * u; if (g.up && !this.tall) this.grow(); this.room(); const q = this.q, o = this.n++ * 16;
       q[o] = x0; q[o + 1] = y0; q[o + 2] = x1; q[o + 3] = y0; q[o + 4] = x1; q[o + 5] = y1; q[o + 6] = x0; q[o + 7] = y1;
-      q[o + 8] = g.u; q[o + 9] = g.v; q[o + 10] = g.u + g.w; q[o + 11] = g.v + L.line - 1; q[o + 12] = col; q[o + 13] = a; q[o + 14] = 0; q[o + 15] = 0;
+      q[o + 8] = g.u; q[o + 9] = g.v; q[o + 10] = g.u + g.w; q[o + 11] = g.v + g.up + L.line - 1; q[o + 12] = col; q[o + 13] = a; q[o + 14] = 0; q[o + 15] = 0;
       x += g.adv * k;
     }
     return x;
@@ -3358,7 +3496,8 @@ UI.prototype = {
     if (g3) {
       const gl = g3.gl;
       if (this.g3 !== g3) { this.g3 = g3; this.gl = true; this.atlas = null; this.tex = g3.picture(this.sheet(), this.look ? { rgba: true, mip: true } : { rgba: true, nearest: true }); this.buf = gl.createBuffer(); this.dirty = true; this.sent = 0; }
-      const u = g3.use(g3.prog("ui"));
+      const P = this.pics, fresh = P && P.ver && (this.pg3 !== g3 || this.pver !== P.ver), can = (this.shown || fresh) && g3.prog("uiPics"), pp = this.shown && can;   // (new pictures are sent when they're added, shown yet or not)
+      const u = g3.use(pp || g3.prog("ui")); if (can) this.send(g3);
       if (g3.vao) g3.vao.bindVertexArrayOES(null);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); g3.curBuf = null;
       if (this.dirty) {
@@ -3366,11 +3505,11 @@ UI.prototype = {
         if (!this.vb || this.vb.byteLength < need) { this.vb = new ArrayBuffer(this.cap * 6 * 20); this.vf = new Float32Array(this.vb); this.vu = new Uint8Array(this.vb); this.sent = 0; }
         const f = this.vf, b8 = this.vu, q = this.q, ORD = UI.ORD;
         for (let i = 0; i < this.n; i++) {
-          const o = i * 16, col = q[o + 12], a = Math.max(0, Math.min(255, q[o + 13] * 255)) | 0, r = (col >> 16) & 255, gg = (col >> 8) & 255, bb = col & 255;
+          const o = i * 16, col = q[o + 12], pic = q[o + 14] === 1, a = pic && !pp ? 0 : Math.max(0, Math.min(255, q[o + 13] * 255)) | 0, W = pic ? this.pics.side : this.sw, H = pic ? -W : this.sh, r = (col >> 16) & 255, gg = (col >> 8) & 255, bb = col & 255;
           for (let k = 0; k < 6; k++) {
             const c = ORD[k], vi = (i * 6 + k) * 5, bi = (i * 6 + k) * 20;
             f[vi] = q[o + c * 2]; f[vi + 1] = q[o + c * 2 + 1];
-            f[vi + 2] = (c === 0 || c === 3 ? q[o + 8] : q[o + 10]) / this.sw; f[vi + 3] = (c < 2 ? q[o + 9] : q[o + 11]) / this.sh;
+            f[vi + 2] = (c === 0 || c === 3 ? q[o + 8] : q[o + 10]) / W; f[vi + 3] = (c < 2 ? q[o + 9] : q[o + 11]) / H;
             b8[bi + 16] = r; b8[bi + 17] = gg; b8[bi + 18] = bb; b8[bi + 19] = a;
           }
         }
@@ -3383,7 +3522,7 @@ UI.prototype = {
       gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 20, 16);
       gl.viewport(0, 0, g3.canvas.width, g3.canvas.height); gl.disable(gl.SCISSOR_TEST);
       gl.uniform4f(u.uView, 2 / this.w, -2 / this.h, -1, 1);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.uniform1i(u.uTex, 0);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.uniform1i(u.uTex, 0); if (pp) gl.uniform1i(u.uPics, 1);
       gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.drawArrays(gl.TRIANGLES, 0, this.n * 6); g3.calls++;
       gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE);
@@ -3397,7 +3536,12 @@ UI.prototype = {
       const o = i * 16, col = q[o + 12], a = q[o + 13];
       ctx.globalAlpha = Math.max(0, Math.min(1, a));
       const flat = q[o + 1] === q[o + 3] && q[o] === q[o + 6] && q[o + 2] === q[o + 4];
-      if (q[o + 8] === 2 && q[o + 9] === 42) {           // a block: a rectangle, or any four corners
+      if (q[o + 14] === 1) {                             // a coloured picture (the other way round: turned about its middle)
+        const P = this.pics, w = q[o + 2] - q[o], back = q[o + 10] < q[o + 8], u0 = back ? q[o + 10] : q[o + 8]; ctx.imageSmoothingEnabled = !P.pixel;
+        if (back) { ctx.save(); ctx.translate(q[o] * 2 + w, 0); ctx.scale(-1, 1); }
+        ctx.drawImage(P.c, u0, q[o + 9], Math.abs(q[o + 10] - q[o + 8]), q[o + 11] - q[o + 9], q[o], q[o + 1], w, q[o + 5] - q[o + 1]);
+        if (back) ctx.restore(); ctx.imageSmoothingEnabled = !!this.fine;
+      } else if (q[o + 8] === 2 && q[o + 9] === 42) {    // a block: a rectangle, or any four corners
         ctx.fillStyle = U.hex(col);
         if (flat) ctx.fillRect(q[o], q[o + 1], q[o + 2] - q[o], q[o + 5] - q[o + 1]);
         else { ctx.beginPath(); ctx.moveTo(q[o], q[o + 1]); ctx.lineTo(q[o + 2], q[o + 3]); ctx.lineTo(q[o + 4], q[o + 5]); ctx.lineTo(q[o + 6], q[o + 7]); ctx.closePath(); ctx.fill(); }
@@ -3531,6 +3675,62 @@ Banners.prototype = {
       if (b.t < 0.3) ui.panel(x, y, bw, bh, ui.look ? 5 * k : 0, 0xffffff, (1 - b.t / 0.3) * 0.55);       // (it lands with a flash)
       y += Math.round((bh + 2 * k) * Math.min(1, inK * 1.4));
     }
+  }
+};
+
+// Speech: a text box. It breaks what's said into lines, shows them a few at a time, letter by letter, and waits for a
+// press between one boxful and the next. new Speech({rows: lines at a time (3), cps: letters a second (45; 0: all at
+// once), rest: a full stop's wait in seconds (0.2; half that at a comma), on(c): a letter has come (its sound; at most
+// one a step), arrow: false: none drawn (lines that go on by themselves)}).
+//   say(text): a new one (\n: a new line); step(dt): true when there's something new to draw
+//   press(): "all" (the rest of this boxful shown at once), "next" (the next boxful), "done" (it was the last: closed)
+//     or "" (nothing said)
+//   draw(ui, x, y, w, k, col, a, shade): its letters from x y in a width of w, k as for text() (whole, for the pixels; the
+//     lines stop 8 k short of w, where the arrow is); height(k): how high the
+//     lines are, together. Lines are broken again when w, k or the lettering changes, and it goes on from the same letter
+//   open, full (this boxful is all there), page, pages (known once it has been drawn)
+function Speech(o) {
+  o = o || {}; this.rows = o.rows || 3; this.cps = o.cps == null ? 45 : o.cps; this.rest = o.rest == null ? 0.2 : o.rest; this.on = o.on || null; this.arrow = o.arrow !== false;
+  this.s = ""; this.cut = []; this.cutAt = []; this.close();   // (cut: the lines shown, kept so a frame makes no strings)
+}
+Speech.prototype = {
+  say(s) { this.close(); this.s = String(s).normalize("NFC").replace(/\s+$/, ""); this.cutAt.length = 0; this.open = true; return this; },
+  close() { this.open = this.full = false; this.seen = this.from = this.page = this.pages = this.t = this.blink = 0; this.b = this.soft = null; },
+  height(k) { return (this.rows * 11 - 4) * k; },
+  end() { return this.b[Math.min(this.b.length, (this.page + 1) * this.rows * 2) - 1]; },
+  lay(ui, w, k) {
+    const soft = ui.fine ? ui.letters() : null; if (this.b && w === this.lw && k === this.lk && soft === this.soft) return;
+    this.lw = w; this.lk = k; this.soft = soft; this.b = ui.breaks(this.s, k, this.arrow ? w - 8 * k : w); this.pages = Math.max(1, Math.ceil(this.b.length / 2 / this.rows));
+    const on = this.full || this.seen > this.from ? this.seen - 1 : this.seen; let i = 0; while (i + 2 < this.b.length && this.b[i + 2] <= on) i += 2;   // (the boxful the last letter shown is on)
+    this.page = Math.floor(i / 2 / this.rows); this.from = this.b[this.page * this.rows * 2]; if (!this.cps) this.seen = this.end(); this.full = this.seen >= this.end();
+  },
+  step(dt) {
+    if (!this.open || !this.b) return this.open;
+    if (this.full) { const was = this.blink % 1 < 0.5; this.blink += dt; return was !== this.blink % 1 < 0.5; }
+    const end = this.end(), from = this.seen; let said = 0; this.t += dt;
+    while (this.seen < end) {
+      const c = this.seen ? this.s.charCodeAt(this.seen - 1) : 32, n = this.s.charCodeAt(this.seen), stop = n === 32 || n === 10;
+      const wait = !this.cps ? 0 : 1 / this.cps + (!stop ? 0 : c === 46 || c === 33 || c === 63 || c === 0x2026 ? this.rest : c === 44 || c === 58 || c === 59 ? this.rest / 2 : 0);
+      if (this.t < wait) break; this.t -= wait; this.seen++; if (!stop) said = n;
+    }
+    if (this.seen >= end) { this.full = true; this.t = 0; this.blink = 0; }
+    if (said && this.on) this.on(String.fromCharCode(said));
+    return this.seen !== from;
+  },
+  press() {
+    if (!this.open || !this.b) return "";
+    if (!this.full) { this.seen = this.end(); this.full = true; this.t = this.blink = 0; return "all"; }
+    if (this.page + 1 < this.pages) { this.page++; this.seen = this.from = this.b[this.page * this.rows * 2]; this.t = 0; this.full = false; if (!this.cps) { this.seen = this.end(); this.full = true; } return "next"; }
+    this.close(); return "done";
+  },
+  draw(ui, x, y, w, k, col, a, shade) {
+    if (!this.open) return; if (!ui.fine) k = Math.max(1, Math.round(k)); this.lay(ui, w, k);
+    for (let i = this.page * this.rows * 2, n = 0; n < this.rows && i < this.b.length; i += 2, n++) {
+      const from = this.b[i], to = Math.min(this.b[i + 1], this.seen); if (to <= from) continue;
+      if (this.cutAt[n] !== from * 65536 + to) { this.cut[n] = this.s.slice(from, to); this.cutAt[n] = from * 65536 + to; }
+      ui.text(this.cut[n], x, y + n * 11 * k, k, col, a, 0, shade);
+    }
+    if (this.arrow && this.full && this.blink % 1 < 0.5) ui.arrow(x + w - 3 * k, y + this.height(k) - 3 * k, 3 * k, this.page + 1 < this.pages ? Math.PI : Math.PI / 2, col, a);   // (down: there's more; right: that was all)
   }
 };
 
@@ -4087,6 +4287,96 @@ Menu.prototype = {
     if (S.changed) S.changed(o.k, v);
     this.renderOptions();
   }
+};
+
+// ---------------------------------------------------------------- packs: a game's own files, fetched while it plays (a
+// region's creatures, a chapter's words), so not everything has to be in the page or in memory at once. Only files in the
+// game's own folder, on the address the page came from: no other address can be named, and one that sends us elsewhere is
+// refused. This is the only place the engine asks for a file; a game's page doesn't ask for any itself.
+//   new Packs({base: the folder beside the page ("packs/"), keep: how many stay open (6), files: {name: {v, bytes}} (left
+//     out: any name; v goes on the address, so a web cache can't give an old one; bytes: its size, for progress), most: the
+//     largest taken (16 MB), open(bytes, name): what it becomes, or a promise of it (left out: a .json read, anything else its bytes),
+//     close(value, name): gives back what that made (models on the graphics chip, pictures on a sheet)})
+//   load(name, …): a promise of them all, open, in that order (they go to the front of the queue); it fails with the first
+//     that can't be had, and the next load tries again
+//   soon(name, …): fetched when there's time (one that failed, not again for half a minute); get(name): it, if it's open now, else null (and counted as used)
+//   progress(name, …): 0 to 1; hold(name), release(name): never let go of while it's held (what's on the screen)
+//   drop(name), clear()
+// Past `keep`, the one used longest ago that nobody holds is closed. They open one at a time, never two in one go.
+const PACK_NAME = /^(?:[a-z0-9_-]+\/)*[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/i, PACK_AT_ONCE = 2, PACK_WAIT = [400, 1500];
+function Packs(o) {
+  o = o || {}; this.base = o.base == null ? "packs/" : o.base; this.keep = o.keep || 6; this.files = o.files || null; this.most = o.most || 16777216; this.stall = o.stall || 20000;
+  if (this.base && !PACK_NAME.test(this.base.replace(/\/$/, "") || "/")) throw new Error("Packs: a folder beside the page, not " + this.base);
+  this.make = o.open || null; this.unmake = o.close || null; this.at = new Map(); this.failed = new Map(); this.queue = []; this.busy = 0; this.clock = 0; this.line = Promise.resolve();
+}
+Packs.prototype = {
+  address(name) {
+    const f = this.files && Object.prototype.hasOwnProperty.call(this.files, name) ? this.files[name] : null;
+    if (typeof name !== "string" || !PACK_NAME.test(name) || (this.files && !f)) throw new Error("Packs: no such file, " + name);
+    return this.base.replace(/([^/])$/, "$1/") + name + (f && f.v != null ? "?v=" + encodeURIComponent(f.v) : "");
+  },
+  want(name, first) {
+    let p = this.at.get(name); if (p) { p.used = ++this.clock; if (first && p.state === "waiting") { this.queue.splice(this.queue.indexOf(p), 1); this.queue.unshift(p); } return p; }
+    p = { name, url: this.address(name), state: "waiting", used: ++this.clock, held: 0, asked: 0, got: 0, all: (this.files && this.files[name].bytes) || 0, value: null, stop: null };
+    p.done = new Promise((yes, no) => { p.yes = yes; p.no = no; }); p.done.catch(() => {});   // (nobody waiting for it: no complaint)
+    this.failed.delete(name); this.at.set(name, p); if (first) this.queue.unshift(p); else this.queue.push(p); return p;
+  },
+  load(...names) {                                     // (what's asked for together is there together, even more than `keep`, till something else opens)
+    let list; try { for (const n of names) this.address(n); list = names.slice().reverse().map(n => this.want(n, true)).reverse(); } catch (e) { return Promise.reject(e); }
+    for (const p of list) p.asked++; const free = () => { for (const p of list) p.asked--; }, all = Promise.all(list.map(p => p.done)); all.then(free, free); this.next(); return all;
+  },
+  soon(...names) { for (const n of names) if (!(performance.now() - this.failed.get(n) < 30000)) this.want(n, false); this.next(); return this; },
+  get(name) { const p = this.at.get(name); if (!p || p.state !== "open") return null; p.used = ++this.clock; return p.value; },
+  progress(...names) { let t = 0; for (const n of names) { const p = this.at.get(n); t += !p ? 0 : p.state === "open" ? 1 : p.all ? Math.min(0.99, p.got / p.all) : 0; } return names.length ? t / names.length : 1; },
+  hold(name) { const p = this.at.get(name); if (p) p.held++; return !!p; },
+  release(name) { const p = this.at.get(name); if (p && p.held) { p.held--; this.tidy(); } },
+  next() {
+    while (this.busy < PACK_AT_ONCE && this.queue.length) {
+      const p = this.queue.shift(); this.busy++; p.state = "coming";
+      this.bring(p, 0).then(bytes => { this.busy--; this.next(); this.line = this.line.then(() => new Promise(go => setTimeout(() => { let w; try { w = this.open(p, bytes); } finally { go(w); } }, 0))); }, e => { this.busy--; this.fail(p, e); this.next(); });
+    }
+  },
+  open(p, bytes) {
+    if (this.at.get(p.name) !== p) return;             // (let go of while it was on its way)
+    let v; try { v = this.make ? this.make(bytes, p.name) : /\.json$/i.test(p.name) ? JSON.parse(new TextDecoder().decode(bytes)) : bytes; } catch (e) { this.fail(p, e); return; }
+    return v && typeof v.then === "function" ? v.then(x => this.opened(p, x), e => this.fail(p, e)) : this.opened(p, v);
+  },
+  opened(p, v) {
+    if (this.at.get(p.name) !== p) { this.shut(v, p.name); return; }
+    p.value = v; p.state = "open"; p.used = ++this.clock; p.yes(v); this.tidy(p);
+  },
+  shut(v, name) {                                      // (a close() that goes wrong says so, and stops nothing else)
+    if (this.unmake) try { this.unmake(v, name); } catch (e) { setTimeout(() => { throw e; }, 0); }
+  },
+  fail(p, e) { if (this.at.get(p.name) === p) { this.at.delete(p.name); this.failed.set(p.name, performance.now()); } p.state = "gone"; p.no(e); },
+  async bring(p, n) {                                  // its bytes; tried again after a moment when the line or the server failed, not when it isn't there
+    const stop = p.stop = typeof AbortController === "function" ? new AbortController() : null; let timer = 0, late = false, cut = null; const quiet = new Promise((_, no) => { cut = no; }); quiet.catch(() => {});
+    const alive = () => { clearTimeout(timer); timer = setTimeout(() => { late = true; if (stop) stop.abort(); cut(new Error("late")); }, this.stall); };
+    try {
+      alive(); const r = await Promise.race([quiet, fetch(p.url, { mode: "same-origin", credentials: "same-origin", redirect: "error", signal: stop ? stop.signal : undefined })]);
+      if (!r.ok) throw Object.assign(new Error("Packs: " + p.name + " answered " + r.status), { final: r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429 });
+      const big = () => Object.assign(new Error("Packs: " + p.name + " is too big"), { final: true });
+      if (!p.all) p.all = +(r.headers && r.headers.get("Content-Length")) || 0; if (p.all > this.most) throw big();
+      if (!r.body || !r.body.getReader) { const b = await Promise.race([quiet, r.arrayBuffer()]); if (b.byteLength > this.most) throw big(); p.got = b.byteLength; return b; }
+      const rd = r.body.getReader(), parts = []; p.got = 0;
+      for (;;) { const { done, value } = await Promise.race([quiet, rd.read()]); if (done) break; alive(); p.got += value.length; if (p.got > this.most) throw big(); parts.push(value); }
+      const out = new Uint8Array(p.got); let at = 0; for (const c of parts) { out.set(c, at); at += c.length; } return out.buffer;
+    } catch (e) {
+      if (stop) stop.abort(); if (p.state === "gone" || e.final || n >= PACK_WAIT.length) throw late ? new Error("Packs: " + p.name + " stopped coming") : e;
+      clearTimeout(timer); await new Promise(go => setTimeout(go, PACK_WAIT[n])); if (p.state === "gone") throw e; return this.bring(p, n + 1);
+    } finally { clearTimeout(timer); }
+  },
+  tidy(but) {                                          // (never the one that has only just opened)
+    let open = 0; for (const p of this.at.values()) if (p.state === "open") open++;
+    while (open > this.keep) { let old = null; for (const p of this.at.values()) if (p.state === "open" && !p.held && !p.asked && p !== but && (!old || p.used < old.used)) old = p; if (!old) return; this.drop(old.name); open--; }
+  },
+  drop(name) {
+    const p = this.at.get(name); if (!p) return false; this.at.delete(name); const was = p.state, v = p.value; p.state = "gone"; p.value = null;
+    if (was === "open") { this.shut(v, name); return true; }
+    if (was === "waiting") this.queue.splice(this.queue.indexOf(p), 1); else if (p.stop) p.stop.abort();
+    p.no(new Error("Packs: " + name + " was let go")); return true;
+  },
+  clear() { for (const n of [...this.at.keys()]) this.drop(n); }
 };
 
 // ---------------------------------------------------------------- what's carried and what's worn (Slots): slots in a
@@ -5309,7 +5599,7 @@ function Screen(c2d, cgl, useGL) {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       // what a UI needs of a renderer, to draw its list here (see UI.show)
       const S = this;
-      this.g3 = { gl, canvas: cgl, vao: null, calls: 0, curBuf: null, prog: () => S.prog("ui"), use(P) { if (S.cur !== P) { gl.useProgram(P.p); S.cur = P; } return P.u; },
+      this.g3 = { gl, canvas: cgl, vao: null, calls: 0, curBuf: null, prog: name => S.prog(name), use(P) { if (S.cur !== P) { gl.useProgram(P.p); S.cur = P; } return P.u; },
         picture(c) {
           const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -5324,7 +5614,7 @@ function Screen(c2d, cgl, useGL) {
 Screen.prototype = {
   prog(name) {                                       // a program, made the first time it's wanted (null: this GPU can't)
     if (!(name in this.P)) {
-      try { this.P[name] = name === "ui" ? GL.prototype.program.call(this, UI_VS, UI_FS) : GL.prototype.program.call(this, POST_VS, (name === "glow" ? "#define GLOW\n" : "") + POST_FS); }
+      try { this.P[name] = name === "ui" || name === "uiPics" ? GL.prototype.program.call(this, UI_VS, name === "ui" ? UI_FS : UIPICS_FS) : GL.prototype.program.call(this, POST_VS, (name === "glow" ? "#define GLOW\n" : "") + POST_FS); }
       catch (e) { this.P[name] = null; }
     }
     return this.P[name];
@@ -5921,5 +6211,5 @@ Car.prototype = {
 window.Low3D = { probe, family, NAMES, bench, plan, rows, line, LADDER, Governor, PRESETS, GL, Mesh, Flat, bake, M4, px, hexRGB, Rig, Skin, Moves, Model, Lamps,
   Roads, Car,
   U, Kit, Path, Pick, Route, Pointer, Popup, Chunks, Land, Trail, Particles, camera, chase, orbit, Follow, viewOf, begin, Input, Menu, Synth, game,
-  Palette, Tex, RayMap, Ray, Marks, Screen, planRay, heldRay, helpersFor, wholeSteps, ladderSig, fortyOn, withForty, UI, Letters, GLYPHS, SPECIAL, wholeSize, Confetti, Banners, Emblem, Stream, Slots, touchPaint, tiltOption, version: 5 };
+  Palette, Tex, RayMap, Ray, Marks, Screen, planRay, heldRay, helpersFor, wholeSteps, ladderSig, fortyOn, withForty, UI, Pictures, Packs, Letters, GLYPHS, SPECIAL, wholeSize, Confetti, Banners, Speech, Emblem, Stream, Slots, touchPaint, tiltOption, version: 5 };
 })();
