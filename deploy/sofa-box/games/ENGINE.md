@@ -963,10 +963,14 @@ SofaPad.touch.layout({ stick: "stick", buttons: [["a", "JUMP"], ["x", "STRIKE"],
   (spread so a thumb finds each), three more on a ring outside those. A thumb rolled from one to the next presses
   that one. `top`: small ones beside the pause button, for what's seldom pressed (Gloamwell's GEAR, Kharrow's BAG), clear
   of the corners where games keep their maps.
-- `pause`: the button at the top middle presses Start (`false`: none, for a game that has no pause).
+- `pause`: the button at the top middle presses Start (`false`: none, for a game that has no pause). `pauseAt`: how far across the top
+  it sits, 0 to 1, where the middle is in use (Cosmic Cascade's gems come in there). `column: true`: the buttons one above another,
+  for a narrow strip beside the play.
 - `tilt`: what tilting moves when the player turns it on: `"x"` (steering), `"xy"`, or `false` (no tilt option).
 - `none: true`: nothing drawn (Pair Up's cards are tapped, and the II it draws at the top right pauses).
 - `sets` and `touch.use(name)`: other layouts a game switches to.
+- `SofaPad.touch.stay = true`: one plays by touch beside another on a controller, so what the controller presses doesn't put the
+  controls away (set at the start of such a game, false at the title).
 
 Every game on the box's list has one (`tests/test_box_games.py` checks it, and that the game reads each button it
 shows): racers and fighters a stick and four to seven buttons, the puzzles a D-pad, Rune Tactics none (its tiles are
@@ -990,7 +994,7 @@ taller rows where they fit, "TAP TO CHOOSE", a **◀ BACK** at the panel's corne
 back. Gloamwell's main menus (the title, the saves, the classes, pause, options) note where their rows are as
 they're drawn and have no controls over them (X on the saves would let one go), and a tap on a row is the presses that
 would reach it, then A; its other screens are worked with the stick, OK, BACK and the pages (a set of its layout's).
-A Low2D game's own screen worked by tapping alone says so with `covered()` (Cosmic Cascade's puzzles).
+A Low2D game's own screen worked by tapping alone says so with `covered()` (Cosmic Cascade's puzzle map, its pilots, its results).
 
 **A game's own gestures**, where they help: `touch.onTap(fn)` hears a tap or a swipe that missed the controls (page
 pixels; true when taken). `touch.onTap(fn, {hold: true})` also hears a hold, `{kind: "hold", x, y}`, a touch still
@@ -1000,8 +1004,8 @@ menus and pointer have a mouse of their own). Low2D passes them on in the pictur
 in `game({...})`, and `G.press(b)` presses a button for the fixed steps' `take()`. Rune Tactics: a tile in reach
 tapped is walked to, a foe tapped is aimed at and tapped again is struck, a finger that slides or rests moves the aim
 and strikes as it lifts; it draws three buttons of its own (back, the turn's end, the menu) and has `covered()` true. Cinder Knight: on the road, in the forge
-and at a stage's end, what's tapped is chosen and tapped again it's done; `covered()` is true on each. Cosmic Cascade: tap a column, swipe to
-move, down to slam, up to hold. Neon Dodge: a tap goes towards the finger, and a swipe
+and at a stage's end, what's tapped is chosen and tapped again it's done; `covered()` is true on each. Cosmic Cascade: tap a column (tap it again:
+slam), swipe to move, down to slam, up to hold; with two boards there is no D-pad (its set `versus`), its buttons stand in the strip beside them, and what's tapped while the board clears is kept for the next gem. Neon Dodge: a tap goes towards the finger, and a swipe
 changes lane as soon as it's plainly one, before the finger lifts.
 
 **Tilt** is off until the player turns it on: **Tilt** in a Low2D game's options (`optionItems()` adds it on a touch
@@ -1165,6 +1169,10 @@ the game's, so the tests can play every stage in node with the game's own physic
   world. `fan(x, y, a, half, range, stop, past)` is how far light gets round a point before a wall stops it, and `pool(g,
   x, y, fan, r, [r, g, b], k)` fills that with light fading out. `corners(g, w, h, a)` darkens the picture's corners a
   little. Keep a fan while what throws it stands still. Shadow Heist, Cinder Knight and Pair Up use them; the light look keeps `Light` or its own.
+- `Paint`: pictures painted a pixel at a time, made once: `fill(w, h, (x, y, d) => colour)` a canvas; `board(w, h)` one to paint a few
+  lines at a time (`.u` its pixels, `put()` shows them on `.c`). `hex("#rrggbb")` a colour as a number, `hexes("0a1030 1a2a5e")` a ramp of them,
+  `tone(ramp, t, d)` a place along it dithered by `d`, `mix(a, b, t)`; `noise(x, y)` smooth, `rnd(i, j)` the same number for the same two;
+  `ellipse` and `line` distances, under nought inside. Written only, never read back. Cosmic Cascade's skies and gems are made with it.
 - `Puffs(max, colours)`: soft smoke, dust and steam (`emit(x, y, {c, r, to, life, vx, vy, a})`, `step`, `draw(g, cx, cy)`,
   `tier(t)`); `new Clouds(seed, cover).draw(g, x, y, a)`: the shadows of clouds over the ground, without a seam.
 - `pics({name: "rows"})` gives `pic(g, name, x, y, colour, alpha, scale)`: a HUD's small pictures from rows of characters
@@ -1194,7 +1202,7 @@ itself for 10 s, its work made 20 times as long). None lays anything of the page
 | | frames a second | late frames | work a frame at ×20, ms: median / 95th | its picture filled a frame, in screens (calls) |
 |---|---|---|---|---|
 | Cinder Knight (before it was made over) | 60 | 0 of 602 | 4.1 / 8.1 | 5.26 (49) |
-| Cosmic Cascade | 59 | 1 of 591 | 2.2 / 6.2 | 3.45 (111) |
+| Cosmic Cascade (before it was made over) | 59 | 1 of 591 | 2.2 / 6.2 | 3.45 (111) |
 | Micro Drifters | 60 | 1 of 601 | 2.2 / 6.2 | 2.03 (29) |
 | Neon Brawler | 59.3 | 2 of 595 | 4.1 / 6.2 | 3.9 (158) |
 | Rune Tactics (before it was made over) | 60 | 0 of 600 | 4 / 8 | 1.59 (107) |
@@ -1241,9 +1249,13 @@ drawn again only round a card that's taken up or put down; the board's picture i
 turned, and whatever a pair will need as it's found is made with the board. Making a board takes up to 0.6 s there, behind the fade.
 Void Drifter: 0.1 to 0.5 ms a frame here; with `#slow=20` it holds the light look at 60 (4 ms a frame, 5.3 ms in
 the Dreadnought's fight). Its ships are drawn at 32 angles once, from their outlines, a pixel at a time.
-Cosmic Cascade: about 0.35 ms a frame; with `#slow=20` it holds the light look at 60 (4.4 ms a frame). Its board's
-rules are one block of plain functions (`resolve`, `drop`) that the puzzle boards were found with: a search, run
-once outside the game, kept the boards that have a way to clear them, and the game's checks replay each one.
+Cosmic Cascade (made over): the stand-in Pi 3 holds the light look at 60, 4.1 / 8.1 ms a frame (median and 95th; 4.1 / 8 before), and
+draws 1.94 screens a frame where the page before it drew 3.46: the sky, the glass and the frame are one picture there, and the gems at
+rest another, mended only at a cell where one comes or goes. A sky is a function of a pixel's place: painted once
+behind the fade (about 40 ms on a fast computer) and kept, or a few hundred pixels a step while play goes on under the last one, as the
+light look always does. Its board's rules are one block of plain functions (`resolve`, `drop`, in
+the page's first script, `CascadeRules`) that the puzzle boards were found with: a search, run once outside the game, kept the
+boards that have a way to clear them, and the game's checks solve each one. Its hint is the same search, some drops a step.
 
 ## Checking a game
 
