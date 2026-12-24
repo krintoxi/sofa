@@ -154,15 +154,19 @@ class WyrdMenus(unittest.TestCase):
         """the last signs (a dot between two names, the arrows) once fell off the foot of the sheet and weren't drawn"""
         self.open("tv")
         r = self.p.value("""(() => { const E = WY.E, out = [];
-          for (const face of [E.ui.look.face, "Courier New, monospace", "Arial Black, Verdana, sans-serif"]) { const ui = new window.Low3D.UI({ face, weight: 700 }), L = ui.letters(), line = L.line || 38, c = ui.sheet(), g = c.getContext("2d"), fine = c.width / ui.sw, bad = [];
-            for (const q of L.list) { const d = g.getImageData(q.u * fine, q.v * fine, q.w * fine, line * fine).data; let ink = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 60) ink++;
-              if (!ink || q.v + line > ui.sh || q.u + q.w > ui.sw || L.list.some(p => p !== q && p.u < q.u + q.w && q.u < p.u + p.w && p.v < q.v + line && q.v < p.v + line) || q.u < 256 && q.v < 128) bad.push(q.c); }
-            out.push({ face, n: L.list.length, bad }); }
+          for (const face of [E.ui.look.face, "Courier New, monospace", "Arial Black, Verdana, sans-serif"]) { const ui = new window.Low3D.UI({ face, weight: 700 }), L = ui.letters(), line = L.line || 38;
+            const look = list => { const c = ui.sheet(), g = c.getContext("2d"), fine = c.width / ui.sw, bad = [];
+              for (const q of list) { const h = line + q.up, d = g.getImageData(q.u * fine, q.v * fine, q.w * fine, h * fine).data; let ink = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 60) ink++;
+                if (!ink || q.v + h > ui.sh || q.u + q.w > ui.sw || L.list.some(p => p !== q && p.u < q.u + q.w && q.u < p.u + p.w && p.v < q.v + h && q.v < p.v + line + p.up) || q.u < 256 && q.v < 128) bad.push(q.c); }
+              return bad; };
+            const plain = L.list.filter(q => !q.up && q.c !== 0x85), small = look(plain), low = ui.sh; ui.grow(); out.push({ face, n: plain.length, bad: small, low, all: L.list.length, worse: look(L.list), high: ui.sh }); }
           return out; })()""")
         self.assertEqual(3, len(r))
         for f in r:
             self.assertEqual(107, f["n"], f)
             self.assertEqual([], f["bad"], f)
+            self.assertEqual((180, []), (f["all"], f["worse"]), f)           # (and the accents, under them, once one is written)
+            self.assertEqual((256, 512), (f["low"], f["high"]), f)
 
     def test_the_space_bar_dodges_in_play_and_chooses_in_a_menu(self):
         self.open("tv")
