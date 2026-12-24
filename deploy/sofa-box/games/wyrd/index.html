@@ -2378,14 +2378,14 @@ function artSparks(A, q) {
   else if (A.id === "Thistle") burst(q.cx, gy + 1.6, q.cz, 14, 0xf0fff6, 3);
 }
 // ---- Kindling Moths: five of them round the delver, each off in its turn at a foe that comes near. In a lair, while its
-// power stands, only at whoever the delver struck last, these last few seconds: they fight beside a hand, not in place of it. Fixed, like FXA.
+// power stands, only at whoever the delver struck last, and not long since: they fight beside a hand, not in place of it. Fixed, like FXA.
 const MOTHS = []; for (let i = 0; i < 5; i++) MOTHS.push({ on: false, st: 0, x: 0, y: 0, z: 0, yaw: 0, a: 0, age: 0, t: 0, f: null, i });   // (st: 0 round the delver, 1 off at f, 2 landed)
 const MOTH = { quiet: true, alone: true, sure: false, poise: 0.3, knock: 0.5 };
 let mothGap = 0, mothPop = 0;
 function mothsOff() { for (const m of MOTHS) { m.on = false; m.f = null; } }
 function mothsWake(A) { const x = H.x + Math.sin(H.yaw) * 0.7, z = H.z + Math.cos(H.yaw) * 0.7; mothGap = 0.45; for (const m of MOTHS) { m.on = true; m.st = 0; m.x = x; m.y = H.y + 1.9; m.z = z; m.yaw = H.yaw; m.a = m.i * TAU / 5; m.age = -m.i * 0.03; m.t = 0; m.f = null; } }
 function mothFor(A) {
-  if (lairUp()) { const f = H.last; return f && G.t - H.lastT < 4 && f.st !== "dead" && f.st !== "sleep" && G.foes.includes(f) && dist2(f.x, f.z, H.x, H.z) < (A.r + f.r) * (A.r + f.r) ? f : null; }
+  if (lairUp()) { const f = H.last; return f && G.t - H.lastT < 8 && f.st !== "dead" && f.st !== "sleep" && G.foes.includes(f) && dist2(f.x, f.z, H.x, H.z) < (A.r + f.r) * (A.r + f.r) ? f : null; }
   let best = null, bd = A.r * A.r; for (const f of G.foes) if (AFTER[f.st]) { const d = dist2(f.x, f.z, H.x, H.z); if (d < bd) { bd = d; best = f; } } return best;
 }
 function stepMoths(dt) {
@@ -4235,8 +4235,8 @@ function fxSeam(m, x0, z0, x1, z1, wa, wb, c, a0, a1, add, n) {
 // ground gone dark under a thing of light, so its colour is its colour on a sunlit field too
 // (a wide one in steps on the fuller look, so a rise in the ground doesn't come up through it)
 function fxDim(m, x, z, r0, r1, a0, a1, c, segs, from, to) { const l = LIT, n = rich() ? Math.max(1, Math.round((r1 - r0) / 2.4)) : 1, d = 1 / n; LIT = 1; for (let i = 0; i < n; i++) fxBand(m, x, z, r0 + (r1 - r0) * i * d, r0 + (r1 - r0) * (i + 1) * d, a0 + (a1 - a0) * i * d, a0 + (a1 - a0) * (i + 1) * d, c >> 16, c >> 8 & 255, c & 255, 0, segs, from, to); LIT = l; }
-// the ground there, but no higher than a step above y: a wall of rock is ground too, and nothing of light climbs it
-const lowAt = (x, z, y) => Math.min(W.h(x, z), y + 1.2);
+// the ground there, but no higher than a hill's worth above y: a wall of rock is ground too, and nothing of light climbs it
+const lowAt = (x, z, y) => Math.min(W.h(x, z), y + 2.5);
 // Nine Strings: a harp of light stood in a curve before the delver, its strings struck one after another
 function fxStrings(m, q, t, R_, k) {
   const A = q.A, go = clamp(q.t / q.at, 0, 1), a = q.struck ? q.t - q.at : -1, R0 = 3.1, half = A.arc / 2 - 0.05, g = q.struck ? clamp(1 - a / 0.95, 0, 1) : smooth(0, 0.45, go), y0 = q.y, sg = R_ ? 15 : 6, l = q.yaw - half, r = q.yaw + half;
@@ -5694,7 +5694,7 @@ const AI = { mx: 0, mz: 0, attack: false, god: false, t: 0, on: false, stay: fal
 function aiArt(f) {
   let near = 0; for (const g of G.foes) if (g.st !== "dead" && g.st !== "sleep" && dist2(g.x, g.z, H.x, H.z) < 12) near++;
   if (near < 2 && !f.boss && !f.elite) return "";
-  for (let i = 3; i >= 0; i--) { const A = artIn(i); if (A && A.id !== "Blink" && H.cds[i] <= 0 && H.focus >= A.cost && !(A.late && dist2(f.x, f.z, H.x, H.z) > (A.r + f.r) * (A.r + f.r))) return "s" + (i + 1); }
+  for (let i = 3; i >= 0; i--) { const A = artIn(i); if (A && A.id !== "Blink" && H.cds[i] <= 0 && H.focus >= A.cost && !(A.shape === "round" && !A.far && !A.ahead && dist2(f.x, f.z, H.x, H.z) > (A.r + f.r) * (A.r + f.r))) return "s" + (i + 1); }
   return "";
 }
 function aiThink(dt) {
