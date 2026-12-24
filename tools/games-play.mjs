@@ -89,7 +89,7 @@ let child = null;
 function stop() { try { if (child) child.kill("SIGKILL"); } catch (e) { /* gone */ } for (let i = 0; i < 20; i++) { try { fs.rmSync(profile, { recursive: true, force: true }); break; } catch (e) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); } } }
 process.on("exit", stop);
 for (const sig of SIGNALS) process.on(sig, () => process.exit(130));
-child = spawn(findChrome(), ["--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--headless=new", "--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio", "--autoplay-policy=no-user-gesture-required", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--window-size=960,540", "about:blank"], { stdio: "ignore" });
+child = spawn(findChrome(), ["--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--headless=new", "--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio", "--autoplay-policy=no-user-gesture-required", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--window-size=960,540", "about:blank"], { stdio: "ignore", env: Object.assign({}, process.env, { MAC_CHROMIUM_TMPDIR: profile }) });   // (Chrome's own leavings go in the profile, which is removed)
 guard(child, profile);
 let port = 0; for (let i = 0; i < 600 && !port; i++) { try { port = +fs.readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch (e) {} await sleep(100); }
 

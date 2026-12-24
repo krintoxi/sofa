@@ -31,6 +31,34 @@ GitHub builds the card and makes the release by itself.
   between its light and full looks in a lair changes the bodies in it too.
 - A Pi, and anything as slow, keeps its own plain trees, houses, faces and bodies. It has the new Wyrm and Devourer.
 
+## 1.1.136
+
+**Neon Brawler: blows that flow, and a city with its lights on.** The sixth game of the round.
+
+- **One move into the next.** A blow that lands can go straight into a jump, or a full meter's special. Each blow of a chain
+  goes the way you're holding. A jump kick hits for as long as it's out (it had one instant), and the running lunge lunges:
+  both go through everyone in the way, once each.
+- **Weight.** A star where the blow lands, the one who's hit shudders, a hard fall bounces, and a foe thrown at the edge of the
+  screen comes back off it instead of leaving.
+- **Fair fights.** A foe hit in the middle of its attack gives up its turn; it used to keep it, and the others stood and
+  waited. A ! shows over a foe before it strikes, red when it's a heavy one.
+- **The beaten stay beaten.** A drone knocked out of the air never fell: it followed you and went on zapping, and nothing could
+  touch it. A foe finished off by a knee stood frozen where it was. Both go down now, and nobody drifts off the screen.
+- **The screen in pictures.** Your fighter's face, bars whose white end shows what you just lost, the button for a full meter,
+  what's in your hand and how long it will last, a count of blows with the time left for the next. A foe you've hit shows
+  what it has left, and the button comes up over something you can pick up.
+- **No more hitches in Void Drifter.** Every kind of ship was painted, all round, the moment it first came: on a slow box the
+  fight stood still for up to a third of a second, and the hangar took longer to open. They're painted a little at a time
+  now, before they're needed. A ship you've just won shows in its colours in the hangar at once.
+- **The city**, on boxes that can (the box picks by how fast it draws). The wet road gives back the signs, the lamps and the
+  people. Every sign glows in its own colour, and one in four flickers. Steam rises from the drains and the stalls,
+  searchlights sweep behind the tower, the foundry burns behind the docks, and station lights cross the train.
+
+Stages, foes, records and how hard each blow hits are as they were.
+
+Our tests and game tools clean up after the browser they open: on a Mac, Chrome left an empty folder behind every time.
+
+
 ## 1.1.135
 
 **Sky Hop, made again.** The fifth game of the round, and the one that needed it most. Still a frog that can't stop

@@ -1710,6 +1710,22 @@ class BoxBrowser(unittest.TestCase):
         time.sleep(0.8)
         self.assertEqual(json.loads(js("JSON.stringify([NB.pickUp(NB.P[0]), NB.P[0].weapon])")), [True, "pipe"])
         self.assertEqual(json.loads(js("NB.throwWeapon(NB.P[0]); JSON.stringify([NB.P[0].weapon, NB.SHOTS.length])")), [None, 1])
+        # a kick in the air and a lunge hit for as long as they're out; a blow that landed goes straight into a jump, one that
+        # missed doesn't; a chain turns the way that's held; a foe hit in its attack gives up its turn; a foe thrown at the
+        # edge of the screen stays on it
+        feel = json.loads(js("""(() => { const out = {}, p = NB.P[0], pad = p.pad, dt = 1 / 60; let ask = {}, way = 0; p.pad = { x: () => way, y: () => 0, held: () => false, rumble() {}, take: b => { const v = !!ask[b]; ask[b] = 0; return v; } };
+               const fresh = (kind, dx) => { NB.FO.length = NB.SHOTS.length = NB.ITEMS.length = 0; ask = {}; way = 0; Object.assign(p, { x: NB.camX + 200, y: 220, z: 0, vx: 0, vy: 0, vz: 0, face: 1, act: 'idle', t: 0, chain: 0, chainT: 0, special: null, weapon: null, running: false, meter: 0, full: false, inv: 9, hp: p.max, grabbing: null }); const f = NB.spawn(kind, p.x + dx, 220); f.inside = true; f.cd = 99; f.hp = f.max = 500; return f; };
+               const run = (n, each) => { for (let i = 0; i < n; i++) { if (each) each(i); NB.step(dt); } }, hold = (f, x) => () => { if (f.act !== 'fall') { f.x = x; f.y = 220; f.act = 'idle'; } };
+               let f = fresh('punk', 120); NB.leap(p, 0, 0); run(8); ask.x = 1; run(12, hold(f, p.x + 120)); const miss = f.hp; run(6, hold(f, p.x + 24)); out.air = [miss === 500, f.hp < 500];
+               f = fresh('punk', 62); p.running = true; way = 1; ask.x = 1; run(16, hold(f, p.x + 62)); out.lunge = f.hp < 500;
+               f = fresh('punk', 22); NB.attack(p); run(9, hold(f, p.x + 22)); ask.a = 1; run(1); out.into = p.act; f = fresh('punk', 150); NB.attack(p); run(9, hold(f, p.x + 150)); ask.a = 1; run(1); out.not = p.act;
+               f = fresh('punk', 150); p.mx = -1; NB.attack(p); out.turned = p.face; p.mx = 0;
+               f = fresh('punk', 22); f.attacking = true; f.act = 'atk'; f.windup = 9; NB.hitFoe(p, f, 5, null, 0, { name: 'jab' }); out.turn = f.attacking;
+               f = fresh('punk', 14); p.x = NB.camX + 440; f.x = p.x + 14; NB.grab(p, f); NB.throwFoe(p, f, 1); run(90); out.edge = f.x <= NB.camX + 480 - 10;
+               f = fresh('drone', 60); NB.kill(p, f); run(240); out.drone = NB.FO.includes(f); f = fresh('punk', 14); f.hp = 5; NB.grab(p, f); ask.x = 1; run(240); out.knee = [NB.FO.includes(f), !p.grabbing];
+               f = fresh('punk', 24); const g = NB.spawn('punk', p.x + 32, 220); g.inside = true; g.cd = 99; g.hp = g.max = 500; const two = () => { hold(f, p.x + 24)(); hold(g, p.x + 32)(); }; NB.leap(p, 0, 0); run(8, two); ask.x = 1; run(12, two); out.both = [500 - f.hp, 500 - g.hp];
+               f = fresh('punk', 20); f.act = 'fall'; f.z = 1; f.vz = 90; NB.hitFoe(p, f, 5, null, 0, { name: 'jab' }); out.down = f.act; p.pad = pad; NB.FO.length = 0; return JSON.stringify(out); })()"""))
+        self.assertEqual(feel, {"air": [True, True], "lunge": True, "into": "jump", "not": "attack", "turned": -1, "turn": False, "edge": True, "drone": False, "knee": [False, True], "both": [13, 13], "down": "fall"})
         # the first boss: once, and beating it clears the stage and the next one starts
         js("""(() => { NB.FO.forEach(f => { f.hp = 0; f.dead = true; f.deadT = 9; }); const z = NB.STAGES[0].zones; NB.zone = z.length - 1; NB.camX = z[z.length - 1].at - 1;
                NB.P[0].x = NB.camX + 100; return 1; })()""")
@@ -2076,6 +2092,11 @@ class BoxBrowser(unittest.TestCase):
                for (let c = 0; c < 5; c++) for (const s of M[c]) if (reach.has(c + ',' + s.i)) for (const j of s.next) reach.add((c + 1) + ',' + j);
                return [M.length, M[5][0].type, M.flat().every(s => reach.has(s.c + ',' + s.i)), M.flat().some(s => s.type === 'shop')]; }))"""))
         self.assertEqual(maps, [[6, "boss", True, True]] * 4)
+        # the ships' pictures are painted away from the fight, a little each frame, and none's left to paint when they come
+        self.assertTrue(until("Object.keys(VD.FOES).every(k => VD.SHEETS['f' + k] && !VD.SHEETS['f' + k].left)"))
+        early = json.loads(js("""(() => { for (const k in VD.SHEETS) if (k[0] === 'f') delete VD.SHEETS[k]; VD.start('vagrant', [{ pad: 0 }]); VD.RUN.zone = 2; VD.fly('fight');
+               const a = VD.SEC.waves.flat().every(k => VD.SHEETS['f' + k] && !VD.SHEETS['f' + k].left); VD.fly('boss'); return JSON.stringify([a, ['scout', 'dart'].every(k => !VD.SHEETS['f' + k].left)]); })()"""))
+        self.assertEqual(early, [True, True])
         once = json.loads(js("""(() => { VD.start('vagrant', [{ pad: 0 }]); VD.openMap(); VD.RUN.map[0].forEach(s => s.type = 'fight'); VD.goNode(VD.nextNodes()[0]); VD.goNode(0); return JSON.stringify([VD.RUN.col, VD.mode]); })()"""))
         self.assertEqual(once, [0, "fading"])                          # (a sector chosen once, however often it's pressed while the screen fades)
         fight = json.loads(js("""(() => { VD.start('vagrant', [{ pad: 0, bot: true }]); VD.RUN.weapons = [{ id: 'missile', lvl: 3 }]; VD.PL[0].hull = VD.PL[0].max = 2000; VD.fly('fight'); VD.sim(360); const a = VD.mode;
