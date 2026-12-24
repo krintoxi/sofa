@@ -2291,6 +2291,13 @@ function shoot(x, z, yaw, o) {                       // something flying: an arr
 }
 // the ability in a slot of the bar (null: none there, or not learned yet)
 function artIn(i) { const A = KINDS[S.kind].arts[i]; return A && D.level >= A.lvl ? A : null; }
+// which way to lay a line so it goes through the most of them (towards a foe within its reach, in front; a power before all)
+function bestLine(A, yaw) {
+  let best = yaw, most = 0; for (const f of G.foes) { if (f.st === "dead" || f.st === "sleep" || dist2(f.x, f.z, H.x, H.z) > A.len * A.len) continue; const a = Math.atan2(f.x - H.x, f.z - H.z); if (Math.abs(wrap(a - yaw)) > 1.4) continue;
+    const fx = Math.sin(a), fz = Math.cos(a); let n = f.boss ? 20 : 1 - Math.sqrt(dist2(f.x, f.z, H.x, H.z)) * 0.02; for (const g of G.foes) { if (g === f || g.st === "dead" || g.st === "sleep") continue; const dx = g.x - H.x, dz = g.z - H.z, l = dx * fx + dz * fz; if (l > -0.5 && l < A.len + g.r && Math.abs(dx * fz - dz * fx) < A.w / 2 + g.r) n++; }
+    if (n > most) { most = n; best = a; } }
+  return best;
+}
 function skill(which) {                              // which: "x" and "y", or a place on the bar ("s1" to "s4")
   const i = SLOT[which], sk = artIn(i); if (!sk) return;
   const cd = H.cds[i], mine = H.autoSwing && H.act === "atk";   // (a hand's asking breaks a blow that began by itself)
@@ -2300,6 +2307,7 @@ function skill(which) {                              // which: "x" and "y", or a
   H.focus -= sk.cost; H.cds[i] = sk.cd; H.castF = H.castL = 0; H.stop = 0;
   const t = nearestFoe(H.x, H.z, 12, H.yaw, 1.2) || nearestFoe(H.x, H.z, 8);
   if (t && sk.name !== "Blink" && sk.name !== "Snare") H.yaw = Math.atan2(t.x - H.x, t.z - H.z);
+  if (sk.shape === "line") H.yaw = bestLine(sk, H.yaw);
   H.act = sk.id; H.at = 0; H.hit = false; H.autoSwing = false;
   if (sk.shape) { H.dur = sk.dur; sfx(sk.snd[0]); artFx(sk); return; }
   switch (sk.name) {
@@ -4063,12 +4071,13 @@ function eyeOn() {
   let nx = cam.x - cam.tx, ny = cam.y - cam.ty, nz = cam.z - cam.tz; const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; nx /= l; ny /= l; nz /= l;
   const k = Math.sqrt(nx * nx + nz * nz) || 1, rx = nz / k, rz = -nx / k; EYE[0] = rx; EYE[1] = 0; EYE[2] = rz; EYE[3] = ny * rz; EYE[4] = nz * rx - nx * rz; EYE[5] = -ny * rx; EYE[6] = -nx / k; EYE[7] = -nz / k;   // (6, 7: straight away from the eye, along the ground)
 }
+let LIT = 1;                                         // (how much of an ability's light is given, see artsFx)
 const FOOT = [-1e9];                                  // (the ground under what faces the eye: its light goes out as it comes down to it, and isn't cut off there)
 // part of a round band facing the eye, r0 to r1, from one colour and brightness (c0, a0) at its inside to another at its
 // outside; sy: squashed up and down; wave: how far its outer edge licks out and in, like a flame's, as time (t) goes
 function fxFace(m, x, y, z, r0, r1, c0, a0, c1, a1, add, segs, sy, wave, t) {
   const S_ = m.s, st = TAU / segs, R0 = c0 >> 16, G0 = c0 >> 8 & 255, B0 = c0 & 255, R1 = c1 >> 16, G1 = c1 >> 8 & 255, B1 = c1 & 255; a0 |= 0; a1 |= 0;
-  const put = (r, a, o) => { const c = Math.cos(a) * r, s = Math.sin(a) * r * sy; S_[0] = x + EYE[0] * c + EYE[3] * s; S_[1] = y + EYE[4] * s; S_[2] = z + EYE[2] * c + EYE[5] * s; const al = add ? (o ? a1 : a0) * clamp((S_[1] - FOOT[0]) * 1.1, 0, 1) | 0 : o ? a1 : a0; if (o) m.v(R1, G1, B1, al, add); else m.v(R0, G0, B0, al, add); };
+  const put = (r, a, o) => { const c = Math.cos(a) * r, s = Math.sin(a) * r * sy; S_[0] = x + EYE[0] * c + EYE[3] * s; S_[1] = y + EYE[4] * s; S_[2] = z + EYE[2] * c + EYE[5] * s; const al = add ? (o ? a1 : a0) * LIT * clamp((S_[1] - FOOT[0]) * 0.5, 0, 1) | 0 : o ? a1 : a0; if (o) m.v(R1, G1, B1, al, add); else m.v(R0, G0, B0, al, add); };
   const far = a => wave ? r1 + wave * (Math.sin(a * 5 + t * 2.6) * 0.5 + Math.sin(a * 11 - t * 4.1) * 0.3 + Math.sin(a * 3 - t * 1.3) * 0.5) : r1;
   for (let k = 0; k < segs && m.n + 6 <= m.cap; k++) { const p = st * k, n = k === segs - 1 ? 0 : p + st, f0 = far(p), f1 = far(n); put(r0, p, 0); put(f0, p, 1); put(f1, n, 1); if (r0 > 0) { put(r0, p, 0); put(f1, n, 1); put(r0, n, 0); } }
 }
@@ -4076,7 +4085,7 @@ function fxFace(m, x, y, z, r0, r1, c0, a0, c1, a1, add, segs, sy, wave, t) {
 function fxBand(m, x, z, r0, r1, a0, a1, rC, gC, bC, add, segs, from, to) {
   const S_ = m.s, on = W.on || W.h, f = from || 0, st = ((to == null ? TAU : to) - f) / segs;
   const put = (r, a, al) => { S_[0] = x + Math.sin(a) * r; S_[2] = z + Math.cos(a) * r; S_[1] = on(S_[0], S_[2]) + 0.1; m.v(rC, gC, bC, al, add); };
-  a0 |= 0; a1 |= 0;
+  a0 = a0 * LIT | 0; a1 = a1 * LIT | 0;
   for (let k = 0; k < segs && m.n + 6 <= m.cap; k++) { const p = f + st * k, n = p + st; put(r0, p, a0); put(r1, p, a1); put(r1, n, a1); if (r0 > 0) { put(r0, p, a0); put(r1, n, a1); put(r0, n, a0); } }
 }
 // a crack in the ground: n jagged pieces from x z the way `ang` goes, as far as `far` of its length so far: light spilt
@@ -4104,10 +4113,10 @@ function toothMesh(g3) {                              // (one standing stone, sp
   if (STONE && STONE.g3 === g3) return STONE.h;
   const m = new L3.Mesh(256), N = 5, rows = [[-0.7, 0.5], [0.35, 0.46], [1.1, 0.34], [1.62, 0.2]], P = [];
   for (let j = 0; j < rows.length; j++) for (let i = 0; i < N; i++) { const a = i / N * TAU + 0.3, r = rows[j][1] * (0.78 + hash1(j * 7 + i) * 0.45); P.push([Math.sin(a) * r + (rows[j][0] > 0 ? rows[j][0] * 0.09 : 0), rows[j][0] + (hash1(j * 3 + i * 5) - 0.5) * 0.16, Math.cos(a) * r * 0.72]); }
-  const top = [0.24, 2.05, 0.02], cols = [0x4a4f5c, 0x3a3e49, 0x565b68, 0x434753, 0x363a45], T = (a, b, c, col) => m.tri(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], col, 0.08, (a[1] + b[1] + c[1]) / 3, 0);
+  const top = [0.24, 2.05, 0.02], cols = [0x3a3f4e, 0x262a36, 0x4a5064, 0x303544, 0x20242e], T = (a, b, c, col) => m.tri(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], col, 0.08, (a[1] + b[1] + c[1]) / 3, 0);
   for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < N; i++) { const a = P[j * N + i], b = P[j * N + (i + 1) % N], c = P[(j + 1) * N + (i + 1) % N], d = P[(j + 1) * N + i]; T(a, b, c, cols[(i + j) % 5]); T(a, c, d, cols[(i + j) % 5]); }
   for (let i = 0; i < N; i++) T(P[(rows.length - 1) * N + i], P[(rows.length - 1) * N + (i + 1) % N], top, cols[(i + 2) % 5]);
-  const n0 = m.n, out = 1.06; for (const e of [0, 2]) for (let j = 1; j < rows.length; j++) { const a = P[j * N + e], b = j + 1 < rows.length ? P[(j + 1) * N + e] : top, w = 0.035, A = [a[0] * out, a[1], a[2] * out], B = [b[0] * out, b[1], b[2] * out]; T(A, [A[0] + w, A[1], A[2] - w], B, 0xffb52e); T([A[0] - w, A[1], A[2] + w], A, B, 0xffb52e); }
+  const n0 = m.n, out = 1.06; for (const e of [0, 2]) for (let j = 1; j < rows.length; j++) { const a = P[j * N + e], b = j + 1 < rows.length ? P[(j + 1) * N + e] : top, w = 0.05, A = [a[0] * out, a[1], a[2] * out], B = [b[0] * out, b[1], b[2] * out]; T(A, [A[0] + w, A[1], A[2] - w], B, 0xffb52e); T([A[0] - w, A[1], A[2] + w], A, B, 0xffb52e); }
   for (let k = n0; k < m.n; k++) m.i8[k * 20 + 15] = 127;
   STONE = { g3, h: g3.upload(m) }; return STONE.h;
 }
@@ -4118,7 +4127,7 @@ function teethStones(fn) {
 }
 // the shapes. k: how strongly (held back while a power's warning lies on the ground, so red is always plain to see)
 function artsFx(m, t) {
-  eyeOn(); const R_ = rich(), warn = G.tele.length ? 0.45 : 1;
+  eyeOn(); const R_ = rich(), warn = G.tele.length ? 0.45 : 1; LIT = R_ && save.opts.glow && E.rung.h >= 720 ? 0.52 : 1;   // (where the picture spreads what's bright, less is enough: or it all goes white)
   for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const cap = m.cap; m.cap = Math.min(cap, m.n + (R_ ? 3000 : 1000)); if (q.A.id === "Sun") fxSun(m, q, t, R_, warn); else if (q.A.id === "Teeth") fxTeeth(m, q, t, R_, warn); m.cap = cap; }
 }
 function fxTeeth(m, q, t, R_, k) {
@@ -4138,21 +4147,22 @@ function fxSun(m, q, t, R_, k) {
     // the glow about it, and long soft rays in two layers that turn against each other
     fxFace(m, x, y, z, r * 0.9, r * (2 + rise * 0.35), 0xff7a10, 150 * al * k, 0xff4a00, 0, 127, n, sy);
     const rays = R_ ? 11 : 6; for (let ly = 0; ly < 2; ly++) for (let i = 0; i < rays && m.n + 6 <= m.cap; i++) { const a0 = (i + hash1(i + ly * 31) * 0.7) / rays * TAU + t * (ly ? -0.16 : 0.12), w = 0.05 + hash1(i * 3 + ly) * 0.09, l = r * (1.7 + 1.3 * hash1(i + 9 + ly * 5)) * (0.45 + 0.55 * rise), b = (110 + 80 * hash1(i * 7 + ly)) * al * k;
-      const pt = (a, rr, al2) => { const c = Math.cos(a) * rr, s2 = Math.sin(a) * rr * sy; S_[0] = x + EYE[0] * c + EYE[3] * s2; S_[1] = y + EYE[4] * s2; S_[2] = z + EYE[2] * c + EYE[5] * s2; m.v(255, 170, 60, al2 * clamp((S_[1] - FOOT[0]) * 1.1, 0, 1) | 0, 127); };
+      const pt = (a, rr, al2) => { const c = Math.cos(a) * rr, s2 = Math.sin(a) * rr * sy; S_[0] = x + EYE[0] * c + EYE[3] * s2; S_[1] = y + EYE[4] * s2; S_[2] = z + EYE[2] * c + EYE[5] * s2; m.v(255, 150, 46, al2 * LIT * clamp((S_[1] - FOOT[0]) * 0.5, 0, 1) | 0, 127); };
       pt(a0 - w, r * 0.8, 0); pt(a0 - w * 0.4, l, 0); pt(a0, r * 0.8, b); pt(a0, r * 0.8, b); pt(a0 + w * 0.4, l, 0); pt(a0 + w, r * 0.8, 0); }
     // its body, white-gold at the heart to deep ember at the rim, and flames licking off it
-    if (!bare) { fxFace(m, x, y, z, 0, r * 0.45, 0xfff4cc, 252 * al, 0xffdc78, 252 * al, 0, n, sy); fxFace(m, x, y, z, r * 0.45, r * 0.8, 0xffdc78, 252 * al, 0xffa128, 250 * al, 0, n, sy); fxFace(m, x, y, z, r * 0.8, r, 0xffa128, 250 * al, 0xe8480a, 240 * al, 0, n, sy); fxFace(m, x, y, z, r, r * 1.09, 0xe8480a, 240 * al, 0xc02c04, 0, 0, n, sy, r * 0.05, t); }
+    if (!bare) { fxFace(m, x, y, z, 0, r * 0.38, 0xfff2c4, 252 * al, 0xffd060, 252 * al, 0, n, sy); fxFace(m, x, y, z, r * 0.38, r * 0.72, 0xffd060, 252 * al, 0xf58a18, 250 * al, 0, n, sy); fxFace(m, x, y, z, r * 0.72, r, 0xf58a18, 250 * al, 0xb82c04, 240 * al, 0, n, sy); fxFace(m, x, y, z, r, r * 1.09, 0xb82c04, 240 * al, 0x801800, 0, 0, n, sy, r * 0.05, t); }
     fxFace(m, x, y, z, r * 0.8, r, 0xff5a10, 0, 0xff6a14, 190 * al * k, 127, n, sy); fxFace(m, x, y, z, r, r * 1.2, 0xff6a14, 190 * al * k, 0xff4a04, 0, 127, n, sy, r * 0.13, t); if (R_) fxFace(m, x, y, z, r * 0.95, r * 1.34, 0xff7a18, 130 * al * k, 0xff3c00, 0, 127, n, sy, r * 0.17, t * -0.8 + 4);
-    fxFace(m, x, y, z, 0, r * 0.7, 0xffe0a0, 130 * al * k, 0xff9a20, 0, 127, n, sy);
+    fxFace(m, x, y, z, 0, r * 0.55, 0xffc870, 90 * al * k, 0xff7a10, 0, 127, n, sy);
     // where it stands on the ground
-    fxBand(m, x, z, 0, 4.2, 210 * al * k * (1 - pull * 0.4), 0, 255, 128, 24, 127, R_ ? 26 : 14); fxBand(m, q.x, q.z, 0, 4.6, 80 * rise * k, 0, 255, 130, 30, 127, R_ ? 22 : 12); return;
+    fxBand(m, x, z, 0, 4.2, 190 * al * k * (1 - pull * 0.4), 0, 255, 104, 14, 127, R_ ? 26 : 14); fxBand(m, q.x, q.z, 0, 4.6, 80 * rise * k, 0, 255, 130, 30, 127, R_ ? 22 : 12); return;
   }
   const a = q.t - T, R1 = A.r, out = 1 - Math.pow(1 - clamp(a / 0.26, 0, 1), 3), y = W.h(q.cx, q.cz), n = R_ ? 40 : 18, cool = clamp(1 - a / 1.9, 0, 1);
   if (a < 0.4) { const e = 1 - a / 0.4; fxFace(m, q.cx, y + 1.1, q.cz, 0, 2.4 + out * 3.4, 0xffe8b0, 255 * e * e * k, 0xff9420, 0, 127, R_ ? 30 : 14, 0.75); fxFace(m, q.cx, y + 1.1, q.cz, 0, 4 + out * 6, 0xff8a1c, 170 * e * e * k, 0xff5000, 0, 127, R_ ? 30 : 14, 0.6); }
-  if (a < 0.85) { const e = 1 - a / 0.85, e2 = e * e; fxBand(m, q.cx, q.cz, 0, R1 * out * 0.6, 30 * e2 * k, 60 * e2 * k, 255, 110, 14, 127, n); fxBand(m, q.cx, q.cz, R1 * out * 0.6, R1 * out, 60 * e2 * k, 230 * e * k, 255, 132, 24, 127, n); fxBand(m, q.cx, q.cz, R1 * out, R1 * out + 1.1, 230 * e * k, 0, 255, 150, 40, 127, n);
+  if (a < 1.6 && k === 1) { const l0 = LIT, e = 1 - a / 1.6; LIT = 1; fxBand(m, q.cx, q.cz, 0, R1 * out * 0.9, 165 * e, 150 * e, 74, 26, 6, 0, n); fxBand(m, q.cx, q.cz, R1 * out * 0.9, R1 * out + 0.9, 150 * e, 0, 74, 26, 6, 0, n); LIT = l0; }   // (the ground scorched under it, so gold light on green grass is still gold)
+  if (a < 0.85) { const e = 1 - a / 0.85, e2 = e * e; fxBand(m, q.cx, q.cz, 0, R1 * out * 0.6, 30 * e2 * k, 60 * e2 * k, 255, 110, 14, 127, n); fxBand(m, q.cx, q.cz, R1 * out * 0.6, R1 * out, 60 * e2 * k, 230 * e * k, 255, 112, 16, 127, n); fxBand(m, q.cx, q.cz, R1 * out, R1 * out + 1.1, 230 * e * k, 0, 255, 128, 28, 127, n);
     if (a > 0.08) { const o2 = 1 - Math.pow(1 - clamp((a - 0.08) / 0.45, 0, 1), 2), q2 = R1 * o2 * 0.88; fxBand(m, q.cx, q.cz, Math.max(0, q2 - 0.7), q2, 0, 170 * e * k, 255, 190, 90, 127, n); fxBand(m, q.cx, q.cz, q2, q2 + 0.12, 170 * e * k, 0, 255, 220, 150, 127, n); } }
   const c = R_ ? 9 : 5; for (let i = 0; i < c; i++) fxCrack(m, q.cx, q.cz, q.yaw + (i + (hash1(q.seed + i) - 0.5) * 0.6) / c * TAU, R1 * (0.66 + 0.36 * hash1(q.seed + i * 3)), 0.17, clamp(a / 0.13, 0, 1), R_ ? 6 : 4, q.seed + i * 11, 255, 70 + 140 * cool | 0, 6 + 120 * cool * cool * cool | 0, 255 * Math.min(1, cool * 1.6) * k, 190 * Math.min(1, cool * 2.2) * k, R_);
-  if (a < 0.6) { const e = 1 - a / 0.6, cr = R_ ? 14 : 5; for (let i = 0; i < cr; i++) { const an = (i + hash1(q.seed + i * 7) * 0.6) / cr * TAU, rr = R1 * out * (0.84 + 0.16 * hash1(i)), x = q.cx + Math.sin(an) * rr, z = q.cz + Math.cos(an) * rr; fxColumn(m, x, W.h(x, z), z, (1.4 + 2.8 * hash1(i * 5 + q.seed)) * (0.35 + e), 0.4, 255, 130, 26, 230 * e * k | 0, 127); } }
+  if (a < 0.6) { const e = 1 - a / 0.6, cr = R_ ? 14 : 5; for (let i = 0; i < cr; i++) { const an = (i + hash1(q.seed + i * 7) * 0.6) / cr * TAU, rr = R1 * out * (0.84 + 0.16 * hash1(i)), x = q.cx + Math.sin(an) * rr, z = q.cz + Math.cos(an) * rr; fxColumn(m, x, W.h(x, z), z, (1.4 + 2.8 * hash1(i * 5 + q.seed)) * (0.35 + e), 0.4, 255, 120, 22, 230 * LIT * e * k | 0, 127); } }
 }
 // motes: what is drawn in to it as it gathers, and what rises off it after. Worked out from its age, none of them kept
 function artsDots(m) {
@@ -4361,7 +4371,7 @@ function hudAct(ui, x, y, r, em, key, k, ready, col, flash, u) {
 // ---- the skill bar: a loom's beam in old bronze, bottom centre, with a round socket for each ability learned; a draught at
 // one end and the dodge at the other. Told by shape as well as colour: ready, a whole rim; cooling, the rim filling and the
 // seconds; too little focus, a grey picture and the rim filled from its foot as far as the focus goes
-const BRZ = { dark: 0x170f08, low: 0x4a2f18, mid: 0x7d532b, hi: 0xd9a860, pale: 0xf0dcb0 }, SECS = Array.from({ length: 100 }, (_, i) => String(i)), BARX = new Float32Array(6), BARR = new Float32Array(6), BARW = { on: false, y: 0, x0: 0, x1: 0 };
+const BRZ = { dark: 0x170f08, low: 0x4a2f18, mid: 0x7d532b, hi: 0xd9a860, pale: 0xf0dcb0 }, SECS = Array.from({ length: 100 }, (_, i) => String(i)), BARX = new Float32Array(6), BARR = new Float32Array(6), BARW = { on: false, y: 0, x0: 0, x1: 0, life: 0, right: 0 };   // (where it is now)
 function hudSocket(ui, x, y, r, u) {
   ui.disc(x, y + 1.2 * u, r + 3 * u, 0x000000, 0.4); ui.disc(x, y, r + 2.8 * u, BRZ.dark, 1); ui.disc(x, y, r + 2 * u, BRZ.mid, 1); ui.dial(x, y, r + 0.5 * u, r + 1.9 * u, -2.3, 0.5, BRZ.hi, 0.9); ui.dial(x, y, r + 0.5 * u, r + 1.9 * u, 0.9, 3.4, BRZ.low, 0.9); ui.disc(x, y, r + 0.4 * u, 0x0b0910, 1);
 }
@@ -4373,7 +4383,7 @@ function drawBar(ui, u0, w, h, M, left, right, t) {
     BARW.x1 = x; if (x + 16 * u <= room || u < 0.5 * u0) break; if (u > 0.74 * u0) u -= 0.06 * u0; else if (ends) { ends = false; u = u0; } else u -= 0.06 * u0;
   }
   const W1 = BARW.x1, x0 = Math.round(clamp(w / 2 - W1 / 2, left + 8 * u, Math.max(left + 8 * u, right - W1 - 8 * u))), y = h - M - 21 * u;
-  BARW.on = true; BARW.y = y; BARW.x0 = x0;
+  BARW.on = true; BARW.y = y; BARW.x0 = x0; BARW.x1 = x0 + W1; BARW.life = left; BARW.right = right;
   // the beam: its shadow, its two edges, the light along its top, and notches cut in it
   const bx = x0 - 9 * u, bw = W1 + 18 * u; ui.panel(bx - u, y - 5.4 * u, bw + 2 * u, 12.4 * u, 5 * u, 0x000000, 0.35); ui.panel(bx - u, y - 5.6 * u, bw + 2 * u, 11.2 * u, 5 * u, BRZ.dark, 1); ui.panel(bx, y - 4.6 * u, bw, 9.2 * u, 4.2 * u, BRZ.low, 1); ui.panel(bx + u, y - 4 * u, bw - 2 * u, 5 * u, 2.4 * u, BRZ.mid, 1); ui.rect(bx + 5 * u, y - 3.8 * u, bw - 10 * u, 0.9 * u, BRZ.hi, 0.85);
   for (let q = bx + 7 * u; q < bx + bw - 6 * u; q += 5 * u) ui.rect(q, y - 1.4 * u, 0.9 * u, 4 * u, BRZ.dark, 0.55);
@@ -5370,6 +5380,13 @@ function aiShuns(te) {
   return null;
 }
 const AI = { mx: 0, mz: 0, attack: false, god: false, t: 0, on: false, stay: false, walk: null, job: null };
+// the ability it would use now, the greatest first: into two or more, an elite or a power (never a step through space)
+function aiArt(f) {
+  let near = 0; for (const g of G.foes) if (g.st !== "dead" && g.st !== "sleep" && dist2(g.x, g.z, H.x, H.z) < 12) near++;
+  if (near < 2 && !f.boss && !f.elite) return "";
+  for (let i = 3; i >= 0; i--) { const A = artIn(i); if (A && A.id !== "Blink" && H.cds[i] <= 0 && H.focus >= A.cost) return "s" + (i + 1); }
+  return "";
+}
 function aiThink(dt) {
   AI.mx = AI.mz = 0; AI.attack = false; AI.t += dt;
   if (!H || H.dead || pendingWorld || !G) return;
@@ -5392,7 +5409,7 @@ function aiThink(dt) {
   let tx = null, tz = null;
   if (f) {
     const d = Math.sqrt(dist2(H.x, H.z, f.x, f.z));
-    if (d < (ranged ? 10 : 2.2 + f.r)) { if (canAct()) { const near = G.foes.filter(g => g.st !== "dead" && dist2(g.x, g.z, H.x, H.z) < 12).length; if (near >= 2 && H.focus > 45 && H.cdX <= 0) skill("x"); else { startAttack(); AI.attack = true; } } return; }
+    if (d < (ranged ? 10 : 2.2 + f.r)) { if (canAct()) { const k = aiArt(f); if (k) skill(k); else { startAttack(); AI.attack = true; } } return; }
     tx = f.x; tz = f.z;
   } else if (G.boss && G.boss.st === "sleep") { tx = G.boss.x; tz = G.boss.z; }
   else if (W.exit && !W.exit.hidden && !W.exit.sealed) { tx = W.exit.x; tz = W.exit.z; if (dist2(H.x, H.z, tx, tz) < 6) { G.demoNext = (G.demoNext || 0) + dt; if (G.demoNext > 0.5 && !AI.stay) { descend(E.demo ? (W.fi >= 1 ? 0 : W.fi + 1) : W.fi + 1); } return; } }
@@ -5471,7 +5488,7 @@ const E = L3.game({
   paused: () => !!H && restless(), resized: () => { hudKey = ""; inHand(); }
 });
 if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() { return D; }, get W() { return W; }, get S() { return S; }, E, menu, opts: save.opts,
-  hold: on => { heldStill = !!on; }, fxN: () => { const n = fxTop; fxTop = 0; return n; }, sim: (sec) => { const was = heldStill; heldStill = false; for (let i = 0, n = Math.round(sec * 60); i < n; i++) update(1 / 60); heldStill = was; return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
+  hold: on => { heldStill = !!on; }, bar: () => BARW, fxN: () => { const n = fxTop; fxTop = 0; return n; }, sim: (sec) => { const was = heldStill; heldStill = false; for (let i = 0, n = Math.round(sec * 60); i < n; i++) update(1 / 60); heldStill = was; return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
   openDock, closeDock, DOCK, press: b => onButton(b, "press"), go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
   killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI, ABIL, FXA, artIn, lairUp, fighting,
   begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
