@@ -1126,6 +1126,10 @@ the game's, so the tests can play every stage in node with the game's own physic
   world. `fan(x, y, a, half, range, stop, past)` is how far light gets round a point before a wall stops it, and `pool(g,
   x, y, fan, r, [r, g, b], k)` fills that with light fading out. `corners(g, w, h, a)` darkens the picture's corners a
   little. Keep a fan while what throws it stands still. Shadow Heist, Cinder Knight and Pair Up use them; the light look keeps `Light` or its own.
+- `Paint`: pictures painted a pixel at a time, made once: `fill(w, h, (x, y, d) => colour)` a canvas; `board(w, h)` one to paint a few
+  lines at a time (`.u` its pixels, `put()` shows them on `.c`). `hex("#rrggbb")` a colour as a number, `hexes("0a1030 1a2a5e")` a ramp of them,
+  `tone(ramp, t, d)` a place along it dithered by `d`, `mix(a, b, t)`; `noise(x, y)` smooth, `rnd(i, j)` the same number for the same two;
+  `ellipse` and `line` distances, under nought inside. Written only, never read back. Cosmic Cascade's skies and gems are made with it.
 - `Puffs(max, colours)`: soft smoke, dust and steam (`emit(x, y, {c, r, to, life, vx, vy, a})`, `step`, `draw(g, cx, cy)`,
   `tier(t)`); `new Clouds(seed, cover).draw(g, x, y, a)`: the shadows of clouds over the ground, without a seam.
 - `pics({name: "rows"})` gives `pic(g, name, x, y, colour, alpha, scale)`: a HUD's small pictures from rows of characters
