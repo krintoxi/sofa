@@ -346,7 +346,8 @@ for a "This box" screen. `Governor(ladder, rung, top, onChange)` keeps the frame
   vertices by their height (none at `y0`, most at `y1`), before it's stamped into the world; `mesh.facing(nx, ny, nz)`
   lights every face as if it faced one way, so a blade isn't bright on one side and black on the other. It's a second
   shader, used only while there's wind; the first is as cheap as it was. For the upper rungs. A still mesh's vertex
-  alpha says what each vertex is: 255 stands still, 254 is its own light (until `mesh.light`), 253 is kept for later,
+  alpha says what each vertex is: 255 stands still, 254 is its own light (until `mesh.light`),
+  253 (`Mesh.STONE`) is dressed stone to the deep look (paving over grass wears the sides' relief, not the turf's),
   252 (`Mesh.LAID`) is a shadow laid on the ground by `Kit.cast` and stands still, 251 and less give way. A renderer
   of ours that throws the shadows of what moves reads 252 as ground already in shadow.
 - `shadows(o)`, `caster(h, m)`, `shadowsDone()`: the shadows of what moves, thrown on the still world by the sun (the
@@ -362,6 +363,16 @@ for a "This box" screen. `Governor(ladder, rung, top, onChange)` keeps the frame
 - `grade({gain, curve, colour, warm, cool, edge})`: the picture so far, graded: brighter or darker, an S through its
   tones, richer or paler, its lights one way and its darks the other, darker towards the corners. One copy of the
   picture and one pass over it: for the upper rungs, after `bloom` and before anything is written on the screen.
+- **`deep({top, side, tile, relief, stain, shine, lamps})`**, each frame before the world is drawn (`deep(null)`: off): the
+  top look, for a desktop's GPU. The still world and what moves are lit a pixel at a time. `top` and `side` are reliefs
+  from `g3.relief(kind)`, tiling pictures made in code when first wanted (about 0.15 s each on a laptop, so ask while the
+  game loads): `"flags"`, `"rock"`, `"earth"`, `"turf"`, laid from above and from the sides, `tile` metres across.
+  `relief` is how deep they look, `stain` how much the colour varies, `shine` how smooth it's worn. The light already
+  baked into the world is turned by the relief, so nothing is built differently; grass, leaves and what's a light of its
+  own have none. `lamps` is an `L3.Lamps`: each frame `lamps.from(x, y, z)` (where the eye looks), then
+  `add(x, y, z, reach, colour, strength)` for anything that gives light, and the eight that matter most there are kept.
+  Returns false where the GPU can't, and everything is drawn as it was. WYRD asks for it at 720 lines and up on a
+  desktop's GPU, with a switch in Graphics.
 - `bloom({from, to, pure, power, size, wide})`: what's bright in the picture drawn so far, spread as light over it
   (lamps, fires, what's lit by itself). The picture is copied, what's bright in it (by its strongest colour, so a pure
   pink glows as a white would; with `pure`, only colours that pure, so skin and pale stone in the sun don't) kept at a
@@ -547,11 +558,38 @@ car.step(dt, { steer, gas, brake, hand, nitro }, { ground: (x, z) => land.on(x, 
   the lamp at its middle, the road's lit colour at its rim, so nothing is blended and a Pi draws it as it draws the road.
 - How Halogen runs as a stand-in Pi 3 is given it is in "Checking a game", below.
 
-**Models made elsewhere.** `tools/low3d-models.py` (Python alone: no Blender) turns models in glTF, in flat colours,
-into data for a page: each model's colours, its box, and its vertices and triangles as bytes, with fewer triangles where
-asked (edges collapsed where that changes the shape least: quadric error, the edges between colours and open edges
-held). WYRD's props, weapons and creatures come in this way; the page puts them into meshes with `Mesh.tri`, so they
-light, bake and join like anything built in code.
+**Models made elsewhere (`Model`).** `tools/low3d-models.py` (Python alone) packs models into a page, a line each, and
+`new L3.Model(line)` unpacks one. It takes two kinds:
+
+- *glTF, in flat colours*: each model's colours, its box, and its points and triangles as bytes, with fewer triangles
+  where asked (edges collapsed where that changes the shape least: quadric error, the edges between colours and open
+  edges held). Lit flat. WYRD's props and weapons come in this way.
+- *From our Blender scripts* (`tools/blender`: `model_kit.py` is what they share, `wyrd_creatures.py` makes WYRD's
+  creatures, `wyrd_people.py` the parts its people are put together from, a part a joint, `wyrd_halls.py` the rocks and
+  growth its halls are furnished with; the last two carry roles for colours, which the page's `tint` fills in): bodies made of tubes and plates on joints, at their final size, with three things worked out while they
+  are made so that they cost nothing to draw. A **shade** for each point (how much of the sky it sees past the rest of
+  the body), an **angle** past which an edge stays sharp (gentler than that, the faces shade as one round surface), and
+  **shapes**: the same points stood otherwise, by name (`idle0`, `walk0` … `walk3`, `wind`, `strike`, `hurt`, `dead`).
+
+```sh
+blender -b --factory-startup -P tools/blender/wyrd_creatures.py -- OUT_DIR spider
+python3 tools/low3d-models.py OUT_DIR tools/blender/wyrd_creatures.json --into deploy/sofa-box/games/wyrd/index.html
+```
+
+```js
+const spider = new L3.Model(MODELS.spider);
+m.at(x, y, z, yaw, size); spider.into(m, { shape: "walk1", tint: (c, glow) => c, fine: false });   // one shape, into any mesh
+const body = spider.moving({ fine: true }), h = g3.upload(body.mesh, true);                         // one that moves
+g3.update(h, body.show("walk1", "walk2", 0.4)); g3.moved(h, M, 1, 1, 1, 0, 0.35);                   // 0.4 of the way between two shapes
+```
+
+- `fine: true` makes four triangles of each from the same data: the round parts rounder, the sharp edges where they
+  were, no gap between them. For the upper rungs.
+- `show(a, b, k, c, d, j, e)`: k of the way from a to b; c, d and j are what showed before, and e how much of that is
+  left (1 to 0), so a change of movement is eased. Nothing is made new. Moving a body is a sum for each of its shared
+  points (a creature of 450 triangles has about 280), then a copy to its corners.
+- A Pi needn't move points: upload a mesh a shape and draw the one for the moment. WYRD moves the first six in view on
+  the plain look and fourteen on the fuller one, and draws the rest that way.
 
 <a id="bodies-a-pose-at-a-time"></a>**Bodies, a pose at a time (`Rig`).** A body is parts on a skeleton, each pose's
 joints worked out once and every part built where its joint puts it, the whole pose baked into one mesh. A walk is four meshes, a swing three; the frame picks the mesh for the moment and draws it with `moved()`: one
