@@ -854,8 +854,8 @@ again; build it when it changes (ten times a second is plenty), not every frame.
 drawn in the list's own order and in the same one call. `const P = E.ui.pictures()` (`{ size: 512, pixel: true }`: the sheet's side, a
 power of two; hard edges for pixel art), `P.add("fern", canvasOrImage, 64, 64)` puts one there (keep it near the size it's
 shown at), and `ui.pic("fern", x, y, w, h, a, flip)` draws it. `P.drop(name)` gives its place back; `add` says false when there's
-no room. Adding is work (that piece is sent to the graphics chip and the sheet's smaller sizes made again), so add behind a fade
-or one a frame, and keep what a list shows on the sheet while it shows. A sheet of 512 is 1 MB here and 1.3 MB on the chip;
+no room, or the image isn't loaded. Adding is work (that piece is sent to the graphics chip and the sheet's smaller sizes made again), so add behind a fade
+(with something in the list, or nothing is sent) or one a frame, and keep what a list shows on the sheet while it shows. A sheet of 512 (the safe size for a phone) is 1 MB here and 1.3 MB on the chip;
 without one, a list draws exactly as before. A list that has pictures reads two sheets for each of its pixels.
 
 **A moment worth marking (`Confetti`, `Banners`).** Both write into `E.ui`, so they are part of the picture's one

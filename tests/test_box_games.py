@@ -3116,12 +3116,20 @@ const B = new L3.Pictures(), rnd = L3.U.rand(5), on = []; let no = 0, over = 0, 
 for (let i = 0; i < 20000; i++) { if (on.length >= 14) B.drop(on.splice(rnd() * on.length | 0, 1)[0]); const big = rnd() < 0.2 && on.filter(n => n[0] === "p").length < 3, n = (big ? "p" : "i") + i; if (B.add(n, art(8, 8), big ? 120 : 64, big ? 160 : 64)) on.push(n); else no++;
   if (i % 50 === 0) { const l = [...B.at.values()].map(p => p.r); for (let a = 0; a < l.length; a++) { if (l[a].X + l[a].W > 512 || l[a].Y + l[a].H > 512) over++; for (let b = 0; b < a; b++) if (l[a].X < l[b].X + l[b].W && l[b].X < l[a].X + l[a].W && l[a].Y < l[b].Y + l[b].H && l[b].Y < l[a].Y + l[a].H) over++; } } most = Math.max(most, B.free.length + B.news.length + B.shelves.length + B.at.size); }
 out.year = [no, over, most < 120]; for (const n of on) B.drop(n); out.empty = [B.at.size, B.free.length, B.y];
+// one kept for good and the rest in every size, region after region: what a new sheet would take, this one takes
+const C = new L3.Pictures(), side = () => 20 + (rnd() * 111 | 0); C.add("coin", art(24, 24)); let worse = 0, met = 0;
+for (let k = 0; k < 1500; k++) { const F = new L3.Pictures(); F.add("coin", art(24, 24)); const set = [0, 1, 2, 3, 4, 5].map(i => ["r" + i, side(), side()]); let a = 0, b = 0; for (const [n, w, h] of set) { if (C.add(n, art(8, 8), w, h)) a++; if (F.add(n, art(8, 8), w, h)) b++; } if (a < b - 1) worse++;
+  const l = [...C.at.values()].map(p => p.r); for (let a = 0; a < l.length; a++) for (let b = 0; b < a; b++) if (l[a].X < l[b].X + l[b].W && l[b].X < l[a].X + l[a].W && l[a].Y < l[b].Y + l[b].H && l[b].Y < l[a].Y + l[a].H) met++; for (const [n] of set) C.drop(n); }
+out.regions = [worse, met, C.shelves.length < 3, C.add("big", art(8, 8), 400, 400)];
+// the same size again stays where it was; a broken or unloaded one is refused and costs nothing
+const M = new L3.Pictures(); for (const n of ["a", "b", "c"]) M.add(n, art(64, 64)); const was = M.at.get("c").x; M.drop("a"); M.add("c", art(64, 64)); out.stays = M.at.get("c").x === was; const v0 = M.ver;
+out.broken = [M.add("b", { naturalWidth: 0, naturalHeight: 0, width: 64, height: 64 }, 64, 64), M.add("x", art(0, 0), 64, 64), M.has("b"), M.has("x"), M.ver - v0];
 """)
         self.assertEqual((out["none"], out["same"]), (False, True))
         self.assertEqual(out["plain"], [["ui"], ["drawArrays"]])
-        self.assertEqual(out["still"], [["ui"], ["drawArrays"]])
+        self.assertEqual(out["still"], [["uiPics", "ui"], ["texImage2D", "generateMipmap", "drawArrays"]])   # (sent when added: behind the fade, not when first shown)
         self.assertEqual((out["added"], out["size"]), ([True, True, False], [[64, 64], [120, 160], None, True]))
-        self.assertEqual(out["first"], [["uiPics"], ["texImage2D", "generateMipmap", "drawArrays"]])   # one call, letters and all
+        self.assertEqual(out["first"], [["uiPics"], ["drawArrays"]])          # one call, letters and all
         self.assertEqual((out["calls"], out["pics"], out["uv"]), (3, 2, [True, True, True, True, 127]))
         self.assertEqual(out["later"], [["uiPics"], ["texSubImage2D", "generateMipmap", "drawArrays"]])  # (only what's new is sent)
         self.assertEqual(out["again"], ["drawArrays"])
@@ -3129,7 +3137,8 @@ out.year = [no, over, most < 120]; for (const n of on) B.drop(n); out.empty = [B
         x, y, fx, fy = out["want"]
         self.assertEqual(out["flat"], [[True, x, y, 64, 64, 10, 20, 64, 64], [True, fx, fy, 120, 160, 80, 10, 60, 80]])
         self.assertEqual(out["turned"], [["translate", 220, 0], ["scale", -1, 1]])
-        self.assertEqual((out["year"], out["empty"]), ([0, 0, True], [0, 0, 0]))
+        self.assertEqual((out["year"], out["empty"]), ([0, 0, True], [0, 0, 8]))
+        self.assertEqual((out["regions"], out["stays"], out["broken"]), ([0, 0, True, True], True, [False, False, True, False, 0]))
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_paper_in_the_air_and_lines_that_stack(self):

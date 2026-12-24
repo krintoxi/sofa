@@ -724,7 +724,11 @@ void main() { float a = texture2D(uTex, vUV).a * vCol.a; gl_FragColor = vec4(vCo
 // and with coloured pictures among it: a corner whose v is below nought is cut from the pictures' sheet instead (its
 // colours are kept multiplied by how solid they are). Only for a list that has one: letters alone cost what they did
 const UIPICS_FS = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 uniform sampler2D uTex, uPics; varying vec2 vUV; varying vec4 vCol;
 void main() {
   float a = texture2D(uTex, vUV).a * vCol.a; vec4 p = texture2D(uPics, vec2(vUV.x, -vUV.y)) * vCol.a;
@@ -3288,15 +3292,16 @@ SoftLetters.prototype = {
 // sheet beside the letters', so a HUD full of them is still one draw call. new Pictures({size: the sheet's side, a power
 // of two (512), pixel: true: hard-edged when it's drawn larger (pixel art)}); a game's own is ui.pictures(o).
 //   add(name, picture, w, h): a canvas or a loaded image onto the sheet, w × h there (left out: its own size; keep it
-//     near the size it's shown at). The same name again takes the old one's place. false: no room for it (it isn't there
-//     then, nor is an older one of its name: drop some and add it again)
+//     near the size it's shown at). The same name again at the same size takes the old one's place; at another it may move,
+//     so build the list again. false: it isn't loaded, or it's broken (an older one of its name stays), or there's no
+//     room (an older one is gone: drop some and add it again)
 //   drop(name), clear(), has(name), size(name): [w, h] or null
 // Each add is a piece of work (a copy, and that piece sent to the graphics chip): behind a fade, or one a frame. What a
 // list shows must stay on the sheet as long as the list does.
 const PIC_EDGE = 4;                                  // (each one's edge goes on this far round it, so nothing beside it shows through when it's drawn small)
 function Pictures(o) {
   o = o || {}; this.side = o.size || 512; this.pixel = !!o.pixel; this.c = document.createElement("canvas"); this.c.width = this.c.height = this.side;
-  this.g = this.c.getContext("2d", { willReadFrequently: true }); this.at = new Map(); this.free = []; this.shelves = []; this.y = 0; this.ver = 0; this.news = [];
+  this.g = this.c.getContext("2d", { willReadFrequently: true }); this.at = new Map(); this.free = []; this.shelves = []; this.y = this.side >> 6; this.ver = 0; this.news = [];
 }
 Pictures.prototype = {
   has(name) { return this.at.has(name); },
@@ -3305,19 +3310,29 @@ Pictures.prototype = {
     let best = -1; for (let i = 0; i < this.free.length; i++) { const f = this.free[i]; if (f.W >= W && f.H >= H && (best < 0 || f.W * f.H < this.free[best].W * this.free[best].H)) best = i; }
     const had = best >= 0 ? this.free[best] : null, take = () => this.free.splice(best, 1)[0]; if (had && had.W * had.H <= W * H * 2) return take();
     let on = null; for (const f of this.shelves) if (f.H >= H && f.H <= H * 1.3 && f.x + W <= this.side && (!on || f.H < on.H)) on = f;
+    if (!on && W <= this.side) { const i = this.shelves.findIndex(f => !f.x && f.H >= H); if (i >= 0) { const f = this.shelves[i]; on = { x: 0, y: f.y, H }; f.y += H; f.H -= H; this.shelves.splice(i, f.H ? 0 : 1, on); } }   // (cut from an empty one)
     if (!on) { if (W > this.side || this.y + H > this.side) return had && take(); on = { x: 0, y: this.y, H }; this.y += H; this.shelves.push(on); }
     const r = { X: on.x, Y: on.y, W, H: on.H }; on.x += W; return r;
   },
   add(name, pic, w, h) {
-    const E = PIC_EDGE, g = this.g; w = Math.max(1, Math.round(w || pic.naturalWidth || pic.width)); h = Math.max(1, Math.round(h || pic.naturalHeight || pic.height));
-    this.drop(name); const r = this.place(w + E * 2, h + E * 2); if (!r) return false;
+    const E = PIC_EDGE, g = this.g, w0 = "naturalWidth" in pic ? pic.naturalWidth : pic.width, h0 = "naturalHeight" in pic ? pic.naturalHeight : pic.height;
+    if (!(w0 > 0 && h0 > 0)) return false; w = Math.max(1, Math.round(w || w0)); h = Math.max(1, Math.round(h || h0));
+    const W = w + E * 2, T = h + E * 2, old = this.at.get(name);
+    let r = old && old.r.W >= W && old.r.H >= T && ((old.w === w && old.h === h) || old.r.W * old.r.H <= W * T * 2) ? old.r : null;
+    if (!r) { this.drop(name); r = this.place(W, T); } if (!r) return false;
     const x = r.X + E, y = r.Y + E, c = this.c; g.clearRect(r.X, r.Y, r.W, r.H); g.imageSmoothingEnabled = !this.pixel; g.imageSmoothingQuality = "high"; g.drawImage(pic, x, y, w, h);
     g.imageSmoothingEnabled = false; g.drawImage(c, x, y, w, 1, x, r.Y, w, E); g.drawImage(c, x, y + h - 1, w, 1, x, y + h, w, E);
     const H = h + E * 2; g.drawImage(c, x, r.Y, 1, H, r.X, r.Y, E, H); g.drawImage(c, x + w - 1, r.Y, 1, H, x + w, r.Y, E, H);
     this.at.set(name, { x, y, w, h, r }); this.ver++; this.news.push(r); if (this.news.length > 64) this.news.splice(0, 32); return true;
   },
-  drop(name) { const p = this.at.get(name); if (!p) return false; this.at.delete(name); if (this.at.size) this.free.push(p.r); else this.clear(); return true; },
-  clear() { this.at.clear(); this.free.length = this.shelves.length = 0; this.y = 0; }
+  drop(name) {                                       // (a shelf nobody is on any more joins the empty one before it, so sizes can change over a long game)
+    const p = this.at.get(name); if (!p) return false; this.at.delete(name); if (!this.at.size) { this.clear(); return true; }
+    this.free.push(p.r); const live = new Set(); for (const q of this.at.values()) live.add(q.r.Y); if (live.has(p.r.Y)) return true;
+    this.free = this.free.filter(f => live.has(f.Y)); const S = [];
+    for (const f of this.shelves) { const l = S[S.length - 1]; if (!live.has(f.y)) { f.x = 0; if (l && !l.x) { l.H += f.H; continue; } } S.push(f); }
+    if (!S[S.length - 1].x) this.y = S.pop().y; this.shelves = S; return true;
+  },
+  clear() { this.at.clear(); this.free.length = this.shelves.length = 0; this.y = this.side >> 6; }   // (a strip left clear at the top: a smoothed edge of the letters' first row reads a little above it)
 };
 const UI_COLS = 42, UI_W = 256, UI_H = 128;        // the picture the letters and shapes are cut from: 6 × 8 cells, then shapes
 // o: {face, weight, marks}: smooth letters from that font (see SoftLetters; marks: with the accents from the start);
@@ -3351,8 +3366,8 @@ UI.prototype = {
   again() { this.soft = this.atlas = null; this.tints.clear(); if (this.g3 && this.g3.gl && this.tex) { this.g3.gl.deleteTexture(this.tex); this.g3.gl.deleteBuffer(this.buf); } this.g3 = null; this.dirty = true; },
   begin(w, h) { this.fine = !!this.look && h >= 480; this.n = 0; this.base = 0; this.shown = 0; this.w = w; this.h = h; return this; },
   // what's in the list so far stays (a map's lines, a panel): rewind() goes back to here, to build the rest again
-  hold() { this.base = this.n; return this; },
-  rewind() { this.n = this.base || 0; return this; },
+  hold() { this.base = this.n; this.kept = this.shown; return this; },
+  rewind() { this.n = this.base || 0; this.shown = this.base ? this.kept : 0; return this; },
   room() { if (this.n < this.cap) return; this.cap *= 2; const q = new Float32Array(this.cap * 16); q.set(this.q); this.q = q; },
   // any four corners (clockwise from the top left), cut from the sheet at u v (in its pixels), a colour and how solid
   quad(x0, y0, x1, y1, x2, y2, x3, y3, u0, v0, u1, v1, col, a) {
@@ -3481,7 +3496,8 @@ UI.prototype = {
     if (g3) {
       const gl = g3.gl;
       if (this.g3 !== g3) { this.g3 = g3; this.gl = true; this.atlas = null; this.tex = g3.picture(this.sheet(), this.look ? { rgba: true, mip: true } : { rgba: true, nearest: true }); this.buf = gl.createBuffer(); this.dirty = true; this.sent = 0; }
-      const pp = this.shown && g3.prog("uiPics"), u = g3.use(pp || g3.prog("ui")); if (pp) this.send(g3);
+      const P = this.pics, fresh = P && P.ver && (this.pg3 !== g3 || this.pver !== P.ver), can = (this.shown || fresh) && g3.prog("uiPics"), pp = this.shown && can;   // (new pictures are sent when they're added, shown yet or not)
+      const u = g3.use(pp || g3.prog("ui")); if (can) this.send(g3);
       if (g3.vao) g3.vao.bindVertexArrayOES(null);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); g3.curBuf = null;
       if (this.dirty) {
