@@ -9,6 +9,15 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.149
+
+**Games too big for one page.** The third piece of work on the engine our 3D games share. The games you have look and play as they did.
+
+- **A game can keep its data in files of its own** and fetch them while it plays: the creatures of one region, say. It shows how far it
+  is, keeps the last few and lets go of the rest, so a long game doesn't fill a small box's memory.
+- **Only its own files.** The engine asks for them from the game's own folder, on the address the page came from, and from nowhere else.
+  The games still need nothing from the internet.
+
 ## 1.1.148
 
 **Pictures in a game's own writing.** The second piece of work on the engine our 3D games share. The games you have look and play as
