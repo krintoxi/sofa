@@ -11,9 +11,14 @@ GitHub builds the card and makes the release by itself.
 
 ## 1.1.154
 
-**Ironmaw's demo finds its way.** Left to play itself, it could stand on a ledge for a minute, looking at a wall. It steps down now,
-goes round barrels and hot floors, fetches a key when a door needs one, uses the switch at the end of a level, and walks on when its
-shots don't get through. Your own game plays as before.
+**Ironmaw's demo finds its way.** Left to play itself, it could stand in one place for a minute: it went for the nearest enemy even when
+that one was behind a locked door. It goes for one it can reach now, else for a key, else for the switch at the end of the level. It
+steps down where there's a drop, rides lifts both ways, goes round barrels and hot floors, and walks on when its shots don't get
+through.
+
+**No way to get stuck in the Intake Shaft.** The pit in the first hall, the one with the shells in it, was too deep to climb out of:
+once down there you could only start the level again. It's half as deep now. And when a great one falls just as you leave for another
+level, the new level no longer ends by itself.
 
 ## 1.1.150
 

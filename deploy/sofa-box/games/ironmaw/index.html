@@ -482,7 +482,7 @@ const LEVELS = {
     "#,,,,,,,G...............#ooooooooooooOOqO#",
     "#,c,,+,,#....-------....#oooooohoooooOOOO#",
     "####,####....-=====-....#oooooooooooooooo#",
-    "   #V#  #....-=.e.=-..g.#oooooooooooxoooo#",
+    "   #V#  #....-=-e-=-..g.#oooooooooooxoooo#",
     "   #,#  #....-=====-....######oooooo######",
     "   #,#  #....-------....#    #oooooo#",
     "####,####.............h.#    ###DD###",
@@ -2138,10 +2138,10 @@ function finishLevel() {
   if (DEMO) { setTimeout(() => demoNext(), 900); return; }
   setTimeout(tally, 900);
 }
-function bossDown(title, line) { alarm = 0; center(title + "<small>" + line + "</small>", 4); setTimeout(() => { if (state === "play") finishLevel(); }, 3500); }
+function bossDown(title, line) { alarm = 0; center(title + "<small>" + line + "</small>", 4); const at = lv; setTimeout(() => { if (state === "play" && lv === at) finishLevel(); }, 3500); }
 
 // ---------------------------------------------------------------- the demo: it plays itself (#demo), for the box's games check
-const newDemo = () => ({ flowT: 0, next: null, from: null, q: null, mark: null, face: -1, stuck: 0, lx: 0, ly: 0, foe: null, hp: 0, missT: 0, skip: null, skipT: 0, bad: -1, badT: 0, ax: 0, ay: 0, stillT: 0, useT: 0 });
+const newDemo = () => ({ flowT: 0, next: null, from: null, q: null, mark: null, face: -1, stuck: 0, lx: 0, ly: 0, foe: null, missT: 0, skip: null, skipT: 0, bad: -1, badT: 0, ax: 0, ay: 0, stillT: 0, useT: 0 });
 let demo = newDemo();
 // The demo's way: the nearest enemy it can walk to, else a key, else the way out. Steps up as a player can, down any drop
 // (the enemies' own way, flow(), is for floors that are walked both ways), and through doors it can open. Hot floors, barrels
@@ -2167,7 +2167,7 @@ function demoWay() {
         const nx = cx + OX4[k], ny = cy + OY4[k]; if (nx < 0 || ny < 0 || nx >= W || ny >= lv.H) continue;
         const j = ny * W + nx; if (from[j] >= 0) continue;
         if (m.solid[j]) { if (out < 0 && lv.exits.indexOf(j) >= 0) { out = i; face = j; if (key < 0) far = from.slice(); } continue; }
-        if (m.mask[j] || (m.ceil[j] - m.floor[j] < BODY.room && !(mark[j] & 16))) continue;
+        if (m.mask[j] || (m.ceil[j] - ((mark[i] | mark[j]) & 8 ? m.floor[j] : Math.max(m.floor[i], m.floor[j])) < BODY.room && !(mark[j] & 16))) continue;
         if (m.floor[j] > m.floor[i] + BODY.step && !((mark[i] | mark[j]) & 8)) continue;
         if (look < 2 && mark[j] & 4) continue;
         if (look < 1 && lv.hurt[j]) continue;
@@ -2185,22 +2185,26 @@ function pilot(dt) {                                // which way to go, where to
   D.skipT -= dt; if (D.skipT <= 0) D.skip = null; D.badT -= dt; if (D.badT <= 0) D.bad = -1; D.useT -= dt; D.flowT -= dt;
   let t = D.skip ? null : target(0.6);
   if (!t && !D.skip) { let bd = 14; for (const f of foes) { if (f.dead || !f.seen) continue; const d = hyp(f.x - P.x, f.y - P.y); if (d < bd && m.see(P.x, P.y, P.z + BODY.eye, f.x, f.y, f.z + f.K.h * 0.6)) { bd = d; t = f; } } }
-  if (t && t === D.foe && t.hp < D.hp) D.missT = D.stillT = 0; else if (t) D.missT += dt;
-  D.foe = t; D.hp = t ? t.hp : 0;
+  if (hitT > 0) D.missT = D.stillT = 0; else D.missT = t && t === D.foe ? D.missT + dt : 0;
+  D.foe = t;
   if (D.missT > 5) { D.missT = 0; D.skip = t; D.skipT = 4; D.flowT = 0; t = null; }   // (nothing gets through from here: walk on for a while)
   let want = P.a;
   if (t) { want = Math.atan2(t.y - P.y, t.x - P.x); const off = Math.abs(wrap(want - P.a)); out.fire = off < 0.08; out.st.y = hyp(t.x - P.x, t.y - P.y) > 5 ? -0.6 : 0.2; out.st.x = Math.sin(levelT * 0.8) * 0.5; }
   else {
     const i = m.at(P.x, P.y); if (D.flowT <= 0 || !D.next || (D.next[i] < 0 && D.flowT < 0.45)) { D.flowT = 0.6; demoWay(); }
-    const j = D.next[i];
-    if (j >= 0 && j !== i) {
+    const j = D.next[i];                             // (its own cell when that's where the key is: on to the middle of it)
+    if (j >= 0) {
+      if (m.floor[j] < P.z - BODY.step) for (const l of lv.lifts) if (l.i === i && l.state === "up") l.state = "down";   // (off a lift by the way it came)
       want = Math.atan2(((j / lv.W) | 0) + 0.5 - P.y, j % lv.W + 0.5 - P.x); const off = Math.abs(wrap(want - P.a)); out.st.y = off > 0.9 ? -0.15 : -0.85;
       if (j === D.face && off < 0.2 && D.useT <= 0) { out.use = true; D.useT = 0.5; }     // (the switch that ends the level)
     }
   }
   const d = wrap(want - P.a); out.turn = clamp(d * 2.4, -1, 1);
   D.stuck = hyp(P.x - D.lx, P.y - D.ly) < 0.01 && Math.abs(out.st.y) > 0.3 ? D.stuck + dt : 0; D.lx = P.x; D.ly = P.y;
-  if (D.stuck > 0.4) { out.use = true; out.st.x = 0.8; D.stuck = 0; }
+  if (D.stuck > 0.4) {
+    out.use = true; out.st.x = 0.8; D.stuck = 0;
+    for (const o of lv.doors) if (Math.abs(P.x - o.x - 0.5) < 0.5 + BODY.r && Math.abs(P.y - o.y - 0.5) < 0.5 + BODY.r) openDoor(o, false);   // (a door that came down on it)
+  }
   // In one place too long: round by another way, and then on to the next level.
   if (hyp(P.x - D.ax, P.y - D.ay) > 1) { D.ax = P.x; D.ay = P.y; D.stillT = 0; } else D.stillT += dt;
   if (D.stillT > 5 && D.bad < 0 && D.next) { const j = D.next[m.at(P.x, P.y)]; if (j >= 0 && j !== D.face) { D.bad = j; D.badT = 10; D.flowT = 0; } }
