@@ -3175,18 +3175,40 @@ const GLYPHS = {
   "\x1b": [0, 14, 14, 14, 14, 14, 0], "\x1c": [0, 14, 10, 10, 10, 14, 0]                                                                       // pips, full and empty
 };
 const SPECIAL = { 0x2715: 16, 0x25cb: 17, 0x25a1: 18, 0x25b3: 19, 0x25c0: 20, 0x25b6: 21, 0x2665: 22, 0x2605: 23, 0xb7: 24, 0x2191: 25, 0x2193: 26, 0xd7: 16 };
+// The letters of the other languages written in ours (all of Latin-1, and Œ and …), apart from GLYPHS, which Low2D and
+// the games' icons read. A mark (á, ñ, ü) stands two rows above the line and its letter gives up its top row for the gap
+// between them, so a line's height and every plain letter stay as they are. As with the plain ones, small letters are
+// written as capitals.
+const UNDER = { A: [14, 17, 17, 31, 17, 17], E: [31, 16, 30, 16, 16, 31], I: [14, 4, 4, 4, 4, 14], O: [14, 17, 17, 17, 17, 14], U: [17, 17, 17, 17, 17, 14], N: [17, 25, 21, 19, 17, 17], Y: [17, 10, 4, 4, 4, 4] };
+const OVER = { "\u0300": [8, 4], "\u0301": [2, 4], "\u0302": [4, 10], "\u0303": [13, 22], "\u0308": [0, 10], "\u030a": [4, 10] };   // ` ´ ^ ~ ¨ °
+const MARKED = {                                     // code: [rows above the line, its rows]
+  0xa1: [0, 4, 0, 4, 4, 4, 4, 4], 0xbf: [0, 4, 0, 4, 8, 16, 17, 14], 0xc7: [0, 14, 17, 16, 16, 16, 17, 14, 4, 8],                              // ¡ ¿ Ç
+  0xc6: [0, 15, 20, 20, 31, 20, 20, 23], 0xd8: [0, 13, 18, 21, 21, 21, 9, 22], 0xdf: [0, 14, 17, 18, 22, 17, 17, 22], 0xd0: [0, 14, 9, 9, 29, 9, 9, 14], 0xde: [0, 16, 30, 17, 17, 30, 16, 16],   // Æ Ø ß Ð Þ
+  0xab: [0, 0, 5, 10, 20, 10, 5, 0], 0xbb: [0, 0, 20, 10, 5, 10, 20, 0], 0xaa: [0, 6, 10, 6, 0, 14, 0, 0], 0xba: [0, 4, 10, 4, 0, 14, 0, 0], 0xb0: [0, 4, 10, 4, 0, 0, 0, 0],               // « » ª º °
+  0x85: [0, 0, 0, 0, 0, 0, 0, 21], 0x8c: [0, 15, 20, 20, 23, 20, 20, 15]                                                                     // … Œ (the codes they're kept under)
+};
+for (let c = 0xc0; c < 0xde; c++) { const d = String.fromCharCode(c).normalize("NFD"); if (OVER[d[1]] && UNDER[d[0]]) MARKED[c] = [2].concat(OVER[d[1]], 0, UNDER[d[0]]); }
+MARKED[0xc5] = [2, 4, 10, 4].concat(UNDER.A);              // (Å: its ring closes on the letter; with the gap it would be Â)
+MARKED[0xff] = [2].concat(OVER["\u0308"], 0, UNDER.Y);   // (ÿ: the only one whose capital isn't among them)
+const MORE = { 0x2026: 0x85, 0x152: 0x8c, 0x153: 0x8c, 0x178: 0xff, 0x2018: 39, 0x2019: 39, 0x201c: 34, 0x201d: 34, 0x201e: 34, 0x2013: 45, 0x2014: 45 };   // (kept under another code, or written as the plain sign)
 function Letters() {
   this.GI = new Int16Array(256).fill(-1); this.rows = [];
   for (const k in GLYPHS) { this.GI[k.charCodeAt(0)] = this.rows.length; this.rows.push(GLYPHS[k]); }
+  this.plain = this.rows.length; const up = [];
+  for (const c in MARKED) { this.GI[c] = this.rows.length; up[this.rows.length] = MARKED[c][0]; this.rows.push(MARKED[c].slice(1)); }
+  for (let c = 0xe0; c < 0xff; c++) if (c !== 0xf7) this.GI[c] = this.GI[c - 32];
   const n = this.rows.length; this.GX = new Uint8Array(n); this.GW = new Uint8Array(n);
+  this.GU = new Uint8Array(n); this.GV = new Uint8Array(n); this.GT = new Uint8Array(n); this.GH = new Uint8Array(n);   // where each is on the sheet, its rows above the line, its rows in all
   for (let i = 0; i < n; i++) {
+    const j = i - this.plain; this.GT[i] = up[i] || 0; this.GH[i] = this.rows[i].length;
+    this.GU[i] = (j < 0 ? i : j) % UI_COLS * 6; this.GV[i] = j < 0 ? ((i / UI_COLS) | 0) * 8 : 17 + ((j / UI_COLS) | 0) * 11;
     let lo = 5, hi = -1;
-    for (let y = 0; y < 7; y++) for (let b = 0; b < 5; b++) if ((this.rows[i][y] >> (4 - b)) & 1) { lo = Math.min(lo, b); hi = Math.max(hi, b); }
+    for (let y = 0; y < this.rows[i].length; y++) for (let b = 0; b < 5; b++) if ((this.rows[i][y] >> (4 - b)) & 1) { lo = Math.min(lo, b); hi = Math.max(hi, b); }
     if (hi < 0) { this.GX[i] = 0; this.GW[i] = 3; } else { this.GX[i] = lo; this.GW[i] = hi - lo + 1; }
   }
 }
 Letters.prototype = {
-  code(s, i) { let c = s.charCodeAt(i); if (c > 255) c = SPECIAL[c] || 63; if (c >= 97 && c <= 122) c -= 32; return c; },
+  code(s, i) { let c = s.charCodeAt(i); if (c > 255) c = SPECIAL[c] || MORE[c] || 63; if (c >= 97 && c <= 122) c -= 32; return c; },
   width(s, k) {
     k = k || 1; let w = 0;
     for (let i = 0; i < s.length; i++) { const c = this.code(s, i), g = c === 32 ? -1 : this.GI[c]; w += (g < 0 ? 4 : this.GW[g] + 1) * k; }
@@ -3199,6 +3221,8 @@ let LETTERS = null;
 // it does for the pixels (capitals 7 k high, now any k, not only whole ones), so a game's sums stay the same.
 // (Under 480 lines a small letter is a smudge however it's drawn: there the pixels write, as they do without it.) Small
 // letters are small, and figures are all as wide as each other, so a number that counts doesn't shiver.
+// The other languages' letters (á ñ ¿ ç, all of Latin-1) have a second sheet's worth of room under the first: it's only
+// made when one of them is first written (or at the start, with `marks`), so a game in English keeps the small sheet.
 const SOFT_W = 512, SOFT_H = 256, SOFT_EM = 30;
 const SOFT_SIGN = { 16: "x", 17: "o", 18: "q", 19: "t", 20: "l", 21: "r", 22: "h", 23: "s", 24: ".", 25: "u", 26: "d", 27: "p", 28: "o" };   // (the pixel font's own signs, drawn as shapes)
 function SoftLetters(o) {
@@ -3219,16 +3243,26 @@ SoftLetters.prototype = {
       const sign = c < 32, adv = sign ? cap * (c === 24 ? 0.45 : 1.12) : c > 47 && c < 58 ? digit : g.measureText(String.fromCharCode(c)).width, w = Math.ceil(adv) + 4;
       if (x + w > SOFT_W) { y += this.line; if (y < 130 && y + this.line > 129) y = 130; x = y < 130 ? 258 : 2; }
       if (y + this.line > SOFT_H) return false;
-      this.at[c] = this.list.length; this.list.push({ c, u: x, v: y, w, adv: adv / this.unit, pad: !sign && c > 47 && c < 58 ? (digit - g.measureText(String.fromCharCode(c)).width) / 2 : 0 }); x += w + 1;
+      this.at[c] = this.list.length; this.list.push({ c, u: x, v: y, w, adv: adv / this.unit, pad: !sign && c > 47 && c < 58 ? (digit - g.measureText(String.fromCharCode(c)).width) / 2 : 0, up: 0, s: sign ? "" : String.fromCharCode(c) }); x += w + 1;
+    }
+    { const adv = g.measureText("\u2026").width, w = Math.ceil(adv) + 4; if (x + w > SOFT_W) { x = 2; y += this.line; }   // (… is written in English too: up here, if there's room)
+      if (y + this.line <= SOFT_H) { this.at[0x85] = this.list.length; this.list.push({ c: 0x85, u: x, v: y, w, adv: adv / this.unit, pad: 0, up: 0, s: "\u2026" }); } }
+    this.up = Math.ceil(em * 0.2); x = 2; y = SOFT_H + 2;   // (a capital's mark stands higher than any plain letter)
+    const more = Object.keys(MARKED).map(Number).filter(c => this.at[c] < 0); for (let c = 0xe0; c < 0xff; c++) if (this.at[c] < 0 && c !== 0xf7) more.push(c); more.push(0x9c, 0x9f);
+    for (const c of more) {
+      const s = c === 0x85 ? "\u2026" : c === 0x8c ? "\u0152" : c === 0x9c ? "\u0153" : c === 0x9f ? "\u0178" : String.fromCharCode(c), adv = g.measureText(s).width, w = Math.ceil(adv) + 4;
+      if (x + w > SOFT_W) { x = 2; y += this.line + this.up; } if (y + this.line + this.up > SOFT_H * 2) break;
+      this.at[c] = this.list.length; this.list.push({ c, u: x, v: y, w, adv: adv / this.unit, pad: 0, up: this.up, s }); x += w + 1;
     }
     return true;
   },
-  code(s, i) { const c = s.charCodeAt(i); return SPECIAL[c] || c < 256 && c || (c === 0x2019 ? 39 : c === 0x2013 || c === 0x2014 ? 45 : 63); },
+  code(s, i) { const c = s.charCodeAt(i); return SPECIAL[c] || c < 256 && c || (c === 0x153 ? 0x9c : c === 0x178 ? 0x9f : MORE[c] || 63); },
   width(s, k) { let w = 0; for (let i = 0; i < s.length; i++) { const n = this.at[this.code(s, i)]; w += n < 0 ? this.space : this.list[n].adv; } return w * (k || 1); },
-  ink(g) {
+  ink(g, tall) {                                     // (tall: the marked ones too)
     g.font = this.font; g.textBaseline = "alphabetic"; g.fillStyle = g.strokeStyle = "#fff"; g.lineCap = g.lineJoin = "round";
     for (const q of this.list) {
-      if (q.c > 31) { g.fillText(String.fromCharCode(q.c), q.u + 2 + q.pad, q.v + this.base); continue; }
+      if (q.up && !tall) continue;
+      if (q.c > 31) { g.fillText(q.s, q.u + 2 + q.pad, q.v + q.up + this.base); continue; }
       const h = this.cap, r = h * 0.42, x = q.u + q.w / 2, y = q.v + this.base - h / 2, sg = SOFT_SIGN[q.c]; g.lineWidth = h * 0.15; g.beginPath();
       if (sg === "x") { g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x + r, y - r); g.lineTo(x - r, y + r); g.stroke(); }
       else if (sg === "o") { g.arc(x, y, r, 0, TAU); g.stroke(); } else if (sg === "p") { g.arc(x, y, r, 0, TAU); g.fill(); } else if (sg === ".") { g.arc(x, y, h * 0.1, 0, TAU); g.fill(); }
@@ -3242,10 +3276,11 @@ SoftLetters.prototype = {
   }
 };
 const UI_COLS = 42, UI_W = 256, UI_H = 128;        // the picture the letters and shapes are cut from: 6 × 8 cells, then shapes
-// o: {face, weight}: smooth letters from that font (see SoftLetters); without it, the pixels
+// o: {face, weight, marks}: smooth letters from that font (see SoftLetters; marks: with the accents from the start);
+// without it, the pixels
 function UI(o) {
   if (!LETTERS) LETTERS = new Letters();
-  this.look = o && o.face ? o : null; this.soft = null; this.sw = this.look ? SOFT_W : UI_W; this.sh = this.look ? SOFT_H : UI_H;
+  this.look = o && o.face ? o : null; this.soft = null; this.sw = this.look ? SOFT_W : UI_W; this.tall = !!(this.look && o.marks); this.sh = this.look ? this.tall ? SOFT_H * 2 : SOFT_H : UI_H;
   this.L = LETTERS; this.cap = 512; this.q = new Float32Array(this.cap * 16); this.n = 0; this.w = 320; this.h = 180;
   this.mesh = null; this.handle = null; this.tex = null; this.dirty = false; this.g3 = null; this.tints = new Map(); this.atlas = null;
 }
@@ -3254,8 +3289,8 @@ UI.prototype = {
     if (this.atlas) return this.atlas;
     const fine = this.look && this.gl ? 2 : 1, c = document.createElement("canvas"); c.width = this.sw * fine; c.height = this.sh * fine;   // (smooth: twice as fine for a graphics chip)
     const g = c.getContext("2d"), L = this.L; g.scale(fine, fine); g.fillStyle = "#fff";
-    if (this.look) this.letters().ink(g);
-    for (let i = 0; i < L.rows.length; i++) for (let y = 0; y < 7; y++) for (let b = 0; b < 5; b++) if ((L.rows[i][y] >> (4 - b)) & 1) g.fillRect((i % UI_COLS) * 6 + b, ((i / UI_COLS) | 0) * 8 + y, 1, 1);
+    if (this.look) this.letters().ink(g, this.tall);
+    for (let i = 0; i < L.rows.length; i++) for (let y = 0; y < L.GH[i]; y++) for (let b = 0; b < 5; b++) if ((L.rows[i][y] >> (4 - b)) & 1) g.fillRect(L.GU[i] + b, L.GV[i] + y, 1, 1);
     g.fillRect(0, 40, 8, 8);                           // a block (bars, lines)
     g.beginPath(); g.arc(20, 48, 7.5, 0, TAU); g.fill();   // a disc, 16 across at 12 40
     g.beginPath(); g.moveTo(32, 55); g.lineTo(40, 41); g.lineTo(48, 55); g.lineTo(40, 51); g.closePath(); g.fill();   // an arrowhead, 16 across at 32 40
@@ -3266,7 +3301,8 @@ UI.prototype = {
     return (this.atlas = c);
   },
   letters() { return this.soft || (this.soft = new SoftLetters(this.look)); },
-  // the sheet made again (the page's font has come)
+  // the sheet made again (the page's font has come), and made taller (the first letter with a mark on it)
+  grow() { const L = this.soft; this.tall = true; this.sh = SOFT_H * 2; this.again(); this.soft = L; },
   again() { this.soft = this.atlas = null; this.tints.clear(); if (this.g3 && this.g3.gl && this.tex) { this.g3.gl.deleteTexture(this.tex); this.g3.gl.deleteBuffer(this.buf); } this.g3 = null; this.dirty = true; },
   begin(w, h) { this.fine = !!this.look && h >= 480; this.n = 0; this.base = 0; this.w = w; this.h = h; return this; },
   // what's in the list so far stays (a map's lines, a panel): rewind() goes back to here, to build the rest again
@@ -3311,13 +3347,32 @@ UI.prototype = {
     for (let i = 1; i <= n; i++) { const s1 = Math.sin(from + st * i), c1 = -Math.cos(from + st * i); this.quad(x + s0 * r1, y + c0 * r1, x + s1 * r1, y + c1 * r1, x + s1 * r0, y + c1 * r0, x + s0 * r0, y + c0 * r0, 2, 42, 6, 46, col, a); s0 = s1; c0 = c1; }
   },
   arrow(x, y, r, turn, col, a) {                     // an arrowhead pointing up, turned clockwise by turn
-    const c = Math.cos(turn), s = Math.sin(turn), P = (px, py, k) => k ? x + (px * c - py * s) * r : y + (px * s + py * c) * r;
-    this.quad(P(-1, -1, 1), P(-1, -1, 0), P(1, -1, 1), P(1, -1, 0), P(1, 1, 1), P(1, 1, 0), P(-1, 1, 1), P(-1, 1, 0), 32, 40, 48, 56, col, a);
+    const c = Math.cos(turn), s = Math.sin(turn);
+    this.quad(x + (s - c) * r, y - (s + c) * r, x + (c + s) * r, y + (s - c) * r, x + (c - s) * r, y + (s + c) * r, x - (c + s) * r, y + (c - s) * r, 32, 40, 48, 56, col, a);
   },
   width(s, k) { return this.fine ? this.letters().width(String(s), k) : this.L.width(String(s), k); },
   // the biggest whole k, k at most, at which a line is no wider than room (1 at the least): a line that's crisp on a
   // wide picture and still on the screen on a narrower one (a 4:3 tablet, a TV's 720 lines)
   fit(s, k, room) { s = String(s); if (this.fine) { const w = this.width(s, k); return w > room ? k * room / w : k; } k = Math.max(1, Math.round(k || 1)); while (k > 1 && this.L.width(s, k) > room) k--; return k; },
+  // a text broken into lines no wider than room, between words (a word wider than that is cut), and wherever it has a \n:
+  // wrap() gives the lines, breaks() where each starts and ends in the text (start, end, start, end …)
+  wrap(s, k, room) { s = String(s); const b = this.breaks(s, k, room), out = []; for (let i = 0; i < b.length; i += 2) out.push(s.slice(b[i], b[i + 1])); return out; },
+  breaks(s, k, room) {
+    const L = this.fine ? this.letters() : this.L, out = [], gap = this.fine ? 0 : 1; k = this.fine ? k || 1 : Math.max(1, Math.round(k || 1)); room = room / k + gap;
+    let from = 0, sp = -1, w = 0; const cut = e => { while (e > from && s.charCodeAt(e - 1) === 32) e--; out.push(from, e); };   // (no spaces at a line's end)
+    for (let i = 0; i <= s.length; i++) {
+      const c = i < s.length ? s.charCodeAt(i) : 10;
+      if (c === 10) { cut(i); from = i + 1; sp = -1; w = 0; continue; }
+      if (c === 32) sp = i;
+      const n = L.code(s, i), a = this.fine ? (L.at[n] < 0 ? L.space : L.list[L.at[n]].adv) : c === 32 || L.GI[n] < 0 ? 4 : L.GW[L.GI[n]] + 1;
+      if (w + a > room + 1e-6 && i > from && c !== 32) {
+        if (sp > from) { cut(sp); from = sp + 1; } else { cut(i); from = i; }
+        i = from - 1; sp = -1; w = 0; continue;           // (the new line measured from its start)
+      }
+      w += a;
+    }
+    return out;
+  },
   // a line of text, its top left at x y, each of the font's pixels k of the picture's (a whole number); align: 0 from
   // x, 0.5 centred on it, 1 ending at it; shade: a dark copy behind (a colour)
   text(s, x, y, k, col, a, align, shade) {
@@ -3330,10 +3385,10 @@ UI.prototype = {
       const c = L.code(s, i);
       if (c === 32) { x += 4 * k; continue; }
       const gi = L.GI[c]; if (gi < 0) { x += 4 * k; continue; }
-      const u = (gi % UI_COLS) * 6 + L.GX[gi], v = ((gi / UI_COLS) | 0) * 8, w = L.GW[gi];
+      const u = L.GU[gi] + L.GX[gi], v = L.GV[gi], w = L.GW[gi], h = L.GH[gi], top = y - L.GT[gi] * k, foot = top + h * k;
       this.room(); const q = this.q, o = this.n++ * 16;   // (written here, not through quad(): a call would make each number anew)
-      q[o] = x; q[o + 1] = y; q[o + 2] = x + w * k; q[o + 3] = y; q[o + 4] = x + w * k; q[o + 5] = y + 7 * k; q[o + 6] = x; q[o + 7] = y + 7 * k;
-      q[o + 8] = u; q[o + 9] = v; q[o + 10] = u + w; q[o + 11] = v + 7; q[o + 12] = col; q[o + 13] = al; q[o + 14] = 0; q[o + 15] = 0;
+      q[o] = x; q[o + 1] = top; q[o + 2] = x + w * k; q[o + 3] = top; q[o + 4] = x + w * k; q[o + 5] = foot; q[o + 6] = x; q[o + 7] = foot;
+      q[o + 8] = u; q[o + 9] = v; q[o + 10] = u + w; q[o + 11] = v + h; q[o + 12] = col; q[o + 13] = al; q[o + 14] = 0; q[o + 15] = 0;
       x += (w + 1) * k;
     }
     return x;
@@ -3344,9 +3399,9 @@ UI.prototype = {
     if (shade != null) this.write(s, x + Math.max(1, Math.round(k * 0.45)), y + Math.max(1, Math.round(k * 0.55)), k, shade, a * 0.8);
     for (let i = 0; i < s.length; i++) {
       const n = L.at[L.code(s, i)]; if (n < 0) { x += L.space * k; continue; }
-      const g = L.list[n], x0 = x - 2 * u, x1 = x0 + g.w * u, y0 = y - top, y1 = y0 + tall; this.room(); const q = this.q, o = this.n++ * 16;
+      const g = L.list[n], x0 = x - 2 * u, x1 = x0 + g.w * u, y0 = y - top - g.up * u, y1 = y0 + tall + g.up * u; if (g.up && !this.tall) this.grow(); this.room(); const q = this.q, o = this.n++ * 16;
       q[o] = x0; q[o + 1] = y0; q[o + 2] = x1; q[o + 3] = y0; q[o + 4] = x1; q[o + 5] = y1; q[o + 6] = x0; q[o + 7] = y1;
-      q[o + 8] = g.u; q[o + 9] = g.v; q[o + 10] = g.u + g.w; q[o + 11] = g.v + L.line - 1; q[o + 12] = col; q[o + 13] = a; q[o + 14] = 0; q[o + 15] = 0;
+      q[o + 8] = g.u; q[o + 9] = g.v; q[o + 10] = g.u + g.w; q[o + 11] = g.v + g.up + L.line - 1; q[o + 12] = col; q[o + 13] = a; q[o + 14] = 0; q[o + 15] = 0;
       x += g.adv * k;
     }
     return x;
@@ -3531,6 +3586,62 @@ Banners.prototype = {
       if (b.t < 0.3) ui.panel(x, y, bw, bh, ui.look ? 5 * k : 0, 0xffffff, (1 - b.t / 0.3) * 0.55);       // (it lands with a flash)
       y += Math.round((bh + 2 * k) * Math.min(1, inK * 1.4));
     }
+  }
+};
+
+// Speech: a text box. It breaks what's said into lines, shows them a few at a time, letter by letter, and waits for a
+// press between one boxful and the next. new Speech({rows: lines at a time (3), cps: letters a second (45; 0: all at
+// once), rest: a full stop's wait in seconds (0.2; half that at a comma), on(c): a letter has come (its sound; at most
+// one a step), arrow: false: none drawn (lines that go on by themselves)}).
+//   say(text): a new one (\n: a new line); step(dt): true when there's something new to draw
+//   press(): "all" (the rest of this boxful shown at once), "next" (the next boxful), "done" (it was the last: closed)
+//     or "" (nothing said)
+//   draw(ui, x, y, w, k, col, a, shade): its letters from x y in a width of w, k as for text() (whole, for the pixels; the
+//     lines stop 8 k short of w, where the arrow is); height(k): how high the
+//     lines are, together. Lines are broken again when w, k or the lettering changes, and it goes on from the same letter
+//   open, full (this boxful is all there), page, pages (known once it has been drawn)
+function Speech(o) {
+  o = o || {}; this.rows = o.rows || 3; this.cps = o.cps == null ? 45 : o.cps; this.rest = o.rest == null ? 0.2 : o.rest; this.on = o.on || null; this.arrow = o.arrow !== false;
+  this.s = ""; this.cut = []; this.cutAt = []; this.close();   // (cut: the lines shown, kept so a frame makes no strings)
+}
+Speech.prototype = {
+  say(s) { this.close(); this.s = String(s).normalize("NFC").replace(/\s+$/, ""); this.cutAt.length = 0; this.open = true; return this; },
+  close() { this.open = this.full = false; this.seen = this.from = this.page = this.pages = this.t = this.blink = 0; this.b = this.soft = null; },
+  height(k) { return (this.rows * 11 - 4) * k; },
+  end() { return this.b[Math.min(this.b.length, (this.page + 1) * this.rows * 2) - 1]; },
+  lay(ui, w, k) {
+    const soft = ui.fine ? ui.letters() : null; if (this.b && w === this.lw && k === this.lk && soft === this.soft) return;
+    this.lw = w; this.lk = k; this.soft = soft; this.b = ui.breaks(this.s, k, this.arrow ? w - 8 * k : w); this.pages = Math.max(1, Math.ceil(this.b.length / 2 / this.rows));
+    const on = this.full || this.seen > this.from ? this.seen - 1 : this.seen; let i = 0; while (i + 2 < this.b.length && this.b[i + 2] <= on) i += 2;   // (the boxful the last letter shown is on)
+    this.page = Math.floor(i / 2 / this.rows); this.from = this.b[this.page * this.rows * 2]; if (!this.cps) this.seen = this.end(); this.full = this.seen >= this.end();
+  },
+  step(dt) {
+    if (!this.open || !this.b) return this.open;
+    if (this.full) { const was = this.blink % 1 < 0.5; this.blink += dt; return was !== this.blink % 1 < 0.5; }
+    const end = this.end(), from = this.seen; let said = 0; this.t += dt;
+    while (this.seen < end) {
+      const c = this.seen ? this.s.charCodeAt(this.seen - 1) : 32, n = this.s.charCodeAt(this.seen), stop = n === 32 || n === 10;
+      const wait = !this.cps ? 0 : 1 / this.cps + (!stop ? 0 : c === 46 || c === 33 || c === 63 || c === 0x2026 ? this.rest : c === 44 || c === 58 || c === 59 ? this.rest / 2 : 0);
+      if (this.t < wait) break; this.t -= wait; this.seen++; if (!stop) said = n;
+    }
+    if (this.seen >= end) { this.full = true; this.t = 0; this.blink = 0; }
+    if (said && this.on) this.on(String.fromCharCode(said));
+    return this.seen !== from;
+  },
+  press() {
+    if (!this.open || !this.b) return "";
+    if (!this.full) { this.seen = this.end(); this.full = true; this.t = this.blink = 0; return "all"; }
+    if (this.page + 1 < this.pages) { this.page++; this.seen = this.from = this.b[this.page * this.rows * 2]; this.t = 0; this.full = false; if (!this.cps) { this.seen = this.end(); this.full = true; } return "next"; }
+    this.close(); return "done";
+  },
+  draw(ui, x, y, w, k, col, a, shade) {
+    if (!this.open) return; if (!ui.fine) k = Math.max(1, Math.round(k)); this.lay(ui, w, k);
+    for (let i = this.page * this.rows * 2, n = 0; n < this.rows && i < this.b.length; i += 2, n++) {
+      const from = this.b[i], to = Math.min(this.b[i + 1], this.seen); if (to <= from) continue;
+      if (this.cutAt[n] !== from * 65536 + to) { this.cut[n] = this.s.slice(from, to); this.cutAt[n] = from * 65536 + to; }
+      ui.text(this.cut[n], x, y + n * 11 * k, k, col, a, 0, shade);
+    }
+    if (this.arrow && this.full && this.blink % 1 < 0.5) ui.arrow(x + w - 3 * k, y + this.height(k) - 3 * k, 3 * k, this.page + 1 < this.pages ? Math.PI : Math.PI / 2, col, a);   // (down: there's more; right: that was all)
   }
 };
 
@@ -5921,5 +6032,5 @@ Car.prototype = {
 window.Low3D = { probe, family, NAMES, bench, plan, rows, line, LADDER, Governor, PRESETS, GL, Mesh, Flat, bake, M4, px, hexRGB, Rig, Skin, Moves, Model, Lamps,
   Roads, Car,
   U, Kit, Path, Pick, Route, Pointer, Popup, Chunks, Land, Trail, Particles, camera, chase, orbit, Follow, viewOf, begin, Input, Menu, Synth, game,
-  Palette, Tex, RayMap, Ray, Marks, Screen, planRay, heldRay, helpersFor, wholeSteps, ladderSig, fortyOn, withForty, UI, Letters, GLYPHS, SPECIAL, wholeSize, Confetti, Banners, Emblem, Stream, Slots, touchPaint, tiltOption, version: 5 };
+  Palette, Tex, RayMap, Ray, Marks, Screen, planRay, heldRay, helpersFor, wholeSteps, ladderSig, fortyOn, withForty, UI, Letters, GLYPHS, SPECIAL, wholeSize, Confetti, Banners, Speech, Emblem, Stream, Slots, touchPaint, tiltOption, version: 5 };
 })();

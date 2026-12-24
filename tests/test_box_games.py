@@ -3019,6 +3019,78 @@ out.part = [p.n / 3, x0, x1, z0, z1, up, land.cellOf(-10), land.cellOf(0)];
         self.assertEqual(out["added"], [6, 127, 127])
         self.assertEqual(out["part"], [16, -10, 0, -10, -5, True, 4, 8])    # 4 × 2 cells, two triangles each, facing up
 
+    # a canvas that measures: a letter's width from its code, a capital 0.72 of the size high
+    MEASURE = r"""
+document.createElement = () => { const c = { width: 0, height: 0, style: {}, inked: [] }, t = { font: "", canvas: c };
+  const g = new Proxy(t, { get: (o, k) => k in o ? o[k] : k === "measureText" ? s => { const m = +(/(\d+)px/.exec(o.font) || [0, 30])[1]; let w = 0; for (const ch of s) w += (0.35 + ((ch.charCodeAt(0) * 7) % 11) / 25) * m; return { width: w, actualBoundingBoxAscent: m * 0.72 }; }
+    : k === "fillText" ? (ch, x, y) => { c.inked.push([ch, x, y]); } : () => ({ addColorStop() {} }), set: (o, k, v) => { o[k] = v; return true; } });
+  c.getContext = () => g; return c; };
+const FACE = { face: "Any", weight: 700 }, SPANISH = "\u00e1\u00e9\u00ed\u00f3\u00fa\u00fc\u00f1\u00bf\u00a1\u00e7\u00e0\u00e2\u00ea\u00c1\u00c9\u00cd\u00d3\u00da\u00dc\u00d1\u00c7\u00c0\u00c2\u00ca\u2026";
+"""
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_letters_with_their_accents(self):
+        """Every language written in our letters, in pixels and smooth; and the plain letters where they always were, so
+        a game in English draws what it did, from a sheet the size it was."""
+        out = self.node(self.MEASURE + r"""
+const ui = new L3.UI(), L = ui.L; ui.begin(480, 270); const plain = Object.keys(L3.GLYPHS);
+out.plain = [L.plain === plain.length, plain.every((c, i) => L.GI[plain[i].charCodeAt(0)] >= 0), plain.every((c, i) => L.GU[i] === i % 42 * 6 && L.GV[i] === (i / 42 | 0) * 8 && L.GT[i] === 0 && L.GH[i] === 7)];
+out.missing = [...SPANISH].filter(c => L.GI[L.code(c, 0)] < 0); out.raw = [...SPANISH].filter(c => c < "\u0100" && L.GI[c.charCodeAt(0)] < 0);   // (a page may look for the letter itself)
+const places = new Set(), over = []; for (let i = 0; i < L.rows.length; i++) { for (let y = 0; y < L.GH[i]; y++) for (let x = 0; x < 5; x++) { const at = (L.GU[i] + x) + "," + (L.GV[i] + y); if (places.has(at)) over.push(i); places.add(at); } if (L.GV[i] + L.GH[i] > 40 || L.GU[i] + 5 > 256) over.push(i); }
+out.over = over; out.same = ["\u00e9", "\u00c9"].map(c => ui.width(c, 1)).concat(ui.width("E", 1));
+ui.text("E", 10, 20, 2, 1); ui.text("\u00e9", 10, 20, 2, 1); ui.text("\u00e7", 10, 20, 2, 1); { const seen = {}; out.twins = []; for (const c in L.GI) if (L.GI[c] >= 0 && !(c >= 224 && c < 255)) { const k = L.GT[L.GI[c]] + ":" + L.rows[L.GI[c]]; if (seen[k]) out.twins.push([seen[k], c]); seen[k] = c; } }
+out.high = [0, 1, 2].map(i => [ui.q[i * 16 + 1], ui.q[i * 16 + 5]]);
+const s = new L3.UI(FACE); s.begin(1920, 1080); s.text("Plain words, 1 2 3", 0, 0, 6, 1); out.small = [s.sw, s.sh, s.tall, s.sheet().inked.some(q => q[0] > "\u00a0" && q[0] !== "\u2026")]; s.text("Wait\u2026", 0, 0, 6, 1); out.dots = [s.tall, s.letters().at[0x85] >= 0];
+const first = JSON.stringify(s.letters().list.filter(q => !q.up)); s.text("a\u00f1o", 0, 40, 6, 1); out.tall = [s.sw, s.sh, s.tall, s.sheet().inked.some(q => q[0] === "\u00f1"), JSON.stringify(s.letters().list.filter(q => !q.up)) === first];
+const Z = s.letters(); out.caps = ["\u0178", "\u00ff", "\u0152", "\u0153"].filter(c => Z.list[Z.at[Z.code(c, 0)]].s !== c); out.lost = [...SPANISH].filter(c => !(Z.at[Z.code(c, 0)] >= 0)); out.off = Z.list.filter(q => q.u + q.w > 512 || q.v + q.up + Z.line > 512 || (q.up ? q.v < 257 : q.v + Z.line > 256)).length;
+const early = new L3.UI(Object.assign({ marks: true }, FACE)); out.early = [early.tall, early.sh]; s.again(); out.again = [s.tall, s.sh, s.letters() !== Z];
+""")
+        self.assertEqual(out["plain"], [True, True, True])
+        self.assertEqual((out["missing"], out["raw"], out["over"], out["lost"], out["off"]), ([], [], [], [], 0))
+        self.assertEqual((out["twins"], out["caps"], out["dots"]), ([], [], [False, True]))   # (no two alike; … in English too)
+        self.assertEqual(out["same"], [5, 5, 5])                            # (a mark takes no width)
+        self.assertEqual(out["high"], [[20, 34], [16, 34], [20, 38]])       # E; its mark two rows above; the hook two below
+        self.assertEqual(out["small"], [512, 256, False, False])            # English: the sheet it was,
+        self.assertEqual(out["tall"], [512, 512, True, True, True])         # and twice that from the first mark, nothing moved
+        self.assertEqual((out["early"], out["again"]), ([True, 512], [True, 512, True]))
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_text_box(self):
+        """Lines broken between words, a boxful at a time, letter by letter; a press shows the rest, then goes on."""
+        out = self.node(self.MEASURE + r"""
+const T = "\u00a1Juncal estaba ah\u00ed desde el principio!  \u00bfQu\u00e9 har\u00e1? Us\u00f3 algo y envi\u00f3\nunapalabralargu\u00edsimaquenocabe fin, y  otra. ", flat = s => s.replace(/\s/g, "");
+out.wide = []; out.lost = [];
+for (const look of [null, FACE]) for (const h of [216, 1080]) { const ui = new L3.UI(look); ui.begin(h * 16 / 9, h);
+  for (let room = 20; room < 900; room += 37) for (const k of [1, 2, 2.5]) { const l = ui.wrap(T, k, room); if (l.some(x => x.length > 1 && ui.width(x, k) > room + 1e-6)) out.wide.push([h, room, k]); if (flat(l.join("")) !== flat(T)) out.lost.push([h, room, k]); } }
+const ui = new L3.UI(); ui.begin(480, 270); out.lines = ui.wrap("one two  three\n\nfour", 1, 48);
+const heard = [], S = new L3.Speech({ rows: 2, cps: 30, rest: 0.5, on: c => heard.push(c) }); out.shut = [S.open, S.press(), S.step(1)];
+const draw = w => { ui.begin(480, 270); S.draw(ui, 0, 0, w, 1, 1); return ui.n; };
+S.say("One. Two three four five six seven"); out.before = S.press(); draw(60); out.pages = [S.pages, S.page, S.full, ui.n];
+let t = 0; while (S.seen < 4) { S.step(1 / 60); t += 1 / 60; } const dot = t; while (S.seen < 5) { S.step(1 / 60); t += 1 / 60; } out.rest = [Math.round(dot * 100), Math.round((t - dot) * 100)];
+out.some = draw(60); out.presses = []; while (S.open) { out.presses.push(S.press()); draw(60); } out.heard = heard.join("");
+S.say(T); draw(150); const kept = []; for (const w of [150, 90, 300, 60, 200]) { const was = S.seen; draw(w); kept.push(S.seen >= was && S.seen >= S.from && S.seen <= S.end()); for (let i = 0; i < 30; i++) S.step(1 / 60); if (S.full) S.press(); } out.kept = kept;
+S.say("a\u0301"); draw(90); out.one = S.s.length; S.say(""); draw(90); out.none = [S.full, S.press(), S.open];
+const Q = new L3.Speech({ cps: 0, rows: 1 }); Q.say("all of it at once"); Q.draw(ui, 0, 0, 60, 1, 1); out.once = [Q.full, Q.seen === Q.end(), Q.press(), Q.full];
+const E2 = new L3.Speech({ rows: 2, cps: 0 }); E2.say("Has ganado.\nSubes al nivel 5.\n"); E2.draw(ui, 0, 0, 200, 1, 1); out.last = E2.pages;
+// the arrow never on the words, and none where it isn't wanted
+out.under = 0; out.boxes = 0; for (const [w, h, k, look] of [[384, 216, 1, null], [1920, 1080, 6, FACE]]) { const u = new L3.UI(look); for (let room = 60; room < 320; room += 7) { const B = new L3.Speech({ cps: 0 }); B.say(T + T + T); while (B.open) {
+  u.begin(w, h); B.draw(u, 0, 0, room * k, k, 1); const A = u.n - 1, at = i => [0, 2, 4, 6].map(j => u.q[i * 16 + j]).concat([1, 3, 5, 7].map(j => u.q[i * 16 + j])), a = at(A), lo = Math.min(...a.slice(0, 4)), top = Math.min(...a.slice(4)); out.boxes++;
+  for (let i = 0; i < A; i++) { const q = at(i); if (Math.max(...q.slice(0, 4)) > lo && Math.max(...q.slice(4)) > top) { out.under++; break; } } B.press(); } } }
+const N = new L3.Speech({ cps: 0, arrow: false }); N.say("go"); ui.begin(480, 270); N.draw(ui, 0, 0, 90, 1, 1); out.bare = ui.n;
+""")
+        self.assertEqual((out["wide"], out["lost"]), ([], []))
+        self.assertEqual(out["lines"], ["one two", "three", "", "four"])
+        self.assertEqual(out["shut"], [False, "", False])
+        self.assertEqual((out["before"], out["pages"]), ("", [2, 0, False, 0]))      # (nothing to press before it has been drawn)
+        self.assertEqual(out["rest"], [13, 53])                                       # a letter a thirtieth, a full stop's wait after it
+        self.assertEqual(out["some"], 4)                                              # (a space isn't drawn)
+        self.assertEqual(out["presses"], ["all", "next", "all", "done"])
+        self.assertEqual(out["heard"], "One.")
+        self.assertEqual(out["kept"], [True] * 5)
+        self.assertEqual((out["last"], out["under"], out["bare"]), (1, 0, 2))
+        self.assertGreater(out["boxes"], 60)
+        self.assertEqual((out["one"], out["none"], out["once"]), (1, [True, "done", False], [True, True, "next", True]))
+
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_paper_in_the_air_and_lines_that_stack(self):
         """Confetti: a fixed pool, thrown and let fall, all of it landed in a few seconds, written as turned blocks into
