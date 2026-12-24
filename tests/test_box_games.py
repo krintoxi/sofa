@@ -273,7 +273,7 @@ setTimeout(() => console.log(JSON.stringify(out)), 5);
             if "AudioContext" in html:
                 own.append(g["id"])
                 self.assertRegex(html, r'"visibilitychange".*document\.hidden \? AC\.suspend\(\) : AC\.resume\(\)', g["id"])
-        self.assertEqual(sorted(own), ["gloamwell", "neon-dodge", "sky-hop"])
+        self.assertEqual(sorted(own), ["gloamwell"])
 
 
 # a phone or a tablet for pad.js's touch controls: the page's size, its media queries, saved settings, a tilt sensor,
@@ -1392,10 +1392,8 @@ console.log(JSON.stringify(out));
         with open(play, encoding="utf-8") as f:
             src = f.read()
         enter = src[src.index("const ENTER = {"):src.index("};", src.index("const ENTER = {"))]
-        small = {"neon-dodge", "sky-hop"}                                   # (played from their titles: Enter starts them)
         for g in CATALOG["games"]:
-            if g["id"] not in small:
-                self.assertTrue(('"%s":' % g["id"]) in enter or ("%s:" % g["id"]) in enter, g["id"])
+            self.assertTrue(('"%s":' % g["id"]) in enter or ("%s:" % g["id"]) in enter, g["id"])
 
     def test_the_bench_is_there(self):
         """tools/games-bench.mjs, the measure of the page games: it parses, says what it is, and what it can't be."""
@@ -2132,6 +2130,119 @@ G2.pressAt[0].b = performance.now() - 300; out.stale = c.take("b", 120);
         self.assertFalse(out["stale"])
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_press_and_a_push_are_what_the_player_did(self):
+        """A stick leans as far as it's pushed (the D-pad and the keys before a worn stick), a menu's press isn't the
+        game's, a press keeps through a hit's pause."""
+        out = self.node(r"""
+location.hash = "#tier=full&pace=60";
+const heard = [], G = L2.game({ id: "c1", canvas: canvas(), keys: { z: "a", x: "b", ArrowLeft: "left", ArrowRight: "right" }, on: (b, how) => { if (how === "press") heard.push(b); }, update() {}, draw() {} });
+G.start(); await wait(40); frames(4, 1000 / 60);
+const key = (k, up) => (on[up ? "keyup" : "keydown"] || []).forEach(f => f({ key: k, code: k, preventDefault() {}, target: {} })), any = G.control();
+key("ArrowLeft"); out.arrow = any.x(); key("ArrowLeft", true);
+pads[0] = mk(0, XBOX); pads[0].buttons[0].pressed = true; frames(3); pads[0].buttons[0].pressed = false; frames(20);
+const c = G.control(1), push = v => { pads[0].axes[0] = v; frames(2); return Math.round(c.x() * 100) / 100; };
+out.lean = [0.1, 0.35, 0.5, 0.65, 0.8, 1, -0.5].map(push); pads[0].axes[0] = 0; frames(2);
+pads[0].buttons[15].pressed = true; frames(2); out.dpad = [c.x()]; out.dpad.push(any.x()); pads[0].axes[0] = -0.35; frames(2); out.dpad.push(c.x()); pads[0].axes[0] = 0; frames(2); pads[0].buttons[15].pressed = false; frames(2);
+// player 1 with a controller in: the keys are heard too, held and pressed
+frames(20); key("z"); out.keys = [c.held("a"), c.take("a", 200), c.take("a", 200)]; key("z", true);
+// a press on a menu
+const menu = new L2.Menu(G, { top: "t", screens: { t: { items: [{ t: "PLAY", act: "p" }] } }, choose() { menu.hide(); } }); G.menu = menu; menu.show("t"); frames(40); heard.length = 0;
+key("z"); out.menu = [menu.at, c.take("a", 500), any.take("a", 500), heard.length]; key("z", true); frames(20);
+key("z"); out.after = [heard.join(), c.take("a", 500)]; key("z", true); frames(20);
+// a press as a hit holds the world
+G.stop(120); frames(1, 1000 / 60); key("x"); key("x", true); frames(8, 1000 / 60); out.through = c.take("b", 60);
+key("x"); key("x", true); frames(8, 1000 / 60); out.stale = c.take("b", 60);
+// a small knock is a pixel, and it ends
+G.opts.shake = 2; let most = 0; G.shake(0.12); for (let i = 0; i < 6; i++) { frames(1, 1000 / 60); most = Math.max(most, Math.abs(G.ox), Math.abs(G.oy)); } frames(30, 1000 / 60); out.knock = [most, G.ox, G.oy];
+G.opts.shake = 0; G.shake(1); frames(1, 1000 / 60); out.off = [G.ox, G.oy];
+""")
+        self.assertEqual(out["arrow"], -1)
+        self.assertEqual(out["lean"][0], 0)
+        self.assertTrue(0 < out["lean"][1] < out["lean"][2] < out["lean"][3] < 1, out["lean"])
+        self.assertEqual(out["lean"][4:6], [1, 1])                           # (all the way from three quarters: a worn stick runs as well)
+        self.assertEqual(out["lean"][6], -out["lean"][2])
+        self.assertEqual(out["dpad"], [1, 1, 1])
+        self.assertEqual(out["keys"], [True, True, False])
+        self.assertEqual(out["menu"], [None, False, False, 0])
+        self.assertEqual(out["after"], ["a", True])
+        self.assertEqual((out["through"], out["stale"]), (True, False))
+        self.assertEqual(out["knock"], [1, 0, 0])
+        self.assertEqual(out["off"], [0, 0])
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_who_is_playing(self):
+        """One player is heard on whatever's in their hand; two each on their own, the other out of play or not. Someone
+        who opened the game with the remote and picks up the controller is still one player; a press that joins is felt
+        once, by nobody else."""
+        out = self.node(r"""
+location.hash = "#tier=full&pace=60";
+let first = "none", ms, joining = false;
+const G = L2.game({ id: "c2", canvas: canvas(), keys: { z: "a" }, on: (b, how, who) => { if (joining && how === "press" && who) { first = G.joins(who, ms); return first != null; } }, update() {}, draw() {} });
+G.start(); await wait(40); frames(4, 1000 / 60);
+const key = (k, up) => (on[up ? "keyup" : "keydown"] || []).forEach(f => f({ key: k, code: k, preventDefault() {}, target: {} })), tap = k => { key(k); key(k, true); };
+const press = (i, b = 0) => { pads[i].buttons[b].pressed = true; frames(3); pads[i].buttons[b].pressed = false; frames(3); };
+const K = G.control(0), A = G.control(1), B = G.control(2), ear = c => [K, A, B].map(c => c.take("a", 500)).join();
+// the remote chose to play; then the controller's picked up: the same player, and the game hears it
+tap("z"); out.lead0 = G.lead; G.sit([G.lead]); ear(); joining = true;
+pads[0] = mk(0, XBOX); press(0); out.same = [first, K.take("a", 500)]; pads[0].axes[0] = 1; frames(3); out.steers = K.x(); pads[0].axes[0] = 0; frames(3);
+// and a second controller: a second player; the first is the one with controller 1
+ear(); pads[1] = mk(1, XBOX); press(1); out.second = [first, G.seats.join(), A.take("a", 500), B.take("a", 500), K.take("a", 500)]; joining = false;
+press(0); out.one = ear(); press(1); out.two = ear(); tap("w"); tap("z"); out.keysFirst = ear();
+// a player at the keys, a friend with a controller: each their own, whether or not the other's controls are read
+G.sit([0]); tap("z"); ear(); joining = true; first = "none"; press(0); out.friend = [first, G.seats.join(), K.take("a", 500), A.take("a", 500)]; joining = false; frames(400);
+pads[0].axes[0] = 1; pads[0].axes[2] = 1; pads[0].buttons[1].pressed = true; frames(3); out.apart = [K.x(), K.held("b"), K.take("b", 500), K.stick2().x, A.x(), A.held("b"), A.take("b", 500), A.stick2().x > 0.9];
+pads[0].axes[0] = pads[0].axes[2] = 0; pads[0].buttons[1].pressed = false; frames(3); key("a"); out.keysOwn = [K.x(), A.x()]; key("a", true);
+// one player on the keys a while ago, then Start on a controller: them, pausing
+G.sit([]); G.sit([0]); tap("z"); joining = true; ms = 40; frames(10); first = "none"; press(0, 9); out.pauses = first; ms = undefined; joining = false;
+// a first controller wrongly taken for the same player: the keys are used, and it asks again
+G.sit([]); G.sit([0]); joining = true; press(0); const a1 = first; tap("z"); press(0); out.again = [a1, first, G.seats.join()]; joining = false;
+// one seat, another controller in hand; and the title clears it
+G.sit([1]); press(1); out.other = [A.take("a", 500), G.lead];
+const menu = new L2.Menu(G, { top: "t", screens: { t: { items: [{ t: "PLAY", act: "p" }] } }, choose() {} }); G.sit([1, 2]); menu.show("t"); out.title = G.seats.length; menu.hide();
+// player 2 leaves (the first is still at the keys) and comes back
+const ask = (i, b) => { first = "none"; joining = true; press(i, b); joining = false; return first; };
+G.sit([]); G.sit([0]); tap("z"); ask(0); G.sit([0]); out.back = [ask(0), G.seats.join()];
+// in play: a player who's been still a while, or only holds a key, is still there; one who went over to the controller isn't
+ms = 20000; G.sit([0]); frames(600); out.still = ask(0, 9); G.sit([]); G.sit([0]); key("z"); frames(1500); out.holds = ask(0, 9); key("z", true);
+G.sit([]); G.sit([0]); tap("z"); press(0); press(0); out.moved = ask(0, 9); ms = undefined;
+// the first player's controller has gone, and they take up the other: nobody waits for the one that's gone
+G.sit([]); G.sit([1]); press(0); const gone = pads[0]; pads[0] = null; frames(3); out.gone = [ask(1), G.seats.join(), K.take("a", 500)]; pads[0] = gone; frames(3);
+// two to play from a menu: with the remote and two controllers, the controllers; with the remote and one, one each
+tap("z"); out.pair2 = G.pair(); press(1); out.pairLead = G.pair(); const p1 = pads[1]; pads[1] = null; frames(3); tap("z"); out.pair1 = G.pair(); pads[1] = p1; frames(3);
+// a person with two controllers puts one down, still on, and plays on with the other: Start pauses; a friend's joins
+ms = 20000; G.sit([]); G.sit([1]); press(0); press(1); press(1); out.other2 = ask(1, 9); G.sit([]); G.sit([1]); press(0); frames(1500); out.friend2 = ask(1, 9); ms = undefined;
+// a press by one who leaves isn't the next player's
+G.sit([1, 2]); press(1, 1); out.left = [B.take("b", 500)]; G.sit([1]); out.left.push(A.take("b", 500));
+// a player at the remote is heard while the other's controller is in use, and the box's echo of it isn't theirs
+G.sit([0, 1]); pads[0].axes[0] = 1; frames(6); key("ArrowRight"); frames(8); out.echo = K.x(); key("ArrowRight", true); key("ArrowUp"); frames(8); out.beside = [K.y(), A.y()]; key("ArrowUp", true); frames(8); pads[0].axes[0] = 0; frames(3);
+// a tap for one seat is that seat's alone
+G.sit([0, 1]); ear(); K.press("a"); out.tapped = [A.take("a", 500), K.take("a", 500)];
+// the box's echo of a controller is dropped, but an arrow really let go comes up
+frames(400); key("ArrowRight"); frames(10); const down = K.x(); press(0); key("ArrowRight", true); frames(10); out.up = [down, K.x()];
+""")
+        self.assertEqual(out["back"], [0, "0,1"])
+        self.assertEqual((out["still"], out["holds"], out["moved"]), (0, 0, None))
+        self.assertEqual(out["gone"], [None, "2", True])
+        self.assertEqual((out["pair2"], out["pairLead"], out["pair1"]), ([1, 2], [2, 1], [0, 1]))
+        self.assertEqual(out["tapped"], [False, True])
+        self.assertEqual((out["other2"], out["friend2"]), (None, 1))
+        self.assertEqual(out["left"], [True, False])
+        self.assertEqual((out["echo"], out["beside"]), (0, [-1, 0]))
+        self.assertEqual(out["up"], [1, 0])
+        self.assertEqual(out["lead0"], 0)
+        self.assertEqual(out["same"], [None, True])
+        self.assertEqual(out["steers"], 1)
+        self.assertEqual(out["second"], [1, "1,2", False, False, False])
+        self.assertEqual((out["one"], out["two"], out["keysFirst"]), ("false,true,false", "false,false,true", "true,true,false"))
+        self.assertEqual(out["friend"], [0, "0,1", False, False])
+        self.assertEqual(out["apart"], [0, False, False, 0, 1, True, True, True])
+        self.assertEqual(out["keysOwn"], [-1, 0])
+        self.assertIsNone(out["pauses"])
+        self.assertEqual(out["again"], [None, 0, "0,1"])
+        self.assertEqual(out["other"], [True, 2])
+        self.assertEqual(out["title"], 0)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_tiles_particles_and_saves(self):
         out = self.node(r"""
 const m = new L2.TileMap(12, 8, 16); m.flags[1] = L2.SOLID; m.flags[2] = L2.ONEWAY; m.outside = 1;
@@ -2385,6 +2496,54 @@ out.stages = R.STAGES.map((s, i) => {
 });
 out.moves = R.STAGES.map((s, i) => Object.entries(R.movesAt(i)).filter(e => e[1]).map(e => e[0]).join("+"));
 """
+
+
+class TheNeonDodge(unittest.TestCase):
+    """The road of Neon Dodge, by its rules alone (the page's own `rules` block, run in node): there's always a way through."""
+    CHECK = r"""
+const R = globalThis.NeonRules;
+const rand = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+// a search of its own, that knows only the list of blocks: from every free lane as each row goes by, are the next rows
+// reached? (a move: one lane over, two cells, both lanes clear, never begun as a row goes by)
+function check(road, bars) {
+  const B = [], bad = []; let k = 0, late = 0;
+  for (let b = 0; b < bars; b++) { road.lay(b * 4); for (; k < road.n1; k++) { const i = k % R.MAXB; B.push([road.b[i], road.lane[i], road.len[i]]); if (road.b[i] - b * 4 < 8 && b) late++; } }
+  const shut = new Map(), rows = new Set(), S = c => shut.get(c) || 0;
+  for (const [b, l, n] of B) { rows.add(b * 4); for (let c = b * 4; c < b * 4 + n; c++) shut.set(c, S(c) | 1 << l); }
+  const list = [...rows].sort((a, b) => a - b); for (const r of list) if (S(r) === 7) bad.push("all shut at " + r / 4);
+  for (let q = 0; q < list.length - 6; q++) for (let l = 0; l < 3; l++) {
+    if (S(list[q]) >> l & 1) continue; let now = 1 << l, a1 = 0, a2 = 0;                  // the lanes you may be in; those arriving next, and after
+    for (let c = list[q]; c < list[q + 6]; c++) {
+      now &= ~S(c); let go = 0; if (!rows.has(c)) for (const [x, y] of [[0, 1], [1, 0], [1, 2], [2, 1]]) if (now >> x & 1 && !((S(c) | S(c + 1)) & (1 << x | 1 << y))) go |= 1 << y;
+      if (!now && !a1) { bad.push("no way on from lane " + l + " at " + list[q] / 4); break; } now |= a1; a1 = go; } }
+  return { bad, late, first: list[0] / 4, empty: road.empty };
+}
+"""
+
+    def node(self, script):
+        with open(os.path.join(BOX, "games", "neon-dodge", "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        rules = html[html.index('<script id="rules">') + len('<script id="rules">'):]
+        r = subprocess.run(["node", "-e", rules[:rules.index("</script>")] + self.CHECK + script], capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stderr[-1500:])
+        return json.loads(r.stdout)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_there_is_always_a_way_through(self):
+        out = self.node("""let bad = [], late = 0, empty = 0, first = new Set(); for (let s = 1; s <= 200; s++) { const q = check(new R.Road(rand(s), 0), 400); bad.push(...q.bad); late += q.late; empty += q.empty; first.add(q.first); }
+let loose = 0; for (let s = 1; s <= 20; s++) loose += check(new R.Road(rand(s), 0, true), 200).bad.length;
+console.log(JSON.stringify({ bad: bad.slice(0, 5), late, empty: empty / 80000, first: [...first], loose: loose > 100 }));""")
+        self.assertEqual((out["bad"], out["late"], out["first"]), ([], 0, [4]), out)     # (each block's laid eight beats ahead at least)
+        self.assertLess(out["empty"], 0.01)
+        self.assertTrue(out["loose"], "the search finds no fault in a road laid without its rule: it can't tell")
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_every_phrase_can_be_flown(self):
+        """A phrase that can't be would only be passed over by the game: it fails here, by name. And it's never faster than 200."""
+        out = self.node("""const bad = []; for (const l of R.OF) for (const p of l) for (const m of [0, 1]) { const r = new R.Road(() => 0.5, 0), to = r.write(p, m, 4); r.back(16, to); if (!r.fair(16, to)) bad.push(p.name + "/" + m); }
+let top = 0; for (let b = 0; b < 6000; b++) top = Math.max(top, R.tempoAt(b)); console.log(JSON.stringify([bad, top, R.OF.flat().length]));""")
+        self.assertEqual(out[:2], [[], 200])
+        self.assertGreater(out[2], 25)
 
 
 class TheCinderKnight(unittest.TestCase):

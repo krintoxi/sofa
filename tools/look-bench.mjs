@@ -106,7 +106,7 @@ async function startChrome(gpu) {
   if (gpu === "on") flags.push(process.platform === "darwin" ? "--use-angle=metal" : "--use-gl=angle", "--enable-gpu", "--ignore-gpu-blocklist");
   else if (gpu === "swiftshader") flags.push("--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist");
   else flags.push("--disable-gpu");
-  const child = spawn(findChrome(), flags.concat(["about:blank"]), { stdio: ["ignore", "ignore", "pipe"] });
+  const child = spawn(findChrome(), flags.concat(["about:blank"]), { stdio: ["ignore", "ignore", "pipe"], env: Object.assign({}, process.env, { MAC_CHROMIUM_TMPDIR: profile }) });   // (Chrome's own leavings go in the profile, which is removed)
   let err = ""; child.stderr.on("data", d => { err += d; if (err.length > 20000) err = err.slice(-10000); });
   const file = path.join(profile, "DevToolsActivePort");
   for (let i = 0; i < 600; i++) { if (fs.existsSync(file)) { const port = +fs.readFileSync(file, "utf8").split("\n")[0]; if (port) return { child, port, profile }; } await sleep(100); }

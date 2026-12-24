@@ -91,7 +91,7 @@ async function startChrome(gpu) {
     "--disable-component-update", "--window-size=" + W + "," + H, "--headless=new"];
   if (gpu === "off") flags.push("--disable-gpu");
   else flags.push(process.platform === "darwin" ? "--use-angle=metal" : "--use-gl=angle", "--enable-gpu", "--ignore-gpu-blocklist");
-  const child = spawn(findChrome(), flags.concat(["about:blank"]), { stdio: "ignore" });
+  const child = spawn(findChrome(), flags.concat(["about:blank"]), { stdio: "ignore", env: Object.assign({}, process.env, { MAC_CHROMIUM_TMPDIR: profile }) });   // (Chrome's own leavings go in the profile, which is removed)
   const file = path.join(profile, "DevToolsActivePort");
   for (let i = 0; i < 600; i++) { if (fs.existsSync(file)) { const port = +fs.readFileSync(file, "utf8").split("\n")[0]; if (port) return { child, port, profile }; } await sleep(100); }
   child.kill(); throw new Error("Chrome did not start");

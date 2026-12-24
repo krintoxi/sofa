@@ -1,7 +1,7 @@
 {
   "name": "Neon Dodge",
   "short_name": "Neon Dodge",
-  "description": "Switch lanes, miss the blocks. It gets faster.",
+  "description": "Three lanes of neon road that run to the beat, through five worlds. Leave a block late and the rails light up; fill them, and you smash straight through.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

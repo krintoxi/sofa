@@ -74,7 +74,7 @@ function step(k, inp, dt, map, moves) {
   if (k.kickT > 0) k.kickT -= dt;
   k.jumped = 0;
   if (inp.dash && moves.dash && k.dashT <= 0 && k.dashCD <= 0 && !k.dashUsed) {
-    if (k.cling) { k.face = -k.cling; k.cling = 0; } else if (inp.x > 0.3) k.face = 1; else if (inp.x < -0.3) k.face = -1;
+    if (k.cling) { k.face = -k.cling; k.cling = 0; } else if (inp.x) k.face = inp.x > 0 ? 1 : -1;
     k.dashT = P.dashT; k.dashCD = P.dashT + P.dashCD; if (!k.ground) k.dashUsed = true;
     k.vy = 0; k.held = false; k.jumped = 4;
   }
@@ -94,7 +94,7 @@ function step(k, inp, dt, map, moves) {
       const target = inp.x * P.run * (inp.slow == null ? 1 : inp.slow);
       const a = k.ground ? (Math.abs(target) < 1 ? P.fric : P.accel) : k.kickT > 0 ? P.air * 0.3 : P.air;
       k.vx = approach(k.vx, target, a * dt);
-      if (inp.x > 0.3) k.face = 1; else if (inp.x < -0.3) k.face = -1;
+      if (inp.x) k.face = inp.x > 0 ? 1 : -1;        // (however gently it's pushed: it looks where it's going)
     }
     if (k.buffer > 0) {
       if ((k.ground || k.coyote > 0) && inp.y > 0.5 && onPlatform(k, map)) { k.dropT = 0.22; k.buffer = 0; k.ground = false; k.coyote = 0; }

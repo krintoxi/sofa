@@ -12,6 +12,8 @@ import tempfile
 ROOT = tempfile.mkdtemp(prefix="sofa-tests-")
 LIBRARY = os.path.join(ROOT, "Entertainment")
 os.environ["SOFA_DATA"] = os.path.join(ROOT, "data")       # before anything from sofa is imported
+# a Mac's Chrome leaves a folder in the system's temporary one each time it's opened, whatever TMPDIR says: in here instead
+os.environ["MAC_CHROMIUM_TMPDIR"] = ROOT
 
 from sofa import config  # noqa: E402
 

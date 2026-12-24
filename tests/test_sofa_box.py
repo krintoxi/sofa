@@ -1253,6 +1253,27 @@ class BoxBrowser(unittest.TestCase):
         self.assertEqual(state["errs"], [])
         self.assertEqual((state["state"], state["levels"]), ("play", 9))
         self.assertGreater(state["marks"], 0)
+        # the hand and the hit: a press a moment early is kept, two bumper presses are two weapons, going back brings the
+        # same one up, the slow guns share a recovery; a hit throws a creature back (not a great one), and lights it up
+        # three times a second at most
+        hand = json.loads(js("""(() => { const out = {}, dt = 1 / 60, P = IM.P, fresh = w => { IM.startLevel(0, false); IM.foes.length = 0; P.owned = [1, 1, 1, 1, 1, 1, 1]; P.ammo = { rivets: 200, shells: 50, cells: 300, slag: 40 }; P.weapon = w; };
+               const run = (secs, each) => { for (let i = 0; i < secs * 60; i++) { if (each) each(i); IM.stepPlayer(dt); } };
+               fresh(1); P.want = 0.1; run(0.2); const one = P.ammo.rivets; P.want = 0.15; run(0.4); out.early = [one, P.ammo.rivets];
+               fresh(1); IM.cycle(1); IM.cycle(1); run(0.4); out.two = P.weapon; IM.pick(5); run(0.05); IM.pick(3); run(0.3); out.back = [P.weapon, P.next];
+               const shots = (list, every) => { fresh(list[0]); const a = Object.assign({}, P.ammo); run(12, i => { P.want = 0.1; if (every && i % every === 0) IM.pick(list[(i / every | 0) % list.length]); }); return (a.shells - P.ammo.shells) + (a.slag - P.ammo.slag) + (a.cells - P.ammo.cells) / 10; };
+               out.slow = [shots([4]), Math.max(...[18, 27, 36, 54].map(e => shots([2, 4, 6], e)))];
+               const W = [[23, 1, .42], [11.5, 1, .3], [7, 7, .9], [9, 1, .095], [135, 1, .85], [7.5, 1, .065], [56, 1, 1.05]], harm = (list, every) => { fresh(list[0]); P.ammo = { rivets: 9e5, shells: 9e5, cells: 9e5, slag: 9e5 }; let d = 0, r0 = 0; run(12, i => { P.want = 0.1; if (every && i % every === 0) IM.pick(list[(i / every | 0) % list.length]); const g = P.weapon; if (P.ready[g] !== r0 && Math.abs(P.cool - W[g][2]) < 1e-9) d += W[g][0] * W[g][1]; r0 = P.ready[g]; }); return d; };
+               out.round = [[0, 2], [0, 6], [0, 1, 2], [0, 2, 6]].map(l => Math.max(...[14, 18, 24, 30, 36, 48].map(e => harm(l, e))) / Math.max(...l.map(g => harm([g]))));
+               fresh(1); const put = k => { const f = IM.newFoe(k, P.x + Math.cos(P.a) * 1.5, P.y + Math.sin(P.a) * 1.5, 1e5); f.st = 'pain'; f.t = 99; IM.foes.push(f); return f; }, far = f => Math.hypot(f.x - P.x, f.y - P.y);
+               const push = k => { const f = put(k), d = far(f); IM.damage(f, 20, P.x, P.y, null, 2); f.st = 'pain'; f.t = 99; for (let i = 0; i < 40; i++) IM.stepFoe(f, dt); return far(f) - d; }; out.thrown = ['husk', 'brute', 'warden'].map(push);
+               const f = put('brute'); let lit = 0, was = false; for (let i = 0; i < 120; i++) { if (i % 4 === 0) IM.damage(f, 1, P.x, P.y, null, 0.07); const on = f.flashT > 0; if (on && !was) lit++; was = on; IM.stepFoe(f, dt); } out.lit = lit;
+               return JSON.stringify(out); })()"""))
+        self.assertEqual(hand["early"], [199, 198], hand)
+        self.assertEqual((hand["two"], hand["back"]), (3, [3, -1]), hand)
+        self.assertLessEqual(hand["slow"][1], hand["slow"][0], hand)
+        self.assertTrue(hand["thrown"][0] > hand["thrown"][1] > 0.02 and hand["thrown"][2] == 0, hand)
+        self.assertTrue(all(0.5 < r < 1.3 for r in hand["round"]), hand)   # (going round the guns, quick ones too, isn't the way to win)
+        self.assertTrue(4 <= hand["lit"] <= 6, hand)                      # (in two seconds)
         boss = json.loads(js("(() => { IM.startLevel(8, false); IM.P.hp = 1e6; const b = IM.foes[0]; b.st = 'chase'; const h0 = b.hp; IM.damage(b, 100, IM.P.x, IM.P.y);"
                              " const shut = h0 - b.hp; b.open = 3; const h1 = b.hp; IM.damage(b, 100, IM.P.x, IM.P.y); const open = h1 - b.hp;"
                              " b.open = 3; IM.damage(b, b.hp - b.max * 0.45, IM.P.x, IM.P.y); b.call = 0; return JSON.stringify({ shut, open }); })()"))
@@ -1689,6 +1710,22 @@ class BoxBrowser(unittest.TestCase):
         time.sleep(0.8)
         self.assertEqual(json.loads(js("JSON.stringify([NB.pickUp(NB.P[0]), NB.P[0].weapon])")), [True, "pipe"])
         self.assertEqual(json.loads(js("NB.throwWeapon(NB.P[0]); JSON.stringify([NB.P[0].weapon, NB.SHOTS.length])")), [None, 1])
+        # a kick in the air and a lunge hit for as long as they're out; a blow that landed goes straight into a jump, one that
+        # missed doesn't; a chain turns the way that's held; a foe hit in its attack gives up its turn; a foe thrown at the
+        # edge of the screen stays on it
+        feel = json.loads(js("""(() => { const out = {}, p = NB.P[0], pad = p.pad, dt = 1 / 60; let ask = {}, way = 0; p.pad = { x: () => way, y: () => 0, held: () => false, rumble() {}, take: b => { const v = !!ask[b]; ask[b] = 0; return v; } };
+               const fresh = (kind, dx) => { NB.FO.length = NB.SHOTS.length = NB.ITEMS.length = 0; ask = {}; way = 0; Object.assign(p, { x: NB.camX + 200, y: 220, z: 0, vx: 0, vy: 0, vz: 0, face: 1, act: 'idle', t: 0, chain: 0, chainT: 0, special: null, weapon: null, running: false, meter: 0, full: false, inv: 9, hp: p.max, grabbing: null }); const f = NB.spawn(kind, p.x + dx, 220); f.inside = true; f.cd = 99; f.hp = f.max = 500; return f; };
+               const run = (n, each) => { for (let i = 0; i < n; i++) { if (each) each(i); NB.step(dt); } }, hold = (f, x) => () => { if (f.act !== 'fall') { f.x = x; f.y = 220; f.act = 'idle'; } };
+               let f = fresh('punk', 120); NB.leap(p, 0, 0); run(8); ask.x = 1; run(12, hold(f, p.x + 120)); const miss = f.hp; run(6, hold(f, p.x + 24)); out.air = [miss === 500, f.hp < 500];
+               f = fresh('punk', 62); p.running = true; way = 1; ask.x = 1; run(16, hold(f, p.x + 62)); out.lunge = f.hp < 500;
+               f = fresh('punk', 22); NB.attack(p); run(9, hold(f, p.x + 22)); ask.a = 1; run(1); out.into = p.act; f = fresh('punk', 150); NB.attack(p); run(9, hold(f, p.x + 150)); ask.a = 1; run(1); out.not = p.act;
+               f = fresh('punk', 150); p.mx = -1; NB.attack(p); out.turned = p.face; p.mx = 0;
+               f = fresh('punk', 22); f.attacking = true; f.act = 'atk'; f.windup = 9; NB.hitFoe(p, f, 5, null, 0, { name: 'jab' }); out.turn = f.attacking;
+               f = fresh('punk', 14); p.x = NB.camX + 440; f.x = p.x + 14; NB.grab(p, f); NB.throwFoe(p, f, 1); run(90); out.edge = f.x <= NB.camX + 480 - 10;
+               f = fresh('drone', 60); NB.kill(p, f); run(240); out.drone = NB.FO.includes(f); f = fresh('punk', 14); f.hp = 5; NB.grab(p, f); ask.x = 1; run(240); out.knee = [NB.FO.includes(f), !p.grabbing];
+               f = fresh('punk', 24); const g = NB.spawn('punk', p.x + 32, 220); g.inside = true; g.cd = 99; g.hp = g.max = 500; const two = () => { hold(f, p.x + 24)(); hold(g, p.x + 32)(); }; NB.leap(p, 0, 0); run(8, two); ask.x = 1; run(12, two); out.both = [500 - f.hp, 500 - g.hp];
+               f = fresh('punk', 20); f.act = 'fall'; f.z = 1; f.vz = 90; NB.hitFoe(p, f, 5, null, 0, { name: 'jab' }); out.down = f.act; p.pad = pad; NB.FO.length = 0; return JSON.stringify(out); })()"""))
+        self.assertEqual(feel, {"air": [True, True], "lunge": True, "into": "jump", "not": "attack", "turned": -1, "turn": False, "edge": True, "drone": False, "knee": [False, True], "both": [13, 13], "down": "fall"})
         # the first boss: once, and beating it clears the stage and the next one starts
         js("""(() => { NB.FO.forEach(f => { f.hp = 0; f.dead = true; f.deadT = 9; }); const z = NB.STAGES[0].zones; NB.zone = z.length - 1; NB.camX = z[z.length - 1].at - 1;
                NB.P[0].x = NB.camX + 100; return 1; })()""")
@@ -1708,6 +1745,181 @@ class BoxBrowser(unittest.TestCase):
         s0 = js("NB.score[0]")
         self.assertTrue(until("NB.score[0] > %d" % s0, 40))              # it fights by itself
         self.assertIsNone(js("localStorage.getItem('neon-brawler')"))    # and keeps nothing
+
+    def test_sky_hop_plays(self):
+        """Sky Hop in the box's browser: a run by itself climbs through skies with no error, and the next platform is never
+        further up than a plain bounce reaches; a cloud holds once and comes back; a star is a hop in the air, spent when it's used; a
+        dive bounces higher; a bird landed on falls, one flown into dizzies; the fall ends it, and the best height is
+        kept where it always was and shown again; the demo keeps nothing."""
+        self.post("/box/api/open", {"url": self.base + "/box/games/sky-hop/#test"})
+        js = lambda e: self.page_value("/box/games/sky-hop", e)
+
+        def until(expr, secs=30):
+            end = time.time() + secs
+            while time.time() < end:
+                try:
+                    if js(expr):
+                        return True
+                except (StopIteration, OSError, KeyError):
+                    pass
+                time.sleep(0.3)
+            return False
+        self.assertTrue(until("typeof HOP === 'object' && HOP.mode === 'title'"))
+        js("window.errs = []; addEventListener('error', e => errs.push(String(e.message))); 1")
+        climb = json.loads(js("""(() => { HOP.menu.hide(); const out = []; for (let s = 1; s <= 12; s++) { HOP.newRun(s); HOP.R.auto = 1; let gap = 0, zones = new Set();
+               for (let k = 0; k < 120 && HOP.mode === 'play'; k++) { HOP.sim(1); zones.add(HOP.R.zone); const M = HOP.R.P.filter(p => p.main && !p.vy).map(p => p.y).sort((a, b) => a - b); for (let i = 1; i < M.length; i++) if (!HOP.R.P.some(p => p.vy)) gap = Math.max(gap, M[i] - M[i - 1]); }
+               out.push([Math.round(HOP.R.h), Math.round(gap), zones.size]); } return JSON.stringify(out); })()"""))
+        self.assertTrue(all(g <= 100 for _, g, _ in climb), climb)        # (a bounce is 111)
+        self.assertGreater(max(h for h, _, _ in climb), 2500, climb)
+        feel = json.loads(js("""(() => { const out = {}, dt = 1 / 60; HOP.newRun(3); const R = HOP.R, st = { a: 0, down: 0 }; const only = (kind, more) => { R.P.length = R.S.length = R.B.length = 0; R.cam = 0; R.x = 200; R.y = 150; R.vy = 50; R.vx = 0; R.dive = false; R.dizzy = 0; const p = Object.assign({ x: 160, y: 170, w: 80, kind, z: 0, main: true, k: 0, t: 0, vx: 0, x0: 160 }, more); R.P.push(p); return p; };
+               let p = only('cloud'); HOP.landOn(p); out.cloud = !!p.gone; p = only('grass'); HOP.landOn(p); out.plain = R.vy; R.dive = true; HOP.landOn(p); out.dive = R.vy; HOP.landOn(only('shroom')); out.shroom = R.vy;
+               only('grass'); R.hops = 1; R.S.push({ balloon: false, x: 200, y: 142, t: 0 }); R.vy = -100; HOP.step(dt); out.star = [R.hops, R.starN];
+               only('grass'); R.B.push({ x: 200, y: 165, s: 1, v: 0, t: 0, wait: 0, k: 0 }); R.y = 160; R.vy = 200; HOP.birds(dt); out.stomp = [!!R.B[0].down, R.vy < 0, R.birdN];
+               only('grass'); R.B.push({ x: 206, y: 140, s: -1, v: 0, t: 0, wait: 0, k: 0 }); R.y = 146; R.vy = -200; HOP.birds(dt); out.hit = R.dizzy > 0; return JSON.stringify(out); })()"""))
+        self.assertTrue(feel["cloud"] and feel["hit"], feel)
+        self.assertTrue(feel["shroom"] < feel["dive"] < feel["plain"] == -380, feel)
+        self.assertEqual((feel["star"], feel["stomp"]), ([2, 1], [True, True, 1]), feel)
+        # a stone that gave way comes back where it was, and its star stays in the sky; a stick that steers neither hops nor
+        # dives; the B that closes the pause isn't a dive; a climb left from the pause is kept, once
+        more = json.loads(js("""(() => { const out = {}, dt = 1 / 60; HOP.newRun(3); const R = HOP.R, c = HOP.ctl; R.P.length = R.S.length = 0;
+               const p = { x: 160, y: 170, w: 80, kind: 'crack', z: 0, main: true, k: 0, t: 0, vx: 0, x0: 160 }, top = { x: 20, y: -900, w: 60, kind: 'grass', z: 0, main: true, k: 0, t: 0, vx: 0, x0: 20 }, s = { p, x: 0, y: -22, t: 0 }; R.P.push(p, top); R.S.push(s);
+               HOP.landOn(p); const still = () => { R.x = 400; R.y = 100; R.vy = 0; R.birdT = 9; HOP.step(dt); HOP.G.steps++; }; for (let i = 0; i < 60; i++) still(); out.fell = p.y > 200; out.star = Math.round(s.Y); for (let i = 0; i < 120; i++) still(); out.back = [p.gone, p.y];
+               let held = {}, way = { x: 0, y: 0 }; c.stick = () => way; c.held = b => !!held[b]; c.take = b => b === 'up' && !!held.up; c.x = () => way.x; const ask = (h, x, y) => { held = h; way = { x, y }; const q = HOP.hands(); return [q.hop, q.dive]; };
+               out.drift = [ask({ up: 1 }, 0.8, -0.6), ask({ down: 1 }, 0.8, 0.6)]; out.meant = [ask({ up: 1 }, 0.1, -0.9), ask({ down: 1 }, 0, 0)];
+               HOP.pause(); HOP.resume(); out.closed = [ask({ b: 1 }, 0, 0)[1], ask({}, 0, 0)[1], ask({ b: 1 }, 0, 0)[1]]; for (const k of ['stick', 'held', 'take', 'x']) delete c[k];
+               R.h = HOP.hi + 5000; const want = Math.floor(R.h), runs = HOP.SAVE.runs; HOP.pause(); HOP.menu.o.choose({ act: 'quit' }); out.left = [+localStorage.getItem('skyHopHi') === want, HOP.SAVE.runs - runs, HOP.mode]; HOP.menu.hide(); return JSON.stringify(out); })()"""))
+        self.assertEqual(more, {"fell": True, "star": 148, "back": [0, 170], "drift": [[False, False], [False, False]], "meant": [[True, False], [False, True]],
+                                "closed": [False, False, True], "left": [True, 1, "title"]})
+        kept = json.loads(js("(() => { HOP.newRun(4); HOP.R.h = 98765; HOP.die(); return JSON.stringify([localStorage.getItem('skyHopHi'), HOP.hi, HOP.R.best]); })()"))
+        self.assertEqual(kept, ["98765", 98765, True])
+        self.assertTrue(until("HOP.menu.at === 'over'", 8))
+        self.assertEqual(js("errs.length"), 0)
+        saved = js("localStorage.getItem('sky-hop')")
+        js("setTimeout(() => { location.hash = '#demo&test'; location.reload(); }, 50); 1")
+        self.assertTrue(until("HOP.G.demo && HOP.mode === 'play'"))
+        js("HOP.R.h = 123456; HOP.die(); 1")
+        self.assertEqual(js("[localStorage.getItem('skyHopHi'), localStorage.getItem('sky-hop')]"), ["98765", saved])
+
+    def test_neon_dodge_plays(self):
+        """Neon Dodge in the box's browser: slow hands get through every world with no smash and no save; a press moves the
+        ship in its step, out of the old lane at once and into the new one two steps on; a block left late pays, once; the last
+        chance; full rails smash for eight beats or save once, and never leave you with no way on; the score is time alone, kept
+        where it always was; the arrows and OK reach everything; nothing's made in the middle of a run; the demo keeps nothing."""
+        self.post("/box/api/open", {"url": self.base + "/box/games/neon-dodge/#test&letters=pixel"})
+        js = lambda e: self.page_value("/box/games/neon-dodge", e)
+
+        def until(expr, secs=30):
+            end = time.time() + secs
+            while time.time() < end:
+                try:
+                    if js(expr):
+                        return True
+                except (StopIteration, OSError, KeyError):
+                    pass
+                time.sleep(0.3)
+            return False
+        self.assertTrue(until("typeof ND === 'object' && ND.mode === 'title'"))
+        js("window.errs = []; addEventListener('error', e => errs.push(String(e.message))); 1")
+        # someone who decides a fifth of a second before the ship does it, never presses twice in 180 ms, and looks six beats ahead
+        slow = json.loads(js("""(() => { ND.menu.hide(); const out = [], dt = 1 / 60; for (let s = 1; s <= 20; s++) { ND.newRun(s); const R = ND.R, rd = R.road; if (s > 14) R.hold = 200; let due = -1, d = 0, last = -99, n = 0;
+               const plan = () => { const db = (R.hold || ND.RULES.tempoAt(R.beat)) / 3600, w = Math.max(12, last + 11 - n), b = R.beat + db * w, c0 = rd.cell(b), end = Math.min(rd.last, c0 + 24), M = Math.max(2, Math.ceil(11 * db * 4)), memo = new Map(), O = c => rd.occ[c & 255], i = rd.next(b - 0.3, R.lane);
+                 if (i < 0 || rd.b[i] - b > 2.2 || (b + 0.05) * 4 - c0 >= 0.6) return;
+                 const cost = (c, l, r) => { if (O(c) >> l & 1) return 99; if (c >= end) return 0; const k = c * 48 + l * 12 + r; if (memo.has(k)) return memo.get(k); let v = cost(c + 1, l, Math.max(0, r - 1)); if (!r) v = Math.min(v, go(c, l, -1), go(c, l, 1)); memo.set(k, v); return v; };
+                 const go = (c, l, q) => { const t = l + q; if (t < 0 || t > 2 || O(c) & 8 || (O(c) | O(c + 1)) & (1 << l | 1 << t)) return 99; return 1 + cost(c + 2, t, M - 2); };
+                 const stay = cost(c0, R.lane, 0); for (const q of [-1, 1]) { const v = go(c0, R.lane, q); if (v < 99 && v <= stay) { d = q; due = n + w; return; } } };
+               for (; n < 7200 && ND.mode === 'play'; n++) { R.got = 0; R.full = false; if (n === due) { ND.turn(d); last = n; due = -1; } if (due < 0) plan(); ND.step(dt); }
+               out.push([s, n, R.world, R.lap, R.saves + R.smashed]); } return JSON.stringify(out); })()"""))
+        self.assertEqual([q for q in slow if q[1] < 7200 or q[4]], [], slow)
+        self.assertEqual({q[2] for q in slow}, {4}, slow)
+        feel = json.loads(js("""(() => { const out = {}, dt = 1 / 60, B = ND.RULES.MAXB; let R, rd;
+               // a road with only these blocks on it: [beats from now, lane]
+               const only = (...L) => { ND.newRun(1); R = ND.R; rd = R.road; rd.occ.fill(0); rd.n0 = rd.n1 = R.by = 0; rd.laid = 1e9; rd.last = -1; R.beat = 40; R.hold = 120; for (const [b, l] of L) { rd.block(40 + b, l, 1, 0); const c = rd.cell(40 + b); rd.occ[c & 255] |= 1 << l | 8; rd.last = c; } };
+               const go = n => { for (let i = 0; i < n && ND.mode === 'play'; i++) ND.step(dt); };
+               only(); ND.turn(1); out.old = ND.inLane(); ND.step(dt); out.first = Math.round(R.x - 240); out.gap = ND.inLane(); ND.step(dt); out.in = ND.inLane(); go(5); out.there = R.x;
+               only(); ND.turn(-1); ND.turn(1); ND.turn(1); go(8); out.cross = R.x; ND.turn(1); out.wall = R.lane;
+               out.late = [0.6, 0.4, 0.1].map(d => { only([d + 0.05, 1]); ND.turn(1); go(40); const a = R.got; ND.turn(-1); go(60); return [a, R.got]; });
+               only([1, 1]); go(10); ND.turn(1); go(1); ND.turn(-1); go(3); ND.turn(1); go(60); out.once = [R.got, R.shaves];
+               only([0.2, 1]); while (R.pend < 0) ND.step(dt); const x = R.x; ND.turn(1); ND.step(dt); go(40); out.chance = [ND.mode, R.got, R.shaves];
+               only([0.2, 1]); go(60); out.crash = ND.mode;
+               only([1, 1], [1.5, 1]); while (R.pend < 0) ND.step(dt); ND.turn(1); go(90); out.pair = [R.got, R.shaves];
+               only([0.2, 1]); R.full = true; R.got = 8; for (let n = 0; n < 1200; n++) { if (n % 5 === 0) ND.turn(R.lane === 2 ? -1 : R.lane ? (n % 10 ? 1 : -1) : 1); ND.step(dt); } out.mash = [ND.mode, R.safe];
+               only([0.2, 1], [2, 0]); R.full = true; R.got = 8; go(30); out.save = [ND.mode, R.saves, R.got, R.safe]; go(240); out.after = [ND.mode, R.safe];
+               only([0.5, 1], [1, 1], [4, 1], [9.2, 0]); R.got = 7.9; ND.drive(); out.notyet = R.drive; R.got = 8; R.full = true; ND.drive(); go(60 * 4 - 3); out.on = R.drive > 0; go(6); out.off = [R.drive, R.smashed, R.got, R.safe];
+               // two steps to a drawn frame, as at 30 a second: the touch is held over it, whichever step it falls on, so a press can come
+               out.held = [0.2, 0.2 + 120 / 3600].map(d => { only([d, 1]); ND.G.stopT = 0; for (let f = 0; f < 60 && R.pend < 0; f++) { ND.update(dt); ND.update(dt); } const at = [ND.mode, R.pend >= 0]; ND.turn(1); ND.G.stopT = 0; ND.update(dt); return [...at, ND.mode]; });
+               only(); go(3600); out.minute = ND.score(); return JSON.stringify(out); })()"""))
+        self.assertEqual((feel["old"], feel["first"], feel["gap"], feel["in"], feel["there"]), (-1, 39, -1, 2, 344), feel)
+        self.assertEqual((feel["cross"], feel["wall"]), (344, 2), feel)
+        self.assertEqual(feel["late"], [[0, 0], [1, 1], [2, 2]], feel)
+        self.assertEqual(feel["once"][1], 1, feel)
+        self.assertEqual((feel["chance"], feel["crash"]), (["play", 2, 1], "crash"), feel)
+        self.assertEqual((feel["pair"], feel["mash"]), ([2, 1], ["play", False]), feel)
+        self.assertEqual((feel["save"], feel["after"]), (["play", 1, 0, True], ["play", False]), feel)
+        self.assertEqual((feel["notyet"], feel["on"], feel["off"]), (0, True, [0, 3, 0, True]), feel)
+        self.assertEqual(feel["held"], [["play", True, "play"]] * 2, feel)
+        self.assertEqual(feel["minute"], 600, feel)
+        # smashing at any moment, on any road, ends in a lane with a way on from it: someone who knows the road is never lost
+        self.assertEqual(json.loads(js("""(() => { const bad = []; for (let s = 1; s <= 60; s++) { ND.newRun(s, [0, 80, 208][s % 3]); const R = ND.R; R.auto = 1; for (let n = 0; n < 5400 && ND.mode === 'play'; n++) { if (n % 700 === 300) { R.got = 8; R.full = true; R.fullB = R.beat - 2; } if (n % 700 === 650 && !R.drive) { R.got = 0; R.full = false; } ND.step(1 / 60); } if (ND.mode !== 'play') bad.push([s, R.n, R.beat]); } return JSON.stringify(bad); })()""")), [])
+        # nothing's made in the middle of a run, in any world, at any look
+        made = json.loads(js("""(() => { const out = [], was = document.createElement; for (const tier of ['light', 'full', 'rich']) { const t = window.Low2D.LOOKS[tier]; let n = 0; const keep = ND.G.tier; if (t) { ND.G.tier = Object.assign({}, keep, t); }
+               for (const b of ND.RULES.START.concat(268)) { ND.newRun(3, b); ND.R.auto = 1; ND.R.nameT = 1.8; document.createElement = function (k) { if (String(k) === 'canvas') n++; return was.apply(document, arguments); };
+                 for (let i = 0; i < 420; i++) { ND.step(1 / 60); if (i % 7 === 0) { ND.draw(ND.G.g); ND.hud(ND.G.g); } } document.createElement = was; } ND.G.tier = keep; out.push([tier, !!t, n]); } return JSON.stringify(out); })()"""))
+        self.assertEqual([q[1:] for q in made], [[True, 0]] * 3, made)
+        # the best: a tie isn't a new one; a run left from the pause is kept, once
+        kept = json.loads(js("""(() => { const out = [], at = () => localStorage.getItem('neonDodgeHi'), was = ND.hi; for (const d of [-1, 0, 1]) { ND.newRun(2); ND.R.n = (was + d) * 6; ND.crash(); out.push([ND.hi - was, ND.R.best]); }
+               ND.newRun(2); ND.R.n = (ND.hi + 7) * 6; const runs = ND.SAVE.runs; ND.pause(); const p = ND.mode; ND.resume(); const c = ND.mode; ND.pause(); ND.menu.o.choose({ act: 'quit' }); return JSON.stringify([out, p, c, ND.SAVE.runs - runs, +at() === ND.hi, ND.hi - was, ND.mode]); })()"""))
+        self.assertEqual(kept, [[[0, False], [0, False], [1, True]], "pause", "count", 1, True, 8, "title"])
+        # put away and brought back, a run is counted once; a press in the count-in after a pause counts; the wreck stays gone
+        away = json.loads(js("""(() => { ND.menu.hide(); ND.newRun(2); const S = ND.SAVE, was = [S.runs, S.shaves], out = []; ND.R.shaves = 5; dispatchEvent(new Event('pagehide')); out.push(S.runs - was[0], S.shaves - was[1]); ND.R.shaves = 7; dispatchEvent(new Event('pagehide'));
+               ND.pause(); ND.resume(); const take = ND.ctl.take; ND.ctl.take = b => b === 'right'; ND.update(1 / 60); ND.ctl.take = take; out.push(ND.mode, ND.R.lane); ND.crash(); out.push(S.runs - was[0], S.shaves - was[1], !!ND.R.dead); ND.toTitle(); out.push(!!ND.R.dead); ND.menu.hide(); return JSON.stringify(out); })()"""))
+        self.assertEqual(away, [1, 5, "count", 2, 1, 7, True, False])
+        js("ND.menu.show('title'); 1")
+        # a remote's arrows and OK: play, a lane, the pause (down), options and back out
+        key = lambda k: js("(() => { const o = { key: '%s', code: '%s', bubbles: true }; dispatchEvent(new KeyboardEvent('keydown', o)); setTimeout(() => dispatchEvent(new KeyboardEvent('keyup', o)), 40); return 1; })()" % (k, k))
+        key("Enter")
+        self.assertTrue(until("ND.mode === 'play'", 8))
+        key("ArrowRight")
+        self.assertTrue(until("ND.R.lane === 2", 5))
+        time.sleep(0.3)
+        key("ArrowDown")
+        self.assertTrue(until("ND.menu.at === 'pause'", 5))
+        for k in ("ArrowDown", "ArrowDown", "Enter"):
+            key(k)
+            time.sleep(0.2)
+        self.assertTrue(until("ND.menu.at === 'options'", 5))
+        self.assertEqual(js("errs.length ? errs[0] : 0"), 0)
+        js("ND.menu.hide(); ND.toTitle(); 1")
+        saved = js("[localStorage.getItem('neonDodgeHi'), localStorage.getItem('neon-dodge')]")
+        js("setTimeout(() => { location.hash = '#demo&test'; location.reload(); }, 50); 1")
+        self.assertTrue(until("ND.G.demo && ND.mode === 'play'"))
+        js("ND.R.n = 9e6; ND.crash(); 1")
+        self.assertEqual(js("[localStorage.getItem('neonDodgeHi'), localStorage.getItem('neon-dodge')]"), saved)
+
+    def test_pair_ups_next_board(self):
+        """Pair Up in the box's browser: once the next board (or the same one again) is chosen, the results stay down while the
+        screen fades, so a second press can't reach them, and that board comes up."""
+        self.post("/box/api/open", {"url": self.base + "/box/games/pair-up/#test"})
+        js = lambda e: self.page_value("/box/games/pair-up", e)
+
+        def until(expr, secs=15):
+            end = time.time() + secs
+            while time.time() < end:
+                try:
+                    if js(expr):
+                        return True
+                except (StopIteration, OSError, KeyError):
+                    pass
+                time.sleep(0.2)
+            return False
+        self.assertTrue(until("typeof PU === 'object' && PU.mode === 'title'", 30))
+        js("window.errs = []; addEventListener('error', e => errs.push(String(e.message))); 1")
+        for act, board in (("next", 1), ("again", 1)):
+            js("(() => { PU.menu.hide(); if (!PU.GAME) PU.startGame({ kind: 'ladder', board: 0 }); window.was = PU.GAME; was.ended = true; was.endT = 2; return 1; })()")
+            self.assertTrue(until("PU.menu.at === 'done'"), act)
+            up = js("(() => { PU.menu.o.choose({ act: '%s' }); PU.sim(0.1); return PU.menu.at || ''; })()" % act)
+            self.assertEqual(up, "", act)
+            self.assertTrue(until("PU.GAME && PU.GAME !== was && PU.mode === 'play'"), act)
+            self.assertEqual(js("[PU.GAME.o.board, PU.menu.at || '', errs.length]"), [board, "", 0], act)
 
     def test_micro_drifters_plays(self):
         """Micro Drifters in the box's browser: twelve tracks in four settings, four cars, five cups. The bots get round
@@ -1754,6 +1966,19 @@ class BoxBrowser(unittest.TestCase):
         self.assertGreater(drift["charged"], 0.3)                         # it charges while held
         self.assertGreater(drift["boost"], 0.7)                           # (a second-level charge: 0.8 s of boost)
         self.assertTrue(drift["marked"])
+        # each step of the charge is told once, a drift let go a hair early is the next step's, a hard knock shakes the screen,
+        # smoke comes off the tyres, and the plain look bakes no light
+        feel = json.loads(js("""(() => { const c = MD.cars.find(c => c.human), out = { taps: 0 }, on = { x: () => -0.9, held: b => b === 'a' || b === 'x', take: () => false, rumble() { out.taps++; } }; c.ctl = on;
+               const R = MD.TR, i = R.at(9.4); c.si = i; c.x = R.x[i]; c.y = R.y[i]; c.a = Math.atan2(R.ty[i], R.tx[i]); c.vx = R.tx[i] * 170; c.vy = R.ty[i] * 170; c.boost = 0; c.drifting = true; c.dDir = -1; c.charge = 0.64; c.lv = 0; MD.locate(c);
+               MD.sim(3 / 60); out.lv = c.lv; out.smoke = MD.puffs() > 0; c.drifting = true; c.charge = 1.25; MD.endDrift(c, 1); out.early = c.boost;
+               MD.G.trauma = 0; MD.bang(c, 150, c.x, c.y); out.shake = MD.G.trauma > 0; return JSON.stringify(out); })()"""))
+        self.assertEqual((feel["lv"], feel["smoke"], feel["early"], feel["shake"]), (1, True, 0.8, True), feel)
+        self.assertGreaterEqual(feel["taps"], 1, feel)
+        # side by side the order swaps every few steps: a place is told once it has held
+        told = json.loads(js("""(() => { const c = MD.cars.find(c => c.human), o = MD.cars.find(c => !c.human); MD.RACE.state = 'race'; MD.RACE.t = 9; for (const k of MD.cars) { k.finished = false; if (k !== c && k !== o) k.prog = -9999; }
+               const at = (d, n) => { for (let i = 0; i < n; i++) { c.prog = 500 + d; o.prog = 500; MD.places(); } return c.told; }; at(-1, 40); let says = 0, was = c.told; for (let k = 0; k < 40; k++) { at(k & 1 ? -1 : 1, 5); if (c.told !== was) says++; was = c.told; }
+               return JSON.stringify([says, at(-1, 40), at(1, 40), c.up]); })()"""))
+        self.assertEqual(told, [0, 2, 1, True])
         # a wall: driven straight at it, the car stays on its side
         wall = json.loads(js("""(() => { const c = MD.cars.find(c => c.human), R = MD.TR, i = R.at(10.5); c.ctl = { x: () => 0, held: b => b === 'a', take: () => false, rumble() {} };
                c.si = i; c.x = R.x[i]; c.y = R.y[i]; c.a = Math.atan2(R.ny[i], R.nx[i]); c.vx = R.nx[i] * 180; c.vy = R.ny[i] * 180; c.av = 0; MD.locate(c);
@@ -1850,6 +2075,33 @@ class BoxBrowser(unittest.TestCase):
                const p = SH.PL[0]; p.x = from[0] * 16 + 8; p.y = from[1] * 16 + 8; p.a = from[2]; const n0 = SH.INV.picks; SH.GU.forEach(g => g.x = -9999);
                p.ctl = { x: () => 0, y: () => 0, held: b => b === 'a', take: b => b === 'a', rumble() {} }; SH.sim(2); return JSON.stringify([L.t[c], n0 - SH.INV.picks]); })()"""))
         self.assertEqual(pick, [3, 1])
+        # a press just before the loot's in reach takes it when it is, letting go of a lock keeps what was done, pushing away
+        # lets go, RB changes the gadget, a gentle push sneaks at full speed, and a jammer isn't wasted
+        hand = json.loads(js("""(() => { const out = {}, st = { x: 0, y: 0, held: {}, take: {} }, dt = 1 / 60;
+               const at = h => { SH.startHeist(h); SH.GU.forEach(g => g.x = -9999); SH.L.cams.forEach(c => c.jam = 9999); const p = SH.PL[0]; st.x = st.y = 0; st.held = {}; st.take = {};
+                 p.ctl = { x: () => st.x, y: () => st.y, held: b => !!st.held[b], take: b => { const t = st.take[b]; st.take[b] = 0; return !!t; }, rumble() {} }; return p; };
+               let p = at(0); const lo = SH.L.loot[0]; p.x = p.y = -400; st.take.a = 1; SH.stepPlayer(p, dt); p.x = lo.x * 16 + 8; p.y = lo.y * 16 + 8; for (let i = 0; i < 4; i++) SH.stepPlayer(p, dt); out.early = !!lo.taken;
+               p = at(1); const L = SH.L, c = [...L.t].findIndex(v => v === 4), x = c % L.W, y = (c / L.W) | 0, from = L.t[c - 1] === 0 ? [x - 1, y, 0] : L.t[c + 1] === 0 ? [x + 1, y, Math.PI] : L.t[c - L.W] === 0 ? [x, y - 1, Math.PI / 2] : [x, y + 1, -Math.PI / 2];
+               p.x = from[0] * 16 + 8; p.y = from[1] * 16 + 8; p.a = from[2]; const run = s => { for (let i = 0; i < s * 60; i++) SH.stepPlayer(p, dt); };
+               st.held.a = 1; st.take.a = 1; run(1); st.held.a = 0; run(0.1); out.kept = L.pickT[c] > 0.9; st.held.a = 1; st.take.a = 1; run(0.2); st.x = -Math.cos(p.a); st.y = -Math.sin(p.a); run(0.05); out.away = p.hold === null; const back = p.a; st.x = st.y = 0;
+               st.held.a = 0; p.x = from[0] * 16 + 8; p.y = from[1] * 16 + 8; p.a = from[2]; run(0.05); st.held.a = 1; st.take.a = 1; run(0.8); out.open = L.t[c]; st.held.a = 0;
+               p = at(1); const L2 = SH.L, c2 = [...L2.t].findIndex(v => v === 4), x2 = c2 % L2.W, y2 = (c2 / L2.W) | 0; p.x = from[0] * 16 + 8; p.y = from[1] * 16 + 8; p.a = from[2]; run(0.05);
+               st.held.a = 1; st.take.a = 1; st.x = Math.sin(p.a); st.y = Math.cos(p.a); run(0.1); st.x = st.y = 0; run(1.8); out.late = L2.t[c2]; st.held.a = 0;
+               p = at(5); const s0 = p.sel; st.take.rb = 1; SH.stepPlayer(p, dt); out.rb = [s0, p.sel]; p.sel = 'jam'; p.x = p.y = -4000; const j = SH.INV.jam; SH.useGadget(p); out.jam = SH.INV.jam === j;
+               p = at(0); st.y = -0.35; const y0 = p.y; for (let i = 0; i < 12; i++) SH.stepPlayer(p, dt); out.creep = [p.pace, Math.round((y0 - p.y) * 5)];
+               return JSON.stringify(out); })()"""))
+        self.assertEqual((hand["early"], hand["kept"], hand["away"]), (True, True, True), hand)
+        self.assertNotEqual(hand["open"], 4, hand)
+        self.assertNotEqual(hand["late"], 4, hand)                         # (a thumb still coming off the stick isn't a push away)
+        # caught, then another go: the menu comes once, and not again over the new heist
+        js("(() => { SH.startHeist(0); SH.catchThief(SH.PL[0], SH.GU[0]); return 1; })()")
+        self.assertTrue(until("SH.menu.at === 'caught'", 8))
+        js("(() => { SH.menu.button('a', 'press'); return 1; })()")
+        self.assertTrue(until("SH.mode === 'play'", 8))
+        time.sleep(1.5)
+        self.assertEqual(json.loads(js("JSON.stringify([SH.mode, SH.menu.at || null])")), ["play", None])
+        self.assertEqual((hand["rb"], hand["jam"]), (["smoke", "noise"], True), hand)
+        self.assertEqual(hand["creep"][0], "sneak", hand); self.assertAlmostEqual(hand["creep"][1], 30, delta=2)
         jam = json.loads(js("""(() => { SH.startHeist(5); const c = SH.L.cams[0], p = SH.PL[0]; p.x = c.x * 16 + 8; p.y = c.y * 16 + 24; p.sel = 'jam'; SH.useGadget(p); return JSON.stringify([c.jam > 5]); })()"""))
         self.assertEqual(jam, [True])
         # the prize, out the way in: stars, ranks, the record and the next heist
@@ -1857,7 +2109,7 @@ class BoxBrowser(unittest.TestCase):
                SH.interact(p, true, true, 1 / 60); p.x = L.exit[0] * 16 + 8; p.y = L.exit[1] * 16 + 4; SH.sim(0.1); const b = JSON.parse(localStorage.getItem('shadow-heist'));
                return JSON.stringify([SH.mode, SH.RESULT.stars >= 2, SH.RESULT.ghost, SH.RESULT.silent, b.best['0'].stars >= 2, b.reached]); })()"""))
         self.assertEqual(fin, ["done", True, True, True, True, 1])
-        two = json.loads(js("SH.startHeist(2); SH.onButton('start', 'press', 2); JSON.stringify([SH.PL.length, SH.PL[1].pad])"))
+        two = json.loads(js("SH.startHeist(2); for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { key: 'c' })); SH.onButton('start', 'press', 2); JSON.stringify([SH.PL.length, SH.PL[1].pad])"))
         self.assertEqual(two, [2, 2])
         self.assertEqual(js("JSON.stringify(errs)"), "[]")
         js("localStorage.removeItem('shadow-heist'); location.hash = '#demo-test'; location.reload(); 1")
@@ -1872,8 +2124,8 @@ class BoxBrowser(unittest.TestCase):
         of foe and three bosses, fields on six kinds of land. A battle on each land plays out to a winner; a shove into
         a pit kills; frost freezes water into ice; a heavy golem can't be blown back; fire spreads through forest;
         a fallen hero is revived; the Bog King's tongue pulls a hero in; a hold battle is won by lasting; a won battle
-        levels heroes up, opens the next roads and is kept; a hero joins on the road; the controls choose, move and
-        attack; the demo fights by itself and keeps nothing."""
+        levels heroes up, opens the next roads and is kept; a hero joins on the road; a hero's always in hand, and pointing
+        at a foe shows what the blow then does; the foes hurry while OK is held; the demo fights by itself and keeps nothing."""
         self.post("/box/api/open", {"url": self.base + "/box/games/rune-tactics/#test"})
         js = lambda e: self.page_value("/box/games/rune-tactics", e)
 
@@ -1892,8 +2144,8 @@ class BoxBrowser(unittest.TestCase):
         counts = json.loads(js("JSON.stringify([RT.NODES.length, Object.keys(RT.HEROES).length, RT.KINDS10.length, Object.values(RT.FOES).filter(f => f.boss).length, Object.keys(RT.THEMES).length])"))
         self.assertEqual(counts, [15, 5, 10, 3, 6])
         lands = json.loads(js("""JSON.stringify(Object.keys(RT.THEMES).map((th, k) => { RT.startBattle({ mode: 'demo', theme: th, seed: 100 + k, heroes: ['kael', 'lyra', 'orin', 'sefa', 'vesk'].map(id => ({ id, lvl: 4 })),
-               foes: ['brute', 'wolf', 'wolf', 'archer', 'shaman', 'imp', 'golem', 'bomber', 'slime', 'wraith'], foeLvl: 2 }); RT.sim(400); return [RT.mode, RT.BT.winner != null]; }))"""))
-        self.assertEqual(lands, [["result", True]] * 6)
+               foes: ['brute', 'wolf', 'wolf', 'archer', 'shaman', 'imp', 'golem', 'bomber', 'slime', 'wraith'], foeLvl: 2 }); RT.sim(400); return [RT.mode, RT.BT.winner, RT.BT.round]; }))"""))
+        self.assertEqual(lands, [["result", 0, 10], ["result", 0, 15], ["result", 0, 12], ["result", 0, 7], ["result", 0, 9], ["result", 0, 8]])   # (as before it was made over: the balance hasn't moved)
         js("""window.flat = () => { const B = RT.BT; B.f.t.fill(0); B.f.h.fill(0); B.f.fire.fill(0); B.units.length = 0; }; window.put = (u, x, y) => { u.x = x; u.y = y; RT.BT.units.push(u); return u; };
               window.mk = () => RT.startBattle({ mode: 'skirmish', theme: 'meadow', seed: 5, heroes: [{ id: 'kael', lvl: 5 }], foes: ['goblin'] }); 1""")
         rules = json.loads(js("""(() => { const out = {};
@@ -1909,12 +2161,71 @@ class BoxBrowser(unittest.TestCase):
                RT.sim(3); out.pulled = k.x === 5;
                return JSON.stringify(out); })()"""))
         self.assertEqual(rules, {"pit": True, "ice": 5, "golem": 5, "spread": True, "revived": True, "pulled": True})
-        # the controls: choose Kael, move him, attack the goblin beside him
-        ctl = json.loads(js("""(() => { mk(); flat(); const B = RT.BT; const k = put(RT.heroUnit('kael', 5), 3, 4), g = put(RT.foeUnit('goblin'), 6, 4); B.ai = [false, true];
-               let n = 0; const press = b => { RT.G.pressAt[0][b] = performance.now() + (n += 0.01); RT.sim(0.05); };   // (each press its own moment)
-               RT.cur.x = 3; RT.cur.y = 4; press('a'); const moving = RT.ui; RT.cur.x = 5; press('a'); RT.sim(0.6); const acting = RT.ui; press('a'); const aiming = RT.ui; press('a'); RT.sim(1);
-               return JSON.stringify([moving, acting, aiming, k.x, g.hp < g.max]); })()"""))
-        self.assertEqual(ctl, ["move", "act", "target", 5, True])
+        # the hands: a hero in hand at once, point and strike, the row, Back, a walk taken back, the turn's end asked for twice; what's
+        # pressed during a blow is kept; the arrows held; Back in the foes' turn
+        js("""window.press = (() => { let n = 0; return (...b) => { for (const k of b) { RT.G.pressAt[0][k] = RT.G.clock() + (n += 0.01); RT.sim(1 / 60); } }; })();
+              window.field = (...us) => { mk(); flat(); RT.BT.ai = [false, true]; const o = us.map(([k, x, y, l]) => put(RT.HEROES[k] ? RT.heroUnit(k, l || 1) : RT.foeUnit(k), x, y)); RT.sim(0.3); return o; }; 1""")
+        hands = json.loads(js("""(() => { const out = {}; let k, l, g, h;
+               [k, g] = field(['kael', 3, 4, 5], ['goblin', 6, 4]); out.inHand = [RT.sel === k, RT.ui, RT.cur.x];
+               press('right', 'right', 'right'); const seen = RT.FO.units[1].hp, stand = RT.FO.stand; press('a'); RT.sim(1); out.point = [stand, k.x, g.hp === seen && g.hp < g.max];
+               [k, g] = field(['kael', 3, 4, 5], ['goblin', 6, 4]); press('a'); const row = [RT.ui, RT.acts[RT.ai].k]; press('a'); RT.sim(1); out.row = row.concat(g.hp < g.max);
+               [k, g, h] = field(['kael', 3, 4], ['goblin', 6, 4], ['goblin', 4, 6]); press('a', 'a'); const aim = RT.ui; press('back'); const b1 = RT.ui; press('back'); const b2 = RT.ui; press('back'); out.back = [aim, b1, b2, RT.menu.at]; RT.menu.hide();
+               [k, l, g] = field(['kael', 1, 4], ['lyra', 1, 6], ['goblin', 12, 4]); press('right', 'right', 'a'); const went = [k.x, RT.sel === l]; press('back'); out.undo = went.concat(k.x, RT.sel === k);
+               press('x', 'x'); const closing = [RT.sel === null, RT.BT.side]; RT.sim(0.9); out.ends = closing.concat(RT.BT.side);
+               [k, l, g] = field(['kael', 3, 4], ['lyra', 1, 8], ['brute', 4, 4]); g.hp = g.max = 99; press('right', 'a'); const busy = RT.SEQ.length > 0; press('right', 'right', 'up'); RT.sim(1); out.kept = [busy, RT.sel === l, RT.cur.x, RT.cur.y];
+               [k, g] = field(['kael', 3, 0], ['goblin', 12, 4]); press('up', 'a'); const asked = RT.BT.side; press('a'); RT.sim(0.05); out.bar = [asked, RT.BT.side];
+               [k, g] = field(['kael', 0, 4], ['goblin', 13, 9]); const C = RT.ctlOf(0), was = C.held; let on = true, n = 1; C.held = b => on && b === 'right'; press('right'); while (RT.cur.x < 13 && n < 300) { RT.sim(1 / 60); n++; } out.held = n / 60 < 1.3; RT.cur.x = 2; on = false; RT.sim(0.5); out.letGo = RT.cur.x; C.held = was;
+               RT.endSide(); RT.sim(0.05); press('back'); out.foesBack = [RT.BT.side, RT.menu.at]; RT.menu.hide();
+               return JSON.stringify(out); })()"""))
+        self.assertEqual(hands, {"inHand": [True, "move", 3], "point": [61, 5, True], "row": ["act", "attack", True], "back": ["target", "act", "move", "pause"],
+                                 "undo": [3, True, 1, True], "ends": [True, 0, 1], "kept": [True, True, 3, 7], "bar": [0, 1], "held": True, "letGo": 2, "foesBack": [1, "pause"]}, hands)
+        # what's shown before a blow is what the blow does, on every land, with every spell; and looking touches nothing
+        shown = json.loads(js("""(() => { let a = 77; const r = () => (a = (a * 16807) % 2147483647) / 2147483647, keys = ['attack'].concat(Object.keys(RT.SKILLS)); let tried = 0, off = 0, leak = 0; const kinds = {};
+               const snap = () => JSON.stringify([RT.BT.units.map(u => ({ ...u, F: 0 })), [...RT.BT.f.t], [...RT.BT.f.fire], RT.BT.redo, RT.BT.fallen.length, RT.SEQ.length, RT.FXP.map(e => [e.t, e.k]), RT.G.stopT, RT.G.trauma]);
+               for (let n = 0; n < 220; n++) { RT.startBattle({ mode: 'skirmish', theme: Object.keys(RT.THEMES)[n % 6], seed: n + 1, heroes: ['kael', 'lyra', 'orin', 'sefa', 'vesk'].map(id => ({ id, lvl: 8 })), foes: Array.from({ length: 7 }, () => RT.KINDS10[r() * 10 | 0]) }); const B = RT.BT; B.ai = [false, false];
+                 for (const u of B.units) u.x = u.y = -9; for (const u of B.units) { for (;;) { const x = 3 + r() * 7 | 0, y = 1 + r() * 8 | 0; if (!RT.unitAt(x, y) && ![2, 3, 4].includes(B.f.t[y * 14 + x])) { u.x = x; u.y = y; break; } } u.hp = 1 + r() * u.max | 0; RT.vis(u); }
+                 const key = keys[n % keys.length]; if (key === 'revive' || n % 4 === 0) { const d = B.units[1]; d.dead = true; d.hp = 0; B.fallen.push(d); }
+                 const who = B.units.filter(u => u.hero && !u.dead && (key === 'attack' || u.skills.includes(key))); if (!who.length) continue; const u = who[r() * who.length | 0], A = RT.castable(u, key).slice(); if (!A.length) continue;
+                 const t = A[r() * A.length | 0], s = RT.standFor(u, key, t, -1); if (s < 0) continue; const s0 = snap(), F = RT.foresee(u, key, t, s); if (snap() !== s0) leak++; tried++; kinds[key] = 1; u.x = s % 14; u.y = s / 14 | 0;
+                 if (key === 'attack') RT.attack(u, RT.unitAt(t % 14, t / 14 | 0)); else RT.useSkill(u, key, t % 14, t / 14 | 0); for (let g = 0; g < 900 && RT.SEQ.length && RT.mode === 'battle'; g++) RT.sim(1 / 60);
+                 const say = (us, f) => JSON.stringify([us.map(v => [v.k, v.x, v.y, v.hp, !!v.dead]), [...f.t], [...f.fire]]); if (say(F.units, F.f) !== say(B.units, B.f)) off++; }
+               return JSON.stringify([tried > 150, Object.keys(kinds).length === keys.length, off, leak]); })()"""))
+        self.assertEqual(shown, [True, True, 0, 0])
+        # OK held in the foes' turn hurries it, to the same end; no picture's made once a battle's open; a tile drawn again by itself is
+        # the field drawn whole; a finger's row of acts is far enough apart, and every tile can be picked
+        rest = json.loads(js("""(() => { const out = {}, turn = held => { field(['kael', 3, 4, 8], ['lyra', 2, 5, 8], ['sefa', 2, 3, 8], ['brute', 5, 4], ['wolf', 6, 5], ['archer', 6, 3], ['slime', 5, 6]); const C = RT.ctlOf(0), was = C.held; C.held = b => held && b === 'a';
+                 RT.endSide(); let n = 0; while (RT.BT.side === 1 && RT.mode === 'battle' && n < 3000) { RT.sim(1 / 60); n++; } C.held = was; return [n, RT.BT.units.map(u => [u.k, u.x, u.y, u.hp]).join()]; }; const a = turn(false), b = turn(true); out.hurry = b[0] < a[0] * 0.6 && a[1] === b[1];
+               RT.startBattle({ mode: 'demo', theme: 'crypt', seed: 104, boss: 'crown', heroes: ['kael', 'lyra', 'orin', 'sefa', 'vesk'].map(id => ({ id, lvl: 5 })), foes: ['slime', 'slime', 'bomber', 'wolf'], foeLvl: 1 }); RT.prepare(); const make = document.createElement.bind(document); let made = 0; document.createElement = (t, ...q) => { if (t === 'canvas') made++; return make(t, ...q); };
+               for (let i = 0; i < 1500 && RT.mode === 'battle'; i++) { RT.sim(1 / 60); if (i % 3 === 0) { RT.draw(RT.G.g); } } delete document.createElement; out.made = made;
+               let px = 0; for (const th of ['meadow', 'ash', 'frost']) { RT.startBattle({ mode: 'skirmish', theme: th, seed: 42, heroes: [{ id: 'kael', lvl: 1 }], foes: ['goblin'] }); RT.prepare(); const B = RT.BT, t = B.f.t, look = () => RT.FC.getContext('2d').getImageData(0, 0, RT.FC.width, RT.FC.height).data.slice(), i = t.indexOf(1), w = t.indexOf(2);
+                 if (i >= 0) { t[i] = 0; B.scorch[i] = 1; B.redo.push(i); } if (w >= 0) { t[w] = 5; B.redo.push(w); } let n = 0; while (B.redo.length && n++ < 40) RT.draw(RT.G.g); const p = look(); RT.bakeField(); const q = look(); for (let k = 0; k < p.length; k++) if (p[k] !== q[k]) px++; } out.px = px;
+               let lost = 0; for (const N of RT.NODES) { RT.startBattle({ mode: 'campaign', node: N.id, name: N.name, theme: N.theme, seed: N.seed, heroes: [{ id: 'kael', lvl: 1 }], foes: N.foes, boss: N.boss }); for (let i = 0; i < 140; i++) { const x = i % 14, y = i / 14 | 0; if (RT.pick(RT.tileX(x) + 16, RT.topY(x, y) + 2) !== i) lost++; } } out.lost = lost;
+               return JSON.stringify(out); })()"""))
+        self.assertEqual(rest, {"hurry": True, "made": 0, "px": 0, "lost": 0})
+        # a mouse on its way to the acts doesn't close them; a tap made during a blow is kept for after it; after "end the turn?" a finger on
+        # a foe strikes; a blow waits for the walk before it; every made-up field can be crossed, and in one battle of the
+        # campaign alone does somebody start shut in (Smelters' Ruin: a goblin in a hole, who's struck from its edge); every effect that's started is drawn
+        more = json.loads(js("""(() => { const out = {}, C = document.getElementById('c'), B = C.getBoundingClientRect(), at = (x, y) => [B.left + x * B.width / 480, B.top + y * B.height / 270], tile = (x, y) => [RT.tileX(x) + 16, RT.topY(x, y) + 12];
+               const ev = (n, t, p, id) => { const [x, y] = at(...p); C.dispatchEvent(new PointerEvent(n, { pointerId: id || 7, pointerType: t, clientX: x, clientY: y, movementX: 3, movementY: 1, bubbles: true, cancelable: true })); };
+               let [k, l, g] = field(['kael', 3, 4, 5], ['lyra', 1, 6, 5], ['goblin', 4, 4]); press('a'); ev('pointermove', 'mouse', tile(5, 2)); ev('pointermove', 'mouse', tile(6, 1)); out.mouse = RT.ui;
+               [k, l, g] = field(['kael', 3, 4, 5], ['lyra', 1, 6, 5], ['brute', 4, 4]); const o = put(RT.heroUnit('orin', 5), 1, 2); o.done = false; press('right', 'a'); const busy = RT.SEQ.length > 0; RT.tapAt(...tile(1, 2)); RT.sim(1.5); out.tap = [busy, RT.sel === o];
+               [k, g] = field(['kael', 3, 4, 5], ['brute', 6, 4]); g.hp = g.max = 99; press('up', 'up', 'up', 'up', 'up', 'a'); const asked = RT.bar; ev('pointerdown', 'touch', tile(3, 4)); ev('pointermove', 'touch', tile(6, 4)); out.finger = [asked, RT.bar, !!RT.FO]; ev('pointercancel', 'touch', tile(6, 4));
+               [k, g] = field(['kael', 1, 4, 5], ['brute', 5, 4]); g.hp = g.max = 99; press('right', 'right', 'right', 'a', 'a'); let pose = 0; for (let i = 0; i < 90; i++) { RT.sim(1 / 60); if (k.v.pose === 'strike') pose = 1; } out.walked = [k.x, g.hp < 99, pose];
+               out.whole = Object.keys(RT.THEMES).every(th => { for (let s = 1; s <= 60; s++) if (!RT.whole(RT.makeField(th, RT.seedFor(th, s)))) return false; return true; });
+               out.shut = RT.NODES.filter(N => { RT.startBattle({ mode: 'campaign', node: N.id, name: N.name, theme: N.theme, seed: N.seed, heroes: Object.keys(RT.HEROES).map(id => ({ id, lvl: 1 })), foes: N.foes, boss: N.boss }); const f = RT.BT.f, seen = new Set(), q = [RT.tileOf(RT.BT.units[0])]; seen.add(q[0]);
+                 while (q.length) { const i = q.pop(), x = i % 14, y = i / 14 | 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + a, Y = y + b, j = Y * 14 + X; if (X < 0 || Y < 0 || X > 13 || Y > 9 || seen.has(j) || [2, 3, 4].includes(f.t[j]) || Math.abs(f.h[j] - f.h[i]) > 1) continue; seen.add(j); q.push(j); } }
+                 return RT.BT.units.some(u => !seen.has(RT.tileOf(u))); }).map(N => N.id);
+               field(['kael', 3, 4, 8], ['goblin', 4, 4]); RT.prepare(); const g2 = RT.G.g, calls = () => { let n = 0; const was = {}; for (const m of ['drawImage', 'fillRect', 'stroke']) { was[m] = g2[m]; g2[m] = function (...q) { n++; return was[m].apply(this, q); }; } RT.draw(g2); for (const m in was) delete g2[m]; return n; };
+               for (const e of RT.FXP) { e.t = 9; e.d = 0; } const none = calls(); out.unseen = ['boom', 'burst', 'ring', 'sweep', 'pillar', 'mend', 'rays', 'column', 'dome', 'shards', 'splash', 'rise', 'zap', 'breath', 'rain'].filter(k => { Object.assign(RT.FXP[0], { k, x: 6, y: 5, dx: k === 'breath' ? 1 : -2, dy: 0, t: 0.2, d: 0.5 }); const n = calls(); RT.FXP[0].t = 9; RT.FXP[0].d = 0; return n <= none; });
+               return JSON.stringify(out); })()"""))
+        self.assertEqual(more, {"mouse": "act", "tap": [True, True], "finger": [1, 0, True], "walked": [4, True, 1], "whole": True, "shut": [7], "unseen": []}, more)
+        # presses left over from the fight don't leave a defeat, nor a stray one the map
+        js("(() => { mk(); RT.BT.mode = 'campaign'; RT.BT.node = 0; RT.BT.winner = 1; RT.SAVE.camp = RT.newCamp(); RT.finishBattle(); let n = 0; window.tapping = setInterval(() => { RT.tapAt(5, 5); if (++n > 4) clearInterval(window.tapping); }, 120); return 1; })()")
+        time.sleep(0.9)
+        self.assertEqual(js("RT.mode + !!RT.G.fadeFn"), "resultfalse")
+        js("RT.G.press('a'); RT.openMap(); 1")
+        time.sleep(1)
+        self.assertEqual(js("RT.mode + !!RT.G.fadeFn"), "mapfalse")
         # the campaign: a won battle levels heroes, opens the roads beyond it, is kept; a hero joins at Reedwater
         js("RT.SAVE.camp = RT.newCamp(); RT.store.save(); RT.campBattle(0); 1")
         self.assertTrue(until("RT.mode === 'battle' && RT.BT && RT.BT.node === 0", 10))
@@ -1961,6 +2272,11 @@ class BoxBrowser(unittest.TestCase):
                for (let c = 0; c < 5; c++) for (const s of M[c]) if (reach.has(c + ',' + s.i)) for (const j of s.next) reach.add((c + 1) + ',' + j);
                return [M.length, M[5][0].type, M.flat().every(s => reach.has(s.c + ',' + s.i)), M.flat().some(s => s.type === 'shop')]; }))"""))
         self.assertEqual(maps, [[6, "boss", True, True]] * 4)
+        # the ships' pictures are painted away from the fight, a little each frame, and none's left to paint when they come
+        self.assertTrue(until("Object.keys(VD.FOES).every(k => VD.SHEETS['f' + k] && !VD.SHEETS['f' + k].left)"))
+        early = json.loads(js("""(() => { for (const k in VD.SHEETS) if (k[0] === 'f') delete VD.SHEETS[k]; VD.start('vagrant', [{ pad: 0 }]); VD.RUN.zone = 2; VD.fly('fight');
+               const a = VD.SEC.waves.flat().every(k => VD.SHEETS['f' + k] && !VD.SHEETS['f' + k].left); VD.fly('boss'); return JSON.stringify([a, ['scout', 'dart'].every(k => !VD.SHEETS['f' + k].left)]); })()"""))
+        self.assertEqual(early, [True, True])
         once = json.loads(js("""(() => { VD.start('vagrant', [{ pad: 0 }]); VD.openMap(); VD.RUN.map[0].forEach(s => s.type = 'fight'); VD.goNode(VD.nextNodes()[0]); VD.goNode(0); return JSON.stringify([VD.RUN.col, VD.mode]); })()"""))
         self.assertEqual(once, [0, "fading"])                          # (a sector chosen once, however often it's pressed while the screen fades)
         fight = json.loads(js("""(() => { VD.start('vagrant', [{ pad: 0, bot: true }]); VD.RUN.weapons = [{ id: 'missile', lvl: 3 }]; VD.PL[0].hull = VD.PL[0].max = 2000; VD.fly('fight'); VD.sim(360); const a = VD.mode;
@@ -1972,16 +2288,35 @@ class BoxBrowser(unittest.TestCase):
             self.assertTrue(dead, name)
             self.assertEqual((mode, zone), ("over", 3) if z == 3 else ("fading", z + 1), name)
         guns = json.loads(js("""(() => { const out = {}; for (const id of Object.keys(VD.WEAPONS)) { VD.start('vagrant', [{ pad: 0 }]); VD.RUN.weapons = [{ id, lvl: 1 }]; VD.fly('fight');
-               const p = VD.PL[0]; p.ctl = { x: () => 0, y: () => 0, held: b => b === 'a', take: () => false, pad: () => null, rumble() {} }; VD.sim(0.5); out[id] = VD.B.length > 0 || !!p.beam; } return JSON.stringify(out); })()"""))
+               const p = VD.PL[0]; p.ctl = { x: () => 0, y: () => 0, held: b => b === 'a', take: () => false, stick2: () => ({ x: 0, y: 0 }), pad: () => null, rumble() {} }; VD.sim(0.5); out[id] = VD.B.length > 0 || !!p.beam; } return JSON.stringify(out); })()"""))
         self.assertTrue(all(guns.values()), guns)
+        # the hand: a gun left alone is ready again, a tap is a shot, a dash asked for early goes when it can, a hit throws
+        # a foe the way the shot went (a turret stays put), and a bomb gets everything near
+        feel = json.loads(js("""(() => { const out = {}, keys = { a: 0, take: {} }; const at = id => { VD.start('vagrant', [{ pad: 0 }]); VD.RUN.weapons = [{ id, lvl: 1 }]; VD.fly('shop'); VD.RO.length = 0; const p = VD.PL[0]; p.x = 400; p.y = 230; p.vx = 0;
+               p.ctl = { x: () => 0, y: () => 0, held: b => b === 'a' && !!keys.a, take: b => { const t = keys.take[b]; keys.take[b] = 0; return !!t; }, stick2: () => ({ x: 0, y: 0 }), pad: () => null, rumble() {} }; return p; };
+               let p = at('rail'); keys.a = 1; VD.sim(0.05); const one = VD.B.length; keys.a = 0; VD.sim(0.8); VD.B.length = 0; keys.a = 1; VD.sim(1 / 60); out.ready = [one, VD.B.length]; keys.a = 0;
+               p = at('blaster'); keys.take.a = 1; VD.sim(0.2); out.tap = VD.B.length; VD.sim(0.5); out.rate = VD.B.length; keys.a = 1; at('blaster'); VD.sim(0.8); out.held = VD.B.length; keys.a = 0;
+               p = at('blaster'); keys.take.b = 1; VD.sim(0.02); const first = p.dashT > 0; VD.sim(1.03); const cold = p.dashCD > 0; keys.take.b = 1; VD.sim(0.2); out.dash = [first, cold, p.dashCD > 1];
+               const f = VD.spawnFoe('gunship', 500, 230), t = VD.spawnFoe('turret', 500, 100); VD.damageThing(f, 1, 1, 0, 170); VD.damageThing(t, 1, 1, 0, 170); out.thrown = [f.kx > 60, t.kx || 0];
+               VD.FO.length = 0; for (let i = 0; i < 6; i++) VD.spawnFoe('scout', p.x + 40, p.y); VD.RUN.bombs = 1; VD.bomb(p); out.bomb = VD.FO.length;
+               const dps = (ids, every) => { p = at(ids[0]); VD.RUN.weapons = ids.map(id => ({ id, lvl: 3 })); keys.a = 1; let d = 0; for (let i = 0; i < 1200; i++) { if (every && i % every === 0) keys.take.y = 1; VD.sim(1 / 60); for (const b of VD.B) d += b.dmg; VD.B.length = 0; } keys.a = 0; return d; };
+               out.swaps = [['blaster', 'rail'], ['flak', 'missile'], ['spread', 'flak', 'missile']].map(ids => { const best = Math.max(...ids.map(id => dps([id]))); return Math.max(...[6, 9, 12, 20, 30].map(e => dps(ids, e))) / best; });
+               return JSON.stringify(out); })()"""))
+        self.assertEqual(feel["ready"], [1, 1], feel)
+        self.assertEqual((feel["tap"], feel["rate"]), (1, 1), feel)
+        self.assertTrue(5 <= feel["held"] <= 6, feel)                  # (seven a second, as before)
+        self.assertEqual(feel["dash"], [True, True, True], feel)
+        self.assertEqual(feel["thrown"], [True, 0], feel)
+        self.assertEqual(feel["bomb"], 0, feel)
+        self.assertLess(max(feel["swaps"]), 1.2, feel)                  # (swapping all the time is no way to fire every gun at once)
         mods = json.loads(js("""(() => { VD.start('vagrant', [{ pad: 0 }]); const max0 = VD.PL[0].max; VD.RUN.mods.push('armor', 'shield'); VD.fitStats(); const p = VD.PL[0]; p.shield = p.smax; p.inv = 0;
                const h = p.hull; VD.hurtPilot(p, 10); const a = [p.max > max0, p.hull === h, p.shield < p.smax];
                VD.RUN.ore = 200; VD.RUN.col = 0; VD.RUN.row = 0; VD.EVT = Object.assign({}, VD.EVENTS[2]); VD.eventChoice('trade'); a.push(VD.RUN.mods.length === 3, VD.RUN.ore === 110);
                VD.openShop(); const it = VD.SHOP.find(i => i.t === 'SPREAD GUN' || i.t === 'LASER' || i.t === 'MISSILES' || i.t === 'RAILGUN' || i.t === 'FLAK'); VD.RUN.ore = 500; it.buy(); a.push(VD.RUN.weapons.length === 2);
                return JSON.stringify(a); })()"""))
         self.assertEqual(mods, [True, True, True, True, True, True])
-        two = json.loads(js("""(() => { VD.start('vagrant', [{ pad: 0 }]); VD.fly('mine'); VD.onButton('start', 'press', 2); const [a, b] = VD.PL; b.inv = 0; b.dashT = 0; VD.hurtPilot(b, 9999);
-               const down = b.down; a.x = b.x + 10; a.y = b.y; a.vx = a.vy = 0; VD.RO.length = 0; a.ctl = { x: () => 0, y: () => 0, held: () => false, take: () => false, pad: () => null, rumble() {} }; b.ctl = a.ctl; VD.sim(2.5); return JSON.stringify([VD.PL.length, down, b.down]); })()"""))
+        two = json.loads(js("""(() => { VD.start('vagrant', [{ pad: 0 }]); VD.fly('mine'); for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { key: 'z' })); VD.onButton('start', 'press', 2); const [a, b] = VD.PL; b.inv = 0; b.dashT = 0; VD.hurtPilot(b, 9999);
+               const down = b.down; a.x = b.x + 10; a.y = b.y; a.vx = a.vy = 0; VD.RO.length = 0; a.ctl = { x: () => 0, y: () => 0, held: () => false, take: () => false, stick2: () => ({ x: 0, y: 0 }), pad: () => null, rumble() {} }; b.ctl = a.ctl; VD.sim(2.5); return JSON.stringify([VD.PL.length, down, b.down]); })()"""))
         self.assertEqual(two, [2, True, False])
         won = json.loads(js("""(() => { VD.start('vagrant', [{ pad: 0 }]); VD.RUN.zone = 3; VD.RUN.won = true; VD.runOver(true); const s = JSON.parse(localStorage.getItem('void-drifter'));
                return JSON.stringify([s.ships.spectre, s.ships.wasp, s.ships.bulwark, s.wins]); })()"""))

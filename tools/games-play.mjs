@@ -89,7 +89,7 @@ let child = null;
 function stop() { try { if (child) child.kill("SIGKILL"); } catch (e) { /* gone */ } for (let i = 0; i < 20; i++) { try { fs.rmSync(profile, { recursive: true, force: true }); break; } catch (e) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); } } }
 process.on("exit", stop);
 for (const sig of SIGNALS) process.on(sig, () => process.exit(130));
-child = spawn(findChrome(), ["--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--headless=new", "--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio", "--autoplay-policy=no-user-gesture-required", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--window-size=960,540", "about:blank"], { stdio: "ignore" });
+child = spawn(findChrome(), ["--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--headless=new", "--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio", "--autoplay-policy=no-user-gesture-required", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--window-size=960,540", "about:blank"], { stdio: "ignore", env: Object.assign({}, process.env, { MAC_CHROMIUM_TMPDIR: profile }) });   // (Chrome's own leavings go in the profile, which is removed)
 guard(child, profile);
 let port = 0; for (let i = 0; i < 600 && !port; i++) { try { port = +fs.readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch (e) {} await sleep(100); }
 
@@ -124,7 +124,7 @@ const ENTER = {
   tidewing: `TW.startRace(0); if (TW.go) TW.go();`, ironmaw: `IM.startLevel(0, false);`, wyrd: `WY.begin();`, halogen: `HG.startRace(0); HG.go();`,
   "cinder-knight": `CK.newJourney(0);`, "cosmic-cascade": `CC.startGame({ kind: 'endless' });`, "neon-brawler": `NB.start(0, [0]);`, "shadow-heist": `SH.startHeist(0);`,
   "rune-tactics": `RT.SAVE.camp = RT.newCamp(); RT.campBattle(0);`, "micro-drifters": `MD.startRace({ kind: 'quick', track: 'neon', laps: 3, tier: 1 });`, "void-drifter": `VD.start('vagrant', [{ pad: 0 }]);`, gloamwell: `GW.newGame(0);`,
-  "pair-up": `PU.menu.hide(); PU.startGame({ kind: 'ladder', board: 1 });`
+  "pair-up": `PU.menu.hide(); PU.startGame({ kind: 'ladder', board: 1 });`, "sky-hop": `HOP.menu.hide(); HOP.newRun(7);`, "neon-dodge": `ND.menu.hide(); ND.newRun(7);`
 };
 // a game's page, fresh, at a size, with the hands that work it
 async function open(game, size) {

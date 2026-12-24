@@ -18,6 +18,52 @@ in the middle of it, which was Hearthrim, is Brinkstead.
 - Its address is the same, so a phone that had WYRD on its home screen still opens it. The name under the icon may stay WYRD until the
   game is added again.
 
+## 1.1.139
+
+**Rune Tactics, made over.** The eighth game of the round: the same fifteen battles, five heroes and rules, on a new field, with
+half the presses. A campaign you've begun goes on where it was.
+
+- **Point and strike.** A hero who's ready is always in your hand. Point at a foe and you see what the blow will do before you
+  give it: the number, whether they'd fall, where a shove would send them, and what could strike back at you there. OK (A on a
+  controller) walks over and strikes. OK on the hero opens their spells, as a row of pictures.
+- **Nothing to wait for.** You can move the next hero while the last one is still walking. Hold OK and the foes' turn goes three
+  times as fast.
+- **Back takes a walk back**, one after another, until somebody strikes a blow.
+- **The TV's remote plays it**: the arrows, OK and Back do everything. On a phone, tap a foe twice, or slide onto them and lift.
+- **Weight.** Blows wind up, land and hold for a blink; whoever's hit slides, and the beaten topple, break up,
+  melt, burst or fade, by what they are.
+- **A new picture.** The field fills the screen: six lands in the light of their hour, trees and grass that move in the wind,
+  fire that lights the ground round it, and every hero and foe drawn again, with twelve poses each.
+- **In pictures.** Whose turn, the round, the foes left and each figure's life are signs, not lines of writing. The campaign's
+  map is a painted country, and a won battle shows your heroes and what they've learnt.
+- **No more stand-offs.** About one made-up field in fifty was cut in two by water and cliffs, so a skirmish on it couldn't be
+  finished. Now everyone can get to everyone.
+
+**Sofa's page no longer sticks on its opening screen.** The box sent a few bytes too many after some of Sofa's
+answers, and the browser could lose the next one. Then a page opened from the box stayed on its opening screen until
+it was opened again.
+
+## 1.1.138
+
+**Neon Dodge, made again.** The seventh game of the round: still three lanes, the pink jet and the yellow blocks, on a road
+that now runs away to the horizon, in time with the music. Best scores are kept, and count the same.
+
+- **On the beat.** Blocks come on the beats and half beats of a tune that follows the road, so what goes by, or bursts, does
+  it on the drum. A press moves you in the same frame. At the last instant the world holds for a blink, and a press made in it
+  still gets you out.
+- **Cut it fine.** Leave a block's lane late and the road's rails light up, a little more each time. When they're full, OK (A on
+  a controller) smashes everything in your way for eight beats. Or keep them full, and they save you once.
+- **Always a way through.** Whichever free lane you're in as a row goes by, you can get on from it. There are trains now, too.
+- **Five worlds**, each faster than the last, each reached through a door that shows it: the Grid under its sliced sun, Downtown in
+  the rain, the Tunnel, the Coast at sundown, the Core.
+- **In pictures.** Your best is a gold line across the road. A red arrow on the road warns you of the next block in your lane.
+- It has a menu, how to play, records, options and a pause like the other games. A swipe on a phone answers before the finger
+  lifts, and a stick held near its middle no longer jumps two lanes.
+
+**In every 2D game**, a direction still held from before a menu opened no longer moves its marker.
+
+**Pair Up:** the results came back up for a moment as the next board faded in, and a second press then could stop the game.
+
 ## 1.1.137
 
 **WYRD: the powers in the lairs, faces you'd know, and a country worth walking.**
@@ -40,6 +86,102 @@ in the middle of it, which was Hearthrim, is Brinkstead.
   between its light and full looks in a lair changes the bodies in it too.
 - A Pi, and anything as slow, keeps its own plain trees, houses, faces and bodies. It has the new Wyrm and Devourer.
 
+## 1.1.136
+
+**Neon Brawler: blows that flow, and a city with its lights on.** The sixth game of the round.
+
+- **One move into the next.** A blow that lands can go straight into a jump, or a full meter's special. Each blow of a chain
+  goes the way you're holding. A jump kick hits for as long as it's out (it had one instant), and the running lunge lunges:
+  both go through everyone in the way, once each.
+- **Weight.** A star where the blow lands, the one who's hit shudders, a hard fall bounces, and a foe thrown at the edge of the
+  screen comes back off it instead of leaving.
+- **Fair fights.** A foe hit in the middle of its attack gives up its turn; it used to keep it, and the others stood and
+  waited. A ! shows over a foe before it strikes, red when it's a heavy one.
+- **The beaten stay beaten.** A drone knocked out of the air never fell: it followed you and went on zapping, and nothing could
+  touch it. A foe finished off by a knee stood frozen where it was. Both go down now, and nobody drifts off the screen.
+- **The screen in pictures.** Your fighter's face, bars whose white end shows what you just lost, the button for a full meter,
+  what's in your hand and how long it will last, a count of blows with the time left for the next. A foe you've hit shows
+  what it has left, and the button comes up over something you can pick up.
+- **No more hitches in Void Drifter.** Every kind of ship was painted, all round, the moment it first came: on a slow box the
+  fight stood still for up to a third of a second, and the hangar took longer to open. They're painted a little at a time
+  now, before they're needed. A ship you've just won shows in its colours in the hangar at once.
+- **The city**, on boxes that can (the box picks by how fast it draws). The wet road gives back the signs, the lamps and the
+  people. Every sign glows in its own colour, and one in four flickers. Steam rises from the drains and the stalls,
+  searchlights sweep behind the tower, the foundry burns behind the docks, and station lights cross the train.
+
+Stages, foes, records and how hard each blow hits are as they were.
+
+Our tests and game tools clean up after the browser they open: on a Mac, Chrome left an empty folder behind every time.
+
+
+## 1.1.135
+
+**Sky Hop, made again.** The fifth game of the round, and the one that needed it most. Still a frog that can't stop
+bouncing, and your best height is still there.
+
+- **Five skies to climb through**: the meadow with its hills and flowers, the treetops, the clouds at sundown, a storm, and
+  the stars, each with its own light and its own ground to land on. The land falls away under you as you go.
+- **Something to do in the air.** Stars fill up to three hops: press A in the air to spend one, which saves many a fall.
+  Down or B dives, for a harder landing and a higher bounce.
+- **The sky is alive.** Clouds and cracked stones hold once and come back a moment later, mushrooms throw you, some platforms slide, a balloon carries
+  you a while. Birds are shown at the edge before they come: land on one and you're thrown up, fly into one and you're
+  dizzy. In the storm, lightning shows where it will strike a second before.
+- **It gets harder as you climb**, and there's always a way up. The frog answers the stick in a tenth of a
+  second, and a toe on the edge counts.
+- **Your best is a flag in the sky**, with your climb down the right side. A menu, how to play, records, options and a
+  pause, as the other games have.
+- The Arcade's page shows the best height as the game does (it showed ten times as much).
+- **New card pictures** for Sky Hop, Shadow Heist, Micro Drifters and Ironmaw, as they look now.
+
+
+## 1.1.134
+
+**Micro Drifters: a drift you can hear, and light on the road.** The fourth game of the round.
+
+- **The drift talks back.** Each step of its charge has a note and a tap in the controller, and the bar shows where the
+  steps are. Let go a hair early and it still counts as the next one. The boost kicks, and on boxes that
+  can the car leaves its shape behind.
+- **Weight.** A hard knock stops the world for a blink, a landing thumps and throws up a ring of dust, and the screen
+  shakes at last (it was asked to before, and never did; Options turns it off). The stop and the shake are for one
+  player: a shared screen stays still.
+- **Back on the road sooner** after a fall, by about half a second, for everyone in the race.
+- **Your place jumps** when it changes, with an arrow for which way and a sound for one gained.
+- **Light on the road**, on boxes that can (the box picks by how fast it draws; a Pi 3 starts on the plain look). At night each
+  car carries its own headlights, neon colours the ground under it, and brakes glow red. Rain dims the day and the wet
+  road gives the lights back. At sundown the lamps are on. By day clouds drift over, and water and ice catch the light.
+- **Smoke and dust** are soft clouds now: grey from the tyres, gold from sand, white from snow.
+- **The numbers in pictures.** A flag for the lap, a clock, a star for the best, a cup for a round won in Knockout, a red
+  arrow turning back for the wrong way.
+
+Tracks, cars, bots, records and ghosts are as they were.
+
+
+## 1.1.133
+
+**Shadow Heist: quicker hands, and moments that matter.** The third game of the round.
+
+- **A forgives.** Pressed a moment before the loot, a switch or a lock is in reach, it still counts when it is. Kept down
+  on the way to a lock or a caught partner, it starts there by itself. Pushing the stick away lets go at once (it used to
+  pin you there), and a lock remembers how far it's been picked.
+- **RB changes the gadget**, as How to play always said (it only made you run). A gentle push sneaks at a sneak's full
+  speed. A jammer isn't spent where there's no camera.
+- **You see what A will do.** The button floats over the thing in reach with a hand, a lock, a lamp or a pair of cuffs.
+- **Being seen and being caught are moments now.** The world stops for a blink, the controller shakes, the ! lands big;
+  a guard's hand comes down on your shoulder before the menu does. Loot flies to you and its worth rises from it.
+- **A guard's doubt shows early**, filling a small bar, where it used to stay hidden until they were a third sure.
+- **Light that behaves like light**, on boxes that can: the box picks by how fast it draws, and a Pi 3 starts on
+  the plain look. Lamps are warm in the manor and cold in the tower, and the dark is blue. Walls,
+  doors and shelves throw shadows of their own shape. A guard's torch lights the floor it falls on and stops at what's in
+  its way. Polished floors give people back faintly, and dust hangs in the lamplight. The guards see by the same rules as before.
+- Carpets have a border, and floors are shaded where they meet a wall.
+- **The screen in pictures.** What you came for, the clock, the coin, an eye that opens as you step into the light, your
+  gadgets and picks. A guard's call for help waits while the game is paused.
+
+Heists, records and the guards' senses are as they were.
+
+**The Arcade's page** no longer draws itself again when the free space on the box changes by a few MB, which a recording or a
+download could make happen every three seconds. On a Pi 3 that got in the way of the remote.
+
 ## 1.1.132
 
 **WYRD: creatures and people with real shape, and stone you can see the grain of.**
@@ -60,6 +202,71 @@ in the middle of it, which was Hearthrim, is Brinkstead.
   new stone and lamps.
 - For makers, Low3D has `Model` (models made elsewhere, with their movements), `Lamps`, `GL.deep` and `Kit.relief`; `ENGINE.md`
   tells how, and `tools/blender/` has everything WYRD's models are made with.
+
+## 1.1.131
+
+**Ironmaw: hits that land.** The second game of the round.
+
+- **Creatures feel it.** A hit lights up the whole creature, throws it back (the light ones further, the great ones not at
+  all) and is heard: a thud in flesh, a clank on a machine, a ring off a plate or a closed core that lets little through.
+  Big ones used to take most shots without a sound or a movement. A nailstorm lights them three times a second at most.
+- **Presses are kept.** A shot asked for a moment before the gun is ready is fired when it is. Two presses of a bumper go
+  two weapons on, where the second used to be lost, and changing weapon is a quarter quicker. After a slow gun a quick
+  one is ready a quarter sooner, and going round the guns does little more harm than keeping to the best of them.
+- **Weight.** Guns push the view up and let it settle (off with the screen shake), the cutter bites with a sound and a
+  rumble, and the cross marks the hits of the cutter, the slag and its blast too.
+- **The screen in pictures.** A heart, a shield, what the gun takes, the seven guns from the side with the empty ones dimmed.
+  What you pick up is a picture and a number, a locked door shows a lock in its key's colour, and a great one has a bar (the
+  Coldheart's turns cold while its core is shut). The arena shows who took down whom, and with what.
+- On a phone the arena's score and messages no longer lie under the pause button or across the numbers.
+
+Saves, best times and the bots are as they were.
+
+
+## 1.1.130
+
+**Void Drifter: guns you can feel.** The first of the games to get its own round.
+
+- **It answers at once.** Every gun is ready when its own time is up, fired or not (after a pause the railgun's first shot
+  came up to 0.7 seconds late), and swapping never fires them all at once; a quick tap is a shot; shots go where you aim while the ship is still turning; a dash
+  pressed a little early goes the moment it can, and runs down to flying speed instead of stopping dead.
+- **Hits have weight.** Foes are thrown back, flash in their own shape and burst the way the shot went. The guns kick and
+  flash at the nose (the laser hums on as it did), a kill holds the world for a blink, a dash leaves a trail, the controller rumbles with
+  the railgun and the flak, the bomb and the shield, and a boss goes up a piece at a time. The shake and the light of an explosion show at last: the
+  game asked for both and drew neither.
+- **The screen in pictures.** Your ship, its gun with a light for each level and the next one in the rack, ore, a bomb for
+  each you carry, a light for each wave (a new one blinks, where words used to lie across the fight). Player 2 has their own. The map and the shop have pictures too, and a ring
+  under the ship shows the dash coming back.
+- Big rocks are round (they were cut off flat on one side), and a boss that's hit shows a lighter shade instead of flashing
+  white many times a second.
+- The bomb gets every foe near it (it used to miss the one after each it destroyed), and the shop says no when you can't pay.
+
+Saves and best scores are as they were.
+
+
+## 1.1.129
+
+**The Arcade's 2D games do what the hand did.** Faults in the engine under eight of the games (Cinder Knight, Cosmic
+Cascade, Micro Drifters, Neon Brawler, Pair Up, Rune Tactics, Shadow Heist and Void Drifter), and in how they seat players:
+
+- **A stick leans.** Pushed half way it used to jump to full speed; now a car steers, a thief creeps and a ship drifts
+  as far as the stick is pushed, and it's all the way from three quarters. The knight looks the way he creeps.
+- **The press that chooses in a menu stays there.** The game behind it used to feel it too, so a choosing screen could
+  flash past. The press that joins a second player is only a joining now: it used to choose both players' ships, cars or
+  fighters as well.
+- **A press made in the middle of a hit counts.** It used to grow old while the blow held the picture.
+- **Each player has their own.** With one at the keyboard and one on a controller, the controller no longer moves them
+  both, and a player who's down or finished doesn't steer the other. Player 1's keys count with a controller joined, and W,
+  A, S and D move as well (the arrows go quiet while a controller's in use).
+- **One person stays one player.** Opening Void Drifter, Shadow Heist, Micro Drifters or Neon Brawler with the remote and then
+  picking up the controller used to add a second player, and leave the first standing.
+- **Any controller plays a game for one**, not just the first to connect. In Rune Tactics a second controller that goes flat
+  no longer locks the game: the one that's left is passed round.
+- **Cosmic Cascade**: A carries on after a win (it dropped another gem), Escape and a remote's Back leave the puzzles, and
+  two can play with one controller and the keyboard.
+- **A small knock shows** where a game shakes its picture (Cinder Knight and Neon Brawler so far): shakes under about a
+  quarter of the full one were rounded away to nothing.
+
 
 ## 1.1.128
 

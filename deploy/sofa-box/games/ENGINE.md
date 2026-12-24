@@ -875,7 +875,7 @@ call for what's written on it, and a frame of either makes no garbage.
   writes a tune from a seed and plays it. `drone("saw" | "noise")` is a sound that goes on (an engine, the wind),
   changed with `set(pitch, brightness, volume)`. When the page is hidden (another tab, a phone locked) the sound
   stops with the game's loop, and comes back with it: a game does nothing for that. A game with a sound context of its
-  own has to do the same (Neon Dodge's one line), or its music plays on in a pocket.
+  own has to do the same (Gloamwell's one line), or its music plays on in a pocket.
 - `U` has small tools: `clamp`, `lerp`, `wrap`, `rand(seed)`, colors (`hex`, `shade`, `mix`), `time` and `ord`.
 
 ## No garbage
@@ -963,7 +963,7 @@ SofaPad.touch.layout({ stick: "stick", buttons: [["a", "JUMP"], ["x", "STRIKE"],
   (spread so a thumb finds each), three more on a ring outside those. A thumb rolled from one to the next presses
   that one. `top`: small ones beside the pause button, for what's seldom pressed (Gloamwell's GEAR, Kharrow's BAG), clear
   of the corners where games keep their maps.
-- `pause`: the button at the top middle presses Start (`false`: none; the small games have no pause).
+- `pause`: the button at the top middle presses Start (`false`: none, for a game that has no pause).
 - `tilt`: what tilting moves when the player turns it on: `"x"` (steering), `"xy"`, or `false` (no tilt option).
 - `none: true`: nothing drawn (Pair Up's cards are tapped, and the II it draws at the top right pauses).
 - `sets` and `touch.use(name)`: other layouts a game switches to.
@@ -977,7 +977,7 @@ which is tapped instead), then `touch.draw(paint, w, h)` draws through `paint.di
 picture `w × h` laid over the element given to `touch.attach(el)`. Low3D adds them to `E.ui` after the game's own
 writing on the frames they show and takes them off after, so a game's held list is as it left it (`touchPaint(ui)`;
 the UI's sheet has a big disc and a ring for them); Low2D draws them after `hud()` in its letters. A game of its own
-calls `touch.draw2d(ctx, w, h, text)` at the end of its frame (Gloamwell, Neon Dodge, Sky Hop).
+calls `touch.draw2d(ctx, w, h, text)` at the end of its frame (Gloamwell).
 
 **Menus take a mouse too.** The `.item` under it is the one chosen, a click takes it as a tap does, and a finger drawn
 along a list that scrolls (`overflow-y: auto`) scrolls it; nothing for a game to do but give its long lists that.
@@ -997,13 +997,15 @@ pixels; true when taken). `touch.onTap(fn, {hold: true})` also hears a hold, `{k
 for half a second, even where the stick or the look would start: taken, that touch steers nothing more and is no
 tap when it lifts. `touch.onTap(fn, {mouse: true})` hears a mouse's click as a tap too (Low2D asks for that; Low3D's
 menus and pointer have a mouse of their own). Low2D passes them on in the picture's pixels: `tap(x, y, G)` and `swipe(dx, dy, x, y, G)`
-in `game({...})`, and `G.press(b)` presses a button for the fixed steps' `take()`. Rune Tactics: a tile tapped takes
-the cursor there, tapped again it's A (choices and the map's places too). Cosmic Cascade: tap a column, swipe to
-move, down to slam, up to hold. Neon Dodge: a tap or a swipe to either side changes lane.
+in `game({...})`, and `G.press(b)` presses a button for the fixed steps' `take()`. Rune Tactics: a tile in reach
+tapped is walked to, a foe tapped is aimed at and tapped again is struck, a finger that slides or rests moves the aim
+and strikes as it lifts; it draws three buttons of its own (back, the turn's end, the menu) and has `covered()` true. Cosmic Cascade: tap a column, swipe to
+move, down to slam, up to hold. Neon Dodge: a tap goes towards the finger, and a swipe
+changes lane as soon as it's plainly one, before the finger lifts.
 
 **Tilt** is off until the player turns it on: **Tilt** in a Low2D game's options (`optionItems()` adds it on a touch
-screen with a sensor), a Low3D options screen with `tilt: "Tilt to steer"`, Gloamwell's options, and a line under
-the small games' titles. `touch.tilt(on)` asks for the sensor where the browser asks (iPhone and iPad: from a tap, so
+screen with a sensor), a Low3D options screen with `tilt: "Tilt to steer"`, and Gloamwell's options.
+`touch.tilt(on)` asks for the sensor where the browser asks (iPhone and iPad: from a tap, so
 the option asks as it's tapped; a choice kept from before asks at the next tap) and keeps the choice for that game.
 Down, from the device's angles, turned into the screen's own (held either way up, or upright); left and right are
 against level, forward and back against how it was held when tilt came on. A thumb on the stick wins over it.
@@ -1065,7 +1067,8 @@ all have the same menus, pause, options and saves, the same controller handling,
   comes back (twice at most), and what they settled at is kept with the box's tuning.
 - **A fixed-step loop**: the game's rules run 60 steps a second whatever is drawn. A frame that comes a whole
   number of steps after the last takes exactly that many (no judder at 60 or at 30). `G.stop(ms)` holds the world
-  still for a moment (hit-stop) while the picture goes on; `G.shake(k)` shakes it (Options: off, gentle, full; off to
+  still for a moment (hit-stop) while the picture goes on (a press made meanwhile is as fresh when play goes on: `take`
+  goes by `G.clock()`, which stands still too); `G.shake(k)` shakes it, a pixel at the least, where `draw()` adds `G.ox` and `G.oy` to its camera (Options: off, gentle, full; off to
   start with on a device set to reduce motion, and a game with its own shake asks the same).
 - **Three looks and two paces, held steady.** A game reads `G.tier` and decides what each means for it:
   - *light*: the light map at a quarter of the screen's size, smoothed; a few coloured glows; fewer particles; two
@@ -1125,7 +1128,16 @@ the game's, so the tests can play every stage in node with the game's own physic
   box's report: the engine does it every five minutes of play and when the game is left, so a game needn't).
 - `Control`: one player's controller and, for player 1 and "anyone", the keys: `x()`, `y()`, `held(b)`, and
   `take(b, ms)`: a press kept a moment, so a fixed step never misses one (and a jump pressed just before landing
-  still jumps).
+  still jumps). `x()` and `y()` lean as far as the stick is pushed, all the way from three quarters. A press the menu
+  took is never the game's, and neither is one `on()` answers with `true`. `stick2()` is the right stick.
+- `G.sit([pads])`: who's playing (a controller's number, or 0 for the keys, the remote and the phone); the title
+  clears it. One player is heard on whatever's in their hand; with more, each has their own, and stays with it while
+  another is down or finished. `G.lead`: who pressed or tapped last (who chose to play sits first); `G.pair()`: two to
+  play at once from a menu, `[first, second or null]`. `G.joins(who, ms)`, for A on a choosing screen or Start in
+  play: the first player's own number when a new player has sat down (give it to them: they may have changed hands),
+  or `null` when it's the one already playing, with another thing in hand; give `ms` in play, where someone who goes
+  over to a controller and presses Start means to pause. `control.press(b)`: a tap on that player's own part.
+  `G.here(n)`: controller n is connected.
 - `TileMap(w, h, ts)`: tiles drawn once into 256-pixel chunks and copied after. `paint(g, x, y, kind, map, px, py)`
   draws a tile (it can look at its neighbours); `flags[kind]` says `SOLID`, `ONEWAY` (a ledge you jump up through)
   or `HURT`. A changed tile (a wall broken, a ledge crumbling) is drawn again where it is, not its whole chunk.
@@ -1146,6 +1158,16 @@ the game's, so the tests can play every stage in node with the game's own physic
   the fill's own), coloured glows
   added on top (`glowOf(r, rgb, a)` once, then `glowBegin`, `glow`, `glowEnd`: as many as the look allows), and
   bursts of light (`pulse(x, y, r, life, glow)`).
+- `Shade(G)`: the world lit in colour, for the full and rich looks: a picture of the light at half the screen's size that
+  the world is multiplied by. `bake(canvas, w, h, dark, paint)` makes a level's still light once; each frame `begin(base,
+  camX, camY, dark)` copies it and gives back a canvas to add what moves to, in world pixels, and `end(g)` lays it over the
+  world. `fan(x, y, a, half, range, stop, past)` is how far light gets round a point before a wall stops it, and `pool(g,
+  x, y, fan, r, [r, g, b], k)` fills that with light fading out. `corners(g, w, h, a)` darkens the picture's corners a
+  little. Keep a fan while what throws it stands still. Shadow Heist uses them; the light look keeps `Light` or its own.
+- `Puffs(max, colours)`: soft smoke, dust and steam (`emit(x, y, {c, r, to, life, vx, vy, a})`, `step`, `draw(g, cx, cy)`,
+  `tier(t)`); `new Clouds(seed, cover).draw(g, x, y, a)`: the shadows of clouds over the ground, without a seam.
+- `pics({name: "rows"})` gives `pic(g, name, x, y, colour, alpha, scale)`: a HUD's small pictures from rows of characters
+  (`c` the colour, `w` white, `d` darker), each made once for each colour.
 - `reflect(g, x, y, w, h, alpha, t)`: still water, mirroring what's over it in slices that sway.
 - `font` (5×7, with ✕ ○ □ △ ◀ ▶ ♥ ★ in it): `text`, `shadow`, `center`, `width`, `fit(s, sc, room)` (as `UI.fit`),
   `wrap`, `colour(css)`;
@@ -1174,11 +1196,11 @@ itself for 10 s, its work made 20 times as long). None lays anything of the page
 | Cosmic Cascade | 59 | 1 of 591 | 2.2 / 6.2 | 3.45 (111) |
 | Micro Drifters | 60 | 1 of 601 | 2.2 / 6.2 | 2.03 (29) |
 | Neon Brawler | 59.3 | 2 of 595 | 4.1 / 6.2 | 3.9 (158) |
-| Rune Tactics | 60 | 0 of 600 | 4 / 8 | 1.59 (107) |
+| Rune Tactics (before it was made over) | 60 | 0 of 600 | 4 / 8 | 1.59 (107) |
 | Shadow Heist | 58.1 | 3 of 581 | 4.1 / 10 | 3.38 (67) |
 | Void Drifter | 59.9 | 0 of 600 | 0.1 / 2.2 | 4 (4) |
-| Neon Dodge (no engine) | 59.9 | 0 of 602 | 0.3 / 0.8 | 2.22 (229) |
-| Sky Hop (no engine) | 60 | 0 of 601 | 0.2 / 0.6 | 1.56 (127) |
+| Neon Dodge (before it was made again) | 59.9 | 0 of 602 | 0.3 / 0.8 | 2.22 (229) |
+| Sky Hop (before it was made again) | 60 | 0 of 601 | 0.2 / 0.6 | 1.56 (127) |
 | Gloamwell (its own) | 4 to 20 | nearly all | 38 to 80 / 132 to 1245 | 2.26 (124) |
 | Pair Up | 58.3 to 59 | 4 to 7 of 590 | 2.1 / 4.2 to 6.1 | 1.5 (30 to 38) |
 
@@ -1203,8 +1225,11 @@ as it loads (about 0.1 s here; longer on a Pi 3, not yet timed on one, behind th
 Shadow Heist: about 0.45 ms of work a frame here; with `#slow=20` a heist holds the light look at 60 (5.6 ms a
 frame). Its light map is worked out a tile at a time when a lamp, a door or smoke changes it, and scaled up once
 then, so a frame only copies it (scaling it each frame cost more than the rest of the drawing).
-Rune Tactics: 0.15 ms a frame on the light look, 0.27 ms on full; with `#slow=20` it holds the light look at 60
-(4.1 ms a frame). Its field is drawn once and again only when the ground changes (forest burnt, water frozen).
+Rune Tactics: 0.31 ms a frame on the light look, 0.47 ms on rich; with `#slow=20` it holds the light look at 60
+(4.1 ms a frame, 8.1 at the 95th, 1.42 screens filled in 165 calls). Its field is painted once, a pixel at a
+time, behind the fade, and a tile again only when it burns or freezes, twenty rows a frame. A figure is drawn in shades of its
+materials and coloured for the land it stands in, twelve poses each way, before the battle opens; what stands in front of it is
+copied over it from the painted field. What a blow would do is the rules themselves, played on a copy of the battle (`foresee`).
 Void Drifter: 0.1 to 0.5 ms a frame here; with `#slow=20` it holds the light look at 60 (4 ms a frame, 5.3 ms in
 the Dreadnought's fight). Its ships are drawn at 32 angles once, from their outlines, a pixel at a time.
 Cosmic Cascade: about 0.35 ms a frame; with `#slow=20` it holds the light look at 60 (4.4 ms a frame). Its board's

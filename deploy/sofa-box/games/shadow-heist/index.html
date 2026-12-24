@@ -204,6 +204,12 @@ function paintTile(L, g, x, y) {
     return;
   }
   floor();
+  if (t !== EXIT) {                                  // where a floor meets a wall: the wall's shade on it, and a carpet's border
+    const N = at(x, y - 1) === WALL, W1 = at(x - 1, y) === WALL, E1 = at(x + 1, y) === WALL, S1 = at(x, y + 1) === WALL;
+    if (L.fl[c] === 0) { const gold = B.id === "manor" ? "#b08a48" : B.id === "bank" ? "#8a9a70" : "#5a78a8"; if (N) px(g, X, Y + 6, TS, 1, gold); if (S1) px(g, X, Y + 12, TS, 1, gold); if (W1) px(g, X + 3, Y + (N ? 6 : 0), 1, TS - (N ? 6 : 0) - (S1 ? 3 : 0), gold); if (E1) px(g, X + 12, Y + (N ? 6 : 0), 1, TS - (N ? 6 : 0) - (S1 ? 3 : 0), gold); }
+    if (N) { px(g, X, Y, TS, 5, "rgba(4,3,12,0.20)"); px(g, X, Y, TS, 2, "rgba(4,3,12,0.28)"); }
+    if (W1) { px(g, X, Y, 3, TS, "rgba(4,3,12,0.16)"); px(g, X, Y, 1, TS, "rgba(4,3,12,0.20)"); } if (E1) px(g, X + 14, Y, 2, TS, "rgba(4,3,12,0.14)");
+  }
   if (t === DOOR || t === LOCK || t === OPEN) {
     const across = at(x - 1, y) === WALL && at(x + 1, y) === WALL;     // a door in a wall running left to right
     const col = B.id === "tower" ? "#5a6a7a" : B.id === "bank" ? "#6a5a40" : "#7a4a2a";
@@ -251,6 +257,7 @@ function sightClear(L, x0, y0, x1, y1) {            // a line between tile centr
   return true;
 }
 function relight(L) {
+  L.v = (L.v || 0) + 1;
   const W = L.W, H = L.Hh, lt = L.light || (L.light = new Float32Array(W * H));
   lt.fill(L.B.amb);
   for (const lp of L.lamps) if (lp.on) for (let y = lp.y - lp.r; y <= lp.y + lp.r; y++) for (let x = lp.x - lp.r; x <= lp.x + lp.r; x++) {
@@ -272,6 +279,23 @@ function relight(L) {
   // and at full size, smoothed between tiles, made once each time the light changes (a frame only copies it)
   const big = L.lb || (L.lb = mk(W * TS, H * TS)), bg = big.getContext("2d");
   bg.clearRect(0, 0, big.width, big.height); bg.imageSmoothingEnabled = true; bg.drawImage(c, 0, 0, W, H, 0, 0, big.width, big.height);
+  if (shadeOn()) shine(L);
+}
+// The same light as a picture of itself, on the richer looks: each lamp's pool ends where the walls and furniture stop it,
+// warm over the building's own dark. (What the guards see by is the light above, a tile at a time, on every look.)
+const DARK = { manor: "rgb(82,74,116)", bank: "rgb(70,80,112)", tower: "rgb(64,78,118)" }, LAMPC = { manor: [255, 206, 138], bank: [255, 226, 178], tower: [206, 226, 255] };
+let LIT = null;
+const shadeOn = () => !!(G.tier && G.tier.extras);
+const stops = (x, y) => { const tx = Math.floor(x / TS), ty = Math.floor(y / TS); return tx < 0 || ty < 0 || tx >= L.W || ty >= L.Hh || opaque(L.t[ty * L.W + tx]); };
+function shine(L) {
+  LIT = LIT || new L2.Shade(G);
+  L.sh = LIT.bake(L.sh, L.W * TS, L.Hh * TS, DARK[L.B.id], g => {
+    for (const lp of L.lamps) if (lp.on) {
+      const x = lp.x * TS + 8, y = lp.y * TS + 8, r = (lp.r + 0.9) * TS;
+      L2.pool(g, x, y, L2.fan(x, y, 0, Math.PI, r, lensStops, 9), Math.round(r), LAMPC[L.B.id], 0.92);
+    }
+    const x = L.exit[0] * TS + 8, y = L.exit[1] * TS + 2; L2.pool(g, x, y, null, 44, [120, 220, 150], 0.5);
+  });
 }
 const lightAt = (L, x, y) => { const tx = Math.floor(x / TS), ty = Math.floor(y / TS); return tx < 0 || ty < 0 || tx >= L.W || ty >= L.Hh ? 0 : L.light[ty * L.W + tx]; };
 
@@ -310,7 +334,7 @@ function drawPerson(g, kind, x, y, a, moving, t, cx, cy, flash) {
 
 // ---------------------------------------------------------------- the heist's state
 let dirtyLight = false;                            // (the light's worked out again once a frame at most)
-let L = null, PL = [], GU = [], SMOKE = [], RINGS = [], PROJ = [], INV = null, camX = 0, camY = 0;
+let L = null, PL = [], GU = [], SMOKE = [], RINGS = [], PROJ = [], FLY = [], POPS = [], parts = null, spotAt = -9, asked = false, INV = null, camX = 0, camY = 0;
 const ALARM = { on: false, t: 0, quiet: 0, reinf: false };
 const STATS = { seen: false, alarm: false, t: 0, loot: 0 };
 function smokeAt(tx, ty) { for (const s of SMOKE) { const dx = (tx + 0.5) * TS - s.x, dy = (ty + 0.5) * TS - s.y; if (dx * dx + dy * dy < s.r * s.r) return true; } return false; }
@@ -342,14 +366,20 @@ function startHeist(hi, players) {
   L = layout(hi); paintLevel(L); SMOKE = []; RINGS = []; PROJ = []; relight(L); dirtyLight = false;
   INV = { picks: L.picks, smoke: L.gadgets.smoke * Math.max(1, players.length), noise: L.gadgets.noise * Math.max(1, players.length), jam: L.gadgets.jam };
   const [ex, ey] = L.exit;
-  PL = players.map((p, k) => ({ n: k, pad: p.pad, bot: !!p.bot, ctl: p.bot ? null : ctlOf(p.pad), kind: k ? "t2" : "t1", x: (ex + (k ? 1 : 0)) * TS + 8 - (k ? 0 : 0), y: (ey - 1) * TS + 8 - k * 4,
-    a: -Math.PI / 2, moving: false, pace: "walk", stepT: 0, caught: false, hold: null, sel: "smoke", prize: false, msg: "", msgT: 0, freeT: 0, vis: 0, path: null }));
+  G.sit(players.map(p => p.pad || 0));
+  PL = players.map((p, k) => newThief(k, p.pad, p.bot, (ex + (k ? 1 : 0)) * TS + 8, (ey - 1) * TS + 8 - k * 4)); FLY.length = POPS.length = 0; if (parts) parts.clear(); spotAt = -9;
   GU = L.guards.map((q, k) => newGuard(q.route[0][0] * TS + 8, q.route[0][1] * TS + 8, q.route, k));
   Object.assign(ALARM, { on: false, t: 0, quiet: 0, reinf: false }); Object.assign(STATS, { seen: false, alarm: false, t: 0, loot: 0 });
   camX = clamp(PL[0].x - VW / 2, 0, Math.max(0, L.W * TS - VW)); camY = clamp(PL[0].y - VH / 2, 0, Math.max(0, L.Hh * TS - VH));
   synth.song(Object.assign({}, L.B.music, { calm: true }));
   banner(HEISTS[hi].name, 2.5);
   G.gov.hold(1200);
+}
+// useT: a press of A waiting for something to come in reach; reach: A held since a press that found nothing; near: what A
+// would work on now; noT: a gadget there's none of was asked for (its picture shakes)
+function newThief(n, pad, bot, x, y) {
+  return { n, pad, bot: !!bot, ctl: bot ? null : ctlOf(pad), kind: n ? "t2" : "t1", x, y, a: -Math.PI / 2, moving: false, pace: "walk", stepT: 0, caught: false, hold: null, sel: n ? "noise" : "smoke",
+    prize: false, msg: "", msgT: 0, vis: 0, path: null, flash: 0, useT: 0, reach: false, near: null, noT: 0, selT: 0 };
 }
 function newGuard(x, y, route, id) {
   return { id, x, y, a: Math.PI / 2, route, ri: 0, state: "patrol", t: 0, path: null, target: null, sus: 0, lost: 0, wait: 1 + rnd(), moving: false, icon: "", iconT: 0, rep: 0, last: null, look: rnd() * TAU, poly: null, pk: "" };
@@ -374,12 +404,12 @@ function movePlayer(p, mx, my, dt) {
 }
 function bump(p, c) {                                // walking into a closed door opens it (a locked one needs picking)
   if (L.t[c] === DOOR) { L.t[c] = OPEN; retile(L, c % L.W, (c / L.W) | 0); dirtyLight = true; noise(p.x, p.y, 1.5 * floorK(p)); play("door", p.x); }
-  else if (L.t[c] === LOCK && !p.lockMsg) { say(p, INV.picks ? "HOLD " + G.label("a") + " TO PICK THE LOCK" : "LOCKED: NO PICKS LEFT", 1.5); p.lockMsg = 1; }
+  else if (L.t[c] === LOCK && !p.lockMsg) { say(p, INV.picks ? "HOLD " + G.label("a") : "NO PICKS LEFT", 1.5); p.lockMsg = 1; }
 }
 const floorK = p => { const [tx, ty] = tileOf(p.x, p.y); return (FLOORS[L.fl[ty * L.W + tx]] || FLOORS[1]).k; };
 function say(p, m, t) { p.msg = m; p.msgT = t || 2; }
 function interactables(p) {                          // what's in reach: the tile it's on, the one it faces, those round it
-  const [tx, ty] = tileOf(p.x, p.y), d = dirOf(p.a), f = [[0, 1], [0, -1], [-1, 0], [1, 0]][d];
+  const [tx, ty] = tileOf(p.x, p.y), d = dirOf(p.wasT > 0 ? p.was : p.a), f = [[0, 1], [0, -1], [-1, 0], [1, 0]][d];
   const cells = [[tx, ty], [tx + f[0], ty + f[1]], [tx + 1, ty], [tx - 1, ty], [tx, ty + 1], [tx, ty - 1]];
   const out = [];
   for (const q of PL) if (q !== p && q.caught && Math.hypot(q.x - p.x, q.y - p.y) < 18) out.push({ k: "free", q });
@@ -391,63 +421,88 @@ function interactables(p) {                          // what's in reach: the til
   for (const [x, y] of cells.slice(2)) { const c = y * L.W + x, t = L.t[c]; if (t === DOOR || t === OPEN || t === LOCK) out.push({ k: "door", c, t }); }
   return out;
 }
+const feel = (p, a, b, ms) => { if (p.ctl && p.ctl.rumble) p.ctl.rumble(a, b, ms); };
+const pickAt = c => (L.pickT || (L.pickT = {}))[c] || 0;   // (how far each lock's been picked: letting go doesn't lose it)
+function letGo(p) { if (p.hold && p.hold.what === "pick") { pickAt(p.hold.c); L.pickT[p.hold.c] = p.hold.t; } p.hold = null; }
+function startHold(p, it) {
+  p.reach = false;
+  if (it.k === "free") p.hold = { what: "free", q: it.q, t: 0, need: 1, x: it.q.x, y: it.q.y };
+  else if (!INV.picks) { say(p, "NO PICKS LEFT", 1.5); play("no"); }
+  else p.hold = { what: "pick", c: it.c, t: pickAt(it.c), need: 1.6, x: (it.c % L.W) * TS + 8, y: ((it.c / L.W) | 0) * TS + 8 };
+}
+const holds = it => it.k === "free" || (it.k === "door" && it.t === LOCK);
+// what A does. A press a moment before something's in reach still counts when it comes (not for a door that's only shut
+// or open: those open by walking), and A kept down starts on a lock or a partner when it's reached.
 function interact(p, held, pressed, dt) {
   if (p.hold) {
-    if (!held) { p.hold = null; return; }
+    if (!held) { if (p.hold.what === "pick" && p.hold.t < 0.6) say(p, "HOLD " + G.label("a"), 1.5); letGo(p); return; }   // (a tap: it wants holding)
     p.hold.t += dt; p.hold.n = (p.hold.n || 0) + dt;
-    if (p.hold.what === "pick" && p.hold.n > 0.5) { p.hold.n = 0; noise(p.x, p.y, 1.2); play("pick", p.x); }
+    if (p.hold.what === "pick" && p.hold.n > 0.5) { p.hold.n = 0; noise(p.x, p.y, 1.2); play("pick", p.x); feel(p, 0, 0.25, 40); parts.emit(p.hold.x, p.hold.y, 2, { c: 1, v: 40, life: 0.25, bright: 1 }); }
     if (p.hold.t >= p.hold.need) {
       const h = p.hold; p.hold = null;
-      if (h.what === "pick") { if (INV.picks > 0) { INV.picks--; L.t[h.c] = OPEN; retile(L, h.c % L.W, (h.c / L.W) | 0); dirtyLight = true; play("unlock", p.x); say(p, "UNLOCKED · " + INV.picks + " PICKS LEFT", 1.6); } }
-      else if (h.what === "free") { h.q.caught = false; h.q.flash = 1.5; play("free", p.x); say(h.q, "FREE!", 1.2); }
+      if (h.what === "pick") { if (INV.picks > 0) { INV.picks--; L.t[h.c] = OPEN; retile(L, h.c % L.W, (h.c / L.W) | 0); dirtyLight = true; play("unlock", p.x); feel(p, 0.2, 0.5, 90); parts.emit(h.x, h.y, 10, { c: [1, 0], v: 70, life: 0.4, drag: 3, bright: 1 }); } }
+      else if (h.what === "free") { h.q.caught = false; h.q.flash = 1.5; play("free", p.x); say(h.q, "FREE!", 1.2); feel(h.q, 0.3, 0.5, 120); }
     }
     return;
   }
-  if (!pressed) return;
-  const it = interactables(p)[0]; if (!it) return;
-  if (it.k === "free") p.hold = { what: "free", q: it.q, t: 0, need: 1 };
-  else if (it.k === "prize") { L.prize.taken = true; L.prize.by = p.n; p.prize = true; play("prize", p.x); banner("GOT THE " + L.prize.name + "! GET OUT", 3); }
-  else if (it.k === "loot") { it.lo.taken = true; STATS.loot += it.lo.val; play("loot", p.x); say(p, it.lo.name + " +" + it.lo.val, 1.4); }
+  if (!held && !pressed) p.reach = false;
+  if (pressed) p.useT = 0.22; else if (p.useT > 0) p.useT -= dt; else if (!p.reach) return;
+  const it = interactables(p)[0], early = !pressed;
+  if (!it || (early && it.k === "door" && it.t !== LOCK) || (p.useT <= 0 && !holds(it))) { if (held) p.reach = true; return; }
+  p.useT = 0; p.reach = false;
+  if (holds(it)) startHold(p, it);
+  else if (it.k === "prize") { L.prize.taken = true; L.prize.by = p.n; p.prize = true; play("prize", p.x); banner(L.prize.name, 2); FLY.push({ x: L.prize.x * TS + 8, y: L.prize.y * TS + 6, t: 0, p, n: "" }); parts.emit(L.prize.x * TS + 8, L.prize.y * TS + 6, 16, { c: [1, 0], v: 80, life: 0.6, drag: 2, bright: 1 }); feel(p, 0.4, 0.6, 200); }
+  else if (it.k === "loot") { const lo = it.lo, x = lo.x * TS + 8, y = lo.y * TS + 6; lo.taken = true; STATS.loot += lo.val; play("loot", p.x); FLY.push({ x, y, t: 0, p, n: lo.name }); POPS.push({ x, y, t: 0, s: "+" + lo.val }); parts.emit(x, y, 6, { c: 1, v: 50, life: 0.4, drag: 2, bright: 1 }); feel(p, 0, 0.35, 60); }
   else if (it.k === "switch") { const R = L.rooms[it.s.room], on = !R.lamps.some(l => l.on); for (const lp of R.lamps) lp.on = on; dirtyLight = true; decor(L); play("click", p.x); noise(p.x, p.y, 1); R.offBy = on ? 0 : 1; }
   else if (it.k === "door") {
     const x = it.c % L.W, y = (it.c / L.W) | 0;
-    if (it.t === LOCK) { if (!INV.picks) { say(p, "NO PICKS LEFT", 1.5); play("no"); } else p.hold = { what: "pick", c: it.c, t: 0, need: 1.6 }; }
-    else if (it.t === DOOR) { L.t[it.c] = OPEN; retile(L, x, y); dirtyLight = true; play("door", p.x); noise(p.x, p.y, 1.2 * floorK(p)); }
+    if (it.t === DOOR) { L.t[it.c] = OPEN; retile(L, x, y); dirtyLight = true; play("door", p.x); noise(p.x, p.y, 1.2 * floorK(p)); }
     else if (!PL.some(q => tileOf(q.x, q.y).join() === [x, y].join()) && !GU.some(g => tileOf(g.x, g.y).join() === [x, y].join())) { L.t[it.c] = DOOR; retile(L, x, y); dirtyLight = true; play("door", p.x); }
   }
 }
 const GADGETS = ["smoke", "noise", "jam"], GNAME = { smoke: "SMOKE", noise: "NOISE-MAKER", jam: "JAMMER" };
+const camNear = (c, p) => Math.hypot(c.x * TS + 8 - p.x, c.y * TS + 8 - p.y) < 8 * TS;
 function useGadget(p) {
-  const k = p.sel; if (!INV[k]) { say(p, "NO " + GNAME[k] + " LEFT", 1.2); play("no"); return; }
-  INV[k]--;
+  const k = p.sel; if (!INV[k]) { p.noT = 0.4; play("no"); return; }
+  if (k === "jam" && !L.cams.some(c => camNear(c, p))) { say(p, "NO CAMERA IN RANGE", 1.4); play("no"); return; }   // (and it's kept)
+  INV[k]--; feel(p, 0.15, 0.4, 70);
   if (k === "smoke") { SMOKE.push({ x: p.x, y: p.y, r: 2.6 * TS, t: 8, full: 8 }); dirtyLight = true; play("smoke", p.x); for (const g of GU) if (Math.hypot(g.x - p.x, g.y - p.y) < 2.6 * TS) { g.sus = 0; g.dazed = 2.5; } }
   else if (k === "noise") {
     let x = p.x, y = p.y; const fx = Math.cos(p.a), fy = Math.sin(p.a);
     for (let s = 0; s < 5 * TS; s += 4) { const nx = x + fx * 4, ny = y + fy * 4, [tx, ty] = tileOf(nx, ny); if (solid(L.t[ty * L.W + tx])) break; x = nx; y = ny; }
     PROJ.push({ x0: p.x, y0: p.y, x, y, t: 0 }); play("throw", p.x);
-  } else { let n = 0; for (const c of L.cams) if (Math.hypot(c.x * TS + 8 - p.x, c.y * TS + 8 - p.y) < 8 * TS) { c.jam = 12; n++; } play("jam", p.x); say(p, n ? n + " CAMERA" + (n > 1 ? "S" : "") + " JAMMED" : "NO CAMERA IN RANGE", 1.4); }
+  } else { for (const c of L.cams) if (camNear(c, p)) { c.jam = 12; parts.emit(c.x * TS + 8, c.y * TS + 8, 8, { c: [2, 0], v: 60, life: 0.4, bright: 1 }); } play("jam", p.x); }
 }
+function chooseGadget(p, d) { p.sel = GADGETS[(GADGETS.indexOf(p.sel) + d) % 3]; p.selT = 0.9; play("move"); }
 function stepPlayer(p, dt) {
-  if (p.msgT > 0) p.msgT -= dt; if (p.flash > 0) p.flash -= dt;
-  if (p.caught) { p.moving = false; return; }
+  if (p.msgT > 0) p.msgT -= dt; if (p.flash > 0) p.flash -= dt; if (p.noT > 0) p.noT -= dt; if (p.selT > 0) p.selT -= dt;
+  if (p.caught) { p.moving = false; p.near = null; return; }
   let mx = 0, my = 0, held = false, pressed = false, sneak = false, run = false;
   if (p.bot) { const b = botThief(p); mx = b.mx; my = b.my; held = b.a; pressed = b.a; sneak = true; }
   else {
     const c = p.ctl; mx = c.x(); my = c.y();
     const m = Math.hypot(mx, my); if (m > 1) { mx /= m; my /= m; }
-    held = c.held("a"); pressed = c.take("a", 150); sneak = c.held("b") || c.held("lt"); run = c.held("rt") || c.held("rb");
+    held = c.held("a"); pressed = c.take("a", 150); sneak = c.held("b") || c.held("lt"); run = c.held("rt");
     if (c.take("x", 150)) useGadget(p);
-    if (c.take("lb", 200) || c.take("y", 200)) { p.sel = GADGETS[(GADGETS.indexOf(p.sel) + 2) % 3]; play("move"); }
-    if (c.take("rb", 200) && !run) { p.sel = GADGETS[(GADGETS.indexOf(p.sel) + 1) % 3]; play("move"); }
-    if (m > 0.2 && m < 0.6) sneak = true;
+    if (c.take("lb", 200)) chooseGadget(p, 2);
+    if (c.take("rb", 200) || c.take("y", 200)) chooseGadget(p, 1);
+    if (m > 0 && m < 0.6) sneak = true;
+    if (sneak && m > 0 && m < 1) { mx /= m; my /= m; }     // (a gentle push sneaks, and at a sneak's full speed)
   }
   p.pace = sneak ? "sneak" : run ? "run" : "walk";
-  if (p.hold) { mx = 0; my = 0; }
+  if (p.hold && !mx && !my) p.hold.free = true;        // (the thumb's still coming off the stick as the hold begins: that's no push away)
+  if (p.hold && (mx || my) && !p.hold.free && (p.hold.lag = (p.hold.lag || 0) + dt) < 0.35) { mx = 0; my = 0; }
+  if (p.hold && (mx || my)) {                          // hands busy: it stays put, but pushing away lets go at once
+    const dx = p.hold.x - p.x, dy = p.hold.y - p.y; if (mx * dx + my * dy < 0.3 * (Math.hypot(dx, dy) || 1) * Math.hypot(mx, my)) { letGo(p); held = false; p.useT = 0; } else { mx = 0; my = 0; }
+  }
   const moved = (mx || my) ? movePlayer(p, mx, my, dt) : 0;
-  p.moving = moved > 0.01; if (mx || my) p.a = Math.atan2(my, mx);
-  if (p.moving) { p.stepT += moved; if (p.stepT > 14) { p.stepT = 0; const r = floorK(p) * (p.pace === "sneak" ? 0.6 : p.pace === "run" ? 5 : 2.1); noise(p.x, p.y, r, p); if (r > 1.6) play("step", p.x, Math.min(1, r / 6)); } }
+  // a turn is a turn once it's lasted a moment: a thumb sliding off the stick doesn't take A from the lock to the switch beside it
+  if (p.wasT > 0) p.wasT -= dt;
+  p.moving = moved > 0.01; if (mx || my) { const a = Math.atan2(my, mx); if (dirOf(a) !== dirOf(p.a) && !(p.wasT > 0)) { p.was = p.a; p.wasT = 0.12; } p.a = a; }
+  if (p.moving) { p.stepT += moved; if (p.stepT > 14) { p.stepT = 0; const r = floorK(p) * (p.pace === "sneak" ? 0.6 : p.pace === "run" ? 5 : 2.1); noise(p.x, p.y, r, p); if (r > 1.6) play("step", p.x, Math.min(1, r / 6)); if (p.pace === "run") parts.emit(p.x, p.y + 2, 2, { c: 3, v: 18, life: 0.35, drag: 2 }); } }
   if (p.lockMsg && !(mx || my)) p.lockMsg = 0;
   interact(p, held, pressed, dt);
+  if (!p.bot && (G.steps + p.n) % 4 === 0) { const it = p.hold ? null : interactables(p)[0]; p.near = it && (it.k !== "door" || it.t === LOCK) ? it : null; }
   const [tx, ty] = tileOf(p.x, p.y);
   if (p.prize && tx === L.exit[0] && ty === L.exit[1]) escaped();      // out the way in, with the prize
   p.vis = visibility(p, null);
@@ -463,6 +518,7 @@ function visibility(p, g) {
 // ---------------------------------------------------------------- the guards: rounds, a look at a noise, a search, the
 // chase and the radio; a lamp found off is put back on
 function stepGuard(g, dt) {
+  if (g.radioT > 0 && (g.radioT -= dt) <= 0) radio(g, g.rx, g.ry, 18);
   if (g.iconT > 0) g.iconT -= dt; if (g.dazed > 0) { g.dazed -= dt; g.a += dt * 3; g.moving = false; return; }
   g.t += dt;
   // what it sees
@@ -526,9 +582,13 @@ function randomNear(x, y, r) {
   return { x, y };
 }
 function alert(g, x, y, sight) {
+  const fresh = g.state !== "alert";
   setState(g, "alert"); g.sus = 1; g.target = { x, y }; g.path = null; g.lost = 0; g.icon = "!"; g.iconT = 2;
-  if (sight) { STATS.seen = true; play("spot", g.x); }
-  if (!g.radioed) { g.radioed = true; setTimeout(() => radio(g, x, y, 18), 600); }
+  if (sight) {
+    STATS.seen = true; play("spot", g.x);
+    if (fresh && (STATS.t - spotAt > 1.5 || STATS.t < spotAt)) { spotAt = STATS.t; G.stop(70); G.shake(0.35); for (const p of PL) if (!p.caught && Math.hypot(p.x - x, p.y - y) < 24) feel(p, 0.5, 0.7, 180); }   // (seen: the world holds its breath)
+  }
+  if (!g.radioed) { g.radioed = true; g.radioT = 0.6; g.rx = x; g.ry = y; }   // (its own clock: a pause or another go doesn't raise an alarm late)
 }
 function radio(from, x, y, reach) {                   // the radio: the others come, the alarm's up
   if (!L || mode !== "play") return;
@@ -537,9 +597,11 @@ function radio(from, x, y, reach) {                   // the radio: the others c
   banner("ALARM!", 1.6);
 }
 function catchThief(p, g) {
-  p.caught = true; p.hold = null; play("caught", p.x); say(p, "CAUGHT!", 3); g.lost = 9;
+  p.caught = true; p.hold = null; p.near = null; play("caught", p.x); g.lost = 9;
+  const a = Math.atan2(p.y - g.y, p.x - g.x); g.x = p.x - Math.cos(a) * 7; g.y = p.y - Math.sin(a) * 7; g.a = a;   // (a hand on the shoulder)
+  G.stop(110); G.shake(0.6); feel(p, 0.9, 0.7, 320); parts.emit(p.x, p.y - 6, 8, { c: [0, 3], v: 70, life: 0.35, drag: 2, bright: 1 });
   if (p.prize) { p.prize = false; L.prize.taken = false; L.prize.x = tileOf(p.x, p.y)[0]; L.prize.y = tileOf(p.x, p.y)[1]; }
-  if (PL.every(q => q.caught)) { mode = "caught"; modeT = 0; synth.stopSong(); G.gov.hold(800); menu.show("caught"); }
+  if (PL.every(q => q.caught)) { mode = "caught"; modeT = 0; synth.stopSong(); G.gov.hold(800); asked = false; }   // (the menu comes in a moment, once: update)
 }
 // cameras: a sweep, a red eye; one that watches a thief long enough raises the alarm. A jammer blinds them a while.
 function stepCam(c, dt) {
@@ -581,11 +643,11 @@ const SAVE = store.data;
 // ---------------------------------------------------------------- the engine
 const KEYS = { z: "a", Z: "a", x: "x", X: "x", c: "b", C: "b", Shift: "rt", q: "lb", Q: "lb", e: "rb", E: "rb", p: "start", P: "start" };
 const G = L2.game({ id: "shadow-heist", canvas: document.getElementById("c"), keys: KEYS, keyNames: { a: "Z", x: "X", b: "C", rt: "SHIFT", lb: "Q", rb: "E", start: "P" },
-  on: onButton, update, draw, hud, ready, tier: () => {}, hidden: () => { if (mode === "play") pause(); }, joined: () => {}, left: () => {} });
+  on: onButton, update, draw, hud, ready, tier: () => { dirtyLight = true; if (L && mode !== "play") relight(L); }, hidden: () => { if (mode === "play") pause(); }, joined: () => {}, left: () => {} });
 const synth = G.synth, DEMO = G.demo;
 const CTL = {}, ctlOf = n => CTL[n] || (CTL[n] = G.control(n));
 let mode = "boot", modeT = 0;                       // boot title select play pause caught done
-const inView = (x, y) => x > camX - 40 && x < camX + VW + 40 && y > camY - 40 && y < camY + VH + 40;
+const inView = (x, y, m = 40) => x > camX - m && x < camX + VW + m && y > camY - m && y < camY + VH + m;
 function play(n, x, gain) { if (x == null) { synth.play(n); return; } if (!inView(x, camY + VH / 2) && n !== "radio") return; synth.play(n, clamp((x - camX - VW / 2) / (VW / 2), -1, 1) * 0.7, gain == null ? 1 : gain); }
 let bannerText = "", bannerT = 0;
 function banner(t, s) { bannerText = t; bannerT = s || 2; }
@@ -609,6 +671,7 @@ function sounds() {
   d("clank", (s, t) => { s.note(t, 900, 0.3, "square", 0.06, null, 0.001, 4000); s.note(t + 0.07, 640, 0.3, "square", 0.05, null, 0.001, 4000); s.noise(t, 0.2, 0.2, 3000, 2); });
   d("jam", (s, t) => { s.note(t, 200, 0.4, "sawtooth", 0.05, null, 0.01, 900); s.noise(t, 0.4, 0.15, 5000, 3); });
   d("win", (s, t) => [523, 659, 784, 1047, 1319].forEach((f, i) => s.note(t + i * 0.1, f, 0.5, "triangle", 0.1)));
+  d("no", (s, t) => { s.note(t, 180, 0.08, "square", 0.05, null, 0.002, 900); s.note(t + 0.09, 140, 0.12, "square", 0.05, null, 0.002, 800); });
   d("move", (s, t) => s.note(t, 880, 0.04, "square", 0.04, null, 0.003, 2000));
   d("ok", (s, t) => { s.note(t, 660, 0.08, "square", 0.05, null, 0.003, 2400); s.note(t + 0.05, 990, 0.1, "square", 0.05, null, 0.003, 2400); });
 }
@@ -647,15 +710,22 @@ function update(dt) {
   modeT += dt; if (bannerT > 0) bannerT -= dt;
   if (mode === "select") return selectUpdate();
   if (mode === "done") { const c = ctlOf(PL[0] && !PL[0].bot ? PL[0].pad : 0); if (modeT > 1.2 && (c.take("a", 300) || c.take("start", 300))) { if (DEMO) { demoNext(); return; } openSelect(); } if (DEMO && modeT > 4) demoNext(); return; }
-  if (mode === "caught" && DEMO && modeT > 2.5) { menu.hide(); demoNext(); return; }
+  if (mode === "caught") {
+    parts.step(dt);
+    if (DEMO && modeT > 2.5) { menu.hide(); demoNext(); return; }
+    if (!asked && !menu.at && (modeT > 0.9 || (modeT > 0.2 && PL.some(p => p.ctl && (p.ctl.take("a", 150) || p.ctl.take("start", 150)))))) { asked = true; menu.show("caught"); }
+    return;
+  }
   if (mode !== "play" || !L) return;
-  STATS.t += dt;
+  STATS.t += dt; parts.step(dt);
+  for (let i = FLY.length - 1; i >= 0; i--) { FLY[i].t += dt; if (FLY[i].t > 0.26) FLY.splice(i, 1); }
+  for (let i = POPS.length - 1; i >= 0; i--) { POPS[i].t += dt; if (POPS[i].t > 0.9) POPS.splice(i, 1); }
   for (const p of PL) stepPlayer(p, dt);
   for (const g of GU) stepGuard(g, dt);
   for (const c of L.cams) stepCam(c, dt);
   if (dirtyLight) { dirtyLight = false; relight(L); }
   for (let i = SMOKE.length - 1; i >= 0; i--) { const s = SMOKE[i]; s.t -= dt; if (s.t <= 0) { SMOKE.splice(i, 1); dirtyLight = true; } }
-  for (let i = PROJ.length - 1; i >= 0; i--) { const q = PROJ[i]; q.t += dt; if (q.t >= 0.45) { PROJ.splice(i, 1); noise(q.x, q.y, 8); play("clank", q.x); } }
+  for (let i = PROJ.length - 1; i >= 0; i--) { const q = PROJ[i]; q.t += dt; if (q.t >= 0.45) { PROJ.splice(i, 1); noise(q.x, q.y, 8); play("clank", q.x); if (inView(q.x, q.y)) { G.shake(0.2); parts.emit(q.x, q.y, 10, { c: [1, 0], v: 90, life: 0.35, drag: 2, bright: 1 }); } } }
   for (let i = RINGS.length - 1; i >= 0; i--) { RINGS[i].t += dt; if (RINGS[i].t > 0.6) RINGS.splice(i, 1); }
   // the alarm: help comes after a while; with nobody chasing for long enough, it's quiet again
   if (ALARM.on) {
@@ -682,37 +752,94 @@ function sightPoly(x, y, a, half, range) {           // where a torch or a lens 
   }
   return pts;
 }
+const lensStops = (x, y) => stops(x, y) || (SMOKE.length > 0 && smokeAt(Math.floor(x / TS), Math.floor(y / TS)));
+function torchOf(q) {                                // a guard's beam, worked out again only when they've moved or turned
+  const k = (q.x | 0) * 4096 + (q.y | 0) + ((q.a * 40) | 0) * 1e-4 + (SMOKE.length + L.v) * 1e8; if (q.fk !== k) { q.fk = k; q.fan = L2.fan(q.x, q.y - 4, q.a, 0.5, 6.5 * TS, lensStops, 6, 22); } return q.fan;
+}
 function fillPoly(g, pts, cx, cy) { g.beginPath(); g.moveTo(pts[0] - cx, pts[1] - cy); for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i] - cx, pts[i + 1] - cy); g.closePath(); g.fill(); }
 function draw(g) {
   px(g, 0, 0, VW, VH, "#06050a");
   if (!L || mode === "select" || mode === "boot") { if (mode === "select" || mode === "title" || mode === "boot") drawBackdrop(g); return; }
-  const cx = Math.round(camX), cy = Math.round(camY);
+  const cx = Math.round(camX) + G.ox, cy = Math.round(camY) + G.oy;
   g.drawImage(L.c, cx, cy, VW, VH, 0, 0, VW, VH);
   // the loot, the prize
   for (const lo of L.loot) if (!lo.taken) { const X = lo.x * TS - cx, Y = lo.y * TS - cy; px(g, X + 4, Y + 9, 9, 4, "rgba(0,0,0,0.3)"); lootIcon(g, lo.name, X + 4, Y + 3); }
   if (!L.prize.taken) { const X = L.prize.x * TS - cx, Y = L.prize.y * TS - cy; px(g, X + 2, Y + 8, 12, 7, "#3a3040"); px(g, X + 2, Y + 8, 12, 1, "#8a7a9a"); const b = Math.sin(G.time * 3) * 1.5; px(g, X + 5, Y + 2 + b, 6, 6, "#ffd27a"); px(g, X + 6, Y + 3 + b, 2, 2, "#fff4c8"); }
   for (const c of L.cams) { const X = c.x * TS + 8 - cx, Y = c.y * TS + 8 - cy; px(g, X - 3, Y - 3, 6, 6, "#2a2a30"); px(g, Math.round(X + Math.cos(c.a) * 3) - 1, Math.round(Y + Math.sin(c.a) * 3) - 1, 3, 3, c.jam > 0 ? "#5a5a5a" : (G.frame >> 4) & 1 ? "#ff3030" : "#a01818"); }
   // the people, back to front
+  if (G.tier.reflect) { g.save(); g.scale(1, -1); g.globalAlpha = 0.16;   // a polished floor gives them back, faintly
+    for (const q of PL.concat(GU)) if (inView(q.x, q.y)) {
+      const [tx, ty] = tileOf(q.x, q.y), shiny = c => L.fl[c] >= 2 && passG(c), c = ty * L.W + tx; if (!shiny(c)) continue;
+      const h = shiny(c + L.W) ? 16 : clamp(Math.floor((ty + 1) * TS - q.y - 1), 0, 16); if (h < 1) continue;   // (as far as the polish goes)
+      g.drawImage(person(q.kind || "g"), dirOf(q.a) * 48 + (q.moving ? 1 + (((G.time + (q.id || 0)) * 8 | 0) & 1) : 0) * 16, 16 - h, 16, h, Math.round(q.x - cx - 8), -Math.round(q.y - cy + 1 + h), 16, h);
+    }
+    g.restore(); }
   const list = PL.map(p => ({ y: p.y, f: () => drawPerson(g, p.kind, p.x, p.y, p.a, p.moving, G.time, cx, cy, p.flash > 0) })).concat(GU.map(q => ({ y: q.y, f: () => drawPerson(g, "g", q.x, q.y, q.a, q.moving, G.time + q.id, cx, cy) })));
   list.sort((a, b) => a.y - b.y); for (const q of list) q.f();
   for (const s of SMOKE) { const k = Math.min(1, s.t / 1.5, (s.full - s.t) * 3 + 0.2); for (let i = 0; i < 9; i++) { const ang = i * 0.7 + G.time * 0.3, rr = s.r * (0.3 + (i % 3) * 0.25); g.fillStyle = "rgba(170,170,180," + 0.22 * k + ")"; g.beginPath(); g.arc(s.x + Math.cos(ang) * rr - cx, s.y + Math.sin(ang) * rr * 0.8 - cy, s.r * 0.45, 0, TAU); g.fill(); } }
   // the dark, a tile at a time (smoothed between tiles)
-  g.drawImage(L.lb, cx, cy, VW, VH, 0, 0, VW, VH);
+  const rich = shadeOn() && L.sh;
+  if (rich) {                                        // the lamps, and what's carried and swung about, as light on the floor itself
+    const q2 = LIT.begin(L.sh, cx, cy, DARK[L.B.id]);
+    for (const q of GU) if (inView(q.x, q.y, 110) && !(q.dazed > 0)) L2.pool(q2, q.x, q.y - 4, torchOf(q), 104, q.state === "alert" ? [255, 120, 90] : q.sus > 0.35 ? [255, 200, 120] : [255, 236, 190], 0.85);
+    for (const c of L.cams) if (!(c.jam > 0) && inView(c.x * TS, c.y * TS, 110)) { c.fan = L2.fan(c.x * TS + 8, c.y * TS + 8, c.a, 0.42, 6 * TS, lensStops, 0, 14); L2.pool(q2, c.x * TS + 8, c.y * TS + 8, c.fan, 96, [255, 70, 60], 0.35 + c.see * 0.4); }
+    for (const p of PL) if (!p.caught) L2.pool(q2, p.x, p.y - 4, null, 28, [150, 175, 225], 0.55);   // (the thief can always be made out)
+    for (const q of GU) if (inView(q.x, q.y)) L2.pool(q2, q.x, q.y - 4, null, 20, [190, 180, 170], 0.45);
+    if (!L.prize.taken) L2.pool(q2, L.prize.x * TS + 8, L.prize.y * TS + 6, null, 30, [255, 210, 120], 0.45 + Math.sin(G.time * 3) * 0.08);
+    LIT.end(g);
+  } else g.drawImage(L.lb, cx, cy, VW, VH, 0, 0, VW, VH);
   // torches and lenses, laid over the dark
   g.globalCompositeOperation = "lighter";
-  for (const q of GU) { if (!inView(q.x, q.y) || q.dazed > 0) continue;
+  if (rich) {                                        // the beams in the air: a little of the light, before it lands; and the dust in it
+    for (const q of GU) if (inView(q.x, q.y, 110) && !(q.dazed > 0)) L2.pool(g, q.x - cx, q.y - 4 - cy, torchOf(q), 88, q.state === "alert" ? [255, 80, 50] : q.sus > 0.35 ? [255, 170, 70] : [255, 226, 150], 0.2);
+    for (const c of L.cams) if (!(c.jam > 0) && c.fan && inView(c.x * TS, c.y * TS, 110)) L2.pool(g, c.x * TS + 8 - cx, c.y * TS + 8 - cy, c.fan, 96, [255, 40, 40], 0.14 + c.see * 0.2);
+    for (const lp of L.lamps) if (lp.on && inView(lp.x * TS, lp.y * TS)) { const a = LAMPC[L.B.id]; L2.pool(g, lp.x * TS + 8 - cx, lp.y * TS + 8 - cy, null, 22, a, 0.3); px(g, lp.x * TS + 6 - cx, lp.y * TS + 6 - cy, 4, 4, "#fff4d4"); }
+    if (G.tier.extras > 1) for (let k = 0; k < 40; k++) { const t = G.time * (0.1 + (k % 5) * 0.03) + k * 7.3, x = ((k * 97 + Math.sin(t) * 26 - cx * 1) % VW + VW) % VW, y = ((k * 53 + t * 6 - cy * 1) % VH + VH) % VH, b = lightAt(L, x + cx, y + cy); if (b > 0.3) px(g, x | 0, y | 0, 1, 1, "rgba(255,236,190," + (b * 0.3 * (0.6 + 0.4 * Math.sin(t * 5))).toFixed(2) + ")"); }
+  } else for (const q of GU) { if (!inView(q.x, q.y) || q.dazed > 0) continue;
     const k = q.x.toFixed(0) + "," + q.y.toFixed(0) + "," + (q.a * 30 | 0); if (q.pk !== k) { q.pk = k; q.poly = sightPoly(q.x, q.y - 4, q.a, 0.55, 5.5 * TS); }
     g.fillStyle = q.state === "alert" ? "rgba(255,70,50,0.16)" : q.sus > 0.35 ? "rgba(255,170,60,0.15)" : "rgba(255,230,150,0.13)"; fillPoly(g, q.poly, cx, cy); }
-  for (const c of L.cams) { if (c.jam > 0 || !inView(c.x * TS, c.y * TS)) continue; g.fillStyle = "rgba(255,40,40," + (0.07 + c.see * 0.12) + ")"; fillPoly(g, sightPoly(c.x * TS + 8, c.y * TS + 8, c.a, 0.42, 6 * TS), cx, cy); }
+  if (!rich) for (const c of L.cams) { if (c.jam > 0 || !inView(c.x * TS, c.y * TS)) continue; g.fillStyle = "rgba(255,40,40," + (0.07 + c.see * 0.12) + ")"; fillPoly(g, sightPoly(c.x * TS + 8, c.y * TS + 8, c.a, 0.42, 6 * TS), cx, cy); }
   g.globalCompositeOperation = "source-over";
+  if (rich) L2.corners(g, VW, VH, 0.55);
   // noise you make, thrown things, marks over heads
   for (const r of RINGS) { const k = r.t / 0.6; g.strokeStyle = "rgba(220,220,255," + (0.35 * (1 - k)) + ")"; g.lineWidth = 1; g.beginPath(); g.arc(r.x - cx, r.y - cy, Math.max(1, r.r * k), 0, TAU); g.stroke(); }
+  parts.draw(g, cx, cy, false); parts.draw(g, cx, cy, true);
+  for (const f of FLY) { const k = f.t / 0.26, x = f.x + (f.p.x - f.x) * k * k - cx, y = f.y + (f.p.y - 8 - f.y) * k * k - Math.sin(k * Math.PI) * 8 - cy; if (f.n) lootIcon(g, f.n, Math.round(x) - 4, Math.round(y) - 3); else { px(g, Math.round(x) - 3, Math.round(y) - 3, 6, 6, "#ffd27a"); px(g, Math.round(x) - 2, Math.round(y) - 2, 2, 2, "#fff4c8"); } }
   for (const q of PROJ) { const k = q.t / 0.45, x = q.x0 + (q.x - q.x0) * k, y = q.y0 + (q.y - q.y0) * k - Math.sin(k * Math.PI) * 14; px(g, Math.round(x - cx) - 1, Math.round(y - cy) - 1, 3, 3, "#e0d0a0"); }
-  for (const q of GU) if (q.iconT > 0 || q.state === "alert" || q.sus > 0.35) { const ic = q.state === "alert" ? "!" : "?"; font.shadow(g, ic, Math.round(q.x - cx) - 2, Math.round(q.y - cy) - 26, ic === "!" ? 3 : 2); }
+  // over a guard: how near they are to being sure, filling up; then the ! (which lands big)
+  for (const q of GU) {
+    const on = q.state === "alert", x = Math.round(q.x - cx), y = Math.round(q.y - cy); if (!on && q.iconT <= 0 && q.sus < 0.08) continue;
+    if (on) { const big = q.icon === "!" && q.iconT > 1.86; font.shadow(g, "!", x - (big ? 4 : 2), y - (big ? 34 : 26), 3, big ? 2 : 1); continue; }
+    if (q.iconT > 0 || q.sus > 0.35) font.shadow(g, "?", x - 2, y - 28, 2);
+    if (q.sus >= 0.08) { px(g, x - 7, y - 19, 14, 3, "#08060c"); px(g, x - 6, y - 18, Math.max(1, Math.round(12 * Math.min(1, q.sus))), 1, q.sus > 0.6 ? "#ff7a4a" : "#ffd27a"); }
+  }
   for (const p of PL) { const x = Math.round(p.x - cx), y = Math.round(p.y - cy); px(g, x - 2, y - 22, 5, 2, p.n ? "#c87aff" : "#7ad8f0"); px(g, x - 1, y - 20, 3, 1, p.n ? "#c87aff" : "#7ad8f0");
     if (p.hold) { px(g, x - 9, y - 27, 18, 3, "#08060c"); px(g, x - 8, y - 26, Math.round(16 * p.hold.t / p.hold.need), 1, "#ffd27a"); }
-    if (p.caught) font.center(g, "CAUGHT", x, y - 30, 3, 1); }
+    if (p.caught && PL.length > 1 && !PL.some(q => q.near && q.near.q === p)) { pic(g, "cuff", x - 4, y - 32, "#ff5040"); }
+    else if (p.near) prompt(g, p, cx, cy); }
+  for (const q of POPS) font.center(g, q.s, Math.round(q.x - cx), Math.round(q.y - cy - 8 - 14 * Math.min(1, q.t * 2.5)), 2, 1);
+  if (mode === "caught") { g.fillStyle = "rgba(6,4,12," + Math.min(0.6, modeT * 2) + ")"; g.fillRect(0, 0, VW, VH); for (const p of PL) for (const q of GU) if (Math.hypot(p.x - q.x, p.y - q.y) < 12) { drawPerson(g, "g", q.x, q.y, q.a, false, 0, cx, cy); drawPerson(g, p.kind, p.x, p.y, p.a, false, 0, cx, cy); } }
   if (ALARM.on && (G.frame >> 4) & 1) { g.fillStyle = "rgba(255,30,30,0.18)"; g.fillRect(0, 0, VW, 3); g.fillRect(0, VH - 3, VW, 3); g.fillRect(0, 0, 3, VH); g.fillRect(VW - 3, 0, 3, VH); }
+}
+// the button over what it would work on, and what it does there: a hand, a lock (with how far it's picked), a switch, a partner
+function prompt(g, p, cx, cy) {
+  const it = p.near, c = it.k === "door" ? [it.c % L.W, (it.c / L.W) | 0] : it.k === "loot" ? [it.lo.x, it.lo.y] : it.k === "switch" ? [it.s.x, it.s.y] : it.k === "prize" ? [L.prize.x, L.prize.y] : null;
+  const x = Math.round((c ? c[0] * TS + 8 : it.q.x) - cx), low = c && c[1] * TS > p.y, y = Math.round((c ? c[1] * TS : it.q.y - 24) - cy) + (low ? TS + 4 : -13), w = font.width(G.label("a")) + 5, k = { door: "lock", switch: "lamp", free: "cuff" }[it.k] || "hand";
+  // (low: under what's below you, so it isn't over you)
+  const X = Math.round(x - (w + 10) / 2); L2.badge(g, G, "a", X, y, 2); pic(g, k, X + w + 3, y + 1, it.k === "door" && !INV.picks ? "#8a5a5a" : "#f0e8d8");
+  if (it.k === "door" && INV.picks) { px(g, X, y + 10, w + 10, 2, "#08060c"); px(g, X, y + 10, Math.round((w + 10) * pickAt(it.c) / 1.6), 2, "#ffd27a"); }
+}
+// the HUD's pictures, seven dots square, made once for each colour (c: the colour, w: white, d: darker)
+const PICS = {
+  smoke: "..cc... .cccc.. ccccccd cccccdd .dcccd. ..ddd.. .......", noise: "...c... ..cwc.. ..ccc.. .ccccd. .ccccd. ccccccd ...d...", jam: "c.....c .c...c. ...w... ..www.. ...c... ...c... ..ccc..",
+  pick: "cc..... c.c.... .cc.... ...c... ....c.. .....cc .....c.", coin: "..ccc.. .cwccd. cwcccdc cwcdccd cccdccd .ccccd. ..ddd..", clock: "..ccc.. .c.c.c. c..c..c c..cc.c c.....c .c...c. ..ccc..",
+  door: "ccccccc cd...dc cd...dc cd..wdc cd...dc cd...dc cd...dc", gem: ".ccccc. cwwcccd cwccccd .ccccd. ..ccd.. ...d... .......", hand: "..c.c.. ..c.c.c c.ccccc ccccccc .cccccc ..ccccc ..cccc.",
+  lock: "..ccc.. .c...c. .c...c. ccccccc cccdccc cccdccc ccccccc", lamp: "..ccc.. .cwccc. .cccccc ..cccc. ...cc.. ...dd.. ...dd..", cuff: "ccc.... c.c.... ccccccc ..d.ccc ....c.c ....ccc ......."
+}, PICC = {};
+function pic(g, k, x, y, col, a) {
+  const key = k + col; let c = PICC[key];
+  if (!c) { const rows = PICS[k].split(" "); c = PICC[key] = mk(8, 7); const q = g2(c), C = { c: col, w: "#ffffff", d: shade(col, 0.55) }; rows.forEach((s, j) => { for (let i = 0; i < s.length; i++) if (C[s[i]]) px(q, i, j, 1, 1, C[s[i]]); }); }
+  if (a != null) g.globalAlpha = a; g.drawImage(c, x, y); if (a != null) g.globalAlpha = 1;
 }
 function lootIcon(g, name, x, y) {
   const c = { PAINTING: "#c8a050", SILVER: "#d8dce8", PEARLS: "#f4f0f8", CLOCK: "#b8884a", CASH: "#5ab06a", "GOLD BAR": "#ffd040", BONDS: "#e8e0c8", "DEED BOX": "#8a5a3a", DRIVE: "#4a8ae0", SCULPTURE: "#c8c8d0", CHIPS: "#4ad08a", WATCH: "#e0c070" }[name] || "#ffd27a";
@@ -729,33 +856,40 @@ function drawBackdrop(g) {                           // the title: a building in
 
 // ---------------------------------------------------------------- the numbers on screen
 const LB = {}; const lab = (k, w, sc) => LB[k] || (LB[k] = new L2.Label(w || 160, null, sc));
-function eye(g, x, y, v) {                           // how seen you are: shut in the dark, half in the shadow, wide in the light
+function eye(g, x, y, v) {                           // how seen you are: shut in the dark, half open in the shadow, wide in the light
   const lvl = v < 0.3 ? 0 : v < 0.55 ? 1 : 2, col = ["#5a8a6a", "#d8b050", "#ff5040"][lvl];
-  px(g, x, y + 3, 14, 1, col);
-  if (lvl) { px(g, x + 2, y + 1, 10, 1, col); px(g, x + 2, y + 5, 10, 1, col); px(g, x + 1, y + 2, 1, 3, col); px(g, x + 12, y + 2, 1, 3, col); px(g, x + 5, y + 2, 4, lvl === 2 ? 3 : 2, col); }
-  const E = lab("eye" + x, 60); E.set(["HIDDEN", "SHADOW", "IN LIGHT"][lvl], lvl === 2 ? 3 : lvl ? 2 : 5, false); E.draw(g, x + 18, y);
+  if (!lvl) { px(g, x + 1, y + 5, 2, 1, col); px(g, x + 3, y + 6, 14, 1, col); px(g, x + 17, y + 5, 2, 1, col); for (let k = 0; k < 4; k++) px(g, x + 4 + k * 4, y + 7, 1, 2, col); return; }
+  const h = lvl === 2 ? 5 : 3;                       // (the lids' two arcs, and what looks out between them)
+  for (let k = 0; k < 20; k++) { const d = Math.round(h * Math.sqrt(Math.max(0, 1 - ((k - 9.5) / 10) ** 2))); px(g, x + k, y + 6 - d, 1, 1, col); px(g, x + k, y + 6 + d, 1, 1, col); }
+  px(g, x + 8, y + 7 - h, 4, h * 2 - 1, col); if (lvl === 2) px(g, x + 9, y + 4, 1, 1, "#ffffff");
 }
+const GCOL = { smoke: "#c8c8d8", noise: "#ffd27a", jam: "#7ad8f0" };
 function hud(g) {
   if (mode === "title" || mode === "boot") { const y = 40 + Math.round(Math.sin(G.time * 1.6) * 2); font.center(g, "SHADOW", VW / 2, y, 1, 5); font.center(g, "HEIST", VW / 2, y + 40, 2, 5); font.center(g, "TWELVE HEISTS · THREE BUILDINGS · ONE OR TWO THIEVES", VW / 2, y + 82, 1, 1); return; }
   if (mode === "select") return drawSelect(g);
   if (!L) return;
-  const H = HEISTS[L.hi];
+  // what you're here for (dim until it's yours, then the way out lights up); the loot and the clock
+  const got = L.prize.taken;
   g.fillStyle = "rgba(6,4,12,0.6)"; g.fillRect(0, 0, VW, 13);
-  const N = lab("name", 200); N.set(H.name, 2, false); N.draw(g, 4, 3);
-  const goal = L.prize.taken ? "OUT THE WAY IN WITH THE " + L.prize.name : "FIND THE " + L.prize.name;
-  const Gl = lab("goal", 260); Gl.set(goal, L.prize.taken ? 5 : 1, false); Gl.draw(g, 4 + N.w + 10, 3);
-  const T = lab("t"); T.set(fmt(STATS.t) + "  $" + STATS.loot, 0); T.draw(g, VW - 4 - T.w, 3);
+  pic(g, "gem", 4, 3, got ? "#ffd27a" : "#6a6478"); const N = lab("name", 200); N.set(L.prize.name, got ? 2 : 1, false); N.draw(g, 14, 3);
+  if (got && (G.frame >> 4) & 3) pic(g, "door", 14 + N.w + 6, 3, "#7ae07a");
+  const T = lab("t"), M$ = lab("loot"); T.set(fmt(STATS.t), 1); T.draw(g, VW - 4 - T.w, 3); pic(g, "clock", VW - 14 - T.w, 3, "#a8a8c0");
+  M$.set(String(STATS.loot), 0); const lx = VW - 60 - M$.w; M$.draw(g, lx, 3); pic(g, "coin", lx - 10, 3, "#ffd040");
   PL.forEach((p, i) => {
-    const x = i ? VW - 168 : 4, y = VH - 24;
-    g.fillStyle = "rgba(6,4,12,0.6)"; g.fillRect(x - 2, y - 3, 166, 26);
-    eye(g, x, y, p.vis);
-    let gx = x; GADGETS.forEach(k => { const on = p.sel === k, s = GNAME[k] + " " + INV[k], Q = lab("g" + i + k, 90); Q.set(s, on ? 2 : 1, false); Q.draw(g, gx, y + 11); if (on) px(g, gx, y + 19, Q.w - 1, 1, "#ffd27a"); gx += Q.w + 6; });
-    const Pk = lab("pk" + i, 60); Pk.set("PICKS " + INV.picks, 1, false); Pk.draw(g, x + 92, y);
-    if (p.msgT > 0) { const M = lab("m" + i, 220); M.set(p.msg, 2); M.draw(g, i ? VW - 4 - M.w : 4, VH - 38); }
+    const w = 116, x = i ? VW - w - 2 : 4, y = VH - 21;
+    g.fillStyle = "rgba(6,4,12,0.6)"; g.fillRect(x - 2, y - 3, w, 22);
+    eye(g, x + 1, y + 2, p.vis);
+    let gx = x + 27; for (let j = 0; j < 3; j++) {
+      const k = GADGETS[j], on = p.sel === k, n = INV[k], sh = on && p.noT > 0 ? Math.round(Math.sin(p.noT * 50) * 2) : 0;
+      if (on) { px(g, gx - 2, y - 1, 21, 17, "#ffd27a"); px(g, gx - 1, y, 19, 15, "#1a1626"); }
+      pic(g, k, gx + sh, y + 4, GCOL[k], n ? null : 0.3); font.text(g, String(n), gx + 10, y + 4, n ? (on ? 2 : 0) : 1); gx += 21;
+    }
+    pic(g, "pick", gx + 3, y + 4, "#d8d0c0", INV.picks ? null : 0.3); font.text(g, String(INV.picks), gx + 12, y + 4, INV.picks ? 0 : 1);
+    const said = p.msgT > 0 ? p.msg : p.selT > 0 ? GNAME[p.sel] : ""; if (said) { const M = lab("m" + i, 220); M.set(said, 2); M.draw(g, i ? VW - 4 - M.w : 4, VH - 34); }
   });
   if (L.prize.taken) {                               // the way out, when it's off the screen
     const ex = L.exit[0] * TS + 8 - camX, ey = L.exit[1] * TS + 8 - camY;
-    if (ex < 0 || ey < 0 || ex > VW || ey > VH) { const a = Math.atan2(ey - VH / 2, ex - VW / 2), x = clamp(VW / 2 + Math.cos(a) * 200, 8, VW - 16), y = clamp(VH / 2 + Math.sin(a) * 110, 16, VH - 40); font.text(g, Math.abs(Math.cos(a)) > Math.abs(Math.sin(a)) ? (Math.cos(a) > 0 ? "▶" : "◀") : (Math.sin(a) > 0 ? "↓" : "↑"), x, y, 5); font.text(g, "EXIT", x - 6, y + 9, 5); }
+    if (ex < 0 || ey < 0 || ex > VW || ey > VH) { const a = Math.atan2(ey - VH / 2, ex - VW / 2), x = clamp(VW / 2 + Math.cos(a) * 200, 8, VW - 16), y = clamp(VH / 2 + Math.sin(a) * 110, 16, VH - 40); font.text(g, Math.abs(Math.cos(a)) > Math.abs(Math.sin(a)) ? (Math.cos(a) > 0 ? "▶" : "◀") : (Math.sin(a) > 0 ? "↓" : "↑"), x, y, 5); pic(g, "door", x - 1, y + 9, "#7ae07a"); }
   }
   if (bannerT > 0 && bannerText) font.center(g, bannerText, VW / 2, 70, bannerText === "ALARM!" ? 3 : 2, 2);
   if (mode === "done" && RESULT) {
@@ -773,7 +907,7 @@ function hud(g) {
 }
 // ---------------------------------------------------------------- choosing a heist (a second thief joins here)
 let sel = null;
-function openSelect() { menu.hide(); const pads = G.input.players(); sel = { i: Math.min(SAVE.reached, HEISTS.length - 1), pad: pads[0] || 0, two: sel && sel.two != null && pads.includes(sel.two) ? sel.two : null }; mode = "select"; modeT = 0; L = null; synth.song({ seed: 5, root: 45, tempo: 90, calm: true }); }
+function openSelect() { menu.hide(); const two = sel && sel.two != null && G.here(sel.two); sel = { i: Math.min(SAVE.reached, HEISTS.length - 1), pad: two ? sel.pad : G.lead, two: two ? sel.two : null }; G.sit(two ? [sel.pad, sel.two] : [sel.pad]); mode = "select"; modeT = 0; L = null; synth.song({ seed: 5, root: 45, tempo: 90, calm: true }); }
 function selectUpdate() {
   const c = ctlOf(sel.pad);
   if (c.take("left", 200)) { sel.i = (sel.i + 8) % 12; play("move"); }
@@ -782,7 +916,7 @@ function selectUpdate() {
   if (c.take("down", 200)) { sel.i = (sel.i & ~3) + ((sel.i + 1) & 3); play("move"); }
   if (modeT > 0.3 && (c.take("a", 200) || c.take("start", 200))) { if (sel.i > SAVE.reached) { play("no"); return; } play("ok"); const ps = [{ pad: sel.pad }].concat(sel.two != null ? [{ pad: sel.two }] : []); const hi = sel.i; G.fade(() => { mode = "play"; modeT = 0; startHeist(hi, ps); }, 4); mode = "fading"; }
   if (c.take("b", 200) || c.take("back", 200)) { toTitle(); }
-  if (sel.two != null && ctlOf(sel.two).take("b", 200)) { sel.two = null; play("move"); }
+  if (sel.two != null && ctlOf(sel.two).take("b", 200)) { sel.two = null; G.sit([sel.pad]); play("move"); }
 }
 function drawSelect(g) {
   g.fillStyle = "rgba(6,4,12,0.72)"; g.fillRect(0, 0, VW, VH);
@@ -839,16 +973,18 @@ function resume() { menu.hide(); mode = pausedFrom || "play"; pausedFrom = null;
 function toTitle() { mode = "title"; sel = null; L = null; synth.song({ seed: 5, root: 45, tempo: 90, calm: true }); menu.show("title"); }
 function onButton(b, how, who) {
   if (how !== "press") return;
-  if (mode === "select" && sel && (b === "a" || b === "start") && who && who !== sel.pad && sel.two == null) { sel.two = who; play("ok"); return; }
-  if (mode === "play" && b === "start" && who && PL.length === 1 && who !== PL[0].pad && !PL[0].bot) {   // a second thief, mid-heist
-    const p0 = PL[0]; PL.push({ n: 1, pad: who, ctl: ctlOf(who), kind: "t2", x: p0.x, y: p0.y, a: p0.a, moving: false, pace: "walk", stepT: 0, caught: false, hold: null, sel: "noise", prize: false, msg: "", msgT: 0, vis: 0, flash: 1.5 });
-    INV.smoke += L.gadgets.smoke; INV.noise += L.gadgets.noise; banner("A SECOND THIEF JOINS", 2); play("ok"); return; }
+  if (mode === "select" && sel && (b === "a" || b === "start") && who && sel.two == null) { const first = G.joins(who); if (first == null) return; sel.pad = first; sel.two = who; play("ok"); return true; }
+  const first = mode === "play" && b === "start" && who && PL.length === 1 && !PL[0].bot ? G.joins(who, 20000) : null;
+  if (first != null) {                               // a second thief, mid-heist
+    const p0 = PL[0]; p0.pad = first; p0.ctl = ctlOf(first); if (sel) { sel.pad = first; sel.two = who; } const p1 = newThief(1, who, false, p0.x, p0.y); p1.a = p0.a; p1.flash = 1.5; PL.push(p1);
+    INV.smoke += L.gadgets.smoke; INV.noise += L.gadgets.noise; banner("A SECOND THIEF JOINS", 2); play("ok"); return true; }
   if (mode === "play" && (b === "start" || b === "back")) pause();
 }
 let demoI = 0;
 function demoNext() { demoI = (demoI + 1) % HEISTS.length; mode = "play"; modeT = 0; startHeist(demoI, [{ pad: 0, bot: true }]); }
 function ready() {
   sounds(); G.options(SAVE.opts);
+  parts = new L2.Particles(160, L2.dots(["#f0f0f8", "#ffd27a", "#7ad8f0", "#8a8494"]));
   for (const k of ["t1", "t2", "g"]) person(k);
   if (DEMO) { window.SofaStats.demo = true; demoI = -1; demoNext(); return; }
   toTitle();
