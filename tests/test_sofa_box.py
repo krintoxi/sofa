@@ -1800,6 +1800,127 @@ class BoxBrowser(unittest.TestCase):
         js("HOP.R.h = 123456; HOP.die(); 1")
         self.assertEqual(js("[localStorage.getItem('skyHopHi'), localStorage.getItem('sky-hop')]"), ["98765", saved])
 
+    def test_neon_dodge_plays(self):
+        """Neon Dodge in the box's browser: slow hands get through every world with no smash and no save; a press moves the
+        ship in its step, out of the old lane at once and into the new one two steps on; a block left late pays, once; the last
+        chance; full rails smash for eight beats or save once, and never leave you with no way on; the score is time alone, kept
+        where it always was; the arrows and OK reach everything; nothing's made in the middle of a run; the demo keeps nothing."""
+        self.post("/box/api/open", {"url": self.base + "/box/games/neon-dodge/#test&letters=pixel"})
+        js = lambda e: self.page_value("/box/games/neon-dodge", e)
+
+        def until(expr, secs=30):
+            end = time.time() + secs
+            while time.time() < end:
+                try:
+                    if js(expr):
+                        return True
+                except (StopIteration, OSError, KeyError):
+                    pass
+                time.sleep(0.3)
+            return False
+        self.assertTrue(until("typeof ND === 'object' && ND.mode === 'title'"))
+        js("window.errs = []; addEventListener('error', e => errs.push(String(e.message))); 1")
+        # someone who decides a fifth of a second before the ship does it, never presses twice in 180 ms, and looks six beats ahead
+        slow = json.loads(js("""(() => { ND.menu.hide(); const out = [], dt = 1 / 60; for (let s = 1; s <= 20; s++) { ND.newRun(s); const R = ND.R, rd = R.road; if (s > 14) R.hold = 200; let due = -1, d = 0, last = -99, n = 0;
+               const plan = () => { const db = (R.hold || ND.RULES.tempoAt(R.beat)) / 3600, w = Math.max(12, last + 11 - n), b = R.beat + db * w, c0 = rd.cell(b), end = Math.min(rd.last, c0 + 24), M = Math.max(2, Math.ceil(11 * db * 4)), memo = new Map(), O = c => rd.occ[c & 255], i = rd.next(b - 0.3, R.lane);
+                 if (i < 0 || rd.b[i] - b > 2.2 || (b + 0.05) * 4 - c0 >= 0.6) return;
+                 const cost = (c, l, r) => { if (O(c) >> l & 1) return 99; if (c >= end) return 0; const k = c * 48 + l * 12 + r; if (memo.has(k)) return memo.get(k); let v = cost(c + 1, l, Math.max(0, r - 1)); if (!r) v = Math.min(v, go(c, l, -1), go(c, l, 1)); memo.set(k, v); return v; };
+                 const go = (c, l, q) => { const t = l + q; if (t < 0 || t > 2 || O(c) & 8 || (O(c) | O(c + 1)) & (1 << l | 1 << t)) return 99; return 1 + cost(c + 2, t, M - 2); };
+                 const stay = cost(c0, R.lane, 0); for (const q of [-1, 1]) { const v = go(c0, R.lane, q); if (v < 99 && v <= stay) { d = q; due = n + w; return; } } };
+               for (; n < 7200 && ND.mode === 'play'; n++) { R.got = 0; R.full = false; if (n === due) { ND.turn(d); last = n; due = -1; } if (due < 0) plan(); ND.step(dt); }
+               out.push([s, n, R.world, R.lap, R.saves + R.smashed]); } return JSON.stringify(out); })()"""))
+        self.assertEqual([q for q in slow if q[1] < 7200 or q[4]], [], slow)
+        self.assertEqual({q[2] for q in slow}, {4}, slow)
+        feel = json.loads(js("""(() => { const out = {}, dt = 1 / 60, B = ND.RULES.MAXB; let R, rd;
+               // a road with only these blocks on it: [beats from now, lane]
+               const only = (...L) => { ND.newRun(1); R = ND.R; rd = R.road; rd.occ.fill(0); rd.n0 = rd.n1 = R.by = 0; rd.laid = 1e9; rd.last = -1; R.beat = 40; R.hold = 120; for (const [b, l] of L) { rd.block(40 + b, l, 1, 0); const c = rd.cell(40 + b); rd.occ[c & 255] |= 1 << l | 8; rd.last = c; } };
+               const go = n => { for (let i = 0; i < n && ND.mode === 'play'; i++) ND.step(dt); };
+               only(); ND.turn(1); out.old = ND.inLane(); ND.step(dt); out.first = Math.round(R.x - 240); out.gap = ND.inLane(); ND.step(dt); out.in = ND.inLane(); go(5); out.there = R.x;
+               only(); ND.turn(-1); ND.turn(1); ND.turn(1); go(8); out.cross = R.x; ND.turn(1); out.wall = R.lane;
+               out.late = [0.6, 0.4, 0.1].map(d => { only([d + 0.05, 1]); ND.turn(1); go(40); const a = R.got; ND.turn(-1); go(60); return [a, R.got]; });
+               only([1, 1]); go(10); ND.turn(1); go(1); ND.turn(-1); go(3); ND.turn(1); go(60); out.once = [R.got, R.shaves];
+               only([0.2, 1]); while (R.pend < 0) ND.step(dt); const x = R.x; ND.turn(1); ND.step(dt); go(40); out.chance = [ND.mode, R.got, R.shaves];
+               only([0.2, 1]); go(60); out.crash = ND.mode;
+               only([1, 1], [1.5, 1]); while (R.pend < 0) ND.step(dt); ND.turn(1); go(90); out.pair = [R.got, R.shaves];
+               only([0.2, 1]); R.full = true; R.got = 8; for (let n = 0; n < 1200; n++) { if (n % 5 === 0) ND.turn(R.lane === 2 ? -1 : R.lane ? (n % 10 ? 1 : -1) : 1); ND.step(dt); } out.mash = [ND.mode, R.safe];
+               only([0.2, 1], [2, 0]); R.full = true; R.got = 8; go(30); out.save = [ND.mode, R.saves, R.got, R.safe]; go(240); out.after = [ND.mode, R.safe];
+               only([0.5, 1], [1, 1], [4, 1], [9.2, 0]); R.got = 7.9; ND.drive(); out.notyet = R.drive; R.got = 8; R.full = true; ND.drive(); go(60 * 4 - 3); out.on = R.drive > 0; go(6); out.off = [R.drive, R.smashed, R.got, R.safe];
+               // two steps to a drawn frame, as at 30 a second: the touch is held over it, whichever step it falls on, so a press can come
+               out.held = [0.2, 0.2 + 120 / 3600].map(d => { only([d, 1]); ND.G.stopT = 0; for (let f = 0; f < 60 && R.pend < 0; f++) { ND.update(dt); ND.update(dt); } const at = [ND.mode, R.pend >= 0]; ND.turn(1); ND.G.stopT = 0; ND.update(dt); return [...at, ND.mode]; });
+               only(); go(3600); out.minute = ND.score(); return JSON.stringify(out); })()"""))
+        self.assertEqual((feel["old"], feel["first"], feel["gap"], feel["in"], feel["there"]), (-1, 39, -1, 2, 344), feel)
+        self.assertEqual((feel["cross"], feel["wall"]), (344, 2), feel)
+        self.assertEqual(feel["late"], [[0, 0], [1, 1], [2, 2]], feel)
+        self.assertEqual(feel["once"][1], 1, feel)
+        self.assertEqual((feel["chance"], feel["crash"]), (["play", 2, 1], "crash"), feel)
+        self.assertEqual((feel["pair"], feel["mash"]), ([2, 1], ["play", False]), feel)
+        self.assertEqual((feel["save"], feel["after"]), (["play", 1, 0, True], ["play", False]), feel)
+        self.assertEqual((feel["notyet"], feel["on"], feel["off"]), (0, True, [0, 3, 0, True]), feel)
+        self.assertEqual(feel["held"], [["play", True, "play"]] * 2, feel)
+        self.assertEqual(feel["minute"], 600, feel)
+        # smashing at any moment, on any road, ends in a lane with a way on from it: someone who knows the road is never lost
+        self.assertEqual(json.loads(js("""(() => { const bad = []; for (let s = 1; s <= 60; s++) { ND.newRun(s, [0, 80, 208][s % 3]); const R = ND.R; R.auto = 1; for (let n = 0; n < 5400 && ND.mode === 'play'; n++) { if (n % 700 === 300) { R.got = 8; R.full = true; R.fullB = R.beat - 2; } if (n % 700 === 650 && !R.drive) { R.got = 0; R.full = false; } ND.step(1 / 60); } if (ND.mode !== 'play') bad.push([s, R.n, R.beat]); } return JSON.stringify(bad); })()""")), [])
+        # nothing's made in the middle of a run, in any world, at any look
+        made = json.loads(js("""(() => { const out = [], was = document.createElement; for (const tier of ['light', 'full', 'rich']) { const t = window.Low2D.LOOKS[tier]; let n = 0; const keep = ND.G.tier; if (t) { ND.G.tier = Object.assign({}, keep, t); }
+               for (const b of ND.RULES.START.concat(268)) { ND.newRun(3, b); ND.R.auto = 1; ND.R.nameT = 1.8; document.createElement = function (k) { if (String(k) === 'canvas') n++; return was.apply(document, arguments); };
+                 for (let i = 0; i < 420; i++) { ND.step(1 / 60); if (i % 7 === 0) { ND.draw(ND.G.g); ND.hud(ND.G.g); } } document.createElement = was; } ND.G.tier = keep; out.push([tier, !!t, n]); } return JSON.stringify(out); })()"""))
+        self.assertEqual([q[1:] for q in made], [[True, 0]] * 3, made)
+        # the best: a tie isn't a new one; a run left from the pause is kept, once
+        kept = json.loads(js("""(() => { const out = [], at = () => localStorage.getItem('neonDodgeHi'), was = ND.hi; for (const d of [-1, 0, 1]) { ND.newRun(2); ND.R.n = (was + d) * 6; ND.crash(); out.push([ND.hi - was, ND.R.best]); }
+               ND.newRun(2); ND.R.n = (ND.hi + 7) * 6; const runs = ND.SAVE.runs; ND.pause(); const p = ND.mode; ND.resume(); const c = ND.mode; ND.pause(); ND.menu.o.choose({ act: 'quit' }); return JSON.stringify([out, p, c, ND.SAVE.runs - runs, +at() === ND.hi, ND.hi - was, ND.mode]); })()"""))
+        self.assertEqual(kept, [[[0, False], [0, False], [1, True]], "pause", "count", 1, True, 8, "title"])
+        # put away and brought back, a run is counted once; a press in the count-in after a pause counts; the wreck stays gone
+        away = json.loads(js("""(() => { ND.menu.hide(); ND.newRun(2); const S = ND.SAVE, was = [S.runs, S.shaves], out = []; ND.R.shaves = 5; dispatchEvent(new Event('pagehide')); out.push(S.runs - was[0], S.shaves - was[1]); ND.R.shaves = 7; dispatchEvent(new Event('pagehide'));
+               ND.pause(); ND.resume(); const take = ND.ctl.take; ND.ctl.take = b => b === 'right'; ND.update(1 / 60); ND.ctl.take = take; out.push(ND.mode, ND.R.lane); ND.crash(); out.push(S.runs - was[0], S.shaves - was[1], !!ND.R.dead); ND.toTitle(); out.push(!!ND.R.dead); ND.menu.hide(); return JSON.stringify(out); })()"""))
+        self.assertEqual(away, [1, 5, "count", 2, 1, 7, True, False])
+        js("ND.menu.show('title'); 1")
+        # a remote's arrows and OK: play, a lane, the pause (down), options and back out
+        key = lambda k: js("(() => { const o = { key: '%s', code: '%s', bubbles: true }; dispatchEvent(new KeyboardEvent('keydown', o)); setTimeout(() => dispatchEvent(new KeyboardEvent('keyup', o)), 40); return 1; })()" % (k, k))
+        key("Enter")
+        self.assertTrue(until("ND.mode === 'play'", 8))
+        key("ArrowRight")
+        self.assertTrue(until("ND.R.lane === 2", 5))
+        time.sleep(0.3)
+        key("ArrowDown")
+        self.assertTrue(until("ND.menu.at === 'pause'", 5))
+        for k in ("ArrowDown", "ArrowDown", "Enter"):
+            key(k)
+            time.sleep(0.2)
+        self.assertTrue(until("ND.menu.at === 'options'", 5))
+        self.assertEqual(js("errs.length ? errs[0] : 0"), 0)
+        js("ND.menu.hide(); ND.toTitle(); 1")
+        saved = js("[localStorage.getItem('neonDodgeHi'), localStorage.getItem('neon-dodge')]")
+        js("setTimeout(() => { location.hash = '#demo&test'; location.reload(); }, 50); 1")
+        self.assertTrue(until("ND.G.demo && ND.mode === 'play'"))
+        js("ND.R.n = 9e6; ND.crash(); 1")
+        self.assertEqual(js("[localStorage.getItem('neonDodgeHi'), localStorage.getItem('neon-dodge')]"), saved)
+
+    def test_pair_ups_next_board(self):
+        """Pair Up in the box's browser: once the next board (or the same one again) is chosen, the results stay down while the
+        screen fades, so a second press can't reach them, and that board comes up."""
+        self.post("/box/api/open", {"url": self.base + "/box/games/pair-up/#test"})
+        js = lambda e: self.page_value("/box/games/pair-up", e)
+
+        def until(expr, secs=15):
+            end = time.time() + secs
+            while time.time() < end:
+                try:
+                    if js(expr):
+                        return True
+                except (StopIteration, OSError, KeyError):
+                    pass
+                time.sleep(0.2)
+            return False
+        self.assertTrue(until("typeof PU === 'object' && PU.mode === 'title'", 30))
+        js("window.errs = []; addEventListener('error', e => errs.push(String(e.message))); 1")
+        for act, board in (("next", 1), ("again", 1)):
+            js("(() => { PU.menu.hide(); if (!PU.GAME) PU.startGame({ kind: 'ladder', board: 0 }); window.was = PU.GAME; was.ended = true; was.endT = 2; return 1; })()")
+            self.assertTrue(until("PU.menu.at === 'done'"), act)
+            up = js("(() => { PU.menu.o.choose({ act: '%s' }); PU.sim(0.1); return PU.menu.at || ''; })()" % act)
+            self.assertEqual(up, "", act)
+            self.assertTrue(until("PU.GAME && PU.GAME !== was && PU.mode === 'play'"), act)
+            self.assertEqual(js("[PU.GAME.o.board, PU.menu.at || '', errs.length]"), [board, "", 0], act)
+
     def test_micro_drifters_plays(self):
         """Micro Drifters in the box's browser: twelve tracks in four settings, four cars, five cups. The bots get round
         every track (and over every gap); a held drift lets go as a boost; a wall keeps a car on the road; skid marks stay

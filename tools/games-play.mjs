@@ -124,7 +124,7 @@ const ENTER = {
   tidewing: `TW.startRace(0); if (TW.go) TW.go();`, ironmaw: `IM.startLevel(0, false);`, wyrd: `WY.begin();`, halogen: `HG.startRace(0); HG.go();`,
   "cinder-knight": `CK.newJourney(0);`, "cosmic-cascade": `CC.startGame({ kind: 'endless' });`, "neon-brawler": `NB.start(0, [0]);`, "shadow-heist": `SH.startHeist(0);`,
   "rune-tactics": `RT.SAVE.camp = RT.newCamp(); RT.campBattle(0);`, "micro-drifters": `MD.startRace({ kind: 'quick', track: 'neon', laps: 3, tier: 1 });`, "void-drifter": `VD.start('vagrant', [{ pad: 0 }]);`, gloamwell: `GW.newGame(0);`,
-  "pair-up": `PU.menu.hide(); PU.startGame({ kind: 'ladder', board: 1 });`, "sky-hop": `HOP.menu.hide(); HOP.newRun(7);`
+  "pair-up": `PU.menu.hide(); PU.startGame({ kind: 'ladder', board: 1 });`, "sky-hop": `HOP.menu.hide(); HOP.newRun(7);`, "neon-dodge": `ND.menu.hide(); ND.newRun(7);`
 };
 // a game's page, fresh, at a size, with the hands that work it
 async function open(game, size) {

@@ -1,6 +1,6 @@
 {
   "about": "How tools/game-art.mjs pictures each page game: see the top of that file for what each word means.",
-  "neon-dodge": {"hash": "", "run": "dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));", "secs": 0.85, "icon": [633, 500, 430]},
+  "neon-dodge": {"hash": "test&tier=rich", "ready": "window.ND && ND.mode === 'title'", "run": "ND.menu.hide(); ND.newRun(7); ND.R.auto = 1; ND.sim(6.2); ND.R.got = 5; ND.R.hold = 1;", "secs": 0.3, "icon": [363, 545, 270]},
   "pair-up": {"hash": "test", "ready": "window.PU && PU.mode === 'title'", "run": "PU.menu.hide(); PU.startGame({ kind: 'ladder', board: 3 }); PU.GAME.cards.forEach((c, i) => { if (i % 4 !== 1) { c.up = true; c.k = 1; } });", "secs": 1.5, "quiet": "PU.GAME.msgT = 0; PU.GAME.at = -1;", "zoom": 1.1, "at": [0.5, 0.53], "icon": [640, 370, 560]},
   "sky-hop": {"hash": "test&tier=rich", "ready": "window.HOP && HOP.mode === 'title'", "run": "HOP.menu.hide(); HOP.newRun(7); HOP.R.auto = 1; HOP.sim(0.8);", "secs": 0.3, "zoom": 1.5, "at": [0.64, 0.42], "icon": [772, 290, 250]},
   "gloamwell": {"secs": 20, "zoom": 1.35, "icon": [533, 333, 380]},

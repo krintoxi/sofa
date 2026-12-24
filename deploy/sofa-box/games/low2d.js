@@ -1227,7 +1227,7 @@ Menu.prototype = {
     const S = this.o.screens[name]; if (!S) return;
     if (name === this.o.top && this.at !== name) this.topAt = performance.now();
     if (name === this.o.top && this.G.sit) this.G.sit([]);                   // (the title: nobody's sat down)
-    this.at = name; this.list = typeof S.items === "function" ? S.items(S) : S.items || [];
+    this.at = name; this.fresh = true; this.list = typeof S.items === "function" ? S.items(S) : S.items || [];
     const T = TOUCH();
     if (T && T.can() && Array.isArray(S.items) && !this.list.some(it => it.k === "tilt")) {   // (a first touch after the menus were made)
       const at = this.list.findIndex(it => it.k === "pace"); if (at >= 0) this.list.splice(at + 1, 0, tiltItems()[0]);
@@ -1249,6 +1249,7 @@ Menu.prototype = {
   button(b, how) {                                   // true when the menu took it
     if (!this.at) return false;
     if (how === "release") return true;
+    if (how === "press") this.fresh = false; else if (this.fresh) return true;   // (still held from before it opened: Down that paused a game doesn't move on)
     const S = this.o.screens[this.at], it = this.list[this.i];
     if (b === "up") this.move(-1);
     else if (b === "down") this.move(1);
