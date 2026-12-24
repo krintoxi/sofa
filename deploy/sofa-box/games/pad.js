@@ -38,7 +38,9 @@
                                          | "lr" (◀ and ▶ in the bottom corners, the buttons over ▶: steering only)
                                          | "none", look: true (drag on the right: the right stick), buttons: [["a",
                                          "JUMP"], ["x", "HIT"], …] (the first the big one, bottom right), pause: "start"
-                                         | false, tilt: "x" | "xy" | false, sets: { name: {...} } }; use(name) picks a set
+                                         | false, pauseAt: 0..1 (how far across the top it sits: 0.5, the middle),
+                                         column: true (the buttons one above another, for a narrow strip at the side),
+                                         tilt: "x" | "xy" | false, sets: { name: {...} } }; use(name) picks a set
      SofaPad.touch.frame(covered)       each frame, before drawing: true when the controls are drawn now (covered: a
                                          menu is over the picture, which is worked by tapping instead)
      SofaPad.touch.draw(paint, w, h)    draws them through paint.disc / ring / text into a picture w × h over the
@@ -304,7 +306,7 @@
   const NUM = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, select: 8, start: 9 };
   function norm(L) {                                 // the layout as it's used: buttons by number, the stick's kind
     const src = L.src || L, out = { src, stick: src.stick == null ? "stick" : src.stick, look: !!src.look, tilt: src.tilt === false ? null : src.tilt || "xy",
-      pause: src.pause === false ? null : src.pause || "start", none: !!src.none, buttons: [], top: [], app: src.app !== false, color: src.color != null ? src.color : null };
+      pause: src.pause === false ? null : src.pause || "start", pauseAt: src.pauseAt == null ? 0.5 : src.pauseAt, column: !!src.column, none: !!src.none, buttons: [], top: [], app: src.app !== false, color: src.color != null ? src.color : null };
     const list = (from, to) => { for (const b of from || []) {
       const name = Array.isArray(b) ? b[0] : b.b, word = Array.isArray(b) ? b[1] : b.t;
       if (NUM[name] != null) to.push({ i: NUM[name], name, word: word ? String(word).toUpperCase() : "" });
@@ -348,7 +350,8 @@
     const inner = Math.max(big + small + 10 * s, n > 2 ? gap / (2 * Math.sin(Math.PI / 4 / Math.max(1, Math.min(4, n - 1) - 1))) : 0);
     L.buttons.forEach((b, k) => {
       let x = px, y = py, rr = big;
-      if (k > 0) {
+      if (k > 0 && L.column) { y = py - big - small - 10 * s - (k - 1) * gap; rr = small; }
+      else if (k > 0) {
         const ring = k <= 4 ? 0 : 1, list = ring ? null : ANG[Math.min(4, n - 1)], j = k - 1;
         const a = (ring ? 198 + (j - 4) * 27 : list[j]) * Math.PI / 180, d = ring ? inner + gap : inner;
         x = px + Math.cos(a) * d; y = py + Math.sin(a) * d; rr = small;
@@ -357,7 +360,7 @@
     });
     // (the seldom pressed: small, beside the pause button, clear of the corners where games keep their maps)
     L.top.forEach((b, k) => ctl.push({ i: b.i, label: label("touch", b.name), word: b.word, x: (L0 + R0) / 2 + (k + 1) * 46 * s, y: T0 + m * 0.5 + 18 * s, r: 18 * s, col: BONE, small: true }));
-    if (L.pause) ctl.push({ i: NUM[L.pause], pause: true, x: (L0 + R0) / 2, y: T0 + m * 0.5 + 16 * s, r: 16 * s, col: BONE });
+    if (L.pause) ctl.push({ i: NUM[L.pause], pause: true, x: L.pauseAt === 0.5 ? (L0 + R0) / 2 : Math.max(L0 + m * 0.5 + 16 * s, Math.min(R0 - m * 0.5 - 16 * s, L0 + (R0 - L0) * L.pauseAt)), y: T0 + m * 0.5 + 16 * s, r: 16 * s, col: BONE });
     T.ctl = ctl;
     hint();
   }

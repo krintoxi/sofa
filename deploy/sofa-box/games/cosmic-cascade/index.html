@@ -5,29 +5,11 @@
   canvas { position: absolute; image-rendering: pixelated; }
 </style></head><body>
 <canvas id="c"></canvas>
-<script src="../pad.js"></script>
-<script src="../low3d.js"></script>
-<script src="../low2d.js"></script>
-<script>/* touch: a phone's or tablet's controls, drawn on the picture (pad.js, SofaPad.touch; ENGINE.md, "Touch"): and a swipe moves the gem (down: slam) */
-SofaPad.touch.layout({ stick: "dpad", buttons: [["a", "SLAM"], ["y", "HOLD"], ["x", "BEAM"], ["b", "AGAIN"]], tilt: false });
-</script>
 <script>
-/* Cosmic Cascade: a falling-gems puzzle for Sofa Box OS, on Low2D (../low2d.js), the box's 2D engine. Gems fall one
-   at a time; three or more of a colour in a line (across, down or slanting; a wild gem stands in for any) clear, and
-   what falls into place after can clear again, a chain. A star meter fills as you clear and fires a beam down a
-   column. Endless (faster as you go), sixty puzzle boards (clear the starred gems with the gems you're given), versus
-   (two players, or against the computer: big clears and chains send stones across) and a board of the day. Records
-   kept on the box. Everything is the game's own and made in code. Offline, the controller first (or the keyboard).
-   In the address: #fps, #tier=…, #pace=…, #slow=N, #test (window.CC, for checks), #demo (two computers play). */
+/* Cosmic Cascade's rules, on their own so the tests can play them in node: the board and its gems, what clears and what falls
+   after it, the sixty puzzles, how good a drop is to the computer, and a hint searched for a little at a time. */
 (function () {
 "use strict";
-const L2 = window.Low2D, U = L2.U, clamp = U.clamp, font = L2.font, mk = L2.mk;
-const VW = 480, VH = 270, CELL = 14, DT = 1 / 60;
-const rnd = Math.random;
-function g2(c) { const g = c.getContext("2d"); g.imageSmoothingEnabled = false; return g; }
-function px(g, x, y, w, h, c) { g.fillStyle = c; g.fillRect(x, y, w, h); }
-function shade(h, k) { const v = parseInt(h.slice(1), 16), c = [(v >> 16) & 255, (v >> 8) & 255, v & 255]; return "#" + c.map(q => Math.max(0, Math.min(255, Math.round(q * k))).toString(16).padStart(2, "0")).join(""); }
-
 // ENGINE-START (the board's rules: shared by the game and the puzzle maker)
 const COLS = 8, ROWS = 14, NCOL = 6, WILD = 7, STONE = 8, STAR = 16;
 const kind = v => v & 15;
@@ -129,41 +111,346 @@ const PUZZLES = [
   "..................................................o.......Co......aa..o...bC..b...edo.a.oCbAa.bbaebbDeaeabcaaeea|dbebw|20011",
   ".............................................................B.....b.a.....boB.....ece.o...dcCab...BddedcooCcbaa|becwb|24621"
 ];
-
-// ---------------------------------------------------------------- the gems (drawn once each)
-const GEMCOL = [null, "#ff4a5a", "#4a9aff", "#5ae07a", "#ffd04a", "#c06aff", "#5ae8e8"];
-const GEMS = [];
-function gemArt() {
-  for (let k = 1; k <= 8; k++) {
-    const c = mk(CELL, CELL), g = g2(c);
-    if (k <= NCOL) {                                  // a cut stone: dark rim, a lit facet top left, a glint
-      const col = GEMCOL[k], shapes = [[[7, 1], [13, 7], [7, 13], [1, 7]], [[3, 1], [11, 1], [13, 7], [11, 13], [3, 13], [1, 7]], [[7, 1], [13, 5], [11, 13], [3, 13], [1, 5]], [[2, 2], [12, 2], [12, 12], [2, 12]], [[7, 1], [13, 13], [1, 13]], [[4, 1], [10, 1], [13, 4], [13, 10], [10, 13], [4, 13], [1, 10], [1, 4]]][k - 1];
-      g.fillStyle = shade(col, 0.45); g.beginPath(); shapes.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill();
-      g.save(); g.translate(7, 7); g.scale(0.78, 0.78); g.translate(-7, -7); g.fillStyle = col; g.beginPath(); shapes.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill(); g.restore();
-      g.fillStyle = shade(col, 1.45); g.fillRect(4, 4, 3, 2); g.fillRect(4, 4, 2, 3); px(g, 5, 5, 1, 1, "#ffffff");
-    } else if (k === WILD) {                          // a star of every colour
-      for (let i = 0; i < 6; i++) { g.fillStyle = GEMCOL[i + 1]; g.beginPath(); g.moveTo(7, 7); const a = i / 6 * Math.PI * 2; g.arc(7, 7, 6, a, a + Math.PI / 3); g.fill(); }
-      px(g, 5, 5, 4, 4, "#ffffff"); px(g, 6, 3, 2, 8, "#ffffff"); px(g, 3, 6, 8, 2, "#ffffff");
-    } else {                                          // a stone: dull, cracked
-      px(g, 1, 1, 12, 12, "#4a4652"); px(g, 1, 1, 12, 2, "#6a6672"); px(g, 1, 11, 12, 2, "#34303c"); px(g, 4, 4, 1, 4, "#2a2630"); px(g, 5, 7, 3, 1, "#2a2630"); px(g, 9, 3, 1, 3, "#2a2630");
-    }
-    GEMS[k] = c;
-  }
+function decodePuzzle(i) {
+  const [b, s, sol] = PUZZLES[i].split("|"), g = new Uint8Array(COLS * ROWS);
+  for (let k = 0; k < b.length; k++) { const ch = b[k]; g[k] = ch === "." ? 0 : ch === "o" ? STONE : ch === "w" ? WILD : ch >= "a" ? ch.charCodeAt(0) - 96 : (ch.charCodeAt(0) - 64) | STAR; }
+  return { g, seq: s.split("").map(ch => ch === "w" ? WILD : ch.charCodeAt(0) - 96), sol: sol.split("").map(Number) };
 }
-function drawGem(g, v, x, y, a) {
-  const k = kind(v); if (!k) return;
-  if (a != null) g.globalAlpha = a;
-  g.drawImage(GEMS[k], x, y);
-  if (v & STAR) { const t = (G.frame >> 3) & 3; g.strokeStyle = t & 1 ? "#ffd27a" : "#ff9a3c"; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, CELL - 1, CELL - 1); px(g, x + 9, y + 1, 4, 4, "#08060c"); px(g, x + 10, y + 2, 2, 2, t === 0 ? "#ffffff" : "#ffd27a"); px(g, x + 9 + (t & 1), y + 3 - (t >> 1), 1, 1, "#ffffff"); }
-  if (a != null) g.globalAlpha = 1;
+// how good a drop is to the computer: clears and chains, a low, even stack, gems kept beside their colour
+function judge(g, c, v) {
+  const h = g.slice(), res = drop(h, c, v); if (!res) return -1e9;
+  let s = res.cleared * 12 + res.chains * res.chains * 30 + res.stones * 8;
+  let maxH = 0, bump = 0, prev = -1;
+  for (let cc = 0; cc < COLS; cc++) { const top = landRow(h, cc) + 1, ht = ROWS - top; maxH = Math.max(maxH, ht); if (prev >= 0) bump += Math.abs(ht - prev); prev = ht; }
+  s -= maxH * 4 + bump * 1.5 + (maxH > ROWS - 4 ? 200 : 0);
+  if (!res.chains) { const r = landRow(h, c) + 1; for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [1, 1], [-1, 1]]) { const rr = r + dr, cc = c + dc; if (rr < ROWS && cc >= 0 && cc < COLS && kind(h[rr * COLS + cc]) === kind(v)) s += 6; } }
+  return s;
+}
+// where each gem goes when what cleared has gone: [column, from row, to row, gem] for every one that moves
+function falls(before, cells) {
+  const g = before.slice(), out = []; for (const [i] of cells) g[i] = 0;
+  for (let c = 0; c < COLS; c++) { let w = ROWS - 1; for (let r = ROWS - 1; r >= 0; r--) { const v = g[r * COLS + c]; if (v) { if (w !== r) out.push([c, r, w, v]); w--; } } }
+  return out;
+}
+// a way to clear every star with the gems in hand: step(n) tries n drops more, and is true when it's done; way: the columns, or null
+function search(grid, seq) {
+  const S = { way: null, done: false }, stack = [{ g: grid.slice(), c: 0 }], path = [];
+  if (!starsLeft(grid)) { S.way = []; S.done = true; }
+  S.step = n => {
+    while (!S.done && n-- > 0) {
+      const T = stack[stack.length - 1];
+      if (T.c >= COLS || stack.length > seq.length) { stack.pop(); path.pop(); if (!stack.length) S.done = true; continue; }
+      const c = T.c++, h = T.g.slice(); if (!drop(h, c, seq[stack.length - 1])) continue;
+      path.push(c); if (!starsLeft(h)) { S.way = path.slice(); S.done = true; } else stack.push({ g: h, c: 0 });
+    }
+    return S.done;
+  };
+  return S;
+}
+window.CascadeRules = { COLS, ROWS, NCOL, WILD, STONE, STAR, kind, landRow, findMatches, gravity, resolve, drop, starsLeft, PUZZLES, decodePuzzle, judge, falls, search };
+})();
+</script>
+<script src="../pad.js"></script>
+<script src="../low3d.js"></script>
+<script src="../low2d.js"></script>
+<script>/* touch: a phone's or tablet's controls, drawn on the picture (pad.js, SofaPad.touch; ENGINE.md, "Touch"): and a swipe moves the gem (down: slam) */
+SofaPad.touch.layout({ stick: "dpad", buttons: [["a", "SLAM"], ["y", "HOLD"], ["x", "BEAM"]], tilt: false, pauseAt: 0.04,
+  sets: { puzzle: { buttons: [["a", "SLAM"], ["y", "HINT"], ["b", "AGAIN"]] },
+    versus: { stick: "none", column: true, pauseAt: 0.5 } } });   // (two boards leave no room for a D-pad: a tap on a column sends the gem there)
+</script>
+<script>
+/* Cosmic Cascade: a falling-gems puzzle for Sofa Box OS, on Low2D (../low2d.js), the box's 2D engine. A window on six
+   skies, and gems that fall through it one at a time; three or more of a colour in a line (across, down or slanting; a wild
+   gem stands in for any) clear, and what falls into place after can clear again, a chain. A tube fills with starlight as
+   you clear and fires a beam down a column. Endless (faster as you go, a new sky every second level), sixty puzzle
+   boards in six chapters, a sky each (clear the starred gems with the gems you're given), versus (two players, or one of
+   three pilots: big clears and chains send stones across) and a board of the day. Records kept on the box. Everything is
+   the game's own and made in code. Offline: a controller, the keys, the TV remote's arrows and OK, a mouse, or taps.
+   In the address: #fps, #tier=…, #pace=…, #slow=N, #test (window.CC, for checks), #demo (two computers play). */
+(function () {
+"use strict";
+const L2 = window.Low2D, U = L2.U, clamp = U.clamp, font = L2.font, mk = L2.mk;
+const { hex: K, hexes: Ks, dither, tone, mix, board: canvas, fill, spot, noise, rnd: hash, ellipse, line } = L2.Paint;
+const { COLS, ROWS, NCOL, WILD, STONE, STAR, kind, landRow, findMatches, resolve, drop, starsLeft, PUZZLES, decodePuzzle, judge, falls, search } = window.CascadeRules;
+const VW = 480, VH = 270, CELL = 17, BW = COLS * CELL, BH = ROWS * CELL, DT = 1 / 60, hyp = Math.hypot, TAU = Math.PI * 2;
+const rnd = Math.random;
+function g2(c) { const g = c.getContext("2d"); g.imageSmoothingEnabled = false; return g; }
+function px(g, x, y, w, h, c) { g.fillStyle = c; g.fillRect(x, y, w, h); }
+const touching = () => !!(window.SofaPad && SofaPad.touch && SofaPad.touch.on);
+
+// ---------------------------------------------------------------- the six skies, one for each of the puzzles' chapters
+// f(x, y, d, X): the colour at x y, d the dither; what there is to see stands round X (the right of a board, or between two)
+const smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+const add = (a, b, t) => { if (t <= 0) return a; if (t > 1) t = 1; const r = (a & 255) + (b & 255) * t, g = (a >> 8 & 255) + (b >> 8 & 255) * t, l = (a >> 16 & 255) + (b >> 16 & 255) * t; return (0xff000000 | (l > 255 ? 255 : l) << 16 | (g > 255 ? 255 : g) << 8 | (r > 255 ? 255 : r)) >>> 0; };
+const WHITE = K("#ffffff"), INK = K("#05030e");
+const cloud = (x, y) => noise(x, y) * 0.55 + noise(x * 2.1 + 7, y * 2.1 + 3) * 0.3 + noise(x * 4.3 + 1, y * 4.3 + 9) * 0.15;
+// stars: one in some cells of seven by seven, a few with a cross of light
+function stars(c, x, y, k, tint) {
+  const i = Math.floor(x / 7), j = Math.floor(y / 7), h = hash(i + 91, j + 17); if (h > k) return c;
+  const sx = i * 7 + 1 + Math.floor(hash(i, j + 400) * 5), sy = j * 7 + 1 + Math.floor(hash(i + 400, j) * 5), dx = Math.abs(x - sx), dy = Math.abs(y - sy), b = hash(i + 9, j + 70);
+  if (!dx && !dy) return add(c, b > 0.7 ? WHITE : b > 0.35 ? tint : K("#8a86b8"), 0.45 + b * 0.55);
+  return b > 0.9 && dx + dy === 1 ? add(c, tint, 0.45) : c;
+}
+const LIMB = Ks("02030a 040818 08122c 0c1c44"), DAY = Ks("0a1a40 12386e 1e64a0 48a0d0 a8e0f0 ffffff"), HIGH = Ks("04040f 070a20 0c1234 14204c 20306a");
+function firstLight(x, y, d, X) {                      // the sun coming up over a planet's edge
+  const r = hyp(x - 240, y - 860), h = r - 668, a = hyp(x - X, (y - (860 - Math.sqrt(668 * 668 - (X - 240) * (X - 240)))) * 1.5), sun = Math.exp(-a / 70);
+  if (h < 0) {                                         // the planet: cloud lit from behind near the sun, towns in the dark
+    const e = Math.exp(h / 9) * (0.25 + sun * 1.3), n = cloud(x * 0.03, (y + h * 1.4) * 0.09); let c = tone(LIMB, 0.25 + n * 0.5 + e * 0.6, d);
+    c = add(c, K("#ffb070"), Math.exp(h / 22) * sun * (n > 0.5 ? 0.9 : 0.35)); c = add(c, K("#60b0ff"), e * 0.5);
+    if (sun < 0.3 && h < -7) { const t = noise(x * 0.045 + 20, y * 0.07 + 4); if (t > 0.62 && hash(x, y) > 0.965 - (t - 0.62) * 1.3) c = add(c, K("#ffc060"), 0.55 + hash(y, x) * 0.45); }
+    return c;
+  }
+  if (a < 9.5) return WHITE;
+  const air = Math.exp(-h / (7 + sun * 16)), n = cloud(x * 0.012 + 3, y * 0.016 + 5); let c = tone(HIGH, 0.18 + n * 0.55 + Math.exp(-h / 90) * 0.35, d);
+  c = add(c, tone(DAY, air * 0.75 + sun * 0.35, d), air * (0.35 + sun * 1.1)); c = add(c, K("#ffcf90"), Math.pow(sun, 1.4) * 0.95); c = add(c, K("#fff4d8"), Math.exp(-a / 14) * 1.1);
+  const ray = Math.abs(y - (860 - Math.sqrt(668 * 668 - (X - 240) * (X - 240)))); if (ray < 1) c = add(c, K("#fff0d0"), Math.exp(-Math.abs(x - X) / 60) * 0.7);
+  const m = hyp(x - X + 60, y - 52), lit = (x - X + 60) * 0.55 + (y - 52) * 0.8;   // a small moon, lit from below
+  if (m < 11) return lit > 1.5 ? tone(Ks("4a4a70 8c8cb0 d8d4e0 fff4e0"), lit / 11 - (noise(x * 0.35, y * 0.35) > 0.62 ? 0.25 : 0), d) : tone(Ks("0a0e24 141a38"), 0.5, d);
+  return stars(c, x, y, 0.3 * (1 - air) * (1 - sun), K("#c8dcff"));
+}
+const DUSK = Ks("0e0828 1c0e40 3a1656 6a2060 a83458 e0604a ff9a4a ffd070"), SAND = [Ks("3a1838 5a2440 8a3a44 c0604a"), Ks("240e2c 421a38 74303e b05a44 f09a54"), Ks("12081c 26102a 4a1e34 8a4038 e08c4c")];
+function twinSuns(x, y, d, X) {                        // two suns going down over a desert
+  const h1 = 176 - (() => { const s = Math.floor(x / 34), t = hash(s, 5), u = (x / 34 - s), e = Math.min(1, Math.min(u, 1 - u) * 7); return t > 0.45 ? (12 + t * 30) * e - (hash(Math.floor(x / 5), s) > 0.6 ? 2 : 0) : noise(x * 0.03, 3) * 7; })();
+  const d1 = 206 + Math.sin(x * 0.016 + 1) * 11 + noise(x * 0.012, 8) * 12, d2 = 236 + Math.sin(x * 0.011 + 3.4) * 15 + noise(x * 0.017, 1) * 9;
+  const s1 = hyp(x - X, y - 98), s2 = hyp(x - X + 58, y - 142);
+  if (y > d2) { const q = y - d2; return add(tone(SAND[2], (q < 2 ? 0.95 : 0.5 - q * 0.012) + Math.sin(q * 0.9 + noise(x * 0.05, y * 0.1) * 6 + x * 0.05) * 0.1, d), K("#ff9050"), Math.exp(-Math.abs(x - X) / 90) * (q < 2 ? 0.5 : 0.12)); }
+  if (y > d1) { const q = y - d1; return add(tone(SAND[1], (q < 1.5 ? 0.95 : 0.62 - q * 0.014) + Math.sin(q * 1.1 + noise(x * 0.06, y * 0.12) * 5 - x * 0.04) * 0.08, d), K("#ff9050"), Math.exp(-Math.abs(x - X) / 90) * 0.25); }
+  if (y > h1) { const band = Math.floor((y + noise(x * 0.1, 2) * 3) / 5) & 1; return mix(tone(SAND[0], 0.5 - (y - h1) * 0.004 + band * 0.12, d), K("#c04a54"), clamp((y - 140) / 90, 0, 0.55)); }
+  if (s1 < 27) return tone(Ks("ffd880 fff0b8 ffffff"), 1 - s1 / 34, d); if (s2 < 14) return tone(Ks("ff7a48 ffa860 ffe0a0"), 1 - s2 / 18, d);
+  const n = cloud(x * 0.008, y * 0.05); let c = tone(DUSK, Math.pow(y / 190, 1.25) * 0.8 + (n > 0.52 ? (n - 0.52) * 0.9 : 0) - 0.03, d);
+  c = add(c, K("#ffc070"), Math.exp(-(s1 - 27) / 24) * 0.75 + ((s1 | 0) === 38 || (s1 | 0) === 52 ? 0.1 : 0)); c = add(c, K("#ff6040"), Math.exp(-(s2 - 14) / 14) * 0.6);
+  const px0 = x - (X > 300 ? 92 : 420), py0 = y - 56, p = hyp(px0, py0), ring = hyp(px0 * 0.94 + py0 * 0.34, (py0 * 0.94 - px0 * 0.34) * 4.2);
+  if (ring > 33 && ring < 46 && (p > 21 || py0 * 0.94 - px0 * 0.34 > 0)) return mix(c, K("#f0a8a0"), (ring | 0) % 5 === 0 ? 0.2 : 0.62); if (p < 21) return mix(c, tone(Ks("2a1450 5a2468 a84a70 e88a78"), 0.5 + (px0 * 0.5 + py0 * 0.6) / 26 + Math.sin(py0 * 0.8 - px0 * 0.3) * 0.1, d), 0.85);
+  return stars(c, x, y, 0.28 * clamp(1 - y / 110, 0, 1), K("#ffd8e8"));
+}
+const TEAL = Ks("020a14 041624 082838 0e4048 1a6058 3a8c70"), ROCK = Ks("0a1018 162430 263c46 3e5c60 6a8c84 a8c8b0");
+function rock(c, x, y, d, cx, cy, r, s) {              // a boulder adrift, lit from the ring's side
+  const q = hyp(x - cx, y - cy); if (q > r * 1.25) return c; const a = Math.atan2(y - cy, x - cx), e = r * (0.8 + noise(Math.cos(a) * 1.6 + s, Math.sin(a) * 1.6 + s * 3) * 0.42); if (q > e) return c;
+  const pit = noise(x * 0.22 + s, y * 0.22) > 0.66 ? -0.22 : 0; return tone(ROCK, 0.42 - ((x - cx) * 0.55 + (y - cy) * 0.6) / e * 0.42 + pit + (noise(x * 0.5, y * 0.5 + s) - 0.5) * 0.25, d);
+}
+const ROCKS = [[58, 60, 17, 1], [118, 122, 8, 2], [28, 148, 9, 3], [150, 34, 6, 4], [448, 210, 14, 5], [300, 58, 7, 6], [96, 204, 12, 7], [470, 40, 10, 8], [334, 192, 5, 9]];
+function stonework(x, y, d, X) {                       // a gate somebody built, its marks still lit, among the boulders
+  const dx = x - X, dy = y - 116, q = hyp(dx, dy), a = Math.atan2(dy, dx), seg = Math.floor((a + Math.PI) / TAU * 16), u = (a + Math.PI) / TAU * 16 - seg, gone = seg === 13 || seg === 4, slip = seg === 12 ? 5 : seg === 5 ? 3 : 0, R = q - slip;
+  if (!gone && R > 57 && R < 77) {
+    if (u < 0.045 || u > 0.955) return tone(ROCK, 0.05, d); const v = Math.abs(R - 67), rune = Math.abs(u - 0.5) * 24;
+    if (v < 5 && ((rune < 0.9 && hash(seg, 1) > 0.3) || (Math.abs(v - 3) < 0.8 && rune < 3 + (seg & 1) * 1.5) || (Math.abs(rune - 3.4) < 0.7 && hash(seg, 3) > 0.45))) return tone(Ks("2ad0b0 7affd8 e8fff4"), 1 - v / 9, d);
+    return tone(ROCK, (R < 59.5 ? 0.85 : R > 75 ? 0.15 : 0.44) - dy * 0.0025 - dx * 0.001 + (noise(x * 0.35, y * 0.35) - 0.5) * 0.4, d);
+  }
+  const n = cloud(x * 0.011 + 2, y * 0.015), m = cloud(x * 0.02 + 30, y * 0.02 + 8); let c = tone(TEAL, n * 0.85 + (m > 0.5 ? (m - 0.5) * 0.9 : 0) - 0.14, d);
+  if (R < 57) { const sw = Math.sin(a * 3 + q * 0.16) * 0.5 + 0.5; c = add(c, K("#2af0c0"), 0.12 + sw * 0.2 + Math.exp(-(57 - q) / 9) * 0.4); c = add(c, K("#c8ffe8"), Math.exp(-q / 13) * 0.9); } else c = add(c, K("#1aa088"), Math.exp(-(q - 77) / 30) * 0.4);
+  const base = 238 + noise(x * 0.05, 4) * 12 - Math.max(0, 1 - Math.abs(dx) / 96) * 20;
+  if (y > base) return tone(ROCK, (y - base < 2 ? 0.62 : 0.3 - (y - base) * 0.006) + Math.exp(-Math.abs(dx) / 60) * 0.25 + (noise(x * 0.2, y * 0.3) - 0.5) * 0.25, d);
+  for (const [px0, hgt] of [[-150, 34], [-122, 20], [112, 28], [-206, 26], [-318, 40], [-290, 22]]) { const ex = Math.abs(dx - px0); if (ex < 6 && y > base - hgt + (noise(x * 0.6, px0) * 5)) return tone(ROCK, 0.42 - (dx - px0) * 0.05 + ((y & 7) === 0 ? -0.2 : 0), d); }
+  for (const [cx, cy, r, s] of ROCKS) c = rock(c, x, y, d, cx, cy, r, s);
+  return hyp(x - 58, y - 60) < 24 ? c : stars(c, x, y, 0.2, K("#c8ffe8"));
+}
+const DEEP = Ks("030414 060a24 0c1238 161c50 26286c"), ARM = Ks("182060 3048a8 5a7ae0 a0b8ff f0f0ff");
+const FAR = [[60, 44, 10, 3, 0.5, 0], [120, 150, 7, 6, 0, 1], [36, 214, 12, 4, -0.7, 2], [150, 86, 5, 2, 1.1, 1], [456, 226, 9, 4, 0.3, 0], [312, 30, 6, 3, -0.4, 2], [330, 218, 5, 4, 0.9, 1], [96, 100, 4, 3, 0, 2], [168, 236, 6, 2, 0.2, 0]], FARC = ["#ffb080", "#a8c0ff", "#ffc8f0"].map(K);
+function deepField(x, y, d, X) {                       // a great spiral leaning over, and all the small ones behind it
+  const dx = x - X, dy = y - 112, ca = Math.cos(-0.42), sa = Math.sin(-0.42), u = dx * ca - dy * sa, v = (dx * sa + dy * ca) / 0.46, q = hyp(u, v), a = Math.atan2(v, u);
+  const n = cloud(x * 0.013, y * 0.016 + 4); let c = tone(DEEP, 0.1 + n * 0.55, d);
+  if (q < 118) {
+    const arm = Math.pow(Math.cos(a * 2 - Math.log(q + 6) * 4.6) * 0.5 + 0.5, 1.7), fade = 1 - smooth((q - 50) / 68), k = cloud(x * 0.09, y * 0.09), lit = (arm * 0.75 + 0.2) * (0.3 + k * 1.1) * fade;
+    c = add(c, tone(ARM, lit * 1.15, d), lit * 1.15); if (arm > 0.12 && arm < 0.4 && q > 20 && k > 0.5) c = mix(c, K("#2a1020"), 0.5 * fade); if (arm > 0.5 && k > 0.62) c = add(c, K("#c03878"), (k - 0.62) * 2.4 * fade);
+    if (arm > 0.55 && hash(x, y) > 0.965) c = add(c, hash(y, x) > 0.5 ? K("#ff90b8") : WHITE, 0.8 * fade); c = add(c, K("#ffc888"), Math.exp(-q / 26) * 0.95); c = add(c, K("#ffffff"), Math.exp(-q / 6));
+    return c;
+  }
+  for (const [cx, cy, rx, ry, t, k] of FAR) { const fx = x - cx, fy = y - cy; if (fx * fx + fy * fy > 400) continue; const e = hyp((fx * Math.cos(t) + fy * Math.sin(t)) / rx, (fy * Math.cos(t) - fx * Math.sin(t)) / ry); if (e < 2.2) c = add(c, FARC[k], Math.exp(-e * 2.2) * 1.2); }
+  return stars(c, x, y, 0.42, K("#ffe0b0"));
+}
+const FIRE = Ks("0a0410 240818 5a1024 a82028 e85030 ff9a50 ffe0a0 ffffff"), VOID = Ks("050310 0c061e 160a2c 24103a");
+function supernova(x, y, d, X) {                       // a star blown open: threads of fire on a shell, blue light inside
+  const dx = x - X, dy = y - 114, q = hyp(dx, dy * 1.08), a = Math.atan2(dy, dx), w = (cloud(Math.cos(a) * 2.2 + 5, Math.sin(a) * 2.2 + 5) - 0.5) * 46, R = 84 + w, e = q - R;
+  const wx = (noise(x * 0.05, y * 0.05 + 11) - 0.5) * 26 + (noise(x * 0.13 + 5, y * 0.13) - 0.5) * 9, wy = (noise(x * 0.05 + 31, y * 0.05) - 0.5) * 26 + (noise(x * 0.13, y * 0.13 + 25) - 0.5) * 9, tx = (dx + wx), ty = (dy + wy);
+  const r1 = 1 - Math.abs(noise(tx * 0.05 + 23, ty * 0.05 + 13) * 2 - 1), r2 = 1 - Math.abs(noise(tx * 0.083 - ty * 0.05 + 39, ty * 0.083 + tx * 0.05 + 24) * 2 - 1), th = Math.pow(r1, 7) * 0.75 + Math.pow(r2, 8) * 0.5, shell = Math.exp(-Math.pow(e / (e > 0 ? 11 : 30), 2));
+  const n = cloud(x * 0.012 + 8, y * 0.014 + 2); let c = tone(VOID, n * 0.9 - 0.08, d); c = add(c, K("#5a1040"), clamp(n - 0.45, 0, 1) * 1.1 * Math.exp(-Math.max(0, e) / 90));
+  if (e < 60) { const f = shell * (0.24 + th * 0.95 + (cloud(tx * 0.03 + 9, ty * 0.03 + 9) - 0.4) * 0.6); c = add(c, tone(FIRE, f * 0.92, d), Math.min(1, f * 1.25)); if (e < 0) { c = add(c, K("#2070d0"), (0.2 + r1 * 0.25) * smooth(q / R + 0.1) * 0.9); c = add(c, K("#60e0ff"), Math.pow(r2, 9) * 0.5 * (q / R)); } }
+  c = add(c, K("#a0d0ff"), Math.exp(-q / 20) * 0.9); c = add(c, WHITE, Math.exp(-q / 6) * 1.4); if ((Math.abs(dx) < 1 || Math.abs(dy) < 1) && q < 44) c = add(c, K("#d8f0ff"), 1 - q / 44);
+  return e > 6 ? stars(c, x, y, 0.3, K("#ffc8d8")) : hash(x + 5, y) > 0.992 ? add(c, WHITE, 0.6) : c;
+}
+const HOT = Ks("180410 4a0a18 982018 e05a20 ffa840 ffe8a0 ffffff"), VIOLET = Ks("04020e 0a0620 140c36 221450 38206c");
+function eventHorizon(x, y, d, X) {                    // a black hole: the disc round it, and its far side bent up over the top
+  const dx = x - X, dy = y - 112, q = hyp(dx, dy), t = dy * 0.985 + dx * 0.17, s = dx * 0.985 - dy * 0.17, disc = hyp(s, t * 4.4), R = 34;
+  const n = cloud(x * 0.012 + 1, y * 0.018 + 6), bend = 1 + 900 / (q * q + 200); let c = tone(VIOLET, n * 0.85 - 0.06, d);
+  c = add(c, K("#6030a0"), Math.exp(-Math.max(0, q - R) / 60) * 0.35); c = stars(c, Math.round(X + dx * bend * 0.86), Math.round(112 + dy * bend * 0.86), q > 52 ? 0.3 : 0, K("#d8c8ff"));
+  const fl = Math.max(0, 1 - Math.abs(y - (18 + (x - (X > 300 ? 0 : 480)) * (X > 300 ? 0.21 : -0.21) + Math.sin(x * 0.03) * 5)) / 9); if (X > 300 ? dx < 0 : dx > 0) c = add(c, K("#c05a30"), fl * fl * 0.5 * (0.5 + noise(x * 0.12, y * 0.3)) * smooth((Math.abs(dx) - 46) / 60));
+  const lean = 0.92 - s / 330;                         // (the side coming towards you is the brighter)
+  if (q >= R - 1 && q < 66) { const k = (q - R) / 30, b = Math.exp(-Math.pow((k - 0.32) * 2.5, 2)) * (0.75 + Math.sin(q * 0.9 + noise(dx * 0.08, dy * 0.08) * 5) * 0.2) * lean * (dy < 0 ? 1 : 0.6); c = add(c, tone(HOT, b, d), b * 1.25); if (q < R + 2) c = add(c, K("#fff0c8"), 0.85); }
+  if (q < R - 1 && !(t > 0 && disc > 40 && disc < 146)) return INK;
+  if (disc > 38 && disc < 150 && (t > -1 || q > R)) { const k = (disc - 38) / 112, b = Math.pow(1 - k, 0.9) * (0.8 + Math.sin(disc * 0.42 + noise(s * 0.05, t * 0.4) * 5) * 0.16 + (hash(disc | 0, 3) - 0.5) * 0.16) * lean * 1.1; c = q < R ? tone(HOT, b, d) : add(c, tone(HOT, b, d), clamp(b * 1.5, 0, 1)); }
+  return c;
+}
+// a sky: how it's painted, the colour it lends a board's frame, and its tune (seed, root, tempo)
+const SKIES = [
+  { name: "FIRST LIGHT", f: firstLight, tint: "#7ac8ff", tune: [5, 50, 108] },
+  { name: "TWIN SUNS", f: twinSuns, tint: "#ffa860", tune: [17, 52, 116] },
+  { name: "STONEWORK", f: stonework, tint: "#5affd0", tune: [18, 50, 104] },
+  { name: "DEEP FIELD", f: deepField, tint: "#a0b0ff", tune: [23, 48, 112] },
+  { name: "SUPERNOVA", f: supernova, tint: "#ff7a5a", tune: [19, 53, 124] },
+  { name: "EVENT HORIZON", f: eventHorizon, tint: "#c890ff", tune: [31, 47, 120] }
+];
+
+// ---------------------------------------------------------------- the gems: cut stones, each colour with a cut of its own, lit from the upper left
+const RGB = [null, [255, 74, 90], [74, 154, 255], [90, 224, 122], [255, 208, 74], [192, 106, 255], [90, 232, 232], [255, 250, 230], [190, 170, 150]];
+const GEM = [null, "3c0818 8a1030 e02c48 ff6a74 ffc4b8 ffffff", "081440 1438a0 2c74f0 6ab0ff c4e8ff ffffff", "04301c 0c6c38 28b85c 74ee8c d4ffcc ffffff", "4a2004 a45408 f0a01c ffd458 fff4b4 ffffff", "240850 5c1ca8 a044f0 cc8cff f0d4ff ffffff", "043440 0c7888 28c4d0 80f4ec dcfffa ffffff"];
+const ngon = (n, r, a, sx, sy) => { const P = []; for (let i = 0; i < n; i++) { const t = a + i * TAU / n; P.push([Math.cos(t) * r * (sx || 1), Math.sin(t) * r * (sy || 1)]); } return P; };
+const CUT = [null, ngon(4, 1.06, -Math.PI / 2, 0.94, 1), ngon(6, 1.0, -Math.PI / 2, 1, 1), ngon(5, 1.05, -Math.PI / 2).map(([x, y]) => [x, y + 0.07]), ngon(4, 1.22, Math.PI / 4), ngon(3, 1.24, -Math.PI / 2, 0.93, 1).map(([x, y]) => [x, y + 0.27]), ngon(8, 1.02, Math.PI / 8)];
+const EDGE = CUT.map(P => P && P.map(([x, y], i) => { const [u, v] = P[(i + 1) % P.length], nx = v - y, ny = x - u, l = hyp(nx, ny); return [nx / l, ny / l, (nx * x + ny * y) / l]; }));
+const LX = -0.5, LY = -0.75;
+// how lit a gem is at x y (from -1 to 1 each way), or -1 outside it; e: a pixel's width there
+function cutAt(k, x, y, e) {
+  const E = EDGE[k]; let m = -9, s = 0, m2 = -9; for (let i = 0; i < E.length; i++) { const q = (x * E[i][0] + y * E[i][1]) / E[i][2]; if (q > m) { m2 = m; m = q; s = i; } else if (q > m2) m2 = q; }
+  if (m > 1) return -1; const lit = E[s][0] * LX + E[s][1] * LY;
+  if (m > 1 - e * 1.1) return 0.06 + Math.max(0, lit) * 0.18;                      // its edge
+  if (m < 0.54) { const t = (x * LX + y * LY) * 0.9; return m > 0.54 - e * 0.9 ? 0.72 + lit * 0.3 : 0.5 - t * 0.42 + (x * 0.7 - y > 0.02 && x * 0.7 - y < 0.24 ? 0.16 : 0); }   // its table: light comes out on the far side
+  return 0.44 + lit * 0.42 - (m - m2 < e * 0.35 ? 0.14 : 0);
+}
+function gemArt(k, N) {                                // N pixels across, and one more for its shadow
+  const S = Ks(GEM[k]), h = N / 2, e = 2 / N;
+  return fill(N + 1, N + 1, (i, j, d) => {
+    const x = (i + 0.5 - h) / h, y = (j + 0.5 - h) / h, t = cutAt(k, x, y, e);
+    if (t < 0) return cutAt(k, x - e, y - e, e) >= 0 ? 0x90100408 >>> 0 : 0;
+    const gx = x + 0.3, gy = y + 0.36; if (hyp(gx, gy * 1.2) < 0.17 || (N > 20 && hyp(gx - 0.2, gy - 0.02) < 0.06)) return WHITE;
+    return tone(S, t, d * 0.6 + 0.2);
+  });
+}
+const SPECTRUM = [1, 4, 3, 6, 2, 5];
+function wildArt(N, turn) {                            // a star of every colour: eight points, white-hot in the middle
+  const h = N / 2; return fill(N + 1, N + 1, (i, j, d) => {
+    const x = (i + 0.5 - h) / h, y = (j + 0.5 - h) / h, q = hyp(x, y), a = Math.atan2(y, x), f = Math.abs(((a / TAU * 8) % 1 + 1) % 1 - 0.5) * 2, r = 0.6 + 0.42 * f * (Math.round(a / TAU * 8) & 1 ? 0.75 : 1);
+    if (q > r) return q > r + 2 / N * 1.1 ? 0 : 0x90100418 >>> 0; const u = ((a / TAU + 1 + turn) % 1) * 6, p = Math.floor(u), A = Ks(GEM[SPECTRUM[p % 6]]), B = Ks(GEM[SPECTRUM[(p + 1) % 6]]);
+    if (q < 0.26) return WHITE; if (q > r - 2 / N * 1.05) return mix(A[1], B[1], u - p); return tone([mix(A[2], B[2], u - p), mix(A[3], B[3], u - p), mix(A[4], B[4], u - p), WHITE], 1 - (q - 0.2) / (r - 0.2) * 0.95, d); });
+}
+const GRIT = Ks("140e12 2a2024 443638 665450 8c7868 b8a48c");
+function stoneArt(N, s) {                              // a lump off a comet: pitted, with a last ember in its cracks
+  const h = N / 2; return fill(N + 1, N + 1, (i, j, d) => {
+    const x = (i + 0.5 - h) / h, y = (j + 0.5 - h) / h, a = Math.atan2(y, x), box = Math.max(Math.abs(x), Math.abs(y)) * 0.62 + hyp(x, y) * 0.38, e = 0.96 + (noise(Math.cos(a) * 1.8 + s * 7 + 4, Math.sin(a) * 1.8 + 4) - 0.5) * 0.16;
+    if (box > e) return box > e + 2 / N ? 0 : 0x90080406 >>> 0; const crack = Math.abs(noise(x * 1.7 + s * 5 + 8, y * 1.7 + 8) - 0.5); if (crack < 0.035 && box < 0.8) return tone(Ks("7a2010 d8481c ff9040"), 0.75 - box * 0.8 + s * 0.1, d);
+    const pit = hyp(x - 0.35 + s * 0.5, y + 0.3) < 0.2 || hyp(x + 0.4 - s * 0.2, y - 0.4) < 0.16 ? -0.24 : 0; return tone(GRIT, box > e - 2 / N ? 0.1 : 0.48 - (x * 0.4 + y * 0.6) * 0.5 + pit + (noise(i * 0.9 + s * 9, j * 0.9) - 0.5) * 0.3, d); });
+}
+const STARRED = [];                                    // a gem to clear, in its setting of gold, a star in the middle
+const five = (x, y, r) => { const a = Math.atan2(y, x) + Math.PI / 2, q = hyp(x, y), k = Math.abs((((a / TAU * 5) % 1) + 1) % 1 - 0.5) * 2; return q < r * (0.42 + 0.58 * k * k * k * 0.9 + 0.1 * k); };
+function settingArt(N) {
+  const h = N / 2; return fill(N + 1, N + 1, (i, j, d) => {
+    const x = i + 0.5 - h, y = j + 0.5 - h, box = Math.max(Math.abs(x), Math.abs(y)), G = Ks("5a2c08 a8641c f0b040 ffe490 ffffff");
+    if (five(x, y + 0.3, N * 0.3)) return five(x, y + 0.3, N * 0.2) ? WHITE : K("#ffe490"); if (five(x, y + 0.3, N * 0.43)) return K("#4a2408");
+    if (box > h - 2.1 && box <= h && (Math.min(Math.abs(x), Math.abs(y)) > h * 0.42)) return tone(G, box > h - 1 ? 0.55 - (x + y) / N * 0.7 : 0.3 - (x + y) / N * 0.4, d); return 0; });
+}
+const ART = new Map();                                 // (every size is made once: 16 on a board, 10 and 7 small, 26 to show, 5 in the puzzles' list)
+function gem(v, N) {
+  const k = kind(v), key = (v & (15 | STAR)) + "," + N; let c = ART.get(key); if (c) return c;
+  c = k === WILD ? wildArt(N, 0) : k === STONE ? stoneArt(N, 0) : gemArt(k, N); if (v & STAR) { const g = g2(c); g.drawImage(settingArt(N), 0, 0); } ART.set(key, c); return c;
+}
+const WILDS = [], STONES = [], SHINE = [], LITS = [];
+function thingsMade() {                                // (what play needs, made before it: nothing's painted in the middle of a clear)
+  if (WILDS.length) return; for (let i = 0; i < 6; i++) WILDS.push(wildArt(16, i / 6)); for (let i = 0; i < 3; i++) STONES.push(stoneArt(16, i));
+  for (let k = 1; k <= 6; k++) { gem(k, 16); gem(k | STAR, 16); gem(k, 26); gem(k, 10); gem(k, 7); } for (const N of [26, 10, 7]) { gem(WILD, N); gem(STONE, N); }
+  for (let k = 1; k <= 8; k++) LITS[k] = L2.silhouette(k === WILD ? WILDS[0] : k === STONE ? STONES[0] : gem(k, 16), "#ffffff");
+  for (let f = 0; f < 5; f++) SHINE.push(fill(17, 17, (x, y) => { const q = x + y - f * 7 - 2; return q >= 0 && q < 3 ? (q === 1 ? 0xd0ffffff : 0x70ffffff) >>> 0 : 0; }));
+}
+
+// ---------------------------------------------------------------- the board: dark glass in a frame of steel, the sky's colour let into it
+const FR = 5, STEEL = Ks("08080f 14141f 262636 40405a 6a6a8c a8a8cc e0e0f4");
+const FW = BW + FR * 2, FH = BH + FR * 2;
+function framePix(tint) {                              // (its colour at x y, as fill() wants it)
+  const W = FW, H = FH, T = K(tint), dim = mix(T, INK, 0.55);
+  return (x, y, d) => {
+    const l = x, r = W - 1 - x, t = y, b = H - 1 - y, m = Math.min(l, r, t, b);
+    if (m >= FR) { const u = x - FR, v = y - FR, cx = u % CELL, cy = v % CELL, e = Math.min(u, BW - 1 - u); let a = 0.80 + (e < 5 ? (5 - e) * 0.02 : 0), c = mix(K("#070613"), T, v / BH * 0.05); if (cx === 0 && u && (cy < 2 || cy > 14)) c = mix(c, T, 0.3); if (cy === 0 && v && (cx < 2 || cx > 14)) c = mix(c, T, 0.3); if (((u / CELL) | 0) & 1) a += 0.035; return ((c & 0xffffff) | Math.round(Math.min(1, a) * 255) << 24) >>> 0; }
+    if (t < FR && x > FR + 3 * CELL - 4 && x < FR + 4 * CELL + 3 && m === t) { const q = Math.min(x - (FR + 3 * CELL - 4), FR + 4 * CELL + 2 - x); return q < 3 ? tone(STEEL, 0.75 - q * 0.12, d) : t > 1 ? ((mix(T, INK, 0.7) & 0xffffff) | 0xc0000000) >>> 0 : 0; }   // (the mouth the gems come in by)
+    const corner = (l < 9 || r < 9) && (t < 9 || b < 9); if (corner && m === 0 && Math.min(l, r) + Math.min(t, b) < 2) return 0;
+    if (corner) return m === 0 ? STEEL[1] : m === 4 ? STEEL[0] : Math.min(l, r) === 3 && Math.min(t, b) === 3 ? T : tone(STEEL, 0.62 - m * 0.1 + (l < 9 && t < 9 ? 0.12 : 0), d);
+    if (m === 0) return STEEL[1]; if (m === 4) return STEEL[0]; if (m === 2) { const s = (t === m || b === m ? x : y) % 12; return s < 8 ? (s < 1 || s > 6 ? dim : T) : STEEL[1]; } return tone(STEEL, m === 1 ? (t === m || l === m ? 0.72 : 0.45) : 0.3, d); };
+}
+
+// ---------------------------------------------------------------- who's playing: a moon snail (easy), a robot (normal), a thing with five eyes (hard); and a pilot's helmet for a player
+const FACE = 44;
+function shell(x, y) { const q = hyp(x, y), a = Math.atan2(y, x); return (q / 3.1 + a / TAU) % 1; }
+function snail(x, y, d) {
+  const S = Ks("3a1c40 6c3468 a85c88 e094a0 ffd8c0"), B = Ks("0c3a44 1c6a6c 3ca894 84e0b8 d8ffe0"), sx = x - 28, sy = y - 24, q = hyp(sx, sy);
+  if (q < 13.6) { const t = shell(sx, sy); return q > 12.6 ? S[0] : tone(S, 0.5 - (sx * 0.4 + sy * 0.6) / 16 + (t < 0.16 ? -0.4 : t < 0.4 ? 0.12 : 0), d); }
+  if (line(x, y, 11, 22, 8, 9, 2, 1.6) < 0 || line(x, y, 16, 22, 18, 8, 2, 1.6) < 0) return tone(B, 0.7 - (x - 12) * 0.03, d); if (hyp(x - 8, y - 8) < 4.7 || hyp(x - 18, y - 7) < 4.7) return tone(B, 0.75, d);
+  const e = Math.min(ellipse(x, y, 13, 26, 9, 9), line(x, y, 12, 36, 38, 38.5, 5, 1.6)); if (e < 0) return e > -1 ? B[0] : tone(B, 0.66 - (x - 13) * 0.012 - (y - 24) * 0.026, d); return 0;
+}
+function robot(x, y, d) {
+  const S = Ks("141c2c 2c3c54 54708c 8cacc0 d0e4e8 ffffff"), bx = Math.abs(x - 22), by = y - 25, box = Math.max(bx - 15, Math.abs(by) - 12), e = bx > 10 && Math.abs(by) > 7 ? hyp(bx - 10, Math.abs(by) - 7) - 5 : box;
+  if (hyp(x - 22, y - 5) < 3.4) return tone(Ks("a02018 ff5a3c ffd0a0"), 0.75 - (x + y - 27) * 0.09, d); if (bx < 1.2 && y > 7 && y < 14) return S[3];
+  if (e < 0) { if (e > -1) return S[0]; if (bx < 11.5 && Math.abs(by + 1.5) < 6.2) return bx > 10.5 || Math.abs(by + 1.5) > 5.2 ? S[0] : tone(Ks("04101c 0a2030 123448"), 0.6 - by * 0.05, d); if (by > 6.5 && by < 9.5 && bx < 7) return (x | 0) % 3 ? S[0] : S[3]; return tone(S, 0.62 - (x - 22) * 0.014 - by * 0.022, d); }
+  if (bx < 18.5 && Math.abs(by) < 5) return tone(S, 0.45 - by * 0.05, d); if (bx < 7 && y > 36 && y < 41) return tone(S, 0.3 + ((y | 0) & 1) * 0.2, d); return 0;
+}
+const EYES5 = [[22, 18, 6], [9, 21, 3.6], [35, 21, 3.6], [14, 10, 2.8], [30, 10, 2.8]];
+function watcher(x, y, d) {
+  const B = Ks("1c0838 40147c 7430b8 b068e8 e8b8ff"), legs = y > 28 && y < 43 && Math.abs(((x + Math.sin(y * 0.45) * 1.8) % 7.4) - 3.7) < 2.6 - (y - 28) * 0.09 && x > 4 && x < 40, e = Math.min(ellipse(x, y, 22, 19, 19, 16.5), Math.abs(x - 22) < 18 - (y - 28) * 0.2 && y > 20 && y < 31 ? -2 : 9);
+  if (e < 0) { if (e > -1 && y < 28) return B[0]; const p = hash((x / 5) | 0, (y / 5) | 0) > 0.72 ? -0.14 : 0; return tone(B, 0.64 - (x - 22) * 0.011 - (y - 18) * 0.022 + p, d); } if (legs) return tone(B, 0.5 - (y - 28) * 0.02 - (((x + Math.sin(y * 0.45) * 1.8) % 7.4) - 3.7) * 0.08, d); return 0;
+}
+const helmet = col => { const S = Ks(col === 1 ? "4a2408 a8601c f0a83c ffe09a ffffff" : "083048 1470a0 3cb4e0 a8ecff ffffff"); return (x, y, d) => {
+  const q = ellipse(x, y, 22, 21, 17.5, 18), v = ellipse(x, y, 23, 22, 12.5, 9.5); if (v < 0) { const s = (x - 18) * 0.6 + (y - 18); if (v > -1) return INK; if (Math.abs(s + 2) < 1.4 || Math.abs(s - 2) < 0.7) return K("#a8c8f0"); return tone(Ks("0a0c24 1a2450 38508c"), 0.3 + (y - 14) * 0.035, d); }
+  if (q < 0) return q > -1 ? S[0] : v < 2 ? S[1] : tone(S, 0.7 - (x - 22) * 0.017 - (y - 20) * 0.024, d); if (Math.abs(x - 22) < 14 && y > 34 && y < 43) return y < 36 ? INK : tone(Ks("30344c 5a6080 9aa0bc d8dcec"), 0.7 - (x - 22) * 0.018 - (y - 36) * 0.05, d); return 0; }; };
+const WHOM = [snail, robot, watcher, helmet(1), helmet(2)], FACES = [], faceOf = n => FACES[n] || (FACES[n] = fill(FACE, FACE, (x, y, d) => WHOM[n](x + 0.5, y + 0.5, d)));
+// their eyes: they watch lx ly (-1 to 1); mood: 1 glad, 2 sorry, 3 shut
+function eyes(g, n, x, y, lx, ly, mood) {
+  const dx = Math.round(lx * 1.6), dy = Math.round(ly * 1.4);
+  if (n === 0) for (const [ex, ey] of [[8, 8], [18, 7]]) { if (mood === 3 || mood === 1) { px(g, x + ex - 3, y + ey - (mood === 1 ? 0 : -1), 6, 1, "#0c2a30"); if (mood === 1) { px(g, x + ex - 3, y + ey + 1, 1, 1, "#0c2a30"); px(g, x + ex + 2, y + ey + 1, 1, 1, "#0c2a30"); } } else { px(g, x + ex - 2, y + ey - 3, 5, 6, "#ffffff"); px(g, x + ex - 1 + dx, y + ey - 1 + dy, 3, 3, "#0c1420"); } }
+  else if (n === 1) { const c = mood === 2 ? "#ff6a4a" : mood === 1 ? "#8affa0" : "#6aeaff"; for (const ex of [15, 26]) { if (mood === 3) px(g, x + ex, y + 24, 4, 1, c); else if (mood === 1) { px(g, x + ex, y + 21, 4, 1, c); px(g, x + ex - 1, y + 22, 1, 2, c); px(g, x + ex + 4, y + 22, 1, 2, c); } else if (mood === 2) { px(g, x + ex, y + 23, 4, 2, c); px(g, x + (ex === 15 ? ex + 3 : ex), y + 22, 1, 1, c); } else { px(g, x + ex + dx, y + 21 + dy, 4, 5, c); px(g, x + ex + dx, y + 21 + dy, 2, 2, "#ffffff"); } } }
+  else if (n === 2) for (const [ex, ey, r] of EYES5) { const R = Math.round(r); if (mood === 3 || mood === 1 && r < 5) { px(g, x + ex - R + 1, y + ey, R * 2 - 1, 1, "#1c0838"); continue; } g.fillStyle = "#fff8e8"; g.fillRect(x + ex - R + 1, y + ey - R, R * 2 - 1, R * 2 + 1); g.fillRect(x + ex - R, y + ey - R + 1, R * 2 + 1, R * 2 - 1); const p = r > 5 ? 5 : 3, q = p >> 1; px(g, x + ex - q + dx, y + ey - q + dy, p, p, r > 5 ? "#d02860" : "#301050"); px(g, x + ex - (p > 3 ? 1 : 0) + dx, y + ey - (p > 3 ? 1 : 0) + dy, p > 3 ? 3 : 1, p > 3 ? 3 : 1, "#10041c"); if (mood === 2) px(g, x + ex - R, y + ey - R, R * 2 + 1, Math.max(1, R - 1), "#7430b8"); }
+  if (n === 0 && mood !== 3) px(g, x + 10, y + 28 + (mood === 2 ? 1 : 0), 6, 1, "#0c3a44"); if (n === 0 && mood === 1) { px(g, x + 9, y + 27, 1, 1, "#0c3a44"); px(g, x + 16, y + 27, 1, 1, "#0c3a44"); } if (n === 2) { px(g, x + 18, y + 28, 8, 1, "#1c0838"); if (mood === 1) { px(g, x + 17, y + 27, 1, 1, "#1c0838"); px(g, x + 26, y + 27, 1, 1, "#1c0838"); } }
+}
+
+// ---------------------------------------------------------------- what's kept on the box
+const store = new L2.Store("cosmic-cascade", () => ({ v: 2, endless: { score: 0, level: 0, chain: 0 }, solved: {}, daily: {}, cpu: [0, 0, 0], duels: 0, seen: {},
+  opts: { music: 6, sound: 8, rumble: 1, shake: 2, fx: "auto", pace: "auto", cpu: 1 } }));
+const SAVE = store.data;
+{ // (a value no version wrote is put right, and the rest kept)
+  const D = store.fresh(), whole = (v, hi, or) => Number.isFinite(v) ? clamp(Math.floor(v), 0, hi) : or, bag = v => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  for (const k of ["endless", "solved", "daily", "seen"]) SAVE[k] = bag(SAVE[k]); for (const k of ["score", "level", "chain"]) SAVE.endless[k] = whole(SAVE.endless[k], 1e12, 0);
+  SAVE.opts = Object.assign(D.opts, bag(SAVE.opts)); SAVE.opts.cpu = whole(SAVE.opts.cpu, 2, 1); SAVE.cpu = D.cpu.map((_, k) => whole((SAVE.cpu || [])[k], 1e9, 0)); SAVE.duels = whole(SAVE.duels, 1e9, 0);
+  for (const k in SAVE.daily) if (!(SAVE.daily[k] >= 0)) delete SAVE.daily[k]; for (const k in SAVE.solved) if (!PUZZLES[k] || !SAVE.solved[k]) delete SAVE.solved[k];
+}
+try { const old = +localStorage.getItem("cosmicCascade_hi"); if (old > SAVE.endless.score) SAVE.endless.score = old; } catch (e) { /* none */ }
+const solvedN = () => Object.keys(SAVE.solved).length;
+
+// ---------------------------------------------------------------- the engine
+const KEYS = { z: "a", Z: "a", " ": "a", x: "x", X: "x", c: "y", C: "y", r: "b", R: "b", p: "start", P: "start" };
+const G = L2.game({ id: "cosmic-cascade", canvas: document.getElementById("c"), keys: KEYS, keyNames: { a: "Z", x: "X", y: "C", start: "P" },
+  on: onButton, update, draw, hud, ready, tier: onTier, paused: () => mode === "pause", tap: (x, y) => tapAt(x, y), swipe: (dx, dy) => swipeBy(dx, dy), covered: () => mode === "puzzles" || mode === "pick" || !!over || !!learn,
+  hidden: () => { if (mode === "play") pause(); } });
+const synth = G.synth, DEMO = G.demo;
+const CTL = {}, ctlOf = n => CTL[n] || (CTL[n] = G.control(n));
+let mode = "boot", modeT = 0, clock = 0, parts = null, BOARDS = [], GAME = null, rich = 0;   // (rich: 0 the light look, 1 the full, 2 the rich)
+function onTier(G, t) { if (parts) { parts.k = t.parts; parts.cap = Math.min(parts.max, t.cap); } const r = t.name === "light" ? 0 : t.name === "full" ? 1 : 2; if (r !== rich) { rich = r; VIEW.key = ""; } }
+function play(n, pan) { synth.play(n, pan); }
+const panOf = b => (b.x + BW / 2 - VW / 2) / VW;
+function sounds() {
+  const d = (n, f) => synth.define(n, f), up = k => Math.pow(1.122, k);
+  d("move", (s, t) => { s.note(t, 940, 0.03, "triangle", 0.045, null, 0.002, 3000); s.noise(t, 0.012, 0.02, 5200, 1); });
+  d("land", (s, t) => { s.note(t, 196, 0.07, "triangle", 0.1); s.noise(t, 0.03, 0.09, 1100, 0.9); s.note(t, 1760, 0.05, "sine", 0.02); });
+  d("slam", (s, t) => { s.note(t, 120, 0.13, "sine", 0.26); s.noise(t, 0.05, 0.22, 700, 0.8); s.noise(t, 0.09, 0.07, 3800, 0.9); s.note(t + 0.015, 2093, 0.09, "sine", 0.03); });
+  d("hold", (s, t) => { s.note(t, 520, 0.07, "triangle", 0.07); s.note(t + 0.04, 780, 0.08, "triangle", 0.05); });
+  d("lit", (s, t) => { s.note(t, 1568, 0.16, "sine", 0.035); s.note(t + 0.03, 2349, 0.14, "sine", 0.025); });                            // (the line's found …)
+  d("clear", (s, t) => { [784, 988, 1175].forEach((f, i) => s.note(t + i * 0.03, f, 0.2, "triangle", 0.085)); s.noise(t, 0.12, 0.12, 5200, 0.8); });   // (… and goes)
+  for (let k = 1; k <= 4; k++) d("chain" + k, (s, t) => { [784, 988, 1175, 1568].forEach((f, i) => s.note(t + i * 0.03, f * up(k), 0.22, "triangle", 0.085)); s.noise(t, 0.14, 0.14, 5200 + k * 500, 0.8); s.note(t, 98 * up(k), 0.2, "sine", 0.12); });
+  d("beam", (s, t) => { s.noise(t, 0.5, 0.32, 2000, 0.6); s.note(t, 440, 0.5, "sawtooth", 0.06, null, 0.01, 3000); s.note(t, 880, 0.5, "sawtooth", 0.04, null, 0.01, 4000); s.note(t, 73, 0.4, "sine", 0.2); });
+  d("full", (s, t) => [1047, 1319, 1568, 2093].forEach((f, i) => s.note(t + i * 0.05, f, 0.25, "sine", 0.05)));
+  d("send", (s, t) => { s.noise(t, 0.3, 0.08, 2600, 0.7); s.note(t, 330, 0.24, "triangle", 0.06); s.note(t + 0.08, 494, 0.24, "triangle", 0.05); });
+  d("stones", (s, t) => { s.noise(t + 0.12, 0.25, 0.3, 300, 1); s.note(t + 0.12, 90, 0.2, "sine", 0.22); });
+  d("level", (s, t) => [523, 659, 784, 1047].forEach((f, i) => { s.note(t + i * 0.07, f, 0.3, "triangle", 0.08); s.note(t + i * 0.07, f * 2, 0.2, "sine", 0.03); }));
+  d("sky", (s, t) => { s.noise(t, 0.7, 0.16, 420, 0.7); s.note(t, 110, 0.6, "sawtooth", 0.05, null, 0.05, 700); s.note(t + 0.1, 104, 0.6, "sawtooth", 0.05, null, 0.05, 700); });
+  d("over", (s, t) => [392, 330, 262, 196].forEach((f, i) => { s.note(t + i * 0.16, f, 0.42, "triangle", 0.1); s.note(t + i * 0.16, f / 2, 0.4, "sine", 0.08); }));
+  d("win", (s, t) => [523, 659, 784, 1047, 1319].forEach((f, i) => { s.note(t + i * 0.09, f, 0.55, "triangle", 0.1); s.note(t + i * 0.09, f * 2, 0.3, "sine", 0.04); }));
+  d("star", (s, t) => { s.note(t, 1568, 0.25, "sine", 0.06); s.note(t + 0.05, 2349, 0.25, "sine", 0.04); });
+  d("no", (s, t) => s.note(t, 130, 0.09, "triangle", 0.12, null, 0.004, 700));
+  d("ok", (s, t) => { s.note(t, 660, 0.08, "triangle", 0.09); s.note(t + 0.05, 990, 0.12, "triangle", 0.09); });
 }
 
 // ---------------------------------------------------------------- a board in play
-// mode: endless | puzzle | daily | versus. ctl: a player's controller, or ai: the computer's skill
+// mode: endless | puzzle | daily | versus. ctl: a player's controller, or ai: the computer's skill. The first lines are the
+// rules' own; the rest is only what's seen of them
+const LIT = 0.15, ROUND = 0.32;                       // (a round of clearing: lit for so long, gone, and what's above has fallen by its end)
 function newBoard(o) {
-  const b = { g: new Uint8Array(COLS * ROWS), x: o.x, y: o.y || 30, mode: o.mode, ctl: o.ctl || null, ai: o.ai || null, name: o.name || "", piece: null, next: [], hold: 0, held: false,
-    fallT: 0, level: 1, score: 0, cleared: 0, chain: 0, best: 0, meter: 0, over: false, anim: null, junk: 0, sentT: 0, rng: o.seed != null ? U.rand(o.seed) : Math.random, seq: o.seq || null, seqI: 0,
-    msg: "", msgT: 0, wins: 0, beam: 0, rep: {}, aiT: 0, aiTo: null, opp: null };
+  const b = { g: new Uint8Array(COLS * ROWS), x: o.x, y: o.y || 22, mode: o.mode, ctl: o.ctl || null, ai: o.ai || null, side: o.side || 1, piece: null, next: [], hold: 0, held: false,
+    fallT: 0, level: 1, score: 0, cleared: 0, chain: 0, best: 0, meter: 0, over: false, anim: null, junk: 0, rng: o.seed != null ? U.rand(o.seed) : rnd, seq: o.seq || null, seqI: 0,
+    wins: 0, rep: {}, aiT: 0, aiTo: null, opp: null,
+    want: { dx: 0, slam: 0, hold: 0, beam: 0 }, bed: null, bg: null, shown: new Uint8Array(COLS * ROWS), see: new Uint8Array(COLS * ROWS), sq: new Float32Array(COLS * ROWS), vx: 0, nudge: 0, streaks: [], pops: [], arr: [], burn: null, coming: 0, tally: 0, levelT: 0, chainT: 0, chainN: 0, full: false, mood: 0, moodT: 0, endT: 0, hintC: -1, hintT: 0, seek: null, swapT: 0 };
   if (o.grid) b.g.set(o.grid);
   for (let i = 0; i < 3; i++) b.next.push(nextGem(b));
   spawn(b);
@@ -178,87 +465,137 @@ function spawn(b) {
   const v = b.next.shift(); b.next.push(b.seq ? (b.seq[b.seqI++] || 0) : nextGem(b));
   if (!v) { b.piece = null; return; }
   if (b.g[SPAWN]) { b.over = true; b.piece = null; return; }
-  b.piece = { c: SPAWN, y: -0.4, v }; b.held = false; b.fallT = 0;
+  b.piece = { c: SPAWN, y: -0.4, v }; b.held = false; b.fallT = 0; b.vx = 0;
 }
 const speedOf = b => b.mode === "puzzle" ? 0 : Math.max(0.05, 0.75 * Math.pow(0.86, b.level - 1));   // seconds a row
 function canAt(b, c, y) { if (c < 0 || c >= COLS) return false; const r = Math.max(0, Math.ceil(y)); return !b.g[r * COLS + c]; }
-function land(b) {                                   // the gem in place, then what it clears, a round at a time
-  const p = b.piece; b.piece = null;
+const buzz = (b, s, w, ms) => { if (b.ctl && b.ctl.rumble) b.ctl.rumble(s, w, ms); };
+const cx = (b, c) => b.x + c * CELL + 8, cy = (b, r) => b.y + r * CELL + 8;
+function land(b, slam) {                            // the gem in place, then what it clears, a round at a time
+  const p = b.piece; b.piece = null; b.hintC = -1;
   const r = landRow(b.g, p.c); if (r < 0) { b.over = true; return; }
-  b.g[r * COLS + p.c] = p.v; play("land");
+  b.g[r * COLS + p.c] = p.v; settled(b, p, r, slam);
   const snaps = [], g = b.g.slice(), res = resolve(g, snaps);
-  if (res.chains) b.anim = { snaps, steps: res.steps, i: 0, t: 0, final: g, res };
+  if (res.chains) { b.anim = { snaps, steps: res.steps, i: 0, t: 0, final: g, res, falls: null, lit: new Uint8Array(COLS * ROWS), burst: false }; roundOf(b); play("lit", panOf(b)); }
   else afterLand(b, res);
+}
+function settled(b, p, r, slam) {                   // (its knock: down the pile under it, and the board gives a little)
+  for (let k = 0; k < (slam ? 5 : 2) && r + k < ROWS; k++) b.sq[(r + k) * COLS + p.c] = (slam ? 0.16 : 0.1) + k * 0.025;
+  play(slam ? "slam" : "land", panOf(b)); if (slam) buzz(b, 0.45, 0.3, 60); else buzz(b, 0, 0.2, 30);
+  if (slam) { const y0 = Math.max(0, p.y); if (r - y0 > 0.5) b.streaks.push({ c: p.c, y0, y1: r, v: p.v, t: 0 }); if (G.opts.shake) b.nudge = 1; }
+  parts.emit(cx(b, p.c), cy(b, r) + 8, slam ? 8 : 3, { c: [1, 2], v: slam ? 60 : 26, a: -Math.PI / 2, sp: Math.PI * 1.1, life: 0.35, r: 7, s: 1, g: 60 });
+}
+function roundOf(b) {                                 // (what goes in this round of the clear, and what falls after it)
+  const A = b.anim; A.lit.fill(0); for (const [i] of A.steps[A.i]) A.lit[i] = 1; A.falls = falls(A.snaps[A.i], A.steps[A.i]); A.burst = false;
+  let x = 0, y = 0; for (const [i] of A.steps[A.i]) { x += i % COLS; y += (i / COLS) | 0; } A.cx = cx(b, x / A.steps[A.i].length); A.cy = cy(b, y / A.steps[A.i].length);
+}
+const sparks = v => kind(v) === STONE ? [3, 12] : kind(v) === WILD ? [4, 5, 6, 7, 8, 9] : [kind(v) + 3, kind(v) + 3, 0];
+function burst(b) {
+  const A = b.anim, S = A.steps[A.i], duel = BOARDS.length > 1; A.burst = true; b.lastX = A.cx; b.lastY = A.cy; let v0 = 0;
+  for (const [i, v] of S) { parts.emit(cx(b, i % COLS), cy(b, (i / COLS) | 0), kind(v) === STONE ? 5 : 7, { c: sparks(v), v: 105, life: 0.55, g: 120, drag: 1.5, r: 5, bright: 1 }); if (kind(v) < WILD) v0 = kind(v); }
+  play(A.i ? "chain" + Math.min(4, A.i) : "clear", panOf(b)); flash(A.cx, A.cy, v0 || WILD, 0.35 + A.i * 0.05);
+  b.pops.push({ x: A.cx, y: A.cy, n: S.length * 10 * (A.i + 1) * b.level, t: 0, c: v0 }); if (b.pops.length > 6) b.pops.shift();
+  if (A.i) { b.chainN = A.i + 1; b.chainT = 1.1; } buzz(b, 0.25 + A.i * 0.12, 0.4, 70 + A.i * 20);
+  if (G.opts.shake) { if (A.i > 1 || S.length > 5) G.shake(0.12 + A.i * 0.05); if (!duel && (A.i || S.length > 4)) G.stop(35); if (!duel && A.i > 1) G.zoomOn(1.02 + Math.min(4, A.i) * 0.008, A.cx, A.cy, 6); }
 }
 function afterLand(b, res) {
   if (res.chains) {
     let pts = 0; res.steps.forEach((s, k) => { pts += s.length * 10 * (k + 1) * b.level; }); pts += res.stars * 100;
     b.score += pts; b.cleared += res.cleared; b.meter = Math.min(1, b.meter + res.cleared / 30); b.chain = Math.max(b.chain, res.chains);
-    if (res.chains > 1) say(b, res.chains + " CHAIN!", 1.4); else if (res.cleared >= 5) say(b, "BIG CLEAR!", 1.2);
-    if (b.mode === "versus" && b.opp) { let send = Math.max(0, res.cleared - 2) + (res.chains - 1) * 3; const cancel = Math.min(b.junk, send); b.junk -= cancel; send -= cancel; if (send > 0) { b.opp.junk += send; play("send"); b.sentT = 0.6; } }
-    const lv = 1 + Math.floor(b.cleared / 25); if (lv > b.level && b.mode !== "puzzle") { b.level = lv; say(b, "LEVEL " + lv, 1.4); play("level"); }
+    if (b.meter >= 1 && !b.full && b.mode !== "puzzle") { b.full = true; play("full", panOf(b)); }
+    if (b.mode === "versus") { mood(b, 1, res.chains > 1 ? 1.4 : 0.7); if (res.chains > 1 && b.opp) mood(b.opp, 2, 1); }
+    if (b.mode === "versus" && b.opp) { let send = Math.max(0, res.cleared - 2) + (res.chains - 1) * 3; const cancel = Math.min(b.junk, send); b.junk -= cancel; send -= cancel; if (send > 0) { b.opp.junk += send; play("send"); comet(b, send); } }
+    const lv = 1 + Math.floor(b.cleared / 25); if (lv > b.level && b.mode !== "puzzle") { b.level = lv; b.levelT = 1.2; play("level", panOf(b)); }
+    if (G.zoomTo > 1) G.zoomOn(1, null, null, 3);
   }
   if (b.mode === "puzzle" && !starsLeft(b.g)) { b.won = true; return; }
   if (b.junk > 0 && b.mode === "versus") {           // stones arrive on top, a row's worth at most
     const n = Math.min(b.junk, COLS * 2); b.junk -= n; const cols = [0, 1, 2, 3, 4, 5, 6, 7].sort(() => rnd() - 0.5); for (let k = 0; k < n; k++) cols.push(cols[k]);
-    for (const c of cols.slice(0, n)) { const r = landRow(b.g, c); if (r >= 0) b.g[r * COLS + c] = STONE; } play("stones");
+    let k = 0; for (const c of cols.slice(0, n)) { const r = landRow(b.g, c); if (r >= 0) { b.g[r * COLS + c] = STONE; b.arr.push({ c, r, t: -0.025 * k++ }); } } play("stones", panOf(b)); mood(b, 2, 1); buzz(b, 0.6, 0.2, 160);
   }
   spawn(b);
   if (b.mode === "puzzle" && !b.piece && starsLeft(b.g)) b.failed = true;
 }
-function beam(b) {                                   // the star meter spent: a beam down the gem's column clears it all
+function beam(b) {                                   // the tube of starlight spent: a beam down the gem's column clears it all
   if (b.meter < 1 || !b.piece || b.mode === "puzzle") return;
-  b.meter = 0; const c = b.piece.c; let n = 0;
-  for (let r = 0; r < ROWS; r++) { const v = b.g[r * COLS + c]; if (v) { n++; if (v & STAR) b.stars = (b.stars || 0) + 1; parts.emit(b.x + c * CELL + 7, b.y + r * CELL + 7, 3, { c: [0, 2], v: 60, life: 0.5, bright: 1 }); b.g[r * COLS + c] = 0; } }
-  b.score += n * 15 * b.level; b.beam = 0.5; play("beam"); G.shake(0.25);
-  if (b.mode === "puzzle" && !starsLeft(b.g)) b.won = true;
+  b.meter = 0; b.full = false; const c = b.piece.c, gone = []; let n = 0;
+  for (let r = 0; r < ROWS; r++) { const v = b.g[r * COLS + c]; if (v) { n++; gone.push([r, v]); b.g[r * COLS + c] = 0; } }
+  b.score += n * 15 * b.level; b.burn = { c, gone, t: 0, at: 0 }; play("beam", panOf(b)); G.shake(0.25); buzz(b, 0.7, 0.6, 260); if (n) b.pops.push({ x: cx(b, c), y: cy(b, gone[0][0]), n: n * 15 * b.level, t: -0.2, c: 4 });
 }
-function say(b, t, s) { b.msg = t; b.msgT = s || 1.5; }
+function mood(b, m, t) { if (b.mood !== 1 || m === 1 || b.moodT < 0.3) { b.mood = m; b.moodT = t; } }
 
 // ---------------------------------------------------------------- one board's step: the controls, or the computer
-function dirPress(b, c, k) {
-  if (c.take(k, 200)) { b.rep[k] = performance.now() + 170; return true; }
-  if (c.held(k) && b.rep[k] && performance.now() > b.rep[k]) { b.rep[k] = performance.now() + 55; return true; }
-  if (!c.held(k)) b.rep[k] = 0; return false;
+function dirPress(b, c, k) {                         // (pressed; or held, and again after 0.16 s, then every three steps)
+  if (c.take(k, 200)) { b.rep[k] = 0.16; return true; }
+  if (!c.held(k)) { b.rep[k] = 0; return false; }
+  if (b.rep[k] > 0 && (b.rep[k] -= DT) <= 1e-6) { b.rep[k] = 0.05; return true; } return false;
 }
+// while a board clears, the next gem hangs over it: what's asked of it is kept, and done the moment it's let go. A slam kept
+// from too long ago is forgotten, unless it was aimed; a move after it takes it back
+const NONE = w => { w.dx = 0; w.slam = 0; w.hold = 0; w.beam = 0; w.at = 0; };
+function early(b, c) {
+  const w = b.want; w.at = (w.at || 0) + DT; let d = 0; if (dirPress(b, c, "left")) d--; if (dirPress(b, c, "right")) d++;
+  if (d && b.next[0]) { const to = clamp(SPAWN + w.dx + d, 0, COLS - 1) - SPAWN; if (to !== w.dx) { w.dx = to; w.slam = 0; play("move", panOf(b)); } }
+  if (b.next[0] && (c.take("up", 200) || c.take("a", 200))) w.slam = w.at;
+  if (b.mode !== "puzzle") { if (c.take("y", 200) || c.take("lb", 200)) w.hold = 1 - w.hold; if (c.take("x", 200) || c.take("rb", 200)) w.beam = 1; }
+}
+function letGo(b) {                                   // (true: the gem has changed or landed, and this step is over)
+  const w = b.want; if (!w.at) return false; const age = w.at - w.slam, slam = w.slam && (w.dx || age < 0.25), dx = w.dx, hold = w.hold, fire = w.beam; NONE(w);
+  if (hold) swap(b); if (!b.piece) return true;
+  for (let k = Math.abs(dx); k > 0; k--) { const c = b.piece.c + Math.sign(dx); if (!canAt(b, c, b.piece.y)) break; b.piece.c = c; }
+  if (fire) beam(b); if (slam) { land(b, true); return true; } return hold > 0;
+}
+function swap(b) { if (b.held || !b.piece) return; const p = b.piece, v = p.v; if (b.hold) { p.v = b.hold; b.hold = v; } else { b.hold = v; b.piece = null; spawn(b); } b.held = true; b.swapT = 0.2; play("hold", panOf(b)); }
 function stepBoard(b, dt) {
-  if (b.msgT > 0) b.msgT -= dt; if (b.beam > 0) b.beam -= dt; if (b.sentT > 0) b.sentT -= dt;
+  seen(b, dt);
   if (b.over || b.won || b.failed) return;
-  if (b.anim) {                                      // a round of clearing: the gems flash, then go, then the rest fall
-    const A = b.anim; A.t += dt;
-    if (A.t >= 0.32) {
-      for (const [i, v] of A.steps[A.i]) parts.emit(b.x + (i % COLS) * CELL + 7, b.y + ((i / COLS) | 0) * CELL + 7, 4, { c: kind(v) === STONE ? [3] : [kind(v) + 3 > 9 ? 0 : kind(v) + 3, 0], v: 70, life: 0.5, bright: 1 });
-      play(A.i ? "chain" + Math.min(4, A.i) : "clear"); A.i++; A.t = 0;
-      if (A.i >= A.steps.length) { b.g.set(A.final); b.anim = null; afterLand(b, A.res); }
+  if (b.anim) {                                      // a round of clearing: the gems light up, then go, then the rest fall
+    const A = b.anim; A.t += dt; if (b.ctl && !b.ai && GAME.ended !== true) early(b, b.ctl);
+    if (!A.burst && A.t >= LIT) burst(b);
+    if (A.t >= ROUND) {
+      for (const [c, , to] of A.falls) b.sq[to * COLS + c] = 0.09;
+      A.i++; A.t = 0;
+      if (A.i >= A.steps.length) { b.g.set(A.final); b.anim = null; afterLand(b, A.res); } else roundOf(b);
     }
     return;
   }
   const p = b.piece; if (!p || GAME.ended === true) return;         // (it's over: A carries on, and drops nothing)
   let left = false, right = false, soft = false, hard = false, hold = false, fire = false;
   if (b.ai) { const a = aiStep(b, dt); left = a.left; right = a.right; hard = a.hard; soft = a.soft; }
-  else if (b.ctl) { const c = b.ctl; left = dirPress(b, c, "left"); right = dirPress(b, c, "right"); soft = c.held("down"); hard = c.take("up", 200) || c.take("a", 200); hold = c.take("y", 200) || c.take("lb", 200); fire = c.take("x", 200) || c.take("rb", 200); }
-  if (left && canAt(b, p.c - 1, p.y)) { p.c--; play("move"); }
-  if (right && canAt(b, p.c + 1, p.y)) { p.c++; play("move"); }
-  if (hold && b.mode !== "puzzle" && !b.held) { const v = p.v; if (b.hold) { p.v = b.hold; b.hold = v; } else { b.hold = v; b.piece = null; spawn(b); } b.held = true; play("hold"); return; }
+  else if (b.ctl) {
+    if (letGo(b)) return;
+    const c = b.ctl; left = dirPress(b, c, "left"); right = dirPress(b, c, "right"); soft = c.held("down"); hard = c.take("up", 200) || c.take("a", 200); if (b.mode !== "puzzle") { hold = c.take("y", 200) || c.take("lb", 200); fire = c.take("x", 200) || c.take("rb", 200); }
+  }
+  if (left && canAt(b, p.c - 1, p.y)) { p.c--; b.vx += CELL; play("move", panOf(b)); }
+  if (right && canAt(b, p.c + 1, p.y)) { p.c++; b.vx -= CELL; play("move", panOf(b)); }
+  if (hold && !b.held) { swap(b); return; }
   if (fire) beam(b);
-  if (hard) { land(b); return; }
+  if (hard) { land(b, true); return; }
   const sp = speedOf(b), rate = soft ? 22 : sp ? 1 / sp : 0;
   p.y += rate * dt;
   const r = landRow(b.g, p.c);
   if (p.y >= r) { p.y = r; b.fallT += dt; if (b.fallT > (soft ? 0.05 : 0.35) || b.mode === "puzzle" && soft) land(b); } else b.fallT = 0;
 }
-// the computer: for each column (and the held gem), the drop played out; the best clears and chains, a low, even
-// stack, gems kept beside their colour; it slides there and drops (quicker, and wiser, at each level)
-const AIL = [{ name: "EASY", think: 0.9, move: 5, noise: 40, look: 0 }, { name: "NORMAL", think: 0.45, move: 9, noise: 14, look: 1 }, { name: "HARD", think: 0.18, move: 16, noise: 3, look: 1 }];
-function judge(g, c, v) {
-  const h = g.slice(), res = drop(h, c, v); if (!res) return -1e9;
-  let s = res.cleared * 12 + res.chains * res.chains * 30 + res.stones * 8;
-  let maxH = 0, bump = 0, prev = -1;
-  for (let cc = 0; cc < COLS; cc++) { const top = landRow(h, cc) + 1, ht = ROWS - top; maxH = Math.max(maxH, ht); if (prev >= 0) bump += Math.abs(ht - prev); prev = ht; }
-  s -= maxH * 4 + bump * 1.5 + (maxH > ROWS - 4 ? 200 : 0);
-  if (!res.chains) { const r = landRow(h, c) + 1; for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [1, 1], [-1, 1]]) { const rr = r + dr, cc = c + dc; if (rr < ROWS && cc >= 0 && cc < COLS && kind(h[rr * COLS + cc]) === kind(v)) s += 6; } }
-  return s;
+// what's only seen: gems settling, stones and comets arriving, numbers rising
+function seen(b, dt) {
+  b.vx *= Math.exp(-dt * 34); if (Math.abs(b.vx) < 0.5) b.vx = 0; if (b.nudge > 0) b.nudge = Math.max(0, b.nudge - dt * 9);
+  for (let i = 0; i < b.sq.length; i++) if (b.sq[i] > 0) b.sq[i] = Math.max(0, b.sq[i] - dt);
+  for (let i = b.streaks.length - 1; i >= 0; i--) if ((b.streaks[i].t += dt) > 0.22) b.streaks.splice(i, 1);
+  for (let i = b.pops.length - 1; i >= 0; i--) if ((b.pops[i].t += dt) > 0.8) b.pops.splice(i, 1);
+  for (let i = b.arr.length - 1; i >= 0; i--) { const q = b.arr[i]; if ((q.t += dt) >= 0.24) { b.arr.splice(i, 1); b.sq[q.r * COLS + q.c] = 0.1; parts.emit(cx(b, q.c), cy(b, q.r) + 7, 4, { c: [3, 12], v: 50, a: -Math.PI / 2, sp: 2.6, life: 0.35, g: 90, r: 6, s: 1 }); if (G.opts.shake) b.nudge = 1; } }
+  if (b.burn) { const B = b.burn, was = B.at; B.t += dt; B.at = Math.min(ROWS, B.t / 0.24 * ROWS); for (const [r, v] of B.gone) if (r >= was && r < B.at) parts.emit(cx(b, B.c), cy(b, r), 6, { c: [0, 2, kind(v) < WILD ? kind(v) + 3 : 2], v: 90, life: 0.5, g: 40, bright: 1 }); if (B.t > 0.6) b.burn = null; }
+  if (b.tally !== b.score) { const d = b.score - b.tally; b.tally = d < 2 ? b.score : b.tally + Math.ceil(d * 0.14); }
+  if (b.levelT > 0) b.levelT = Math.max(0, b.levelT - dt); if (b.chainT > 0) b.chainT = Math.max(0, b.chainT - dt); if (b.swapT > 0) b.swapT = Math.max(0, b.swapT - dt); if (b.hintT > 0) b.hintT = Math.max(0, b.hintT - dt);
+  if (b.moodT > 0 && (b.moodT -= dt) <= 0) b.mood = 0; if (b.over || b.failed || b.won) b.endT += dt;
+  if (b.seek) { if (b.seek.step(rich ? 900 : 240)) { const S = b.seek; b.seek = null; if (b.piece && S.piece === b.piece) told(b, S.way); } }
 }
+const COMETS = [], LIGHTS = [];                       // (stones on their way across: { from, to, n, t }; moments of light: { x, y, v, t, life })
+function comet(b, n) { const A = b.anim, o = b.opp; o.coming += n; COMETS.push({ x: b.lastX || b.x + BW / 2, y: b.lastY || b.y + BH / 2, to: o, n, t: 0 }); }
+function flash(x, y, v, life) { if (LIGHTS.length > 5) LIGHTS.shift(); LIGHTS.push({ x, y, v, t: 0, life }); }
+const cometAt = q => { const e = smooth(q.t), tx = q.to.x + BW / 2, ty = q.to.y - 12; return [q.x + (tx - q.x) * e, q.y + (ty - q.y) * e - Math.sin(q.t * Math.PI) * 46]; };
+// the computer: for each column the drop played out; the best clears and chains, a low, even stack, gems kept beside
+// their colour; it slides there and drops (quicker, and wiser, at each level)
+const AIL = [{ think: 0.9, move: 5, noise: 40 }, { think: 0.45, move: 9, noise: 14 }, { think: 0.18, move: 16, noise: 3 }];
 function aiStep(b, dt) {
   const L = AIL[b.ai.lvl], p = b.piece, out = {};
   if (b.aiTo && b.aiTo.p !== p) b.aiTo = null;        // (a new gem: think again)
@@ -271,108 +608,75 @@ function aiStep(b, dt) {
   return out;
 }
 
-// ---------------------------------------------------------------- what's kept on the box
-const store = new L2.Store("cosmic-cascade", () => ({ v: 2, endless: { score: 0, level: 0, chain: 0 }, solved: {}, daily: {}, cpu: [0, 0, 0], duels: 0,
-  opts: { music: 6, sound: 8, rumble: 1, shake: 2, fx: "auto", pace: "auto", cpu: 1 } }));
-const SAVE = store.data;
-try { const old = +localStorage.getItem("cosmicCascade_hi"); if (old > SAVE.endless.score) SAVE.endless.score = old; } catch (e) { /* none */ }
-
-// ---------------------------------------------------------------- the engine
-const KEYS = { z: "a", Z: "a", x: "x", X: "x", c: "y", C: "y", p: "start", P: "start" };
-const G = L2.game({ id: "cosmic-cascade", canvas: document.getElementById("c"), keys: KEYS, keyNames: { a: "Z", x: "X", y: "C", start: "P" },
-  on: onButton, update, draw, hud, ready, tier: onTier, tap: (x, y) => tapAt(x, y), swipe: (dx, dy) => swipeBy(dx, dy), covered: () => mode === "puzzles", hidden: () => { if (mode === "play") pause(); }, joined: () => {}, left: () => {} });
-const synth = G.synth, DEMO = G.demo;
-const CTL = {}, ctlOf = n => CTL[n] || (CTL[n] = G.control(n));
-let mode = "boot", modeT = 0, parts = null, BOARDS = [], GAME = null;
-function onTier(G, t) { if (parts) { parts.k = t.parts; parts.cap = Math.min(parts.max, t.cap); } }
-function play(n) { synth.play(n); }
-function sounds() {
-  const d = (n, f) => synth.define(n, f);
-  d("move", (s, t) => s.note(t, 660, 0.03, "square", 0.025, null, 0.002, 2400));
-  d("land", (s, t) => s.note(t, 180, 0.08, "triangle", 0.09));
-  d("hold", (s, t) => s.note(t, 520, 0.08, "triangle", 0.06));
-  d("clear", (s, t) => [784, 988, 1175].forEach((f, i) => s.note(t + i * 0.04, f, 0.18, "triangle", 0.08)));
-  for (let k = 1; k <= 4; k++) d("chain" + k, (s, t) => [784, 988, 1175, 1568].forEach((f, i) => s.note(t + i * 0.04, f * Math.pow(1.122, k), 0.2, "triangle", 0.08)));
-  d("beam", (s, t) => { s.noise(t, 0.5, 0.3, 2000, 0.6); s.note(t, 440, 0.5, "sawtooth", 0.06, null, 0.01, 3000); s.note(t, 880, 0.5, "sawtooth", 0.04, null, 0.01, 4000); });
-  d("send", (s, t) => s.note(t, 330, 0.2, "square", 0.05, null, 0.004, 1600));
-  d("stones", (s, t) => { s.noise(t, 0.25, 0.3, 300, 1); s.note(t, 90, 0.2, "sine", 0.2); });
-  d("level", (s, t) => [523, 659, 784, 1047].forEach((f, i) => s.note(t + i * 0.07, f, 0.25, "square", 0.05, null, 0.004, 2600)));
-  d("over", (s, t) => [392, 330, 262, 196].forEach((f, i) => s.note(t + i * 0.16, f, 0.4, "triangle", 0.1)));
-  d("win", (s, t) => [523, 659, 784, 1047, 1319].forEach((f, i) => s.note(t + i * 0.09, f, 0.5, "triangle", 0.11)));
-  d("ok", (s, t) => { s.note(t, 660, 0.08, "square", 0.05, null, 0.003, 2400); s.note(t + 0.05, 990, 0.1, "square", 0.05, null, 0.003, 2400); });
-}
-
 // ---------------------------------------------------------------- the games
 // o: { kind: endless | daily | puzzle | cpu | duel | demo, puzzle (its number), cpu (level) }
 function today() { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
-function decodePuzzle(i) {
-  const [b, s, sol] = PUZZLES[i].split("|"), g = new Uint8Array(COLS * ROWS);
-  for (let k = 0; k < b.length; k++) { const ch = b[k]; g[k] = ch === "." ? 0 : ch === "o" ? STONE : ch === "w" ? WILD : ch >= "a" ? ch.charCodeAt(0) - 96 : (ch.charCodeAt(0) - 64) | STAR; }
-  return { g, seq: s.split("").map(ch => ch === "w" ? WILD : ch.charCodeAt(0) - 96), sol: sol.split("").map(Number) };
-}
-function startGame(o) {
-  menu.hide(); BOARDS = []; parts.clear();
+const MID = 172, LEFT = 64, RIGHT = 280;              // (where a board stands: alone, or one of two)
+function startGame(o, first) {
+  if (menu.at) menu.hide(); pausedFrom = null; over = null; learn = null; BOARDS = []; parts.clear(); COMETS.length = 0; LIGHTS.length = 0; G.zoomOn(1); G.zoom = 1; thingsMade();
   // two playing: who chose it and another controller, or the keys (with neither, one pair of hands for both)
   if (!o.pads) o.pads = o.kind === "duel" ? G.pair().filter(p => p != null) : [G.lead];
   const late = o.kind === "duel" && !G.here(o.pads[1]) && G.pads().find(n => !o.pads.includes(n) && G.lastOn(n) > G.lastOn(0));
   if (late) o.pads = [o.pads[0], late];                // (played again, and the second has a controller now)
   const p1 = o.pads[0], p2 = o.pads.length > 1 ? o.pads[1] : p1; G.sit(o.pads);
-  GAME = { o, t: 0, round: 1, ended: false };
-  if (o.kind === "endless") BOARDS.push(newBoard({ x: 184, mode: "endless", ctl: ctlOf(p1) }));
-  else if (o.kind === "daily") { GAME.date = today(); GAME.limit = 180; BOARDS.push(newBoard({ x: 184, mode: "daily", ctl: ctlOf(p1), seed: GAME.date })); }
-  else if (o.kind === "puzzle") { const P = decodePuzzle(o.puzzle); GAME.P = P; BOARDS.push(newBoard({ x: 184, mode: "puzzle", ctl: ctlOf(p1), grid: P.g, seq: P.seq })); }
+  GAME = { o, t: 0, round: 1, ended: false, sky: 0, skyT: 0, best: false, who: [], won: -1 }; let scene = 0;
+  if (o.kind === "endless") BOARDS.push(newBoard({ x: MID, mode: "endless", ctl: ctlOf(p1) }));
+  else if (o.kind === "daily") { GAME.date = today(); GAME.limit = 180; scene = GAME.date % 6; BOARDS.push(newBoard({ x: MID, mode: "daily", ctl: ctlOf(p1), seed: GAME.date })); }
+  else if (o.kind === "puzzle") { const P = decodePuzzle(o.puzzle); GAME.P = P; scene = (o.puzzle / 10) | 0; BOARDS.push(newBoard({ x: MID, mode: "puzzle", ctl: ctlOf(p1), grid: P.g, seq: P.seq })); }
   else {
-    const seed = (rnd() * 1e6) | 0;
-    const left = o.kind === "demo" ? { ai: { lvl: 2 }, name: "CPU" } : { ctl: ctlOf(p1), name: "P1" };
-    const right = o.kind === "duel" ? { ctl: ctlOf(p2), name: "P2" } : { ai: { lvl: o.kind === "demo" ? 1 : o.cpu }, name: "CPU " + AIL[o.kind === "demo" ? 1 : o.cpu].name };
-    const a = newBoard(Object.assign({ x: 48, mode: "versus", seed }, left)), b = newBoard(Object.assign({ x: 320, mode: "versus", seed }, right));
-    a.opp = b; b.opp = a; BOARDS.push(a, b);
+    const seed = (rnd() * 1e6) | 0, demo = o.kind === "demo";
+    GAME.who = demo ? [2, 1] : [3, o.kind === "duel" ? 4 : o.cpu]; scene = demo ? (Math.random() * 6) | 0 : o.kind === "duel" ? (SAVE.duels + 1) % 6 : [1, 2, 5][o.cpu];
+    const a = newBoard(Object.assign({ x: LEFT, mode: "versus", seed, side: 1 }, demo ? { ai: { lvl: 2 } } : { ctl: ctlOf(p1) })), b = newBoard(Object.assign({ x: RIGHT, mode: "versus", seed, side: 2 }, o.kind === "duel" ? { ctl: ctlOf(p2) } : { ai: { lvl: demo ? 1 : o.cpu } }));
+    a.opp = b; b.opp = a; BOARDS.push(a, b); for (const n of GAME.who) faceOf(n);
   }
-  mode = "play"; modeT = 0;
-  synth.song({ seed: o.kind === "puzzle" ? 31 : 17 + (o.puzzle || 0) % 3, root: 52, tempo: o.kind === "puzzle" ? 84 : 116, calm: o.kind === "puzzle" });
-  G.gov.hold(800);
+  mode = "play"; modeT = 0; setScene(scene, BOARDS.length > 1 ? VW / 2 : 396); for (const b of BOARDS) freshBed(b);
+  const T = window.SofaPad && SofaPad.touch; if (T && T.use) T.use(o.kind === "puzzle" ? "puzzle" : BOARDS.length > 1 ? "versus" : null);
+  tune(scene, o.kind === "puzzle"); G.gov.hold(1000);
+  if (first && !DEMO) learn = lesson(o);
 }
+function tune(n, calm) { const T = SKIES[n].tune; synth.song({ seed: T[0], root: T[1], tempo: calm ? 84 : T[2], calm: !!calm }); }
 function update(dt) {
-  modeT += dt;
-  if (mode === "puzzles") return puzzlePick();
+  modeT += dt; clock += dt; if (asked > 0) asked = Math.max(0, asked - dt); if (parts) parts.step(dt); skyStep(dt);
+  for (let i = LIGHTS.length - 1; i >= 0; i--) if ((LIGHTS[i].t += dt) > LIGHTS[i].life) LIGHTS.splice(i, 1);
+  if (mode === "title") { titleStep(dt); return; }
   if (mode !== "play" || !GAME) return;
+  if (learn) { learn.t += dt; return; }
   GAME.t += dt;
   for (const b of BOARDS) stepBoard(b, dt);
-  parts.step(dt);
+  for (let i = COMETS.length - 1; i >= 0; i--) { const q = COMETS[i]; q.t += dt * 2.2; if (q.t >= 1) { q.to.coming -= q.n; COMETS.splice(i, 1); const [x, y] = cometAt({ x: q.x, y: q.y, to: q.to, t: 1 }); parts.emit(x, y, 10, { c: [2, 3, 12], v: 60, life: 0.4 }); } else if (rich || G.steps & 1) { const [x, y] = cometAt(q); parts.emit(x, y, 1, { c: [2, 12, 4], v: 16, life: 0.4, bright: 1 }); } }
   const K = GAME.o.kind;
   if (K === "endless" || K === "daily") {
     const b = BOARDS[0];
-    if (K === "daily" && GAME.t >= GAME.limit && !b.over) { b.over = true; say(b, "TIME", 3); }
+    if (K === "daily" && GAME.t >= GAME.limit && !b.over) b.over = true;
+    if (K === "endless" && !b.over) { const n = ((b.level - 1) >> 1) % 6; if (n !== VIEW.want) { nextScene(n); } }
     if (b.over && !GAME.ended) gameEnd();
   } else if (K === "puzzle") {
     const b = BOARDS[0];
     if ((b.won || b.failed) && !GAME.ended) gameEnd();
-    if (!GAME.ended && b.ctl && b.ctl.take("b", 200)) { G.fade(() => startGame(GAME.o), 5); }       // B: the board again
   } else {
-    const [a, b] = BOARDS;
+    const [a, b] = BOARDS; if (GAME.skyT > 0) GAME.skyT -= dt;
     // a round that goes on: after a minute and a half the sky falls, stones on both every few seconds
-    if (!GAME.ended) { GAME.rt = (GAME.rt || 0) + dt; if (GAME.rt > 90 && ((GAME.rt - dt) % 6) > (GAME.rt % 6)) { const n = 3 + Math.floor((GAME.rt - 90) / 15) * 2; a.junk += n; b.junk += n; GAME.sky = (GAME.sky || 0) + 1; if (GAME.rt < 97) { say(a, "THE SKY FALLS", 2); say(b, "THE SKY FALLS", 2); } } }
+    if (!GAME.ended) { GAME.rt = (GAME.rt || 0) + dt; if (GAME.rt > 90 && ((GAME.rt - dt) % 6) > (GAME.rt % 6)) { const n = 3 + Math.floor((GAME.rt - 90) / 15) * 2; a.junk += n; b.junk += n; GAME.sky = (GAME.sky || 0) + 1; GAME.skyT = 1.6; play("sky"); G.shake(0.3); } }
     if ((a.over || b.over) && !GAME.ended) {
       const w = a.over && b.over ? null : a.over ? b : a; if (w) w.wins++;
-      if (w && w.wins < 2 || !w) { GAME.ended = "round"; GAME.endT = 0; say(w || a, w ? "ROUND TO " + (w.name || "") : "A DRAW", 2); play("level"); }
+      GAME.won = w ? BOARDS.indexOf(w) : -1; if (w) { mood(w, 1, 3); mood(w.opp, 2, 3); }
+      if (w && w.wins < 2 || !w) { GAME.ended = "round"; GAME.endT = 0; play("level"); }
       else gameEnd();
     }
     if (GAME.ended === "round") { GAME.endT += dt; if (GAME.endT > 2.2) nextRound(); }
   }
-  if (GAME.ended === true && modeT > 1.5) {
-    if (DEMO ? modeT > 4 : BOARDS.some(b => b.ctl && (b.ctl.take("a", 300) || b.ctl.take("start", 300)))) { if (DEMO) startGame({ kind: "demo" }); else if (K === "puzzle") puzzleAfter(); else toTitle(); }
-  }
+  if (GAME.ended === true) ending(dt);
 }
 function nextRound() {
   const [a, b] = BOARDS, seed = (rnd() * 1e6) | 0;
-  for (const q of [a, b]) { const w = q.wins; const n = newBoard({ x: q.x, mode: "versus", seed, ctl: q.ctl, ai: q.ai, name: q.name }); Object.assign(q, n, { wins: w, opp: q.opp }); }
-  a.opp = b; b.opp = a; GAME.ended = false; GAME.round++; GAME.rt = 0; parts.clear();
+  for (const q of [a, b]) { const w = q.wins; const n = newBoard({ x: q.x, mode: "versus", seed, ctl: q.ctl, ai: q.ai, side: q.side }); Object.assign(q, n, { wins: w, opp: q.opp, bed: q.bed, bg: q.bg }); freshBed(q); }
+  a.opp = b; b.opp = a; GAME.ended = false; GAME.round++; GAME.rt = 0; parts.clear(); COMETS.length = 0;
 }
 function gameEnd() {
-  GAME.ended = true; modeT = 0; const K = GAME.o.kind, b = BOARDS[0];
-  if (K === "puzzle") { play(b.won ? "win" : "over"); if (b.won && !DEMO) { SAVE.solved[GAME.o.puzzle] = 1; store.save(); } return; }
+  GAME.ended = true; modeT = 0; const K = GAME.o.kind, b = BOARDS[0]; b.seek = null; if (G.zoomTo > 1) G.zoomOn(1);
+  if (K === "puzzle") { play(b.won ? "win" : "over"); if (b.won) { G.rumble(0.3, 0.6, 200); if (!DEMO) { SAVE.solved[GAME.o.puzzle] = 1; store.save(); } } return; }
   if (K === "endless" || K === "daily") {
-    play("over"); GAME.newBest = false;
+    play("over"); G.rumble(0.6, 0.3, 260); GAME.newBest = false;
     if (!DEMO) {
       if (K === "endless") { const E = SAVE.endless; if (b.score > E.score) { E.score = b.score; GAME.newBest = true; } E.level = Math.max(E.level, b.level); E.chain = Math.max(E.chain, b.chain); }
       else { const prev = SAVE.daily[GAME.date] || 0; if (b.score > prev) { SAVE.daily[GAME.date] = b.score; GAME.newBest = true; } const keys = Object.keys(SAVE.daily).sort(); while (keys.length > 14) delete SAVE.daily[keys.shift()]; }
@@ -383,198 +687,432 @@ function gameEnd() {
   const [a] = BOARDS, won = a.wins >= 2; play(won || K === "duel" ? "win" : "over");
   if (!DEMO) { if (K === "cpu" && won) { SAVE.cpu[GAME.o.cpu]++; } if (K === "duel") SAVE.duels++; store.save(); }
 }
+function ending(dt) {
+  const was = modeT - dt, at = t => was < t && modeT >= t, K = GAME.o.kind, b = BOARDS[0];
+  if (DEMO) { if (modeT > 4 && !G.fadeFn) G.fade(() => startGame({ kind: "demo" }), 3); return; }
+  if (K === "puzzle" && b.won) for (let k = 0; k < 5; k++) if (at(0.25 + k * 0.16)) { const [x, y] = starSpot(k); play("star"); parts.emit(x, y, 12, { c: [0, 2, 7], v: 80, life: 0.7, drag: 2, bright: 1 }); }
+  if (BOARDS.length > 1 && GAME.won >= 0) for (const t of [0.2, 0.55, 0.9]) if (at(t)) { const w = BOARDS[GAME.won]; parts.emit(w.x + Math.random() * BW, w.y + 30 + Math.random() * 90, 22, { c: [0, 4, 5, 6, 7, 8, 9], v: 110, life: 1, g: 60, drag: 1, bright: 1 }); play("star", panOf(w)); }
+  if (modeT > (K === "puzzle" && b.won ? 1.5 : 1.3) && !over && !G.fadeFn) endScreen();
+}
 
-// ---------------------------------------------------------------- drawing
-let SKY = null, STARS = null, FRAME = null;
-function art() {
-  SKY = L2.gradient(VW, VH, ["#05030e", "#120a2a", "#24103a"]);
-  STARS = [new L2.Layer(480, VH, (g, w, h) => { const r = U.rand(3); for (let k = 0; k < 160; k++) px(g, (r() * w) | 0, (r() * h) | 0, 1, 1, r() < 0.8 ? "#5a5a8a" : "#d8d8f8"); const gr = g.createRadialGradient(330, 90, 0, 330, 90, 160); gr.addColorStop(0, "rgba(140,60,200,0.25)"); gr.addColorStop(1, "rgba(140,60,200,0)"); g.fillStyle = gr; g.fillRect(0, 0, w, h); }, { k: 1 }),
-    new L2.Layer(480, VH, (g, w, h) => { const r = U.rand(9); for (let k = 0; k < 50; k++) { const x = (r() * w) | 0, y = (r() * h) | 0; px(g, x, y, 1, 1, "#ffffff"); if (r() < 0.3) { px(g, x - 1, y, 3, 1, "#8a8ad8"); px(g, x, y - 1, 1, 3, "#8a8ad8"); } } }, { k: 1 })];
-  FRAME = mk(COLS * CELL + 8, ROWS * CELL + 8); const g = g2(FRAME);   // the board's glass: a frame, faint lines
-  px(g, 0, 0, FRAME.width, FRAME.height, "#2a2240"); px(g, 1, 1, FRAME.width - 2, FRAME.height - 2, "#5a4a8a"); px(g, 3, 3, FRAME.width - 6, FRAME.height - 6, "#0a0816");
-  g.globalAlpha = 0.5; for (let c = 1; c < COLS; c++) px(g, 4 + c * CELL, 4, 1, ROWS * CELL, "#16122a"); for (let r = 1; r < ROWS; r++) px(g, 4, 4 + r * CELL, COLS * CELL, 1, "#16122a"); g.globalAlpha = 1;
+// ---------------------------------------------------------------- a hint: the column for this gem, worked out from here (if there's still a way)
+const inHand = b => [b.piece.v].concat(b.next.filter(Boolean), b.seq ? b.seq.slice(b.seqI) : []);   // (all that are still to come, the ones not shown yet too)
+function told(b, way) { if (!way) { b.hintC = -2; b.hintT = 1.6; play("no", panOf(b)); return null; } b.hintC = way[0]; b.hintT = 1e9; play("star", panOf(b)); return way[0]; }
+function askHint(b) { if (!b.piece || b.seek || b.hintC >= 0) return; b.seek = search(b.g, inHand(b)); b.seek.piece = b.piece; }
+function hint(b) { const S = search(b.g, inHand(b)); S.step(1e9); return told(b, S.way); }   // (all at once, for the checks)
+
+// ---------------------------------------------------------------- input
+function onButton(b, how, who) {
+  if (how === "release") return; if (G.fadeFn) return true;
+  if (learn) { if (how === "press" && learn.t > 0.25) learned(); return true; }
+  if (over) { overButton(b, how); return true; }
+  if (mode === "puzzles") { puzzlesButton(b, how); return true; }
+  if (mode === "pick") { pickButton(b, how); return true; }
+  if (how !== "press" || mode !== "play" || !GAME) return;
+  if (b === "start" || b === "back") { pause(); return true; }
+  if (GAME.o.kind === "puzzle" && !GAME.ended) { if (b === "y") { askHint(BOARDS[0]); return true; } if (b === "b") { again(); return true; } }
 }
-function draw(g) {
-  g.drawImage(SKY, 0, 0); STARS[0].draw(g, G.time * 3, 0, VW); STARS[1].draw(g, G.time * 8, 0, VW);
-  if (mode !== "play" && mode !== "pause" || !GAME) return;
-  for (const b of BOARDS) drawBoard(g, b);
-  parts.draw(g, 0, 0, false); parts.draw(g, 0, 0, true);
-}
-function drawBoard(g, b) {
-  const X = b.x, Y = b.y;
-  g.drawImage(FRAME, X - 4, Y - 4);
-  const A = b.anim, grid = A ? A.snaps[A.i] : b.g, flash = A ? new Set(A.steps[A.i].map(q => q[0])) : null;
-  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-    const i = r * COLS + c, v = grid[i]; if (!v) continue;
-    if (flash && flash.has(i)) { if ((G.frame >> 2) & 1) px(g, X + c * CELL, Y + r * CELL, CELL, CELL, "#ffffff"); else drawGem(g, v, X + c * CELL, Y + r * CELL); }
-    else drawGem(g, v, X + c * CELL, Y + r * CELL);
-  }
-  const p = b.piece;
-  if (p) {
-    const lr = landRow(b.g, p.c); if (lr >= 0) drawGem(g, p.v, X + p.c * CELL, Y + lr * CELL, 0.3);     // where it'll land
-    drawGem(g, p.v, X + p.c * CELL, Math.round(Y + Math.max(-0.4, p.y) * CELL));
-  }
-  if (b.beam > 0 && p) { g.globalAlpha = b.beam * 1.6; px(g, X + p.c * CELL + 2, Y, CELL - 4, ROWS * CELL, "#fff4c0"); g.globalAlpha = 1; }
-  if (b.over || b.failed) { g.fillStyle = "rgba(6,4,12,0.6)"; g.fillRect(X, Y, COLS * CELL, ROWS * CELL); }
-}
-const LB = {}; const lab = (k, w, sc) => LB[k] || (LB[k] = new L2.Label(w || 120, null, sc));
-function side(g, b, x, right) {                       // a board's numbers: score, level, the next gems, the held one, the meter
-  const al = (w) => right ? x - w : x;
-  let y = b.y;
-  if (b.mode !== "puzzle") { const S = lab("s" + b.x, 110, 2); S.set(String(b.score), 0); font.text(g, b.name || "SCORE", al(font.width(b.name || "SCORE")), y, 1); S.draw(g, al(S.w), y + 9); y += 32; }
-  if (b.mode === "endless" || b.mode === "daily") { font.text(g, "LEVEL " + b.level, al(font.width("LEVEL " + b.level)), y, 4); y += 12; }
-  if (b.mode === "versus") { font.text(g, "★".repeat(b.wins) + "\x18".repeat(2 - b.wins), al(20), y, 2); y += 12; if (b.junk) { font.text(g, "STONES " + b.junk, al(font.width("STONES " + b.junk)), y, 3); } y += 12; }
-  font.text(g, "NEXT", al(font.width("NEXT")), y, 1); y += 9;
-  b.next.forEach((v, i) => { if (v) drawGem(g, v, al(CELL) + (right ? 0 : 0), y + i * (CELL + 2)); }); y += 3 * (CELL + 2) + 4;
-  if (b.mode !== "puzzle") { font.text(g, "HOLD", al(font.width("HOLD")), y, 1); y += 9; px(g, al(CELL + 2) - (right ? 0 : 1), y - 1, CELL + 2, CELL + 2, "#14102a"); if (b.hold) drawGem(g, b.hold, al(CELL), y); y += CELL + 8; }
-  if (b.mode === "puzzle") { if (b.msgT > 0) { const M = lab("m" + b.x, 170); M.set(b.msg, 2); M.draw(g, b.x + (COLS * CELL - M.w) / 2, b.y + 60); } return; }
-  font.text(g, "STAR", al(font.width("STAR")), y, 1); y += 9; px(g, al(40), y, 40, 5, "#08060c"); px(g, al(40) + 1, y + 1, Math.round(38 * b.meter), 3, b.meter >= 1 ? ((G.frame >> 3) & 1 ? "#ffd27a" : "#ffffff") : "#c06aff");
-  if (b.meter >= 1) font.text(g, G.label("x") + " BEAM", al(font.width(G.label("x") + " BEAM")), y + 8, 2);
-  if (b.msgT > 0) { const M = lab("m" + b.x, 170); M.set(b.msg, 2); M.draw(g, b.x + (COLS * CELL - M.w) / 2, b.y + 60); }
-  if (b.sentT > 0) font.center(g, "STONES SENT", b.x + COLS * CELL / 2, b.y + 80, 3, 1);
-}
-function hud(g) {
-  if (mode === "title" || mode === "boot") { const y = 34 + Math.round(Math.sin(G.time * 1.5) * 2); font.center(g, "COSMIC", VW / 2, y, 4, 5); font.center(g, "CASCADE", VW / 2, y + 38, 2, 5); font.center(g, "THREE IN A LINE, ANY WAY ROUND · ONE OR TWO PLAYERS", VW / 2, y + 78, 1, 1); return; }
-  if (mode === "puzzles") return drawPicker(g);
-  if (!GAME) return;
-  const K = GAME.o.kind;
-  if (BOARDS.length === 1) {
-    const b = BOARDS[0];
-    side(g, b, 172, true); 
-    let y = b.y;
-    if (K === "endless") { font.text(g, "BEST", 312, y, 1); font.text(g, String(SAVE.endless.score), 312, y + 9, 2); y += 24; font.text(g, "LONGEST CHAIN " + Math.max(b.chain, SAVE.endless.chain), 312, y, 1); }
-    if (K === "daily") { font.text(g, "BOARD OF THE DAY", 312, y, 4); const left = Math.max(0, GAME.limit - GAME.t); font.text(g, Math.floor(left / 60) + ":" + String(Math.floor(left % 60)).padStart(2, "0"), 312, y + 10, left < 20 ? 3 : 0, 2); font.text(g, "TODAY'S BEST " + (SAVE.daily[GAME.date] || 0), 312, y + 32, 1); }
-    if (K === "puzzle") { const n = GAME.o.puzzle; font.text(g, "PUZZLE " + (n + 1) + " OF 60", 312, y, 4); font.text(g, "CLEAR EVERY ★ GEM", 312, y + 12, 0); font.text(g, "STARS LEFT " + starsLeft(b.g), 312, y + 24, 2);
-      font.text(g, "GEMS LEFT " + (b.next.filter(Boolean).length + (b.piece ? 1 : 0)), 312, y + 36, 1); font.text(g, G.label("b") + " START AGAIN", 312, y + 52, 1); font.text(g, G.label("y") + " A HINT", 312, y + 62, 1); }
-    font.center(g, "◀ ▶ MOVE  ↓ DROP  " + G.label("a") + " SLAM" + (K !== "puzzle" ? "  " + G.label("y") + " HOLD" : ""), 240, VH - 12, 1, 1, false);
-  } else {
-    side(g, BOARDS[0], 168, false); side(g, BOARDS[1], 312, true);
-    font.center(g, "ROUND " + GAME.round, VW / 2, 6, 1, 1);
-  }
-  if (GAME.ended === true) {
-    g.fillStyle = "rgba(6,4,12,0.85)"; g.fillRect(120, 90, 240, 90);
-    const b = BOARDS[0];
-    if (K === "puzzle") { font.center(g, b.won ? "SOLVED!" : "NOT THIS TIME", VW / 2, 100, b.won ? 2 : 3, 2); font.center(g, b.won ? "PUZZLE " + (GAME.o.puzzle + 1) + " DONE" : "STARS LEFT: " + starsLeft(b.g), VW / 2, 124, 1, 1); }
-    else if (BOARDS.length === 1) { font.center(g, K === "daily" ? "TIME!" : "GAME OVER", VW / 2, 100, 3, 2); font.center(g, "SCORE " + b.score, VW / 2, 124, 0, 1); if (GAME.newBest) font.center(g, "A NEW BEST", VW / 2, 138, 2, 1); }
-    else { const w = BOARDS.find(q => q.wins >= 2); font.center(g, w ? (w.name || "") + " WINS" : "A DRAW", VW / 2, 100, 2, 2); }
-    if (modeT > 1.5 && (G.frame >> 5) & 1) font.center(g, G.label("a") + " CARRY ON", VW / 2, 162, 0, 1);
-  }
-  if (mode === "pause") { g.fillStyle = "rgba(0,0,0,0.35)"; g.fillRect(0, 0, VW, VH); }
-}
-// ---------------------------------------------------------------- choosing a puzzle: six chapters of ten
-let pickI = 0;
-const puzzleOpen = i => i < 3 || [1, 2, 3].some(k => SAVE.solved[i - k]);
-function openPicker() { menu.hide(); mode = "puzzles"; modeT = 0; pickI = 0; for (let i = 0; i < 60; i++) if (puzzleOpen(i) && !SAVE.solved[i]) { pickI = i; break; } }
-function puzzlePick() {
-  const c = ctlOf(0);
-  if (c.take("left", 180)) { pickI = (pickI + 59) % 60; play("move"); } if (c.take("right", 180)) { pickI = (pickI + 1) % 60; play("move"); }
-  if (c.take("up", 180)) { pickI = (pickI + 50) % 60; play("move"); } if (c.take("down", 180)) { pickI = (pickI + 10) % 60; play("move"); }
-  if (modeT > 0.3 && c.take("a", 200)) { if (!puzzleOpen(pickI)) { play("no"); return; } play("ok"); const i = pickI; G.fade(() => startGame({ kind: "puzzle", puzzle: i }), 4); mode = "fading"; }
-  if (c.take("b", 200) || c.take("back", 200)) toTitle();
-}
+function again() { const o = GAME.o; play("ok"); G.fade(() => startGame(o), 5); }
+const inside = (r, x, y) => r && x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3];
 // a touch screen: tap a column to send the gem there (tapped again: slam); swipe sideways to move it, down to slam, up to
-// hold; tap a puzzle to choose it (again: play it; no controls over the puzzles, a tap to the side of them goes back); at
-// the end, a tap carries on
+// hold. While the board clears the next one is sent, and slams as it's let go
 function myBoard() { if (BOARDS.length > 1) for (const b of BOARDS) if (b.ctl && !b.ai && b.ctl.n === G.lead) return b; for (const b of BOARDS) if (b.ctl && !b.ai) return b; return null; }
-function slide(b, to) { const p = b.piece; if (!p || to === p.c) return; const d = to > p.c ? 1 : -1; while (p.c !== to && canAt(b, p.c + d, p.y)) p.c += d; play("move"); }
+function slide(b, to) { const p = b.piece; if (!p || to === p.c) return; const d = to > p.c ? 1 : -1, was = p.c; while (p.c !== to && canAt(b, p.c + d, p.y)) p.c += d; if (p.c !== was) { b.vx += (was - p.c) * CELL; play("move", panOf(b)); } }
+const aim = (b, c) => { const w = b.want, dx = clamp(c, 0, COLS - 1) - SPAWN; if (dx !== w.dx) { w.dx = dx; w.slam = 0; play("move", panOf(b)); return true; } return false; };
 function tapAt(x, y) {
-  if (mode === "puzzles") {
-    const k = Math.floor((x - 150) / 30), ch = Math.floor((y - 36) / 30);
-    if (k < 0 || k > 9 || ch < 0 || ch > 5 || x - 150 - k * 30 > 24 || y - 36 - ch * 30 > 18) { if (x < 140 || y > 220) G.press("b"); return true; }   // (off the boards, at the side or below them: back)
-    const i = ch * 10 + k; if (i === pickI) G.press("a"); else { pickI = i; play("move"); }
-    return true;
-  }
+  if (G.fadeFn) return true;
+  if (learn) { if (learn.t > 0.25) learned(); return true; }
+  if (over) return overTap(x, y);
+  if (mode === "puzzles") return puzzlesTap(x, y);
+  if (mode === "pick") return pickTap(x, y);
   if (mode !== "play" || !GAME) return false;
-  if (GAME.ended) { G.press("a"); return true; }
-  const b = myBoard(); if (!b || !b.piece || x < b.x || x >= b.x + COLS * CELL) return false;
+  if (GAME.ended) return true;
+  const b = myBoard(); if (!b || x < b.x || x >= b.x + BW) return false;
   const col = Math.floor((x - b.x) / CELL);
-  if (col === b.piece.c) b.ctl.press("a"); else slide(b, col);
+  if (b.piece) { if (col === b.piece.c) b.ctl.press("a"); else slide(b, col); } else if (b.anim && !aim(b, col)) b.ctl.press("a");
   return true;
 }
 function swipeBy(dx, dy) {
-  if (mode !== "play" || !GAME || GAME.ended) return false;
-  const b = myBoard(); if (!b || !b.piece) return false;
-  if (Math.abs(dy) > Math.abs(dx)) { b.ctl.press(dy > 0 ? "a" : "y"); return true; }
-  slide(b, Math.max(0, Math.min(COLS - 1, b.piece.c + Math.round(dx / CELL))));
+  if (mode !== "play" || !GAME || GAME.ended || learn || G.fadeFn) return false;
+  const b = myBoard(); if (!b || !b.piece && !b.anim) return false;
+  if (Math.abs(dy) > Math.abs(dx)) { if (dy > 0) b.ctl.press("a"); else if (b.mode === "puzzle") askHint(b); else b.ctl.press("y"); return true; }
+  if (b.piece) slide(b, clamp(b.piece.c + Math.round(dx / CELL), 0, COLS - 1)); else aim(b, SPAWN + b.want.dx + Math.round(dx / CELL));
   return true;
 }
-function drawPicker(g) {
-  g.fillStyle = "rgba(6,4,12,0.6)"; g.fillRect(0, 0, VW, VH);
-  font.center(g, "PUZZLES · " + Object.keys(SAVE.solved).length + " OF 60 SOLVED", VW / 2, 10, 2, 2);
-  const names = ["FIRST LIGHT", "TWIN SUNS", "STONEWORK", "DEEP FIELD", "SUPERNOVA", "EVENT HORIZON"];
-  for (let ch = 0; ch < 6; ch++) {
-    font.text(g, names[ch], 40, 40 + ch * 30, 4);
-    for (let k = 0; k < 10; k++) { const i = ch * 10 + k, x = 150 + k * 30, y = 36 + ch * 30, on = i === pickI, open = puzzleOpen(i);
-      px(g, x, y, 24, 18, on ? "#ffd27a" : SAVE.solved[i] ? "#3a6a3a" : open ? "#2a2240" : "#140e1e"); px(g, x + 1, y + 1, 22, 16, on ? "#3a2a50" : SAVE.solved[i] ? "#244a24" : open ? "#1c1630" : "#0e0a16");
-      font.center(g, String(i + 1), x + 12, y + 6, SAVE.solved[i] ? 5 : open ? 0 : 1, 1); }
+// a mouse: over a board of your own it aims the gem (its click there is a tap: a slam)
+const onMouse = e => {
+  if (e.pointerType !== "mouse" || !G.ready || DEMO || !(e.movementX || e.movementY) || G.menu.at || G.fadeFn) return;
+  const r = G.canvas.getBoundingClientRect(), x = (e.clientX - r.left) * VW / r.width, y = (e.clientY - r.top) * VH / r.height; let on = false;
+  if (learn) on = true; else if (over) on = overHover(x, y); else if (mode === "puzzles") on = puzzlesHover(x, y); else if (mode === "pick") on = pickHover(x, y);
+  else if (mode === "play" && GAME && !GAME.ended) { const b = myBoard(); on = !!b && inside([b.x, b.y - 14, BW, BH + 14], x, y); }
+  G.canvas.style.cursor = on ? "pointer" : "default";
+};
+
+// ---------------------------------------------------------------- the sky now, and the next one, painted a little at a time while play goes on
+const VIEW = { n: -1, X: 0, want: -1, sky: null, frame: null, next: null, nframe: null, at: 0, job: null, fade: 0, back: null, key: "" };
+function paintAll(B, f) { let k = 0; for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) B.u[k++] = f(x, y, dither(x, y)); B.put(); }
+function setScene(n, X) {                              // (all at once: behind the fade)
+  VIEW.want = n; VIEW.job = null; VIEW.fade = 0; if (VIEW.n === n && VIEW.X === X) return;
+  if (!VIEW.sky) { VIEW.sky = canvas(VW, VH); VIEW.frame = canvas(FW, FH); }
+  paintAll(VIEW.sky, (x, y, d) => SKIES[n].f(x, y, d, X)); if (VIEW.n !== n) paintAll(VIEW.frame, framePix(SKIES[n].tint)); VIEW.n = n; VIEW.X = X; VIEW.key = ""; spangle(n, X);
+}
+function nextScene(n) { VIEW.want = n; VIEW.fade = 0; if (!VIEW.next) { VIEW.next = canvas(VW, VH); VIEW.nframe = canvas(FW, FH); } VIEW.at = 0; const X = VIEW.X, f = SKIES[n].f; VIEW.job = { n, sky: (x, y, d) => f(x, y, d, X), frame: framePix(SKIES[n].tint), part: 0 }; }
+function skyStep(dt) {
+  const J = VIEW.job;
+  if (J) {
+    let q = rich ? 900 : 200; const B = J.part ? VIEW.nframe : VIEW.next, f = J.part ? J.frame : J.sky, N = B.w * B.h;
+    while (q-- > 0 && VIEW.at < N) { const x = VIEW.at % B.w, y = (VIEW.at / B.w) | 0; B.u[VIEW.at++] = f(x, y, dither(x, y)); }
+    if (VIEW.at >= N) { B.put(); VIEW.at = 0; if (J.part) { VIEW.job = null; VIEW.fade = 0.001; if (GAME) tune(J.n, false); } else J.part = 1; }
+  } else if (VIEW.fade > 0 && (VIEW.fade += dt / 1.6) >= 1) {
+    const s = VIEW.sky, f = VIEW.frame; VIEW.sky = VIEW.next; VIEW.frame = VIEW.nframe; VIEW.next = s; VIEW.nframe = f; VIEW.n = VIEW.want; VIEW.fade = 0; VIEW.key = ""; spangle(VIEW.n, VIEW.X);
   }
-  const P = decodePuzzle(pickI);
-  font.text(g, puzzleOpen(pickI) ? "PUZZLE " + (pickI + 1) + ": " + P.seq.length + " GEMS, " + starsLeft(P.g) + " STARS TO CLEAR" : "SOLVE ONE OF THE THREE BEFORE IT", 40, VH - 34, 1);
-  font.text(g, "◀ ▶ ↑ ↓ CHOOSE   " + G.label("a") + " PLAY   " + G.label("b") + " BACK", 40, VH - 18, 1);
+  if (SHOOT.t >= 0) { SHOOT.t += dt; if (SHOOT.t > 0.7) SHOOT.t = -4 - Math.random() * 7; } else if ((SHOOT.t += dt) >= 0) { SHOOT.x = 40 + Math.random() * 400; SHOOT.y = 8 + Math.random() * 60; SHOOT.d = Math.random() < 0.5 ? -1 : 1; }
 }
-function puzzleAfter() {
-  const b = BOARDS[0];
-  if (b.won && GAME.o.puzzle < 59) { const n = GAME.o.puzzle + 1; G.fade(() => startGame({ kind: "puzzle", puzzle: n }), 4); mode = "fading"; }
-  else if (b.won) openPicker(); else { G.fade(() => startGame(GAME.o), 4); mode = "fading"; }
+const SHOOT = { t: -5, x: 0, y: 0, d: 1 }, SPANGLES = [];
+function spangle(n, X) {                               // (the brightest of a sky's stars: they twinkle)
+  SPANGLES.length = 0; const low = [170, 90, 220, 250, 260, 260][n];
+  for (let j = 0; j < 38 && SPANGLES.length < 22; j++) for (let i = 0; i < 68; i++) if (hash(i + 91, j + 17) < 0.2 && hash(i + 9, j + 70) > 0.93) { const x = i * 7 + 1 + Math.floor(hash(i, j + 400) * 5), y = j * 7 + 1 + Math.floor(hash(i + 400, j) * 5); if (y < low && hyp(x - X, y - 112) > (n > 1 ? 92 : 40)) SPANGLES.push([x, y, hash(i, j) * 6]); }
 }
-// a hint: the column for this gem, worked out from here (if there's still a way)
-function hint(b) {
-  const seq = [b.piece.v].concat(b.next.filter(Boolean)), sols = [];
-  (function solve(g, i, path) { if (!starsLeft(g)) { sols.push(path.slice()); return; } if (i >= seq.length || sols.length) return;
-    for (let c = 0; c < COLS && !sols.length; c++) { const h = g.slice(); if (!drop(h, c, seq[i])) continue; path.push(c); solve(h, i + 1, path); path.pop(); } })(b.g.slice(), 0, []);
-  if (!sols.length) { say(b, "NO WAY FROM HERE: " + G.label("b") + " TO RETRY", 2.5); return null; }
-  say(b, "TRY COLUMN " + (sols[0][0] + 1), 2); b.hintC = sols[0][0]; return sols[0][0];
+const GLOWS = new Map(), glow = (r, rgb, a) => { const k = r + "," + rgb + "," + a; let c = GLOWS.get(k); if (!c) { if (GLOWS.size > 40) GLOWS.clear(); GLOWS.set(k, c = L2.glowOf(r, rgb, a)); } return c; };
+const addGlow = (g, x, y, c, a) => { if (a <= 0) return; g.globalCompositeOperation = "lighter"; g.globalAlpha = Math.min(1, a); g.drawImage(c, Math.round(x - c.width / 2), Math.round(y - c.height / 2)); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; };
+let SWIRL = null;
+// what moves in a sky: stars that twinkle, dust falling past the window, and each sky's own
+function air(g) {
+  const n = VIEW.n, X = VIEW.X, t = clock, slow = Math.sin(t * 1.3);
+  for (let i = 0; i < SPANGLES.length; i += rich ? 1 : 3) { const [x, y, p] = SPANGLES[i], a = Math.sin(t * 2.2 + p * 3); if (a > 0.35) { g.globalAlpha = (a - 0.35) * 1.3; px(g, x - 1, y, 3, 1, "#ffffff"); px(g, x, y - 1, 1, 3, "#ffffff"); if (a > 0.9) { px(g, x - 2, y, 5, 1, "#c8d8ff"); px(g, x, y - 2, 1, 5, "#c8d8ff"); } } }
+  const N = rich ? 22 + rich * 12 : 9; g.fillStyle = SKIES[n].tint; for (let i = 0; i < N; i++) { const v = 7 + (i * 7 % 5) * 5, x = (i * 73.7 + Math.sin(t * 0.4 + i) * 7) % VW, y = (i * 41.3 + t * v) % (VH + 6) - 3; g.globalAlpha = 0.22 + (i % 4) * 0.12; g.fillRect(Math.round(x), Math.round(y), 1, v > 20 ? 3 : v > 12 ? 2 : 1); }
+  g.globalAlpha = 1; if (!rich) return;
+  if (SHOOT.t >= 0) { const k = SHOOT.t / 0.7, x = SHOOT.x + SHOOT.d * k * 130, y = SHOOT.y + k * 46; for (let i = 0; i < 16; i++) { g.globalAlpha = (1 - i / 16) * Math.sin(k * Math.PI); px(g, Math.round(x - SHOOT.d * i * 2.6), Math.round(y - i * 0.92), i < 3 ? 2 : 3, 1, i < 4 ? "#ffffff" : "#a8c8ff"); } g.globalAlpha = 1; }
+  if (n === 0) { const y = 860 - Math.sqrt(668 * 668 - (X - 240) * (X - 240)); addGlow(g, X, y, glow(80, [255, 214, 160], 0.5), 0.55 + slow * 0.2); addGlow(g, X, y, glow(30, [255, 250, 230], 0.7), 0.6 + slow * 0.3); for (let i = 1; i < 5; i++) addGlow(g, X - i * 38, y - i * 17, glow(6 + i * 3, i & 1 ? [120, 200, 255] : [255, 190, 130], 0.2), 0.45); }
+  else if (n === 1) { addGlow(g, X, 98, glow(74, [255, 190, 110], 0.42), 0.6 + slow * 0.2); addGlow(g, X - 58, 142, glow(40, [255, 110, 70], 0.42), 0.6 - slow * 0.2); if (Math.random() < 0.3) parts.emit(-4, 200 + Math.random() * 66, 1, { c: [2, 10], v: 80, a: 0, sp: 0.15, life: 3.4, s: 1 }); }
+  else if (n === 2) { addGlow(g, X, 116, glow(76, [60, 255, 200], 0.34), 0.55 + slow * 0.3); if (rich > 1) { if (!SWIRL) SWIRL = fill(114, 114, (x, y) => { const dx = x - 56.5, dy = y - 56.5, q = hyp(dx, dy), v = q > 55 ? 0 : Math.pow(Math.sin(Math.atan2(dy, dx) * 3 + q * 0.17) * 0.5 + 0.5, 3) * (1 - q / 62) * Math.min(1, (55 - q) / 8); return ((Math.round(v * 120) << 24) | 0xe0ffb0) >>> 0; }); g.save(); g.globalCompositeOperation = "lighter"; g.translate(X, 116); g.rotate(-t * 0.35); g.drawImage(SWIRL, -57, -57); g.restore(); } if (Math.random() < 0.12) parts.emit(X + (Math.random() - 0.5) * 80, 116 + (Math.random() - 0.5) * 80, 1, { c: 9, v: 12, life: 1.6, s: 1, bright: 1 }); }
+  else if (n === 3) { addGlow(g, X, 112, glow(48, [255, 214, 160], 0.4), 0.55 + slow * 0.2); for (let i = 0; i < 9; i++) { const a = i * 0.7 + 0.4, q = 22 + i * 8, u = Math.cos(a * 1.9) * q, v = Math.sin(a * 1.9) * q * 0.46, s = Math.sin(t * 3 + i * 2); if (s > 0.4) { g.globalAlpha = s; px(g, Math.round(X + u * 0.913 + v * -0.408), Math.round(112 + u * 0.408 * 1 + v * 0.913), 1, 1, "#ffffff"); g.globalAlpha = 1; } } }
+  else if (n === 4) { addGlow(g, X, 114, glow(88, [255, 120, 90], 0.3), 0.55 + slow * 0.3); addGlow(g, X, 114, glow(34, [200, 230, 255], 0.7), 0.6 + Math.sin(t * 2.3) * 0.3); if (Math.random() < 0.14) { const a = Math.random() * TAU; parts.emit(X + Math.cos(a) * 70, 114 + Math.sin(a) * 66, 1, { c: [4, 7], v: 26, a, sp: 0.4, life: 1.8, s: 1, bright: 1 }); } }
+  else { addGlow(g, X, 112, glow(84, [255, 150, 80], 0.26), 0.6 + slow * 0.2); for (let i = 0; i < 16; i++) { const q = 48 + (i * 37 % 88), a = t * 60 / q + i * 1.7, s = Math.cos(a) * q, u = Math.sin(a) * q / 4.4; if (Math.sin(a) < 0 && Math.abs(s) < 36) continue; const x = X + s * 0.985 + u * 0.17, y = 112 + u * 0.985 - s * 0.17; g.globalAlpha = 0.85; px(g, Math.round(x), Math.round(y), i % 5 ? 1 : 2, 1, i & 1 ? "#ffe8a0" : "#ffffff"); } g.globalAlpha = 1; }
 }
+function backdrop(g, L) {                              // the sky, what moves in it, and the boards' frames over it
+  const F = VIEW.fade > 0 ? smooth(VIEW.fade) : 0;
+  if (!rich && !F) {                                   // (the light look: one picture of it all)
+    const key = VIEW.n + "," + VIEW.X + "," + L.map(b => b.x); if (VIEW.key !== key) { VIEW.key = key; if (!VIEW.back) VIEW.back = mk(VW, VH); const q = g2(VIEW.back); q.drawImage(VIEW.sky.c, 0, 0); for (const b of L) q.drawImage(VIEW.frame.c, b.x - FR, b.y - FR); }
+    g.drawImage(VIEW.back, 0, 0); air(g); return;
+  }
+  g.drawImage(VIEW.sky.c, 0, 0); if (F) { g.globalAlpha = F; g.drawImage(VIEW.next.c, 0, 0); g.globalAlpha = 1; } air(g);
+  for (const b of L) { if (F < 1) g.drawImage(VIEW.frame.c, b.x - FR, b.y - FR); if (F) { g.globalAlpha = F; g.drawImage(VIEW.nframe.c, b.x - FR, b.y - FR); g.globalAlpha = 1; } }
+}
+
+// ---------------------------------------------------------------- a board: the gems at rest are one picture, mended only where one comes or goes
+function freshBed(b) { if (!b.bed) { b.bed = mk(BW, BH); b.bg = g2(b.bed); } b.bg.clearRect(0, 0, BW, BH); b.shown.fill(0); }
+const artOf = (v, i) => kind(v) === STONE ? STONES[i % 3] : kind(v) === WILD ? WILDS[0] : gem(v, 16);
+const MOVE = [];                                       // (cells whose gem is drawn by itself this frame)
+function rest(b) {
+  const A = b.anim, S = b.see; S.set(A ? A.snaps[A.i] : b.g); MOVE.length = 0; let top = ROWS;
+  if (A) for (let i = 0; i < S.length; i++) if (A.lit[i]) S[i] = 0;
+  if (A && A.burst) for (const f of A.falls) S[f[1] * COLS + f[0]] = 0;
+  for (const q of b.arr) S[q.r * COLS + q.c] = 0;
+  for (let i = 0; i < S.length; i++) { const v = S[i]; if (v && top === ROWS) top = (i / COLS) | 0; if (v && (b.sq[i] > 0 || v === WILD)) { MOVE.push(i, v); S[i] = 0; } if (S[i] !== b.shown[i]) { const x = (i % COLS) * CELL, y = ((i / COLS) | 0) * CELL; b.bg.clearRect(x, y, CELL, CELL); if (S[i]) b.bg.drawImage(artOf(S[i], i), x, y); b.shown[i] = S[i]; } }
+  b.top = top;
+}
+const HEXES = ["#ffffff", "#ff4a5a", "#4a9aff", "#5ae07a", "#ffd04a", "#c06aff", "#5ae8e8", "#fff4d8", "#b8a48c"];
+const lamp = (v, r) => glow(r, RGB[kind(v)] || RGB[7], 0.55);
+function drawBoard(g, b) {
+  const X = b.x, Y = b.y + (b.nudge > 0.3 ? 1 : 0) + (b.nudge > 0.75 ? 1 : 0), A = b.anim, p = b.piece, f8 = (G.frame >> 3) % 6; rest(b);
+  if (b.hintC >= 0 && p) { g.globalAlpha = 0.16 + Math.sin(clock * 6) * 0.07; px(g, X + b.hintC * CELL, Y, CELL, BH, "#ffe490"); g.globalAlpha = 1; const y = Y + 4 + Math.round(Math.sin(clock * 6) * 2); for (let i = 0; i < 4; i++) px(g, X + b.hintC * CELL + 4 + i, y + i, 9 - i * 2, 1, "#ffe490"); }
+  if (b.top < 4 && !b.over) { g.globalAlpha = 0.14 + Math.max(0, Math.sin(clock * 7)) * 0.2; px(g, X, Y, BW, 26, "#ff3040"); px(g, X, Y, BW, 12, "#ff3040"); g.globalAlpha = 1; }
+  let gr = -1; if (p) { gr = landRow(b.g, p.c); const col = HEXES[kind(p.v)], x = X + p.c * CELL, y = Y + Math.max(0, p.y) * CELL; g.globalAlpha = 0.09; px(g, x, y, CELL, (gr + 1) * CELL - Math.max(0, p.y) * CELL, col); if (rich) addGlow(g, x + 8 + b.vx, y + 8, lamp(p.v, 30), 0.5); g.globalAlpha = 1; }
+  g.drawImage(b.bed, X, Y);
+  if (p && gr >= 0 && gr > p.y + 0.6) { const x = X + p.c * CELL, y = Y + gr * CELL; g.globalAlpha = 0.24; g.drawImage(artOf(p.v, 0), x, y); g.globalAlpha = 0.16 + Math.sin(clock * 5) * 0.05; g.drawImage(LITS[kind(p.v)], x, y); g.globalAlpha = 1; }
+  for (let k = 0; k < MOVE.length; k += 2) {
+    const i = MOVE[k], v = MOVE[k + 1], x = X + (i % COLS) * CELL, y = Y + ((i / COLS) | 0) * CELL, s = b.sq[i], a = kind(v) === WILD ? WILDS[f8] : artOf(v, i);
+    if (s > 0 && s < 0.12) { const q = Math.sin(s / 0.12 * Math.PI) * 2.4; g.drawImage(a, 0, 0, 17, 17, x - Math.round(q / 2), y + Math.round(q), 17 + Math.round(q / 2) * 2, 17 - Math.round(q)); } else g.drawImage(a, x, y);
+  }
+  if (A && !A.burst) {                                 // (lit: a bar of light through them all, and they whiten)
+    const q = A.t / LIT; for (const [i, v] of A.steps[A.i]) { const x = X + (i % COLS) * CELL, y = Y + ((i / COLS) | 0) * CELL; g.globalAlpha = 0.25 + q * 0.4; px(g, x, y, CELL, CELL, HEXES[kind(v)]); g.globalAlpha = 1; const z = q > 0.5 ? 1 : 0; g.drawImage(artOf(v, i), 0, 0, 17, 17, x - z, y - z, 17 + z * 2, 17 + z * 2); g.globalAlpha = q * q; g.drawImage(LITS[kind(v)], 0, 0, 17, 17, x - z, y - z, 17 + z * 2, 17 + z * 2); } g.globalAlpha = 1;
+  } else if (A) for (const [c, from, to, v] of A.falls) { const u = clamp((A.t - LIT) / ((ROUND - LIT) * Math.min(1, 0.45 + (to - from) * 0.14)), 0, 1); g.drawImage(kind(v) === WILD ? WILDS[f8] : artOf(v, to * COLS + c), X + c * CELL, Math.round(Y + (from + (to - from) * u * u) * CELL)); }
+  for (const q of b.arr) if (q.t > 0) { const u = q.t / 0.24, y = Y + (q.r * u * u - (1 - u) * 1.4) * CELL, x = X + q.c * CELL; g.globalAlpha = 0.35; px(g, x + 4, y - 16, 9, 18, "#ff7a3a"); px(g, x + 6, y - 28, 5, 14, "#ffb060"); g.globalAlpha = 1; g.drawImage(STONES[q.c % 3], x, Math.round(y)); }
+  if (rich && !b.over) shimmer(g, b, X, Y);
+  if (p) {
+    const x = Math.round(X + p.c * CELL + b.vx), y = Math.round(Y + Math.max(-0.4, p.y) * CELL), a = kind(p.v) === WILD ? WILDS[f8] : artOf(p.v, 0);
+    if (b.mode !== "puzzle") for (let k = rich ? 3 : 1; k > 0; k--) { g.globalAlpha = 0.26 - k * 0.06; g.drawImage(a, x, y - k * 5); } g.globalAlpha = 1; g.drawImage(a, x, y); if (b.swapT > 0) { g.globalAlpha = b.swapT * 4; g.drawImage(LITS[kind(p.v)], x, y); g.globalAlpha = 1; }
+  } else if (A && b.next[0] && !b.over) {              // (the next one hangs over the board, to be aimed while it clears)
+    const w = b.want, v = w.hold ? b.hold || b.next[1] : b.next[0], x = X + (SPAWN + w.dx) * CELL, y = b.y - 16 + Math.round(Math.sin(clock * 8)); if (v) { g.drawImage(kind(v) === WILD ? WILDS[f8] : artOf(v, 0), x, y); if (w.slam) for (let i = 0; i < 3; i++) px(g, x + 5 + i, y + 18 + i, 7 - i * 2, 1, "#ffffff"); }
+  }
+  for (const s of b.streaks) { const q = 1 - s.t / 0.22, x = X + s.c * CELL + 8, y = Y + s.y0 * CELL, h = (s.y1 - s.y0) * CELL + 6, col = HEXES[kind(s.v)]; for (const [w, a, k] of [[13, 0.2, col], [7, 0.4, col], [3, 0.8, "#ffffff"]]) { const W = Math.max(1, Math.round(w * q)); g.globalAlpha = a * q; px(g, x - (W >> 1), y + h * (1 - q) * 0.6, W, h * (1 - (1 - q) * 0.6), k); } g.globalAlpha = 1; }
+  if (b.burn) {
+    const B = b.burn, x = X + B.c * CELL; for (const [r, v] of B.gone) if (r >= B.at) g.drawImage(artOf(v, r * COLS + B.c), x, Y + r * CELL);
+    const q = B.t < 0.24 ? 1 : Math.max(0, 1 - (B.t - 0.24) / 0.36), h = B.at * CELL + 14; for (const [w, a, k] of [[25, 0.22, "#a08aff"], [17, 0.4, "#ffe490"], [9, 0.8, "#fff8e0"], [3, 1, "#ffffff"]]) { const W = Math.max(1, Math.round(w * (0.4 + q * 0.6) + (G.frame & 2 ? 1 : 0))); g.globalAlpha = a * q; px(g, x + 8 - (W >> 1), Y - 14, W, h, k); } g.globalAlpha = 1; if (B.at < ROWS) addGlow(g, x + 8, Y + B.at * CELL, glow(40, [255, 240, 190], 0.6), 1);
+  }
+  if (b.levelT > 0) { const q = 1 - b.levelT / 1.2, y = Y + BH * (1 - q); g.globalAlpha = (1 - q) * 0.5; px(g, X, y, BW, 3, "#ffffff"); g.globalAlpha = (1 - q) * 0.22; px(g, X, y + 3, BW, Math.min(30, Y + BH - y - 3), SKIES[VIEW.n].tint); g.globalAlpha = 1; }
+  if (b.over || b.failed) { const h = Math.min(1, b.endT / 0.8) * BH; g.globalAlpha = 0.62; px(g, X, Y + BH - h, BW, h, "#06040c"); g.globalAlpha = 1; if (h < BH) px(g, X, Y + BH - h, BW, 1, "#ff6a5a"); }
+}
+// now and then a glint runs over the gems, and the stars in their settings catch the light
+function shimmer(g, b, X, Y) {
+  const t = (clock + b.side * 1.7) % 4.4 / 1.1 * 26; if (t < 26) for (let r = 0; r < ROWS; r++) { const c = Math.floor(t) - r; if (c < 0 || c >= COLS) continue; const v = b.shown[r * COLS + c]; if (!v || kind(v) >= WILD) continue; g.globalAlpha = 0.6; g.drawImage(SHINE[Math.floor((t % 1) * 5)], 4, 4, 9, 9, X + c * CELL + 4, Y + r * CELL + 4, 9, 9); }
+  g.globalAlpha = 1; if (b.mode !== "puzzle") return; const k = Math.floor(clock * 1.6); let n = 0; for (let i = 0; i < b.shown.length; i++) if (b.shown[i] & STAR && (n++ + k) % 3 === 0) { const q = Math.sin((clock * 1.6 % 1) * Math.PI), x = X + (i % COLS) * CELL + 8, y = Y + ((i / COLS) | 0) * CELL + 8, w = Math.round(q * 6); px(g, x - w, y, w * 2 + 1, 1, "#ffffff"); px(g, x, y - w, 1, w * 2 + 1, "#ffffff"); }
+}
+function draw(g) {
+  if (mode === "boot" || VIEW.n < 0) { px(g, 0, 0, VW, VH, "#05030e"); return; }
+  if (mode !== "play" && mode !== "pause" || !GAME) { backdrop(g, []); parts.draw(g, 0, 0, false); parts.draw(g, 0, 0, true); return; }
+  backdrop(g, BOARDS); const L = rich ? 1 : 0;
+  for (const b of BOARDS) drawBoard(g, b);
+  for (const q of LIGHTS) addGlow(g, q.x, q.y, lamp(q.v, L ? 74 : 46), 1 - q.t / q.life);
+  parts.draw(g, 0, 0, false); parts.draw(g, 0, 0, true);
+  for (const q of COMETS) { const [x, y] = cometAt(q); addGlow(g, x, y, glow(20, [255, 180, 100], 0.7), 1); px(g, Math.round(x) - 2, Math.round(y) - 2, 5, 5, "#fff0c8"); px(g, Math.round(x) - 1, Math.round(y) - 3, 3, 7, "#ffffff"); }
+  if (rich > 1) L2.corners(g, VW, VH, 0.28);
+}
+
+// ---------------------------------------------------------------- at the boards' sides: what's next, what's held, the tube of starlight, the score
+const pic = L2.pics({
+  crown: "c...c...c cc.ccc.cc ccccccccc ccccccccc .ccccccc. ddddddddd", clock: "..ccccc.. .c..c..c. c...c...c c...c...c c...ccc.c c.......c c.......c .c.....c. ..ccccc..",
+  next: "cc....... cccc..... cccccc... cccccccc. cccccccc. cccccc... cccc..... cc.......", again: "...cccc.c ..c....cc .c....ccc .c....... .c....... .c.....c. ..c...c.. ...ccc...",
+  home: "....c.... ...ccc... ..ccccc.. .ccccccc. ccccccccc .cc...cc. .cc.d.cc. .cc.d.cc.", lock: "..ccc.. .c...c. .c...c. ccccccc cccdccc cccdccc ccccccc", back: "...cc ..cc. .cc.. cc... .cc.. ..cc. ...cc",
+  map: "cc.cc.cc cc.cc.cc ........ cc.cc.cc cc.cc.cc ........ cc.cc.cc cc.cc.cc", bulb: "..ccccc.. .cwwcccc. .cwccccc. .ccccccc. ..ccccc.. ...ccc... ...ddd... ....d....", chain: "ccc...... c.c...... c.ccc.... cccwc.... ..c.ccc.. ..cccwc.. ....c.c.. ....ccc..",
+  hold: "cc.....cc c.......c c.......c ......... c.......c c.......c cc.....cc", star: "....c.... ....c.... ..ccccc.. ccccwcccc .ccccccc. ..ccccc.. .ccc.ccc. .c.....c." });
+const plate = (g, x, y, w, h, a, col) => { g.globalAlpha = a == null ? 0.55 : a; px(g, x + 1, y, w - 2, h, "#0a0716"); px(g, x, y + 1, w, h - 2, "#0a0716"); g.globalAlpha = 1; if (col) { px(g, x + 2, y, w - 4, 1, col); px(g, x + 2, y + h - 1, w - 4, 1, col); px(g, x, y + 2, 1, h - 4, col); px(g, x + w - 1, y + 2, 1, h - 4, col); } };
+const num = (g, n, x, y, sc, col, al) => { const s = String(n), w = font.width(s, sc); font.shadow(g, s, Math.round(al === 1 ? x - w : al === 0 ? x : x - w / 2), y, col || 0, sc); return w; };
+const mmss = t => Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+const DOTS = []; for (let i = 0; i < 25; i++) { const a = i / 25 * TAU - Math.PI / 2; DOTS.push([Math.round(Math.cos(a) * 17), Math.round(Math.sin(a) * 17)]); }
+const GLOBES = [], globe = n => GLOBES[n] || (GLOBES[n] = (() => { const T = K(SKIES[n].tint), S = [mix(T, INK, 0.9), mix(T, INK, 0.72), mix(T, INK, 0.5), mix(T, INK, 0.25), T]; return fill(27, 27, (x, y, d) => { const u = (x - 13) / 12.6, v = (y - 13) / 12.6, q = hyp(u, v); return q > 1 ? 0 : tone(S, 0.5 - (u * 0.45 + v * 0.6) * 0.62 + (noise(x * 0.16 + n * 7 + 3, y * 0.4 + 3) - 0.5) * 0.5, d); }); })());
+function planet(g, b, x, y) {                          // the level: a planet, and round it a light for each gem on the way to the next (twenty-five)
+  const n = b.cleared % 25, up = b.levelT > 0 ? Math.sin(b.levelT * 9) > 0 : false; g.drawImage(globe(VIEW.n), x - 13, y - 13); if (up) { g.globalAlpha = 0.6; g.drawImage(globe(VIEW.n), x - 15, y - 15, 31, 31); g.globalAlpha = 1; }
+  for (let i = 0; i < 25; i++) px(g, x + DOTS[i][0] - 1, y + DOTS[i][1] - 1, 2, 2, up || i < n ? "#ffe490" : "#3a3358"); num(g, b.level, x + 1, y - (b.level > 99 ? 3 : 6), b.level > 99 ? 1 : 2, 0);
+}
+const low = () => BOARDS.length > 1 && touching() ? 14 : 0;   // (two boards on a touch screen: the pause button is over them)
+function chute(g, b, x, w) {                           // the next three: the first as large as life
+  const y = b.y - 4 + low(); plate(g, x, y, w, 76, 0.62, "#3a3358"); const m = x + (w >> 1), a = b.next; g.globalAlpha = 1;
+  if (a[0]) g.drawImage(gem(a[0], 26), m - 13, y + 4); if (a[1]) g.drawImage(gem(a[1], 16), m - 8, y + 36); if (a[2]) g.drawImage(gem(a[2], 10), m - 5, y + 59); if (b.anim && !b.over) { g.globalAlpha = 0.3 + Math.sin(clock * 12) * 0.2; px(g, x + 1, y + 1, w - 2, 32, "#ffffff"); g.globalAlpha = 1; }
+}
+const badgeAt = (g, k, m, y, col) => { const l = G.label(k), w = font.width(l) + 5; L2.badge(g, G, k, Math.round(m - w / 2), y, col); };
+function cradle(g, b, x, w) {
+  const y = b.y + 78 + low(), m = x + (w >> 1), lit = b.swapT > 0; plate(g, x, y, w, 30, 0.62, lit ? "#ffffff" : b.want.hold ? "#ffe490" : "#3a3358");
+  if (b.hold) { if (b.held) g.globalAlpha = 0.4; g.drawImage(gem(b.hold, 16), m - 8, y + 7); g.globalAlpha = 1; } else pic(g, "hold", m - 9, y + 8, "#4a4270", 1, 2);
+  if (b.ctl && !touching()) badgeAt(g, "y", m, y + 33, 1);
+}
+function tube(g, b, x, w) {                            // starlight, filling as gems clear: full, it's a beam to fire
+  const y = b.y + 128 + low(), h = 92, m = x + (w >> 1), full = b.meter >= 1, on = full && (G.frame >> 3) & 1, k = Math.round((h - 6) * b.meter); plate(g, m - 8, y, 16, h, 0.75, on ? "#ffffff" : full ? "#ffe490" : "#4a4270");
+  if (k > 0) { px(g, m - 5, y + h - 3 - k, 10, k, full ? "#ffc85a" : "#7a4ad8"); px(g, m - 4, y + h - 3 - k, 5, k, full ? "#fff0b8" : "#b088ff"); px(g, m - 5, y + h - 3 - k, 10, 1, "#ffffff"); for (let i = 0; i < 4; i++) { const u = (clock * (0.35 + i * 0.09) + i * 0.27) % 1; if (u * k > 3) px(g, m - 4 + (i * 5 % 8), Math.round(y + h - 4 - u * k), 1, 1, "#ffffff"); } }
+  if (full) { if (rich) addGlow(g, m, y + h / 2, glow(40, [255, 214, 120], 0.4), 0.5 + Math.sin(clock * 6) * 0.3); if (b.ctl && !touching()) badgeAt(g, "x", m, y + h + 4 - (on ? 1 : 0), 2); }
+}
+function waiting(g, b) {                               // stones on their way: seen over the board before they drop
+  const n = Math.max(0, b.junk - b.coming); if (!n) return; const k = Math.min(n, 11), x = Math.round(b.x + BW / 2 - k * 5.5), hot = (G.frame >> 3) & 1; for (let i = 0; i < k; i++) g.drawImage(gem(STONE, 10), x + i * 11, b.y - 18 + (hot && i % 2 ? 1 : 0)); if (n > k) num(g, n, x + k * 11 + 4, b.y - 15, 1, 3, 0);
+}
+const PIPS = (g, n, m, y) => { for (let i = 0; i < 2; i++) pic(g, "star", m - 11 + i * 13, y, i < n ? "#ffd27a" : "#3a3358"); };
+function pilot(g, b, n, m) {                           // who's playing at this side, how they feel about it, rounds won and the score
+  const x = m - 22, y = 18, W = GAME.ended && GAME.won >= 0 && BOARDS[GAME.won] === b; plate(g, x - 4, y - 2, 52, 76, 0.6, W ? "#ffd27a" : "#3a3358");
+  const hop = b.mood === 1 ? Math.round(Math.abs(Math.sin(clock * 9)) * 3) : 0, shk = b.mood === 2 ? Math.round(Math.sin(clock * 40)) : 0, p = b.piece; g.drawImage(faceOf(n), x + shk, y - hop);
+  if (n < 3) { const blink = Math.floor(clock * 3 + n * 5) % 17 === 0; eyes(g, n, x + shk, y - hop, p ? clamp((cx(b, p.c) - m) / 130, -1, 1) : 0, p ? clamp((p.y - 3) / 7, -1, 1) : 0, b.mood === 1 ? 1 : b.mood === 2 ? 2 : blink ? 3 : 0); } else num(g, GAME.o.kind === "duel" ? n - 2 : "", m + 1, y + 16 - hop, 1, 0);
+  PIPS(g, b.wins, m, y + 47); num(g, Math.round(b.tally), m, y + 61, 1, 0);
+}
+function drawPops(g, b) {
+  for (const p of b.pops) if (p.t > 0) { const u = p.t / 0.8, sc = p.n >= 150 ? 2 : 1; g.globalAlpha = Math.min(1, (1 - u) * 3); font.center(g, "+" + p.n, clamp(p.x, b.x + 16, b.x + BW - 16), Math.round(p.y - 6 - smooth(u) * 20), 2, sc); g.globalAlpha = 1; }
+  if (b.chainT > 0) { const t = 1.1 - b.chainT, sc = t < 0.06 ? 6 : t < 0.12 ? 5 : 4, s = "×" + b.chainN; g.globalAlpha = Math.min(1, b.chainT * 3.4); if (rich) addGlow(g, b.x + BW / 2, b.y + 76, glow(60, [255, 214, 120], 0.5), b.chainT * 0.7); g.globalAlpha = Math.min(1, b.chainT * 3.4); font.center(g, s, b.x + BW / 2, b.y + 76 - sc * 4, b.chainN > 3 ? 3 : 2, sc); g.globalAlpha = 1; }
+}
+function hud(g) {
+  if (mode === "title") { drawTitle(g); return; } if (mode === "puzzles") { drawPuzzles(g); return; } if (mode === "pick") { drawPick(g); return; }
+  if (!GAME || mode === "boot") return;
+  const K = GAME.o.kind;
+  if (BOARDS.length === 1 && !(over && K !== "puzzle")) {
+    const b = BOARDS[0], R = b.x + BW + 12, E = b.x - 14, y = b.y;
+    if (K !== "puzzle") {
+      chute(g, b, R, 34); cradle(g, b, R, 34); tube(g, b, R, 34);
+      const bump = b.tally !== b.score ? 1 : 0; num(g, Math.round(b.tally), E, y - 2 - bump, 3, 0, 1);
+      const best = K === "endless" ? SAVE.endless.score : SAVE.daily[GAME.date] || 0, top = b.score > best; if (best || top) { const w = num(g, top ? b.score : best, E, y + 26, 1, top ? 2 : 1, 1); pic(g, "crown", E - w - 14, y + 26, top ? "#ffd27a" : "#8a82a8"); }
+      planet(g, b, E - 18, y + 62);
+      if (K === "daily") { const left = Math.max(0, GAME.limit - GAME.t), hot = left < 20; pic(g, "clock", E - 26 - font.width(mmss(Math.ceil(left)), 2), y + 97, hot ? "#ff6a5a" : "#8ad8e8", 1, 2); num(g, mmss(Math.ceil(left)), E, y + 99 - (hot && left % 1 > 0.8 ? 1 : 0), 2, hot ? 3 : 0, 1); }
+      if (b.chain > 1) { const w = num(g, "×" + b.chain, E, y + (K === "daily" ? 124 : 96), 1, 1, 1); pic(g, "chain", E - w - 13, y + (K === "daily" ? 123 : 95), "#8a82a8"); }
+    } else {
+      chute(g, b, R, 34); const n = b.next.filter(Boolean).length + (b.piece ? 1 : 0) + Math.max(0, b.seq.length - b.seqI);
+      num(g, GAME.o.puzzle + 1, E, y - 2, 3, 2, 1); g.drawImage(gem(4 | STAR, 26), E - 26, y + 30); num(g, starsLeft(b.g), E - 32, y + 36, 2, 0, 1);
+      for (let i = 0; i < GAME.P.seq.length; i++) { const on = i >= GAME.P.seq.length - n, x = E - 16 - (GAME.P.seq.length - 1 - i) * 18; if (!on) g.globalAlpha = 0.22; g.drawImage(gem(GAME.P.seq[i], 16), x, y + 66); g.globalAlpha = 1; }
+      if (!touching()) { const kb = G.label("b") === "ESC", x = R; plate(g, x, y + 80, 48, 18, 0.62); let q = x + 4; if (kb) { px(g, q + 1, y + 84, 8, 9, "#2a2236"); px(g, q, y + 85, 10, 7, "#2a2236"); font.text(g, "R", q + 3, y + 85, 0); q += 12; } else q = L2.badge(g, G, "b", q, y + 84); pic(g, "again", q + 4, y + 85, "#d8c8f0"); plate(g, x, y + 102, 48, 18, 0.62, b.seek ? "#ffe490" : null); q = L2.badge(g, G, "y", x + 4, y + 106); pic(g, "bulb", q + 4, y + 107, "#ffe490"); }
+      if (b.hintC === -2 && b.hintT > 0) { const x = b.x + BW / 2, Y = y + 70, s = Math.round(Math.sin(b.hintT * 30) * 2 * Math.min(1, b.hintT)); plate(g, x - 24 + s, Y - 16, 48, 32, 0.85, "#ff6a5a"); pic(g, "bulb", x - 9 + s, Y - 8, "#6a6080", 1, 2); for (let i = -9; i <= 9; i++) px(g, x + i + s, Y - i * 0.8, 2, 2, "#ff6a5a"); }
+    }
+  } else if (BOARDS.length > 1) {
+    const [a, b] = BOARDS; for (const q of BOARDS) { const x = q.side === 1 ? 209 : 241; chute(g, q, x, 30); cradle(g, q, x, 30); tube(g, q, x, 30); waiting(g, q); }
+    pilot(g, a, GAME.who[0], 30); pilot(g, b, GAME.who[1], 450);
+    if (GAME.skyT > 0) for (const q of BOARDS) for (let i = 0; i < 3; i++) { const t = 1.6 - GAME.skyT, y = q.y + 24 + i * 9 + Math.min(1, t * 3) * 26 - Math.abs(i - 1) * 8; g.globalAlpha = Math.min(1, GAME.skyT * 2); g.drawImage(gem(STONE, 26), q.x + BW / 2 - 45 + i * 32, Math.round(y)); g.globalAlpha = 1; }
+    if (GAME.ended === "round" && GAME.won >= 0) { const w = BOARDS[GAME.won], t = GAME.endT, s = t < 0.12 ? 4 : 3; pic(g, "star", w.x + BW / 2 - s * 4.5, w.y + 84 - s * 4, "#ffd27a", 1, s); }
+  }
+  for (const b of BOARDS) drawPops(g, b);
+  if (GAME.ended === true && K === "puzzle" && BOARDS[0].won) drawStars(g);
+  if (GAME.ended === true && GAME.won >= 0) { const w = BOARDS[GAME.won]; pic(g, "crown", w.x + BW / 2 - 18, w.y + 64 + Math.round(Math.sin(clock * 4) * 2), "#ffd27a", 1, 4); }
+  if (learn) drawLearn(g); if (over) drawOver(g);
+}
+
+// ---------------------------------------------------------------- a game's end: what it came to, and what's next, in pictures
+let over = null, learn = null;
+const button = (g, r, name, on) => { plate(g, r[0], r[1], r[2], r[3], on ? 0.94 : 0.75, on ? "#ffd27a" : "#5a5080"); pic(g, name, Math.round(r[0] + r[2] / 2 - 9), Math.round(r[1] + r[3] / 2 - 8), on ? "#ffd27a" : "#d0c8e8", 1, 2); };
+const WORDS = { next: "NEXT", again: "AGAIN", title: "HOME", map: "PUZZLES" }, SIGN = { next: "next", again: "again", title: "home", map: "map" };
+function endScreen() {
+  const o = GAME.o, b = BOARDS[0], P = o.kind === "puzzle", items = P ? (b.won && o.puzzle < 59 ? ["next"] : []).concat(["again", "map"]) : ["again", "title"], y = P ? 158 : BOARDS.length > 1 ? 152 : 176;
+  over = { i: 0, items, y, rects: items.map((_, k) => [Math.round(VW / 2 - items.length * 29 + k * 58) + 2, y, 54, 34]) };
+}
+function drawOver(g) {
+  const o = GAME.o, b = BOARDS[0], n = over.items.length, w = Math.max(196, n * 58 + 16), x = (VW - w) >> 1;
+  if (BOARDS.length === 1 && o.kind !== "puzzle") {
+    plate(g, x, 62, w, 154, 0.92, GAME.newBest ? "#ffd27a" : "#5a5080"); const s = num(g, b.score, VW / 2, 82, 4, GAME.newBest ? 2 : 0); if (GAME.newBest) pic(g, "crown", VW / 2 - 13, 67 + Math.round(Math.sin(clock * 5)), "#ffd27a", 1, 2);
+    const best = o.kind === "endless" ? SAVE.endless.score : SAVE.daily[GAME.date] || 0; if (!GAME.newBest && best) { const q = font.width(String(best)); pic(g, "crown", Math.round(VW / 2 - q / 2 - 12), 118, "#c8a050"); num(g, best, VW / 2 + 3, 118, 1, 1); }
+    g.drawImage(globe(VIEW.n), VW / 2 - 60, 132); num(g, b.level, VW / 2 - 46, 140, b.level > 99 ? 1 : 2, 0); pic(g, "chain", VW / 2 + 12, 137, "#ffd27a", 1, 2); num(g, "×" + b.chain, VW / 2 + 36, 140, 2, 0, 0);
+  } else plate(g, x, over.y - 20, w, 62, 0.92, o.kind === "puzzle" && !b.won ? "#8a4a5a" : "#ffd27a");
+  font.center(g, WORDS[over.items[over.i]], VW / 2, over.y - 12, 2, 1); over.items.forEach((a, k) => button(g, over.rects[k], SIGN[a], k === over.i));
+}
+function overButton(b, how) {
+  const n = over.items.length;
+  if (b === "left" || b === "right") { over.i = (over.i + (b === "left" ? n - 1 : 1)) % n; play("move"); }
+  else if (how !== "press") return;
+  else if (b === "a" || b === "start") choose(over.items[over.i]); else if (b === "b" || b === "back") choose(over.items[n - 1]);
+}
+const overAt = (x, y) => over.rects.findIndex(r => inside(r, x, y));
+function overTap(x, y) { const k = overAt(x, y); if (k >= 0) { over.i = k; choose(over.items[k]); } return true; }
+function overHover(x, y) { const k = overAt(x, y); if (k >= 0 && k !== over.i) { over.i = k; play("move"); } return k >= 0; }
+// (chosen: the results stay down while the screen fades, and nothing more is heard until the next game's there)
+function choose(a) {
+  if (G.fadeFn) return; play("ok"); over = null; const o = GAME.o; modeT = -99;
+  if (a === "next") G.fade(() => startGame({ kind: "puzzle", puzzle: o.puzzle + 1 }, true), 4); else if (a === "again") G.fade(() => startGame(o), 4); else if (a === "map") G.fade(() => { toTitle("puzzles"); openPicker(o.puzzle); }, 4); else G.fade(() => toTitle(), 4);
+}
+const starSpot = k => [VW / 2 + (k - 2) * 25, 92 - [0, 22, 6, 30, 10][k]];
+function drawStars(g) {                               // (a puzzle solved: its stars go up, and are joined)
+  const on = k => modeT > 0.25 + k * 0.16 || modeT < 0; for (let k = 1; k < 5; k++) if (on(k)) { const [ax, ay] = starSpot(k - 1), [bx, by] = starSpot(k), n = 12; g.globalAlpha = 0.8; for (let i = 0; i < n; i++) px(g, Math.round(ax + (bx - ax) * i / n), Math.round(ay + (by - ay) * i / n), 1, 1, "#ffe490"); g.globalAlpha = 1; }
+  for (let k = 0; k < 5; k++) if (on(k)) { const [x, y] = starSpot(k), s = modeT > 0 && modeT - 0.25 - k * 0.16 < 0.1 ? 3 : 2; addGlow(g, x, y, glow(24, [255, 220, 130], 0.6), 0.7 + Math.sin(clock * 4 + k) * 0.3); pic(g, "star", Math.round(x - 4.5 * s), Math.round(y - 4 * s), "#ffe490", 1, s); }
+}
+
+// ---------------------------------------------------------------- what's new to a player, shown once: a line; stones; the stars of a puzzle
+const SAYS = { line: ["THREE IN A LINE, ANY WAY"], stones: ["BIG CLEARS SEND STONES ACROSS", "A LINE BESIDE A STONE BREAKS IT"], stars: ["CLEAR EVERY GEM SET IN GOLD"] };
+function lesson(o) {
+  const old = SAVE.endless.score > 0 || solvedN() > 0 || SAVE.duels > 0 || SAVE.cpu.some(n => n > 0), v = o.kind === "cpu" || o.kind === "duel";
+  const what = !SAVE.seen.line && !old ? "line" : v && !SAVE.seen.stones ? "stones" : o.kind === "puzzle" && !SAVE.seen.stars ? "stars" : null; return what ? { what, t: 0 } : null;
+}
+function learned() { SAVE.seen[learn.what] = 1; learn = lesson(GAME.o); if (!DEMO) store.save(); play("ok"); }
+const SHOW = { line: { rows: [[0, 0, 0, 0, 0], [0, 0, 2, 5, 0], [4, 2, 3, 6, 1]], v: 2, c: 3, r: 0, go: [[3, 0], [2, 1], [1, 2]] }, stones: { rows: [[0, 0, 0, 0, 0], [0, 0, 0, STONE, 0], [0, 1, 1, STONE, 5]], v: 1, c: 0, r: 2, go: [[0, 2], [1, 2], [2, 2], [3, 2]] }, stars: { rows: [[0, 0, 0, 0, 0], [0, 4, 0, 0, 0], [3, 4 | STAR, 3 | STAR, 3, 0]], v: 3, c: 4, r: 2, go: [[2, 2], [3, 2], [4, 2]] } };
+function drawLearn(g) {
+  const L = learn, S = SHOW[L.what], t = L.t % 3, X = VW / 2 - 43, Y = 92, says = SAYS[L.what], keys = L.what === "line", TAPS = "TAP A COLUMN, SWIPE DOWN TO SLAM", W = Math.max(...says.map(s => font.width(s)), keys && touching() ? font.width(TAPS) : 150) + 34, H = 114 + says.length * 11 + (keys ? 16 : 0);
+  g.globalAlpha = 0.5; px(g, 0, 0, VW, VH, "#05030e"); g.globalAlpha = 1; plate(g, (VW - W) >> 1, 62, W, H, 0.95, "#ffd27a"); px(g, X - 3, Y - 20, 91, 74, "#141026");
+  const gone = t > 1.35, lit = t > 1.05 && !gone, inGo = (c, r) => S.go.some(q => q[0] === c && q[1] === r), put = (v, x, y) => g.drawImage(gem(v, 16), Math.round(x), Math.round(y));
+  S.rows.forEach((R, r) => R.forEach((v, c) => { if (v && !(gone && inGo(c, r))) { const fall = gone ? S.go.filter(q => q[0] === c && q[1] > r).length : 0; put(v, X + c * CELL, Y + (r + fall * smooth((t - 1.4) * 6)) * CELL); } }));
+  if (!gone) { const u = clamp((t - 0.35) / 0.65, 0, 1); put(S.v, X + S.c * CELL, Y - 20 + (S.r * CELL + 20) * u * u); }
+  if (lit) for (const [c, r] of S.go) { g.globalAlpha = 0.4 + Math.sin(t * 30) * 0.3; px(g, X + c * CELL, Y + r * CELL, CELL, CELL, "#ffffff"); g.globalAlpha = 1; }
+  if (gone && t < 1.7) for (const [c, r] of S.go) addGlow(g, X + c * CELL + 8, Y + r * CELL + 8, lamp(S.v, 30), 1 - (t - 1.35) / 0.35);
+  if (L.what === "stones" && gone) { const u = clamp((t - 1.4) / 0.7, 0, 1); for (let i = 0; i < 2; i++) g.drawImage(gem(STONE, 10), Math.round(X + 40 + u * 70), Math.round(Y + 30 - Math.sin(u * Math.PI) * 40 + i * 9 - u * 40)); }
+  says.forEach((s, i) => font.center(g, s, VW / 2, 156 + i * 11, i ? 1 : 0, 1)); const y = 161 + says.length * 11;
+  if (keys) { if (touching()) font.center(g, TAPS, VW / 2, y, 1, 1); else { const s = "◀ ▶ MOVE   ↓ DROP   ", l = G.label("a"), w = font.width(s) + font.width(l) + 8 + font.width("SLAM"); let x = Math.round((VW - w) / 2); x = font.text(g, s, x, y + 1, 1); x = L2.badge(g, G, "a", x, y, 2); font.text(g, "SLAM", x, y + 1, 1); } }
+  if (touching()) font.center(g, "TAP", VW / 2, 62 + H - 14, 2, 1); else badgeAt(g, "a", VW / 2, 62 + H - 15, 2);
+}
+
+// ---------------------------------------------------------------- the title: thirteen letters cut like gems, that fall into place
+const stroke = (x, y, L) => { let d = 9; for (const [ax, ay, bx, by] of L) d = Math.min(d, line(x, y, ax, ay, bx, by, 0.22)); return d; };
+const LETTER = {
+  O: (x, y) => Math.abs(hyp(x / 0.86, y) - 0.86) * 0.9 - 0.21, C: (x, y) => { const d = Math.abs(hyp(x / 0.9, y) - 0.86) * 0.9 - 0.21; return x > 0.28 ? Math.max(d, 0.34 - Math.abs(y)) : d; },
+  S: (x, y) => { const t = Math.abs(hyp(x / 1.25, y + 0.44) - 0.44) - 0.2, b = Math.abs(hyp(x / 1.25, y - 0.44) - 0.44) - 0.2; return Math.min(x > 0 && y > -0.44 && y < 0.1 ? Math.max(t, Math.min(y + 0.44, x)) : t, x < 0 && y < 0.44 && y > -0.1 ? Math.max(b, Math.min(0.44 - y, -x)) : b); },
+  M: (x, y) => stroke(x, y, [[-0.78, 0.86, -0.78, -0.86], [-0.78, -0.86, 0, 0.3], [0, 0.3, 0.78, -0.86], [0.78, -0.86, 0.78, 0.86]]), I: (x, y) => stroke(x, y, [[0, -0.86, 0, 0.86]]), A: (x, y) => stroke(x, y, [[-0.72, 0.86, 0, -0.86], [0, -0.86, 0.72, 0.86], [-0.42, 0.36, 0.42, 0.36]]),
+  D: (x, y) => x < -0.56 ? stroke(x, y, [[-0.62, -0.84, -0.62, 0.84]]) : Math.min(stroke(x, y, [[-0.62, -0.84, -0.62, 0.84]]), Math.abs(hyp((x + 0.62) / 1.5, y) - 0.85) * 0.95 - 0.21), E: (x, y) => stroke(x, y, [[-0.58, -0.86, -0.58, 0.86], [-0.58, -0.86, 0.6, -0.86], [-0.58, 0, 0.42, 0], [-0.58, 0.86, 0.6, 0.86]])
+};
+function letterArt(ch, w, h, k) {
+  const S = Ks(GEM[k]), D = LETTER[ch], m = h / 2 / 1.12, e = 1 / m, at = (i, j) => D((i + 0.5 - w / 2) / m, (j + 0.5 - h / 2) / m);
+  return fill(w + 2, h + 2, (i, j, d) => { const q = at(i, j); if (q > 0) return at(i - 2, j - 2) <= 0 ? 0xb0100408 >>> 0 : 0; if (q > -e * 1.1) return S[0]; const nx = at(i + 1, j) - at(i - 1, j), ny = at(i, j + 1) - at(i, j - 1), l = hyp(nx, ny) || 1, lit = (nx * LX + ny * LY) / l; return tone(S, (q > -0.13 ? 0.46 + lit * 0.4 : 0.66 + lit * 0.12) - j / h * 0.14 + (Math.abs((i - j * 0.5 + 40) % 23 - 8) < 1.6 ? 0.16 : 0), d); });
+}
+const TITLE = { t: 0, art: null, y: new Float32Array(13), v: new Float32Array(13), hit: new Float32Array(13) }, NAME = "COSMICCASCADE", TINTS = [6, 1, 4, 3, 5, 6, 6, 1, 4, 6, 2, 3, 5];
+const LW = i => NAME[i] === "I" ? 16 : NAME[i] === "M" ? 42 : 36, TX = [];
+{ for (const [a, b] of [[0, 6], [6, 13]]) { let w = 0; for (let i = a; i < b; i++) w += LW(i) + 5; let x = (VW - w + 5) / 2; for (let i = a; i < b; i++) { TX[i] = Math.round(x); x += LW(i) + 5; } } }
+const TY = i => i < 6 ? 14 : 62;
+function titleStep(dt) {                              // (each letter drops from above, and the pile gives when it lands)
+  const T = TITLE; if (!T.art) return; T.t += dt; for (let i = 0; i < 13; i++) { const at = (i < 6 ? 0.75 : 0) + (i < 6 ? i : i - 6) * 0.07; if (T.t < at) { T.y[i] = -150; T.v[i] = 0; continue; } if (T.hit[i] > 0) T.hit[i] = Math.max(0, T.hit[i] - dt); if (T.y[i] < 0) { T.v[i] += dt * 900; T.y[i] += T.v[i] * dt; if (T.y[i] >= 0) { T.y[i] = 0; T.v[i] = 0; T.hit[i] = 0.14; if (T.t < 3) { parts.emit(TX[i] + LW(i) / 2, TY(i) + 42, 5, { c: [TINTS[i] + 3, 0], v: 60, a: -Math.PI / 2, sp: 2.4, life: 0.5, g: 90, r: 12 }); play("land", (TX[i] - 240) / VW); } } } }
+}
+function drawTitle(g) {
+  const T = TITLE; if (!T.art) T.art = [...NAME].map((c, i) => { const a = letterArt(c, LW(i), 44, TINTS[i]); return { a, s: L2.silhouette(a, "#ffffff") }; }); else { const n = [0, 1, 2].find(n => !FACES[n]); if (n != null) faceOf(n); }   // (one a frame as the title comes up: there before they're asked for)
+  const sweep = (T.t % 7) * 340 - 60; for (let i = 0; i < 13; i++) { if (T.y[i] < -120) continue; const q = T.hit[i] > 0 ? Math.round(Math.sin(T.hit[i] / 0.14 * Math.PI) * 4) : 0, w = LW(i) + 2, y = TY(i) + Math.round(T.y[i]); g.drawImage(T.art[i].a, 0, 0, w, 46, TX[i] - (q >> 1), y + q, w + (q >> 1) * 2, 46 - q); const f = 1 - Math.abs(TX[i] + LW(i) / 2 + (i < 6 ? 0 : 40) - sweep) / 46; if (f > 0 && T.t > 2) { g.globalAlpha = f * 0.75; g.drawImage(T.art[i].s, TX[i], y); g.globalAlpha = 1; } }
+}
+
+// ---------------------------------------------------------------- the puzzles: six bands of sky, one to a chapter, ten stars along each, joined as they're solved
+let pickI = 0, asked = 0;
+const puzzleOpen = i => i < 3 || [1, 2, 3].some(k => SAVE.solved[i - k]);
+const SX = 6, SW = 360, SY = c => 26 + c * 40, SH = 37, starAt = i => { const c = (i / 10) | 0, k = i % 10; return [SX + 18 + k * 36, SY(c) + 18 + Math.round(Math.sin(k * 1.35 + c * 2.1) * 8)]; };
+const BANDS = [], BANDY = [170, 84, 88, 82, 92, 82], PRE = { i: -1, c: null, P: null }, PLAY = [400, 226, 48, 34], BACK = [4, 1, 44, 23];
+function openPicker(at) { if (menu.at) menu.hide(); mode = "puzzles"; modeT = 0; thingsMade(); pickI = 0; for (let i = 0; i < 60; i++) if (puzzleOpen(i) && !SAVE.solved[i]) { pickI = i; break; } if (at != null && puzzleOpen(at)) pickI = at; }
+function drawPuzzles(g) {
+  const n = [0, 1, 2, 3, 4, 5].find(n => !BANDS[n]); if (n != null) BANDS[n] = fill(SW, SH, (x, y, d) => mix(SKIES[n].f(Math.round(x * 1.333), BANDY[n] + Math.round(y * 1.333), d, 400), INK, 0.22));   // (one a frame, as they're first wanted)
+  g.globalAlpha = 0.6; px(g, 0, 0, VW, VH, "#05030e"); g.globalAlpha = 1; pic(g, "star", VW / 2 - 92, 6, "#ffd27a", 1, 1); font.shadow(g, solvedN() + " / 60", VW / 2 - 78, 7, 0, 1);
+  for (let c = 0; c < 6; c++) { const y = SY(c), mine = (pickI / 10 | 0) === c; if (BANDS[c]) g.drawImage(BANDS[c], SX, y); if (!mine) { g.globalAlpha = 0.25; px(g, SX, y, SW, SH, "#05030e"); g.globalAlpha = 1; } if (mine) { px(g, SX - 1, y - 1, SW + 2, 1, SKIES[c].tint); px(g, SX - 1, y + SH, SW + 2, 1, SKIES[c].tint); } }
+  for (let i = 0; i < 59; i++) if (i % 10 < 9 && SAVE.solved[i] && SAVE.solved[i + 1]) { const [ax, ay] = starAt(i), [bx, by] = starAt(i + 1); for (let k = 6; k < 31; k += 2) px(g, ax + k, Math.round(ay + (by - ay) * k / 36), 1, 1, "#ffe9b0"); }
+  for (let i = 0; i < 60; i++) {
+    const [x, y] = starAt(i), on = i === pickI, s = SAVE.solved[i], o = puzzleOpen(i), sh = on && asked > 0 ? Math.round(Math.sin(asked * 50) * 2) : 0;
+    if (s) { pic(g, "star", x - 4 + sh, y - 4, "#4a2408", 0.8); pic(g, "star", x - 5 + sh, y - 5, "#ffe490"); } else if (o) { const p = 0.55 + Math.sin(clock * 4 + i) * 0.35; pic(g, "star", x - 5 + sh, y - 5, "#0c0820", 0.9); g.globalAlpha = p; px(g, x - 5, y - 1, 9, 1, "#ffffff"); px(g, x - 1, y - 5, 1, 9, "#ffffff"); g.globalAlpha = 1; px(g, x - 2, y - 2, 3, 3, "#ffffff"); } else { px(g, x - 2 + sh, y - 2, 3, 3, "#2a2448"); px(g, x - 1 + sh, y - 1, 1, 1, "#7a70a0"); }
+    if (on) { const o = 11 + (Math.sin(clock * 6) > 0 ? 1 : 0); for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { px(g, x + (u < 0 ? -o : o - 6), y + (v < 0 ? -o : o - 2), 6, 2, "#ffd27a"); px(g, x + (u < 0 ? -o : o - 2), y + (v < 0 ? -o : o - 6), 2, 6, "#ffd27a"); } }
+  }
+  // the one pointed at: its board as it starts, the gems it gives
+  const open = puzzleOpen(pickI); if (PRE.i !== pickI) { PRE.i = pickI; PRE.P = decodePuzzle(pickI); if (!PRE.c) PRE.c = mk(82, 142); const q = g2(PRE.c); q.clearRect(0, 0, 82, 142); PRE.P.g.forEach((v, i) => { if (v) { q.drawImage(gem(v, 10), (i % COLS) * 10, ((i / COLS) | 0) * 10); if (v & STAR) { q.fillStyle = "#ffe490"; const X = (i % COLS) * 10, Y = ((i / COLS) | 0) * 10; q.fillRect(X, Y, 10, 1); q.fillRect(X, Y + 9, 10, 1); q.fillRect(X, Y, 1, 10); q.fillRect(X + 9, Y, 1, 10); } } }); }
+  plate(g, 372, 26, 104, 238, 0.86, SKIES[(pickI / 10) | 0].tint); num(g, pickI + 1, 380, 32, 2, SAVE.solved[pickI] ? 2 : 0, 0); g.drawImage(gem(4 | STAR, 16), 432, 31); num(g, starsLeft(PRE.P.g), 452, 32, 2, 0, 0); px(g, 382, 52, 84, 144, "#120e24"); px(g, 383, 53, 82, 142, "#080614");
+  if (!open) g.globalAlpha = 0.25; g.drawImage(PRE.c, 384, 54); const S = PRE.P.seq; S.forEach((v, i) => g.drawImage(gem(v, 16), Math.round(424 - S.length * 9 + i * 18), 202)); g.globalAlpha = 1; if (!open) pic(g, "lock", 414, 112, "#b0a8d0", 1, 3); else button(g, PLAY, "next", true);
+  backKey(g);
+}
+function backKey(g) { if (touching()) { plate(g, BACK[0], BACK[1], BACK[2], BACK[3], 0.8, "#5a5080"); pic(g, "back", 20, 6, "#ffd27a", 1, 2); } else { const l = G.label("b") === "ESC" ? "ESC" : null; if (l) { L2.badge(g, G, "b", 6, 6, 2); } else L2.badge(g, G, "b", 6, 6, 2); pic(g, "back", 6 + font.width(G.label("b")) + 10, 7, "#8c84b0"); } }
+function goPuzzle() { if (G.fadeFn) return; if (!puzzleOpen(pickI)) { play("no"); asked = 0.3; return; } play("ok"); const i = pickI; G.fade(() => startGame({ kind: "puzzle", puzzle: i }, true), 4); }
+function puzzlesButton(b, how) {
+  const d = { left: 59, right: 1, up: 50, down: 10 }[b]; if (d) { pickI = (pickI + d) % 60; play("move"); }
+  else if (how !== "press") return; else if (b === "a" || b === "start") goPuzzle(); else if (b === "b" || b === "back") { play("move"); toTitle("puzzles"); }
+}
+const puzzleOn = (x, y) => { if (x < SX || x >= SX + SW || y < SY(0) - 2 || y >= SY(6)) return -1; return clamp(Math.floor((y - SY(0)) / 40), 0, 5) * 10 + clamp(Math.floor((x - SX) / 36), 0, 9); };
+function puzzlesTap(x, y) {                           // (a finger chooses first, to see the board; again, or the button, plays it)
+  if (inside(BACK, x, y)) { play("move"); toTitle("puzzles"); return true; } if (inside(PLAY, x, y)) { goPuzzle(); return true; } const i = puzzleOn(x, y); if (i < 0) return true;
+  if (i === pickI) goPuzzle(); else { pickI = i; play("move"); if (!touching()) goPuzzle(); } return true;
+}
+function puzzlesHover(x, y) { const i = puzzleOn(x, y); if (i >= 0 && i !== pickI) { pickI = i; play("move"); } return i >= 0 || inside(PLAY, x, y) || inside(BACK, x, y); }
+
+// ---------------------------------------------------------------- against the computer: which of the three pilots
+let pick = null;
+const WHO = k => [VW / 2 - 152 + k * 104, 62, 96, 108], GO = [VW / 2 - 32, 190, 64, 38];
+function toPick() { if (menu.at) menu.hide(); mode = "pick"; pick = { go: false }; }
+function drawPick(g) {
+  const at = SAVE.opts.cpu; g.globalAlpha = 0.35; px(g, 0, 0, VW, VH, "#05030e"); g.globalAlpha = 1;
+  for (let k = 0; k < 3; k++) { const r = WHO(k), on = k === at, dy = on ? Math.round(Math.abs(Math.sin(clock * 3)) * -3) : 0, x = r[0] + 26, y = r[1] + 12 + dy; plate(g, r[0], r[1], r[2], r[3], on ? 0.9 : 0.6, on ? "#ffd27a" : "#4a4270"); if (!on) g.globalAlpha = 0.65; g.drawImage(faceOf(k), x, y); eyes(g, k, x, y, clamp(at - k, -1, 1), 0, on ? 1 : 0); g.globalAlpha = 1;
+    for (let q = 0; q < 3; q++) px(g, r[0] + 32 + q * 12, r[1] + 66, 8, 5, q <= k ? "#ff8a4a" : "#3a3358"); const w = SAVE.cpu[k], s = font.width(String(w)); pic(g, "crown", Math.round(r[0] + 48 - (s + 13) / 2), r[1] + 86, w ? "#ffd27a" : "#4a4270"); font.shadow(g, String(w), Math.round(r[0] + 48 - (s + 13) / 2) + 13, r[1] + 86, w ? 0 : 1, 1); }   // (how quick and how sharp: one light, two, three)
+  button(g, GO, "next", true); backKey(g);
+}
+function pickSet(k) { if (SAVE.opts.cpu !== k) { SAVE.opts.cpu = k; play("move"); store.save(); } }
+function pickGo() { if (G.fadeFn) return; play("ok"); G.fade(() => startGame({ kind: "cpu", cpu: SAVE.opts.cpu }, true), 4); }
+function pickButton(b, how) { if (b === "left" || b === "right") pickSet(clamp(SAVE.opts.cpu + (b === "left" ? -1 : 1), 0, 2)); else if (how !== "press") return; else if (b === "a" || b === "start") pickGo(); else if (b === "b" || b === "back") { play("move"); toTitle("cpu"); } }
+const pickOn = (x, y) => { for (let k = 0; k < 3; k++) if (inside(WHO(k), x, y)) return k; return inside(GO, x, y) ? 3 : inside(BACK, x, y) ? 4 : -1; };
+function pickTap(x, y) { const k = pickOn(x, y); if (k === 3) pickGo(); else if (k === 4) { play("move"); toTitle("cpu"); } else if (k >= 0) { if (SAVE.opts.cpu === k) pickGo(); else pickSet(k); } return true; }
+function pickHover(x, y) { return pickOn(x, y) >= 0; }
 
 // ---------------------------------------------------------------- menus
 const menu = new L2.Menu(G, {
   top: "title", values: SAVE.opts, accent: "#c06aff",
   screens: {
-    title: { y: 132, w: 220, items: [{ t: "ENDLESS", act: "endless", sub: SAVE.endless.score ? "BEST " + SAVE.endless.score : "" }, { t: "PUZZLES", act: "puzzles", sub: Object.keys(SAVE.solved).length + "/60" }, { t: "VERSUS", act: "versus" }, { t: "BOARD OF THE DAY", act: "daily" }, { t: "RECORDS", act: "records" }, { t: "OPTIONS", act: "options" }] },
-    versus: { title: "VERSUS", sub: "BIG CLEARS AND CHAINS SEND STONES ACROSS. A MATCH BESIDE A STONE BREAKS IT. BEST OF THREE.", back: "title", w: 300,
-      items: [{ t: "AGAINST THE COMPUTER", act: "cpu" }, { t: "COMPUTER", k: "cpu", vals: [0, 1, 2], names: { 0: "EASY", 1: "NORMAL", 2: "HARD" } }, { t: "TWO PLAYERS", act: "duel" }] },
-    options: { title: "OPTIONS", back: () => menu.show(pausedFrom ? "pause" : "title", 0), w: 280, items: L2.optionItems() },
-    records: { title: "RECORDS", back: "title", w: 280, items: [{ t: "BACK", act: "back" }] },
-    pause: { title: "PAUSED", back: () => resume(), w: 220, items: [{ t: "CARRY ON", act: "resume" }, { t: "START AGAIN", act: "restart" }, { t: "OPTIONS", act: "options" }, { t: "QUIT", act: "quit" }] }
+    title: { y: 116, w: 230, items: () => [{ t: "ENDLESS", act: "endless", sub: SAVE.endless.score ? "★ " + SAVE.endless.score : "" }, { t: "PUZZLES", act: "puzzles", sub: solvedN() + "/60" }, { t: "AGAINST THE COMPUTER", act: "cpu" }, { t: "TWO PLAYERS", act: "duel" },
+      { t: "BOARD OF THE DAY", act: "daily", sub: SAVE.daily[today()] ? "★ " + SAVE.daily[today()] : "" }, { t: "OPTIONS", act: "options" }] },
+    options: { title: "OPTIONS", back: () => menu.show(pausedFrom ? "pause" : "title", pausedFrom ? 2 : 5), w: 280, items: L2.optionItems() },
+    pause: { title: "PAUSED", back: () => resume(), w: 220, items: () => [{ t: "CARRY ON", act: "resume" }, { t: "START AGAIN", act: "restart" }, { t: "OPTIONS", act: "options" }].concat(GAME && GAME.o.kind === "puzzle" ? [{ t: "PUZZLES", act: "map" }] : []).concat([{ t: "QUIT", act: "quit" }]) }
   },
   choose(it) {
-    const a = it.act;
-    if (a === "endless" || a === "daily") { menu.hide(); G.fade(() => startGame({ kind: a }), 4); }
-    else if (a === "puzzles") openPicker();
-    else if (a === "versus") menu.show("versus");
-    else if (a === "cpu") { menu.hide(); G.fade(() => startGame({ kind: "cpu", cpu: SAVE.opts.cpu }), 4); }
-    else if (a === "duel") { menu.hide(); G.fade(() => startGame({ kind: "duel" }), 4); }
-    else if (a === "records") { const E = SAVE.endless; menu.o.screens.records.lines = [["ENDLESS BEST", E.score], ["HIGHEST LEVEL", E.level], ["LONGEST CHAIN", E.chain], ["PUZZLES SOLVED", Object.keys(SAVE.solved).length + " OF 60"],
-      ["TODAY'S BOARD", SAVE.daily[today()] || "-"], ["WINS: EASY · NORMAL · HARD", SAVE.cpu.join(" · ")], ["TWO-PLAYER MATCHES", SAVE.duels]]; menu.show("records"); }
-    else if (a === "options") menu.show("options");
-    else if (a === "back") menu.back();
-    else if (a === "resume") resume();
+    const a = it.act; if (G.fadeFn) return;
+    if (a === "endless" || a === "daily" || a === "duel") { menu.hide(); G.fade(() => startGame({ kind: a }, true), 4); }
+    else if (a === "puzzles") openPicker(); else if (a === "cpu") toPick();
+    else if (a === "options") menu.show("options"); else if (a === "resume") resume();
     else if (a === "restart") { menu.hide(); pausedFrom = null; const o = GAME.o; G.fade(() => startGame(o), 5); }
-    else if (a === "quit") { menu.hide(); pausedFrom = null; toTitle(); }
+    else if (a === "map") { menu.hide(); pausedFrom = null; const n = GAME.o.puzzle; G.fade(() => { toTitle("puzzles"); openPicker(n); }, 5); }
+    else if (a === "quit") { menu.hide(); pausedFrom = null; G.fade(() => toTitle(), 5); }
   },
   changed() { G.options(SAVE.opts); store.save(); }
 });
 G.menu = menu;
 let pausedFrom = null;
-function pause() { if (mode !== "play" || menu.at || !GAME || GAME.ended) return; pausedFrom = mode; mode = "pause"; menu.show("pause"); }
+function pause() { if (mode !== "play" || menu.at || !GAME || GAME.ended === true || G.fadeFn) return; pausedFrom = mode; mode = "pause"; menu.show("pause"); }
 function resume() { menu.hide(); mode = pausedFrom || "play"; pausedFrom = null; G.gov.hold(800); }
-function toTitle() { mode = "title"; GAME = null; BOARDS = []; synth.song({ seed: 5, root: 50, tempo: 92, calm: true }); menu.show("title"); menu.refresh(); }
-function onButton(b, how, who) {
-  if (how !== "press") return;
-  if (mode === "play" && GAME && GAME.o.kind === "puzzle" && b === "y" && BOARDS[0].piece) { hint(BOARDS[0]); return; }
-  if (mode === "play" && (b === "start" || b === "back")) pause();
+const FROM = ["endless", "puzzles", "cpu", "duel", "daily", "options"];
+function toTitle(from) {
+  const T = window.SofaPad && SofaPad.touch; if (T && T.use) T.use(null); mode = "title"; GAME = null; BOARDS = []; over = null; learn = null; pick = null; G.zoomOn(1); G.zoom = 1; COMETS.length = 0; LIGHTS.length = 0; TITLE.t = from ? 5 : 0; TITLE.y.fill(from ? 0 : -150); TITLE.v.fill(0); TITLE.hit.fill(0);
+  setScene(Math.min(5, (solvedN() / 10) | 0), 396); if (!from) synth.song({ seed: 5, root: 50, tempo: 92, calm: true }); G.canvas.style.cursor = ""; menu.show("title", Math.max(0, FROM.indexOf(from)));
 }
 function ready() {
-  sounds(); gemArt(); art(); G.options(SAVE.opts);
-  parts = new L2.Particles(500, L2.dots(["#ffffff", "#c8c8e0", "#ffd27a", "#8a8494", "#ff4a5a", "#4a9aff", "#5ae07a", "#ffd04a", "#c06aff", "#5ae8e8"]));
+  sounds(); G.options(SAVE.opts);
+  parts = new L2.Particles(520, L2.dots(["#ffffff", "#c8c8e0", "#ffd27a", "#8a8494", "#ff4a5a", "#4a9aff", "#5ae07a", "#ffd04a", "#c06aff", "#5ae8e8", "#e0905a", "#6a6070", "#ff8a3c"]));
   onTier(G, G.tier);
   if (DEMO) { window.SofaStats.demo = true; startGame({ kind: "demo" }); return; }
   toTitle();
 }
 // for the checks: played ahead in steps, as fast as it goes
 function sim(secs) { const n = Math.round(secs / DT); for (let i = 0; i < n && mode === "play"; i++) { update(DT); G.steps++; } return mode; }
-if (G.test) window.CC = { get mode() { return mode; }, get B() { return BOARDS; }, get GAME() { return GAME; }, PUZZLES, SAVE, store, menu, G, COLS, ROWS, WILD, STONE, STAR, decodePuzzle, startGame, sim, drop, resolve, findMatches, starsLeft, landRow, land, beam, hint, judge, openPicker, onButton,
-  get pickI() { return pickI; } };
-G.start();
+if (G.test) window.CC = { get mode() { return mode; }, get B() { return BOARDS; }, get GAME() { return GAME; }, get over() { return over; }, get learn() { return learn; }, get pickI() { return pickI; }, PUZZLES, SAVE, store, menu, G, VIEW, COLS, ROWS, WILD, STONE, STAR, decodePuzzle, startGame, sim, drop, resolve, findMatches, starsLeft, landRow,
+  land, beam, hint, askHint, judge, openPicker, onButton, tapAt, swipeBy, choose, toTitle, toPick, learned, nextScene, setScene };
+G.start(); addEventListener("pointermove", onMouse);   // (after the engine's own, which sets the pointer back)
 })();
 </script></body></html>
