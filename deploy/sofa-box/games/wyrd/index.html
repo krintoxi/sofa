@@ -3462,7 +3462,8 @@ function castShadows(w, d, base, c) {
 // each other; a carpet of grass grows round the delver, dark at the root and light at the tip; and shade is the sky's
 // colour, not grey, soft at its edge. #lush=0: without it, to compare. Nothing here blocks the way or takes a number from
 // a chunk's own chance: the world is the same one on every box.
-const LUSHOFF = /[#&]lush=0/.test(location.hash), lushOn = () => !LUSHOFF && deepOn();
+const LUSHOFF = /[#&]lush=0/.test(location.hash), lushOn = () => !LUSHOFF && deepOn(), lushNow = () => !!(W && W.over) && lushOn();   // (lushNow: and out in the open, where the delver is)
+
 let GATHER = null, GRASS = null;
 const rgb3 = (r, g, b) => (clamp(r, 0, 255) << 16) | (clamp(g, 0, 255) << 8) | clamp(b, 0, 255);
 // a colour in shade: what's left is the sky's light, so it goes blue as it goes dark (k: how deep in it)
@@ -4155,7 +4156,7 @@ function drawGL(now) {
   if (m.n > fxTop) fxTop = m.n;
   g3.fx(GPU.fx, m);
   const d = GPU.dotM; d.n = 0; dotsWorld(d, t);
-  const cores = d.n; if (lushOn()) halos(d, cores);
+  const cores = d.n; if (lushNow()) halos(d, cores);
   if (d.n) g3.fx(GPU.dot, d, 0.11, 0, cores); if (d.n > cores) g3.fx(GPU.dot, null, 0.62, cores, d.n - cores);
   if (glowOn) g3.bloom(BLOOM);
   if (rich() && save.opts.glow && save.opts.grade) g3.grade(w.over ? AIRNOW.grade : GRADE.under);
@@ -4464,10 +4465,10 @@ const LOOKS = {
   "Sea": { draw: fxSea, col: 0x7ad4ff, hi: 2.4, r0: 12, p0: 0.5, r1: 13, p1: 0.9, in: 0, shade: 0.35, up: false, fl: [0, 0.12, 0.26] }
 };
 function artsFx(m, t) {
-  eyeOn(); const R_ = rich(), warn = G.tele.length ? 0.45 : 1; LIT = R_ && save.opts.glow && E.rung.h >= 720 ? lushOn() ? 0.4 : 0.52 : 1;   // (where the picture spreads what's bright, less is enough: or it all goes white)
+  eyeOn(); const R_ = rich(), warn = G.tele.length ? 0.45 : 1; LIT = R_ && save.opts.glow && E.rung.h >= 720 ? lushNow() ? 0.4 : 0.52 : 1;   // (where the picture spreads what's bright, less is enough: or it all goes white)
   for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const cap = m.cap; m.cap = Math.min(cap, m.n + (R_ ? 3300 : 1000)); LOOKS[q.A.id].draw(m, q, t, R_, warn); if (m.n + 12 > m.cap) fxCut++; m.cap = cap; }
   fxMoths(m, t, R_, warn);
-  if (lushOn()) { for (let i = 0; i < FXN; i++) if (FXA[i].on) fxDust(m, FXA[i]); fxTails(m); }
+  if (lushNow()) { for (let i = 0; i < FXN; i++) if (FXA[i].on) fxDust(m, FXA[i]); fxTails(m); }
 }
 // one three-cornered piece, each corner its own colour and strength, turned so whoever is looking sees its face
 function fxTri(m, ax, ay, az, ca, aa, bx, by, bz, cb, ab, cx, cy, cz, cc, ac, add) {
@@ -4659,7 +4660,7 @@ function artsDots(m) {
 }
 // the light of one, on stone that has lamps; and the breath the world holds while a great one is gathered
 function artsLamps(L) {
-  for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const a = q.t - q.at, O = LOOKS[q.A.id]; if (!q.struck) L.add(q.x, q.y + O.hi, q.z, O.r0, O.col, O.p0 * q.t / q.at); else if (a < 0.9) L.add(q.cx, W.h(q.cx, q.cz) + 1.6, q.cz, O.r1, O.col, (lushOn() ? Math.min(1.1, O.p1 * 0.5) : O.p1) * (1 - a / 0.9)); }
+  for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const a = q.t - q.at, O = LOOKS[q.A.id]; if (!q.struck) L.add(q.x, q.y + O.hi, q.z, O.r0, O.col, O.p0 * q.t / q.at); else if (a < 0.9) L.add(q.cx, W.h(q.cx, q.cz) + 1.6, q.cz, O.r1, O.col, (lushNow() ? Math.min(1.1, O.p1 * 0.5) : O.p1) * (1 - a / 0.9)); }
   let n = 0; for (const q of MOTHS) if (q.on && q.age > 0 && n < 2) { n++; L.add(q.x, q.y, q.z, 5, 0xff8a30, q.st === 2 ? 0.8 * (1 - q.t / 0.45) : 0.32); }
 }
 function artShade() { for (let i = 0; i < FXN; i++) { const q = FXA[i], sh = q.on && !q.struck ? LOOKS[q.A.id].shade : 0; if (sh) return 1 - sh * smooth(0.1, 0.45, q.t) * (1 - smooth(0.9, 1, q.t / q.at)); } return 1; }   // (the delver, a dark figure before what they have called up)
@@ -4745,7 +4746,7 @@ function fxTails(m) {
     fxTri(m, x + rx, y + ry, z + rz, PC[i], a, x - rx, y - ry, z - rz, PC[i], a, bx, by, bz, PC[i], 0, 127); fxTri(m, x + ux, y + uy, z + uz, PC[i], a, x - ux, y - uy, z - uz, PC[i], a, bx, by, bz, PC[i], 0, 127); }
 }
 function fxDust(m, q) {
-  const a = q.t - q.at; if (!q.struck || a > 1.5 || q.A.shape === "moths") return; const r0 = q.A.shape === "line" ? 0.8 : (q.A.r || 3) * 0.55, n = q.A.great ? 16 : 9, go = 1 - Math.exp(-a * 3.2), al = (1 - a / 1.5) * Math.min(1, a * 14), g = U.shade(REGIONS[W.over ? W.region(q.cx, q.cz) : 0].ground[1], 1.35), c = mix(g, 0xc8b090, 0.6);
+  const a = q.t - q.at; if (!q.struck || a > 1.5 || q.A.shape === "moths") return; const r0 = q.A.shape === "line" ? 0.8 : (q.A.r || 3) * 0.55, n = q.A.great ? 16 : 9, go = 1 - Math.exp(-a * 3.2), al = (1 - a / 1.5) * Math.min(1, a * 14), g = U.shade(REGIONS[W.region(q.cx, q.cz)].ground[1], 1.35), c = mix(g, 0xc8b090, 0.6);
   for (let i = 0; i < n; i++) { const an = i / n * TAU + hash1(q.seed + i) * 0.7, r = r0 * (0.5 + go * (0.7 + 0.5 * hash1(i * 3 + q.seed))), x = q.cx + Math.sin(an) * r, z = q.cz + Math.cos(an) * r, s = 0.35 + go * (0.7 + 0.5 * hash1(i * 7)), y = W.h(x, z) + s * 0.55 + a * 0.35;
     fxFace(m, x, y, z, 0, s, c, 70 * al, c, 0, 0, 10, 0.75); }
 }
@@ -6101,7 +6102,7 @@ function update(dt) {
   if (E.demo || AI.on) aiThink(dt);
   D.time += dt; PLAYED += dt;
   stepArts(dt); stepMoths(dt); updateHero(dt); updateNodes(dt); updatePet(dt); const fd = dt * (G.slow > 0 ? 0.28 : 1); G.slow = Math.max(0, (G.slow || 0) - dt); updateFoes(fd);
-  if (W.over && STREAM) { W.clock += dt; STREAM.update(E.mode === "gl" && E.g3 ? E.g3 : NOGPU, H.x, H.z); growGrass(E.mode === "gl" ? E.g3 : null); }
+  if (W.over && STREAM) { W.clock += dt; STREAM.update(E.mode === "gl" && E.g3 ? E.g3 : NOGPU, H.x, H.z); growGrass(E.mode === "gl" ? E.g3 : null); } else if (GRASS && GRASS.list.length) GRASS.free();
   if (BAKES.length) bakeStep(); updateShots(dt, fd); updateTele(fd); pickUp(dt); updateFallen(dt);
   if (G.endT > 0) { G.endT -= dt; if (G.endT <= 0) startEnding(); }
   if (G.boss && H.dead) { G.boss.st = G.boss.st === "dead" ? "dead" : "idle"; }
