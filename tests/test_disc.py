@@ -1155,6 +1155,8 @@ class PlayInVlc(Discs):
     """Play in VLC: a disc Sofa can't read, opened in VLC on the Sofa computer (Sofa reads nothing of it for that)."""
 
     def test_opens_vlc_or_points_to_it(self):
+        def opened(popen):                    # (Sofa may start something else just then: ffmpeg, looking for TV sticks)
+            return [c[0][0] for c in popen.call_args_list if any("vlc" in str(a).lower() or "dvd:" in str(a) for a in c[0][0])]
         image = disc_images.iso(os.path.join(self.work, "film.iso"), {"VIDEO_TS/VIDEO_TS.IFO": b"x"}, label="A_FILM")
         (d,) = self.put_in(image)
         with mock.patch.object(disc, "vlc", return_value=None):
@@ -1162,11 +1164,11 @@ class PlayInVlc(Discs):
         with mock.patch.object(disc, "vlc", return_value="/usr/bin/vlc"), mock.patch.object(disc.sys, "platform", "linux"), \
                 mock.patch.object(subprocess, "Popen") as popen:
             self.assertEqual(disc.play_external(d["id"]), {"installed": True, "ok": True})
-        self.assertEqual(popen.call_args[0][0], ["/usr/bin/vlc", "dvd://" + image])          # (a disc image: its own path, on any computer)
+        self.assertEqual(opened(popen), [["/usr/bin/vlc", "dvd://" + image]])          # (a disc image: its own path, on any computer)
         with mock.patch.object(disc, "vlc", return_value="/Applications/VLC.app"), mock.patch.object(disc.sys, "platform", "darwin"), \
                 mock.patch.object(subprocess, "Popen") as popen:
             disc.play_external(d["id"])
-        self.assertEqual(popen.call_args[0][0], ["open", "-a", "/Applications/VLC.app", "dvd://" + image])
+        self.assertEqual(opened(popen), [["open", "-a", "/Applications/VLC.app", "dvd://" + image]])
         with self.assertRaisesRegex(ValueError, "no disc"):
             disc.play_external("nowhere")
 
