@@ -608,7 +608,8 @@ class InABrowser(unittest.TestCase):
                 "api/key": {"ok": True}, "api/hello": {"ok": True},
                 "api/screen": {"ok": True, "message": "The TV's screen is starting again. Give it half a minute."}}))
             t.call("Page.reload")
-            t.until("!!window.__answers && !!window.__answers['api/state'] && !document.getElementById('tab-remote').hidden", 20)
+            t.until("!!window.__answers && !!window.__answers['api/state'] && document.readyState === 'complete' && "
+                    "!document.getElementById('tab-remote').hidden", 20)      # (the whole page first: asked sooner, there is no such tab)
             down = "document.querySelector('[data-k=home]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); 1"
             up = "document.querySelector('[data-k=home]').dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); 1"
             screen = "JSON.stringify(window.__asked.filter(a => a.path === 'api/screen'))"
