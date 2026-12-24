@@ -201,7 +201,7 @@
 </div>
 <script src="../pad.js"></script>
 <script src="../low3d.js"></script>
-<script>/* touch: a stick to walk; the right thumb, dragged off the buttons, turns the view; A acts on what's in reach or strikes; the roll, the two skills and a draught round it; a fire and the mount outside those; the bag at the top */
+<script>/* touch: a stick to walk; the right thumb, dragged off the buttons, turns the view; A acts on what's in reach or strikes; the roll, the first two abilities and a draught round it; a fire and the mount outside those, and in a fight the other two abilities; the bag at the top */
 SofaPad.touch.layout({ stick: "stick", look: true, buttons: [["a", "ACT"], ["b", "ROLL"], ["x", "SKILL"], ["y", "SKILL 2"], ["rb", "DRINK"], ["lb", "FIRE"], ["lt", "RIDE"]], top: [["select", "BAG"]], tilt: "xy" });
 </script>
 <script>
@@ -572,7 +572,7 @@ const dist2 = (ax, az, bx, bz) => (ax - bx) * (ax - bx) + (az - bz) * (az - bz);
 
 // ---------------------------------------------------------------- what's kept on the box: three delvers and the options
 const SAVE = "wyrd";
-function freshSave() { return { v: 1, slots: [null, null, null], last: -1, opts: { picture: "auto", music: 6, sound: 8, numbers: 1, pixels: 1, aim: 1, glow: 1, cam: 0, view: "action", play: "auto", sight: 1, grass: 2, shade: 1, grade: 1, wind: 1, deep: 1 } }; }
+function freshSave() { return { v: 1, slots: [null, null, null], last: -1, opts: { picture: "auto", music: 6, sound: 8, numbers: 1, pixels: 1, aim: 1, glow: 1, cam: 0, view: "action", play: "auto", sight: 1, grass: 2, shade: 1, grade: 1, wind: 1, deep: 1, auto: 0 } }; }
 let save = freshSave();
 try { const j = JSON.parse(localStorage.getItem(SAVE) || "null"); if (j && j.v === 1) save = Object.assign(freshSave(), j, { opts: Object.assign(freshSave().opts, j.opts || {}) }); } catch (e) { /* a fresh start */ }
 save.opts.picture = ({ light: "low", rich: "high" })[save.opts.picture] || save.opts.picture;   // (the older pair, before the presets)
@@ -671,6 +671,22 @@ const KINDS = {
   staff: { name: "Staff", t: 0.55, reach: 14, arc: 0.9, k: 1.05, x: { name: "Frost Ring", cost: 40, cd: 5 }, y: { name: "Blink", cost: 20, cd: 3 }, models: ["staff", "wand", "staff", "wand", "staff", "staff"] }
 };
 const KIND_LIST = ["blade", "axe", "bow", "staff"];
+// The skill bar: up to four abilities to a weapon, in the order of the bar (1 to 4). The first two are the weapon's own X
+// and Y above, as they always were; the third opens at level 3 and the great one at level 8. What each of the newer ones
+// does is all here: how long it takes and when in that it strikes (hit, a share of dur), whom it finds (shape: a line
+// ahead len by w; a round place r across its middle, `ahead` of the delver), how hard (mult, of a blow; side: for those
+// off the middle of a great one), and what it leaves (poise, knock, stagger). A great one is never a sure blow, never
+// counts double on a foe that's reeling, and holds no power still.
+const ABIL = {
+  "Whirl": { kind: "blade", slot: 0, lvl: 1 }, "Lunge": { kind: "blade", slot: 1, lvl: 1 },
+  "Cleave": { kind: "axe", slot: 0, lvl: 1 }, "Warcry": { kind: "axe", slot: 1, lvl: 1 },
+  "Teeth": { kind: "axe", slot: 2, lvl: 3, name: "Barrow Teeth", cost: 35, cd: 8, dur: 0.7, hit: 0.45, shape: "line", len: 10, w: 2, mult: 2, poise: 2, knock: 5, stagger: 0.5, linger: 1.3, snd: ["grind", "teeth"], says: "stones burst up in a line" },
+  "Sun": { kind: "axe", slot: 3, lvl: 8, name: "Fell the Sun", cost: 60, cd: 40, dur: 1.3, hit: 0.62, shape: "round", r: 5.5, ahead: 2.5, mult: 5, side: 3, poise: 2, knock: 6, great: true, linger: 1.7, snd: ["sunrise", "sunfall"], says: "hook a low sun and drag it down" },
+  "Volley": { kind: "bow", slot: 0, lvl: 1 }, "Snare": { kind: "bow", slot: 1, lvl: 1 },
+  "Frost Ring": { kind: "staff", slot: 0, lvl: 1 }, "Blink": { kind: "staff", slot: 1, lvl: 1 }
+};
+for (const id in ABIL) { const A = ABIL[id], K = KINDS[A.kind], old = A.slot === 0 ? K.x : A.slot === 1 ? K.y : null; A.id = id; if (old) { A.name = id; A.cost = old.cost; A.cd = old.cd; } (K.arts || (K.arts = [null, null, null, null]))[A.slot] = A; }
+const SLOT = { x: 0, y: 1, s1: 0, s2: 1, s3: 2, s4: 3 }, KINDCOL = { blade: 0x9a5cff, axe: 0xffa61a, bow: 0x2ee0c8, staff: 0x2aa8ff };
 
 // ---------------------------------------------------------------- what's found: seven places to wear it, five kinds of
 // rare, powers (affixes) and the names they give a piece. All of it the game's own.
@@ -2067,9 +2083,10 @@ const xpNeed = L => Math.round(40 * Math.pow(L, 1.55));
 // ---------------------------------------------------------------- the play: who's on the floor and what's flying
 let G = null, H = null;
 function hero() {
-  return { x: 0, z: 0, y: 0, yaw: PI, r: 0.45, hp: S.hpMax, focus: 60, act: null, at: 0, dur: 0, cdX: 0, cdY: 0, cdB: 0, cdD: 0, inv: 0, hurtT: 0, heal: 0,
+  return { x: 0, z: 0, y: 0, yaw: PI, r: 0.45, hp: S.hpMax, focus: 60, act: null, at: 0, dur: 0, cds: [0, 0, 0, 0], get cdX() { return this.cds[0]; }, set cdX(v) { this.cds[0] = v; }, get cdY() { return this.cds[1]; }, set cdY(v) { this.cds[1] = v; }, cdB: 0, cdD: 0, inv: 0, hurtT: 0, heal: 0,
     buff: { might: 0, haste: 0, guard: 0, focus: 0, cry: 0 }, swing: 0, walkT: 0, moving: 0, aimX: 0, aimZ: 0, target: null, hit: false, dead: false, gather: null, vx: 0, vz: 0, flash: 0,
-    want: "", wantT: 0, combo: 0, comboT: 0, stop: 0, pace: 0, dir: 0, back: false, lunge: 0, slip: false, edge: 0, sure: false, fresh: 0, step: 0 };
+    want: "", wantT: 0, combo: 0, comboT: 0, stop: 0, pace: 0, dir: 0, back: false, lunge: 0, slip: false, edge: 0, sure: false, fresh: 0, step: 0,
+    auto: false, keep: null, still: 0, moved: 0, castF: 0, castL: 0 };   // (auto: a round of blows that goes on by itself; keep: whom it's at. castF and castL: what one ability has given back)
 }
 function spawnFoe(key, x, z, lvl, elite, boss) {
   const B = boss ? BOSSES[key] : null, def = B || FOES[key], k = elite ? 2.8 : 1, L = lvl;
@@ -2090,7 +2107,8 @@ function enterWorld(kind, fi, place) {
   R = rng((Date.now() ^ (fi * 131)) | 0);
   G = { foes: [], shots: [], drops: [], tele: [], nums: [], traps: [], rings: [], gemFx: [], t: 0, boss: null, shake: 0, say: "", sayT: 0, toasts: [], openT: 0, done: false, endT: 0, hud: 0 };
   if (!H) H = hero();
-  H.x = W.start.x; H.z = W.start.z; H.yaw = W.start.yaw; H.ox = H.oz = null; H.act = null;
+  for (const q of FXA) q.on = false;
+  H.x = W.start.x; H.z = W.start.z; H.yaw = W.start.yaw; H.ox = H.oz = null; H.act = null; H.auto = false; H.keep = null;
   if (kind === "town" && place && W.inside(place.x, place.z)) { H.x = place.x; H.z = place.z; } H.dead = false; H.inv = 1.2; H.gather = H.deed = null; H.target = null; H.vx = H.vz = 0;
   H.y = W.h(H.x, H.z);
   G.pet = { x: H.x - 1.2, z: H.z + 1.2, yaw: 0, t: 0, mv: 0 }; H.ride = false;
@@ -2129,6 +2147,7 @@ function moveInput() {
     const held = b => DOCK.on ? input.key(b) : input.held(b);
     if (held("left") || (ar && input.key("aL"))) mx = -1; else if (held("right") || (ar && input.key("aR"))) mx = 1;
     if (held("up") || (ar && input.key("aU"))) mz = -1; else if (held("down") || (ar && input.key("aD"))) mz = 1;
+    if (HAND.walkT > 0) { if (mx || mz) HAND.walkT = 0; else { mx = HAND.x; mz = HAND.z; } }   // (an arrow tapped on a TV's remote)
     if (CAM.turn && E.mode === "gl") { CAM.move(mx, mz, WAY); mx = WAY[0]; mz = WAY[1]; }   // (up: away from the eye, however it's turned)
     if (mx || mz) stopGoing();
     else { goNext(); if (GO.way.length || GO.thing) { const g = goStep(); mx = g[0]; mz = g[1]; } }
@@ -2162,7 +2181,7 @@ function asked(dt) {
   const b = H.want; if (H.wantT <= 0) { H.want = ""; return; }
   if (b === "b") { if (dodge()) H.want = ""; }
   else if (b === "a" && H.act === "roll") { if (H.at > H.dur * 0.42) { H.want = ""; startAttack(true); } }   // (out of a dodge: a strike that carries on where it was going)
-  else if (canAct() || (b !== "a" && breaks())) { H.want = ""; if (b === "a") startAttack(); else skill(b); }
+  else if (canAct() || (b !== "a" && (breaks() || H.autoSwing && H.act === "atk"))) { H.want = ""; if (b === "a") startAttack(); else skill(b); }
 }
 function canAct() { return !H.dead && (!H.act || H.act === "walk") && !H.gather; }
 function withYou(c) {                                 // (a creature of yours, to walk with you or carry you; or to stay behind, if it was)
@@ -2175,23 +2194,48 @@ function toggleRide() {
   if (!canAct() && !H.ride) return;
   H.ride = !H.ride; H.gather = null; sfx(H.ride ? "mount" : "roll"); burst(H.x, H.y + 0.6, H.z, 10, WR.SKILL.summon.col, 3);
 }
-function startAttack(dash) {
-  H.ride = false; if (H.fresh > 0) dash = true;
+// auto: the foe a round that goes on by itself is at (autoStep): it stays on that one, never spends a sure blow won by a
+// dodge, and in a lair doesn't step in after it. A finishing blow it gives only at "By itself", and never to a power
+function startAttack(dash, auto) {
+  H.ride = false; if (H.fresh > 0) dash = true; H.autoSwing = !!auto;
   const K = KINDS[S.kind], haste = 1 + (stat("haste") + (H.buff.haste > 0 ? 25 : 0)) / 100;
   const ranged = S.kind === "bow" || S.kind === "staff";
   let t = nearestFoe(H.x, H.z, ranged ? 15 : dash ? 5.4 : 4.2, H.yaw, ranged ? 1.0 : 1.6) || nearestFoe(H.x, H.z, ranged ? 9 : 3.2);
   if (!ranged) for (const f of G.foes) if (f.reel > 0 && f.st !== "dead" && dist2(f.x, f.z, H.x, H.z) < (3.4 + f.r) * (3.4 + f.r)) { t = f; break; }   // (one that's reeling before any other)
+  if (auto) t = auto; else if (H.auto) H.keep = t;
   H.target = t;
   if (t) { H.yaw = Math.atan2(t.x - H.x, t.z - H.z); H.aimX = t.x; H.aimZ = t.z; }
   else { H.aimX = H.x + Math.sin(H.yaw) * 10; H.aimZ = H.z + Math.cos(H.yaw) * 10; }
   // three in a row: one way, back the other, and a heavy one down (each as much for its time as the others)
-  const melee = !ranged, end = melee && t && t.reel > 0; H.combo = dash ? 3 : H.comboT > 0 ? (H.combo + 1) % 3 : 0; H.comboT = 0;
+  const melee = !ranged, end = melee && t && t.reel > 0 && (!auto || save.opts.auto === 2 && !t.boss && !lairUp()); H.combo = dash ? 3 : H.comboT > 0 ? (H.combo + 1) % 3 : 0; H.comboT = 0;
   H.act = end ? "finish" : "atk"; H.at = 0; H.dur = end ? 0.62 : dash ? (ranged ? 0.34 : 0.36) / Math.sqrt(haste) : K.t / haste * (H.combo === 2 ? HEAVY : 1); H.hit = false; H.swing = (H.swing + 1) % 2; H.stop = 0;
-  H.sure = H.edge > 0; H.edge = 0; H.fresh = 0; if (end) { H.combo = 0; H.inv = 0.6; }
+  H.sure = !auto && H.edge > 0; if (!auto) H.edge = 0; H.fresh = 0; if (end) { H.combo = 0; H.inv = 0.6; }
   // a step in, to what's just out of reach
   H.lunge = 0; if (melee && t) { const gap = Math.sqrt(dist2(t.x, t.z, H.x, H.z)) - t.r - K.reach * 0.62; if (gap > 0) H.lunge = Math.min(gap, dash ? 3.6 : 2.2) / (H.dur * 0.45); }
   else if (dash && melee) H.lunge = 2 / (H.dur * 0.45);
+  if (auto && lairUp()) H.lunge = 0;
   sfx(S.kind === "bow" ? "draw" : S.kind === "staff" ? "cast" : "swing");
+}
+// ---- attacking that goes on by itself (Options: Attacking). Once begun by a press or a click (1), or begun by a foe that's
+// after you and in reach while you stand still (2): plain blows only, one after another. Feet win: while you walk no blow
+// begins. In a lair, while its power is up, it never begins by itself, never goes on to another foe, never steps in, never
+// finishes, and a dodge or a hurt ends it: a power is beaten by hand.
+const lairUp = () => !!(W && W.kind === "lair" && G && G.boss);
+const AFTER = { chase: 1, wind: 1, strike: 1 };       // (what a foe is doing when it's after you)
+function autoReach(f) { const K = KINDS[S.kind], r = S.kind === "bow" || S.kind === "staff" ? 12 : K.reach + f.r + 0.9; return dist2(f.x, f.z, H.x, H.z) < r * r; }
+function autoNext() { let best = null, bd = 1e9; for (let i = 0; i < G.foes.length; i++) { const f = G.foes[i]; if (!AFTER[f.st] || f.boss || !autoReach(f)) continue; const d = dist2(f.x, f.z, H.x, H.z); if (d < bd) { bd = d; best = f; } } return best; }
+function autoArm(f) { if (!save.opts.auto || E.demo || AI.on) return; H.auto = true; H.moved = 0; if (f !== undefined) H.keep = f; }
+function autoStep(dt, mv) {
+  const how = save.opts.auto; if (!how || E.demo || AI.on) { H.auto = false; return; }
+  if (mv[0] || mv[1]) { H.still = 0; H.moved += dt; if (H.moved > 2.5) { H.auto = false; H.keep = null; } return; }
+  H.still += dt; H.moved = 0;
+  if (H.gather || H.deed || H.ride) { H.auto = false; H.keep = null; return; }
+  if (!canAct() || H.want || H.fresh > 0) return;
+  const lair = lairUp(); let f = H.keep; if (f && (f.st === "dead" || f.st === "sleep")) f = null;
+  if (!H.auto) { if (how !== 2 || lair || H.still < 0.25 || idleFor() > 45) return; f = autoNext(); if (!f) return; H.auto = true; }
+  else if (!f) { if (lair) { H.auto = false; return; } f = autoNext(); if (!f) return; }
+  if (!autoReach(f)) { if (!lair) { const g = autoNext(); if (g) { H.keep = g; startAttack(false, g); } } return; }
+  H.keep = f; startAttack(false, f);
 }
 function heroDamage(mult, crit) {
   let d = S.dmg * mult * (H.buff.might > 0 ? 1.3 : 1) * (H.buff.cry > 0 ? 1.4 : 1) * (0.9 + R() * 0.2);
@@ -2208,7 +2252,7 @@ function reel(f) {
 function hitFoe(f, mult, kx, kz, o) {
   if (f.st === "dead") return;
   const open = f.reel > 0, sure = o && o.sure != null ? o.sure : H.sure; if (open && !(o && o.end)) mult *= 1.4;
-  const [d, c] = heroDamage(mult, sure ? true : undefined);
+  const [d, c] = heroDamage(mult, sure ? true : undefined), quiet = !!(o && o.quiet);   // (quiet: one of many struck by one ability, which makes one sound and one knock of its own: artStep)
   if (!open) { f.poise -= (o && o.poise || mult) * (c ? 1.3 : 1); f.poiseT = 2.5; }
   f.hp -= d; f.flash = 0.14;
   if (kx || kz) { const l = Math.sqrt(kx * kx + kz * kz) || 1, k = (o && o.knock) || 2.2; if (!f.boss) { f.kx += kx / l * k; f.kz += kz / l * k; } }
@@ -2216,14 +2260,14 @@ function hitFoe(f, mult, kx, kz, o) {
   if (o && o.root) f.root = Math.max(f.root, o.root);
   if (o && o.stun && !f.boss) f.stun = Math.max(f.stun, o.stun);
   num(f.x, f.y + 1.6 * f.size + (f.fly || 0), f.z, d, c ? PINK : BONE);
-  H.focus = Math.min(100, H.focus + (c ? 7 : 5));
-  const lch = stat("leech"); if (lch) H.hp = Math.min(S.hpMax, H.hp + d * lch / 100);
+  { const q = c ? 7 : 5; if (!quiet) H.focus = Math.min(100, H.focus + q); else if (H.castF < 15) { H.focus = Math.min(100, H.focus + q); H.castF += q; } }
+  const lch = stat("leech"); if (lch) { const k = quiet ? Math.min(d, Math.max(0, S.dmg * 2 - H.castL)) : d; if (quiet) H.castL += k; H.hp = Math.min(S.hpMax, H.hp + k * lch / 100); }
   if (!f.boss && (f.st === "idle" || f.st === "home")) { f.st = "chase"; f.t = 0; }   // (a power has its own round of moves: a blow doesn't put it off)
   // it lands: the blow and what it hits hang a moment, the eye is knocked along with it, and a heavy one breaks a stride
   const melee = H.act === "atk" || H.act === "finish" ? S.kind === "blade" || S.kind === "axe" : H.act !== null && H.act !== "roll" && H.act !== "walk", hang = !melee ? 0 : c || o && o.stagger ? 0.085 : 0.045;
-  if (hang) { H.stop = Math.max(H.stop, hang); f.stop = hang; kick(f.x - H.x, f.z - H.z, c ? 0.16 : 0.08); }
+  if (hang && quiet) f.stop = 0.1; else if (hang) { H.stop = Math.max(H.stop, hang); f.stop = hang; kick(f.x - H.x, f.z - H.z, c ? 0.16 : 0.08); }
   f.jolt = 0.16; if (o && o.stagger && !f.boss && !f.elite) f.stun = Math.max(f.stun, o.stagger);
-  sfx(c ? "crit" : "hit"); G.shake = Math.max(G.shake, c ? 0.14 : 0.04);
+  if (!quiet) { sfx(c ? "crit" : "hit"); G.shake = Math.max(G.shake, c ? 0.14 : 0.04); }
   burst(f.x, f.y + 0.9 * f.size + (f.fly || 0), f.z, c ? 14 : 8, c ? 0xff8ab8 : 0xfff0d8, 4);
   if (f.hp <= 0) killFoe(f);
   else if (f.poise <= 0 && !open && !(f.boss && f.st !== "idle")) reel(f);
@@ -2246,15 +2290,27 @@ function swingHits(r, arc, mult, o) {
 function shoot(x, z, yaw, o) {                       // something flying: an arrow, a bolt, a firebolt
   G.shots.push(Object.assign({ x, z, y: 1.2, vx: Math.sin(yaw) * o.speed, vz: Math.cos(yaw) * o.speed, yaw, life: o.life || 1.4, r: 0.45, pierce: 0 }, o));
 }
-function skill(which) {
-  const K = KINDS[S.kind], sk = K[which], cd = which === "x" ? H.cdX : H.cdY;
-  if (!canAct() && !breaks() || cd > 0) { if (cd > 0) sfx("no"); return; }
+// the ability in a slot of the bar (null: none there, or not learned yet)
+function artIn(i) { const A = KINDS[S.kind].arts[i]; return A && D.level >= A.lvl ? A : null; }
+// which way to lay a line so it goes through the most of them (towards a foe within its reach, in front; a power before all)
+function bestLine(A, yaw) {
+  let best = yaw, most = 0; for (const f of G.foes) { if (f.st === "dead" || f.st === "sleep" || dist2(f.x, f.z, H.x, H.z) > A.len * A.len) continue; const a = Math.atan2(f.x - H.x, f.z - H.z); if (Math.abs(wrap(a - yaw)) > 1.4) continue;
+    const fx = Math.sin(a), fz = Math.cos(a); let n = f.boss ? 20 : 1 - Math.sqrt(dist2(f.x, f.z, H.x, H.z)) * 0.02; for (const g of G.foes) { if (g === f || g.st === "dead" || g.st === "sleep") continue; const dx = g.x - H.x, dz = g.z - H.z, l = dx * fx + dz * fz; if (l > -0.5 && l < A.len + g.r && Math.abs(dx * fz - dz * fx) < A.w / 2 + g.r) n++; }
+    if (n > most) { most = n; best = a; } }
+  return best;
+}
+function skill(which) {                              // which: "x" and "y", or a place on the bar ("s1" to "s4")
+  const i = SLOT[which], sk = artIn(i); if (!sk) return;
+  const cd = H.cds[i], mine = H.autoSwing && H.act === "atk";   // (a hand's asking breaks a blow that began by itself)
+  if (!canAct() && !breaks() && !mine || cd > 0) { if (cd > 0) { sfx("no"); HS.no[i] = 0.3; } return; }
   H.ride = false;
-  if (H.focus < sk.cost) { toast("Not enough focus", PINK); sfx("no"); return; }
-  H.focus -= sk.cost; if (which === "x") H.cdX = sk.cd; else H.cdY = sk.cd;
+  if (H.focus < sk.cost) { HS.no[i] = 0.3; toast("Not enough focus", PINK); sfx("no"); return; }
+  H.focus -= sk.cost; H.cds[i] = sk.cd; H.castF = H.castL = 0; H.stop = 0;
   const t = nearestFoe(H.x, H.z, 12, H.yaw, 1.2) || nearestFoe(H.x, H.z, 8);
   if (t && sk.name !== "Blink" && sk.name !== "Snare") H.yaw = Math.atan2(t.x - H.x, t.z - H.z);
-  H.act = sk.name; H.at = 0; H.hit = false;
+  if (sk.shape === "line") H.yaw = bestLine(sk, H.yaw);
+  H.act = sk.id; H.at = 0; H.hit = false; H.autoSwing = false;
+  if (sk.shape) { H.dur = sk.dur; sfx(sk.snd[0]); artFx(sk); return; }
   switch (sk.name) {
     case "Whirl": H.dur = 0.62; sfx("whirl"); break;
     case "Lunge": H.dur = 0.36; H.inv = 0.3; sfx("dash"); break;
@@ -2270,9 +2326,31 @@ function skill(which) {
       burst(H.x, H.y + 1, H.z, 16, 0x9ad8ff, 5); H.x = x; H.z = z; H.yaw = yaw; burst(H.x, H.y + 1, H.z, 16, 0x9ad8ff, 5); sfx("blink"); break; }
   }
 }
+// one of the newer abilities strikes: each foe it finds once, and for all of them one hang, one knock of the eye, one sound
+const LAND = { quiet: true, sure: false, end: false, poise: 0, knock: 0, stagger: 0, slow: 0, root: 0 };
+function artLands(A) {
+  const fx = Math.sin(H.yaw), fz = Math.cos(H.yaw), cx = H.x + fx * (A.ahead || 0), cz = H.z + fz * (A.ahead || 0), O = LAND; let best = null, bd = 1e9, n = 0;
+  const finds = f => { if (f.st === "dead" || f.st === "sleep") return false; const dx = f.x - H.x, dz = f.z - H.z;
+    if (A.shape === "line") { const l = dx * fx + dz * fz, sd = Math.abs(dx * fz - dz * fx); return l > -0.5 && l < A.len + f.r && sd < A.w / 2 + f.r; }
+    return dist2(f.x, f.z, cx, cz) < (A.r + f.r) * (A.r + f.r); };
+  if (A.great) for (const f of G.foes) if (finds(f)) { const d = dist2(f.x, f.z, cx, cz); if (d < bd) { bd = d; best = f; } }
+  O.poise = A.poise; O.knock = A.knock; O.end = !!A.great;
+  for (let i = 0; i < G.foes.length; i++) { const f = G.foes[i]; if (!finds(f)) continue; n++;
+    O.stagger = f.boss ? 0 : A.stagger || 0; O.slow = f.boss ? 0 : A.slow || 0; O.root = f.boss ? 0 : A.root || 0;
+    hitFoe(f, A.great && f !== best ? A.side : A.mult, A.shape === "line" ? fx : f.x - cx, A.shape === "line" ? fz : f.z - cz, O); }
+  for (const nd of W.nodes) if (nd.kind === "urn" && nd.on && (A.shape === "line" ? finds({ st: "", x: nd.x, z: nd.z, r: 0.4 }) : dist2(nd.x, nd.z, cx, cz) < A.r * A.r)) breakUrn(nd);
+  const q = artStruck(A), gy = W.h(cx, cz);
+  if (A.id === "Sun") { burst(cx, gy + 0.5, cz, 46, 0xffb52e, 9); burst(cx, gy + 0.4, cz, 24, 0xfff0c0, 5); }
+  else if (A.id === "Teeth" && q) for (let i = 0; i < 7; i++) { const [x, z] = toothAt(q, i); burst(x, W.h(x, z) + 0.25, z, 7, i & 1 ? 0xffc050 : 0xb8a888, 3.4); }
+  sfx(A.snd[1]); if (n || A.great) H.stop = A.great ? 0.13 : 0.07;
+  kick(fx, fz, A.great ? 0.4 : 0.2); if (!CALM) G.shake = Math.max(G.shake, A.great ? 0.34 : 0.16);
+}
 function dodge() {
   if (H.dead || H.cdB > 0 || H.act === "roll") return false;
-  if (H.act && H.act !== "walk" && H.act !== "atk" && !breaks()) return false;   // (out of any swing, at any moment; out of a skill once it has struck)
+  const art = ABIL[H.act], out = art && art.shape && !H.hit;   // (one of the newer abilities, still being gathered: a dodge gives it up, and its focus)
+  if (H.act && H.act !== "walk" && H.act !== "atk" && !breaks() && !out) return false;   // (out of any swing, at any moment; out of a skill once it has struck)
+  if (out) { H.cds[art.slot] = Math.min(H.cds[art.slot], art.great ? 6 : 3); artOff(); }
+  if (lairUp()) { H.auto = false; H.keep = null; }
   // the way the stick or the keys say: a roll. Standing still, a quick hop back from what's faced, eyes on it
   const mv = moveInput(), go = mv[0] || mv[1]; H.back = !go; H.dir = go ? Math.atan2(mv[0], mv[1]) : H.yaw + PI; if (go) H.yaw = H.dir;
   H.act = "roll"; H.at = 0; H.dur = go ? 0.42 : 0.3; H.inv = 0.42; H.cdB = 0.55; H.stop = 0; H.combo = 0; H.comboT = 0; H.gather = null; H.ride = false; H.slip = false; sfx("roll"); puff(H.x, H.z);
@@ -2298,11 +2376,11 @@ function heroHurt(dmg, from) {
   num(H.x, H.y + 2, H.z, d, RED); sfx("hurt");
   if (input && input.player) { try { const p = window.SofaPad; if (p && p.rumble) p.rumble(0.5, 0.3, 120); } catch (e) { /* no rumble */ } }
   if (H.gather) H.gather = null;
-  H.ride = false;
+  H.ride = false; if (lairUp()) { H.auto = false; H.keep = null; }
   if (H.hp <= 0) heroFalls();
 }
 function heroFalls() {
-  H.hp = 0; H.dead = true; H.act = "fall"; H.at = 0; H.dur = 1.2; sfx("fall");
+  H.hp = 0; H.dead = true; H.act = "fall"; H.at = 0; H.dur = 1.2; H.auto = false; H.keep = null; artOff(); sfx("fall");
   D.falls++;
   const lost = Math.floor(D.coin * 0.15); D.coin -= lost;
   G.fallen = { t: 0, lost };
@@ -2311,7 +2389,7 @@ function heroFalls() {
 // a step of the delver
 function updateHero(dt) {
   const s = S;
-  H.inv = Math.max(0, H.inv - dt); H.hurtT = Math.max(0, H.hurtT - dt); H.cdX = Math.max(0, H.cdX - dt); H.cdY = Math.max(0, H.cdY - dt);
+  H.inv = Math.max(0, H.inv - dt); H.hurtT = Math.max(0, H.hurtT - dt); for (let i = 0; i < 4; i++) if (H.cds[i] > 0) H.cds[i] = Math.max(0, H.cds[i] - dt);
   H.cdB = Math.max(0, H.cdB - dt); H.cdD = Math.max(0, H.cdD - dt); H.flash = Math.max(0, H.flash - dt);
   for (const k in H.buff) H.buff[k] = Math.max(0, H.buff[k] - dt);
   if (H.heal > 0) { const h = Math.min(H.heal, S.hpMax * 1.2 * dt); H.heal -= h; H.hp = Math.min(S.hpMax, H.hp + h); }
@@ -2319,7 +2397,8 @@ function updateHero(dt) {
   if (W.kind === "town" && H.x * H.x + H.z * H.z < 3600) { H.hp = Math.min(S.hpMax, H.hp + S.hpMax * 0.2 * dt); H.focus = Math.min(100, H.focus + 20 * dt); }
   if (H.dead) { H.at += dt; return; }
   asked(dt); H.comboT = Math.max(0, H.comboT - dt); H.edge = Math.max(0, H.edge - dt); H.fresh = Math.max(0, H.fresh - dt); H.step = Math.max(0, H.step - dt * 6);
-  const mv = moveInput();
+  if (HAND.walkT > 0) HAND.walkT -= dt; if (HAND.open > 0) HAND.open -= dt;
+  const mv = moveInput(); autoStep(dt, mv);
   if (H.deed) { const d = H.deed; d.t += dt;
     if (d.t >= d.dur || mv[0] || mv[1] || H.act && H.act !== "walk" || H.ride) H.deed = null;
     else if (d.job === "loom") { const k = Math.floor(d.t / d.dur * 4); if (d.hit !== k) { d.hit = k; if (k & 1) sfx("weave"); } }
@@ -2372,9 +2451,10 @@ function updateHero(dt) {
     else if (a === "Volley") { if (!H.hit && p > 0.5) { H.hit = true; for (let k = -3; k <= 3; k++) shoot(H.x, H.z, H.yaw + k * 0.13, { speed: 28, from: "hero", kind: "arrow", mult: K.k * 0.85, life: 0.6, pierce: 1 }); sfx("loose"); } }
     else if (a === "Frost Ring") { if (!H.hit && p > 0.4) { H.hit = true; G.rings.push({ x: H.x, z: H.z, r: 0.6, grow: 13, life: 0.4, col: 0x9ad8ff });
       for (const f of G.foes) if (f.st !== "dead" && f.st !== "sleep" && dist2(f.x, f.z, H.x, H.z) < 30) hitFoe(f, 1.4, f.x - H.x, f.z - H.z, { slow: 3.5, knock: 1 }); } }
+    else if (ABIL[a] && ABIL[a].shape) { if (!H.hit && p >= ABIL[a].hit) { H.hit = true; artLands(ABIL[a]); } }
     if (H.at >= H.dur) {
       H.act = null; if (a !== "roll") H.sure = false; if (a === "atk") H.comboT = 0.45; else if (a === "roll") { puff(H.x, H.z); H.fresh = 0.14; if (!(mv[0] || mv[1])) H.pace = 0; }
-      if ((a === "atk" || a === "finish") && (E.demo || AI.on ? AI.attack : input.held("a")) && !nearNode()) startAttack();   // (held: it goes on swinging)
+      if ((a === "atk" || a === "finish") && (E.demo || AI.on ? AI.attack : input.held("a") || input.key("enter") && !DOCK.on) && !nearNode()) startAttack();   // (held: it goes on swinging)
     }
   }
   if (H.act === "walk" || !H.act) {
@@ -2566,7 +2646,7 @@ function gainXp(n) {
   D.xp += n;
   while (D.level < 50 && D.xp >= xpNeed(D.level)) {
     D.xp -= xpNeed(D.level); D.level++; recalc(); H.hp = S.hpMax; H.focus = 100;
-    toast("Level " + D.level + "!", GREEN); sfx("level"); burst(H.x, H.y + 1, H.z, 30, GREEN, 6); G.rings.push({ x: H.x, z: H.z, r: 0.4, grow: 9, life: 0.6, col: GREEN });
+    toast("Level " + D.level + "!", GREEN); { const A = KINDS[S.kind].arts.find(q => q && q.lvl === D.level); if (A && D.level > 1) toast("New: " + A.name + ", " + A.says, KINDCOL[S.kind], A.pic); } sfx("level"); burst(H.x, H.y + 1, H.z, 30, GREEN, 6); G.rings.push({ x: H.x, z: H.z, r: 0.4, grow: 9, life: 0.6, col: GREEN });
   }
 }
 // ---------------------------------------------------------------- the skills: xp won, levels, and what a level opens
@@ -2916,6 +2996,18 @@ function updateWorldChange(dt) {
   else if (fadeIn > 0) fadeIn = Math.max(0, fadeIn - dt);
 }
 
+// ---------------------------------------------------------------- what the newer abilities look like: a fixed pool, each drawn
+// from nothing but its own age, so a dodge can put it out and a blow that hangs holds it still
+const FXN = 12, FXA = []; for (let i = 0; i < FXN; i++) FXA.push({ on: false, A: null, x: 0, y: 0, z: 0, cx: 0, cz: 0, yaw: 0, t: 0, at: 0, end: 0, struck: false, seed: 0 });
+let fxaNext = 0;
+function artFx(A) {
+  const q = FXA[fxaNext = (fxaNext + 1) % FXN], fx = Math.sin(H.yaw), fz = Math.cos(H.yaw);
+  q.on = true; q.A = A; q.x = H.x; q.z = H.z; q.y = H.y; q.yaw = H.yaw; q.cx = H.x + fx * (A.ahead || 0); q.cz = H.z + fz * (A.ahead || 0); q.t = 0; q.at = A.dur * A.hit; q.end = A.dur + A.linger; q.struck = false; q.seed = (q.seed * 7 + 13 + (H.x * 31 | 0)) & 1023; return q;
+}
+function artOff() { for (const q of FXA) if (q.on && !q.struck) q.on = false; }
+function artStruck(A) { for (const q of FXA) if (q.on && q.A === A && !q.struck) { q.struck = true; q.t = Math.max(q.t, q.at); return q; } return null; }
+function stepArts(dt) { if (H && H.stop > 0) return; for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; q.t += dt; if (!q.struck && q.t > q.at) q.t = q.at; if (q.t > q.end) q.on = false; } }
+const hash1 = n => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 // ---------------------------------------------------------------- sparks: a fixed pool (no garbage), drawn as dots
 const PN = 400, PX = new Float32Array(PN), PY = new Float32Array(PN), PZ = new Float32Array(PN), PVX = new Float32Array(PN), PVY = new Float32Array(PN), PVZ = new Float32Array(PN), PL = new Float32Array(PN), PC = new Uint32Array(PN);
 let pNext = 0;
@@ -3222,7 +3314,7 @@ function prepareGL() {
     for (const p of w.props) { const glow = p.name === "crystal", cm = chunks.mesh(p.x, p.z, glow ? "glow" : "base"); cm.alpha = glow ? 255 : L3.Mesh.STONE; putModel(cm, p.name, p.x, p.y, p.z, p.yaw, p.s, p.tint ? tintTo(p.tint, glow ? 0.75 : 0.5) : null); cm.alpha = 255; }
     chunks.upload(g3, { light: stLight(st), shade: w.shade, sky: w.sky });
   } else prepareOver(g3);
-  GPU = { g3, chunks, nodeCells: [], fxM: new L3.Mesh(12000), dotM: new L3.Mesh(PN + MN + 64), sky: null };
+  GPU = { g3, chunks, nodeCells: [], fxM: new L3.Mesh(12000), dotM: new L3.Mesh(PN + MN + 190), sky: null };
   GPU.fx = g3.upload(GPU.fxM, true); GPU.dot = g3.upload(GPU.dotM, true);
   // a floor's nodes (ore, herbs, chests, urns, the gates): in a few meshes by place, built again when one changes
   const cell = 32, nc = chunks ? Math.ceil(w.size / cell) : 0;
@@ -3466,7 +3558,9 @@ const CLIPS = {
   "Volley": [[0, "draw1"], [0.3, "draw0"], [0.5, "draw0"], [0.58, "draw1", 1], [1, "draw1"]],
   "Snare": [[0, "idle0"], [0.45, "reach"], [0.7, "reach"], [1, "idle0"]],
   "Frost Ring": [[0, "cast0"], [0.34, "cast0"], [0.46, "chop1", 1], [0.75, "chop1"], [1, "idle0"]],
-  "Blink": [[0, "cast0"], [1, "cast1"]]
+  "Blink": [[0, "cast0"], [1, "cast1"]],
+  "Teeth": [[0, "chop0"], [0.36, "chop0"], [0.46, "chop1", 1], [0.7, "hew0"], [1, "idle0"]],
+  "Sun": [[0, "hew0"], [0.25, "chop0"], [0.57, "chop0"], [0.63, "chop1", 1], [0.88, "chop1"], [1, "chop2"]]
 };
 CLIPS.bow1 = CLIPS.bow2 = CLIPS.bow3 = CLIPS.bow0; CLIPS.staff1 = CLIPS.staff2 = CLIPS.staff3 = CLIPS.staff0;
 // a pose's legs from the stride under it, k of the way: feet that keep walking while the arms fight
@@ -3573,6 +3667,7 @@ function heroPose() {
   if (a === "Warcry") return "roar";
   if (a === "Volley" || a === "Snare") return p < 0.5 ? "draw0" : "draw1";
   if (a === "Frost Ring" || a === "Blink") return p < 0.4 ? "cast0" : "cast1";
+  if (a === "Teeth" || a === "Sun") return p < ABIL[a].hit ? "chop0" : "chop1";
   if (H.hurtT > 0) return "hit";
   if (G.cheerT > 0) return "cheer";
   if (H.ride) return "ride";
@@ -3712,14 +3807,16 @@ function deepLook(g3, w, t) {
     else if (nd.kind === "gate") L.add(nd.x, nd.y + 1.6, nd.z, 7, nd.sealed ? 0x7a5a9a : PINK, 0.8); else if (nd.kind === "portal" || nd.kind === "hollow") L.add(nd.x, nd.y + 1.6, nd.z, 6, PINK, 0.6);
     else if (nd.kind === "well") L.add(nd.x, nd.y + 1.6, nd.z, 6, 0x6ae8ff, 0.7); else if (nd.kind === "shrine" && nd.on) L.add(nd.x, nd.y + 1.9, nd.z, 6, w.st.glow || 0xffffff, 0.8); }
   for (let i = 0; i < G.shots.length; i++) { const q = G.shots[i]; if (q.kind !== "arrow") L.add(q.x, q.y + (w.h(q.x, q.z) || 0), q.z, q.big ? 7 : 5, q.from === "hero" ? 0xff9a4a : q.col || 0xffb080, 1.3); }
+  artsLamps(L);
   for (let i = 0; i < G.drops.length; i++) { const q = G.drops[i]; if (q.kind === "item" && q.item.r >= 2) L.add(q.x, w.h(q.x, q.z) + 0.6, q.z, 3.6, itemCol(q.item), 0.9); }
   return g3.deep(o);
 }
+let fxTop = 0;                                       // (the most see-through corners in one picture so far: the mesh holds 12,000, and what's past that isn't drawn)
 function drawGL(now) {
   const g3 = E.g3, w = W, R_ = E.rung, sk = SIGHTK[save.opts.sight], far = (w.kind === "town" ? (rich() ? 86 : 60) : 52) * sk, t = G.t, glowOn = save.opts.glow && R_.look === 1 && R_.h >= 720;
   g3.hold(glowOn ? BLOOM.hold : 0); g3.wind(t, rich() && w.over && save.opts.wind ? 0.09 : 0);
   if (w.over && airAt(w, cam.tx, cam.tz)) g3.light({ fog: AIRNOW.fog, fogSun: AIRNOW.fog, near: FOGD.near[rich() ? 1 : 0] * AIRNOW.far * sk, far: FOGD.far[rich() ? 1 : 0] * AIRNOW.far * sk });
-  caveAir(g3);
+  caveAir(g3); artsShine(g3);
   L3.begin(E, cam, SHOW && !SHOW.game ? 0.5 : cam.near || 0.5, far + 30);
   // the shadows of what moves, on the fuller look in the open country: the sun's picture of them first (the still world's own are laid on the ground)
   const deep = deepLook(g3, w, t);
@@ -3733,6 +3830,7 @@ function drawGL(now) {
   // everything see-through, in one mesh
   const m = GPU.fxM; m.n = 0;
   fxWorld(m, t);
+  if (m.n > fxTop) fxTop = m.n;
   g3.fx(GPU.fx, m);
   const d = GPU.dotM; d.n = 0; dotsWorld(d, t);
   if (d.n) g3.fx(GPU.dot, d, 0.11);
@@ -3773,6 +3871,7 @@ function movers(g3, t, cast, fn) {
     const fl = f.flash > 0 ? 2.4 : 1, cold = f.slow > 0 ? 0.75 : 1;
     fn(h, b.model && !f.boss ? foeMat(MAT, f, fy, s, sy, t) : matOf(MAT, f.x, fy, f.z, yaw, s, sy), fl * cold, fl * cold, fl, f.elite || f.boss ? 0.04 : 0, f.elite ? 0.9 : 0.35);
   }
+  teethStones(fn);
   // the delver
   const hb = heroBody(false), hp = heroPose();
   const sway = (hb.style.mantle || hb.style.relic) && ((t * 5) & 1);
@@ -3784,7 +3883,7 @@ function movers(g3, t, cast, fn) {
   for (let i = 0; i < w.nodes.length; i++) { const nd = w.nodes[i]; if (nd.kind === "fire" && nd.on && near(nd.x, nd.y + 0.5, nd.z, 1.5)) fn(fireLogs().h.idle0, matOf(MAT, nd.x, nd.y, nd.z, nd.x * 3, 1), 1, 1, 1, 0, 0.2); }
   const hm = !pendingWorld ? heroMoves(hb, hp) || poseOf(hb, hp, sway, true) : null;
   if (hm && !cast && hidden()) fn(hm, heroMat(MAT, rideY), 0.35, 1.5, 0.8, 0.85, 0, true);   // (seen through what's in front, in the box's green)
-  else if (hm) fn(hm, heroMat(MAT, rideY), H.hurtT > 0 ? 2 : 1, H.hurtT > 0 ? 0.8 : 1, H.hurtT > 0 ? 0.8 : 1, 0, 0.45);
+  else if (hm) { const dk = artShade(), hu = H.hurtT > 0; fn(hm, heroMat(MAT, rideY), (hu ? 2 : 1) * dk, (hu ? 0.8 : 1) * dk, (hu ? 0.8 : 1) * dk, 0, 0.45); }
 }
 // ---- the see-through things: shadows, warnings, rings, swings, what flies, what lies on the ground, the gate's light
 const SX = new Float32Array(3);
@@ -3900,6 +3999,7 @@ function fxWorld(m, t) {
       if (last) fxDisc(m, f.x, f.y + (f.fly || 0) + 1.55 * f.size, f.z, 0.34 * f.size, 255, 120, 110, 230, 127, 7); }
     else if (f.st === "strike" && swung(f)) { const p = 1 - f.t / SWINGT; if (p > 0.12 && p < 0.9) fxSlash(m, f.x, f.y + (f.fly || 0) * 0.6 + 0.85 * f.size, f.z, f.yaw, f.def.wind >= 0.48 ? 2 : f.more, 1.7, swung(f), clamp((p - 0.12) / 0.3, 0, 1), clamp((0.9 - p) / 0.5, 0, 1) * 0.8, true); } }
   if (H.target && H.target.st !== "dead" && H.target.seen) fxRing(m, H.target.x, gy(H.target.x, H.target.z), H.target.z, H.target.r * 1.25 + 0.1, H.target.r * 1.25 + 0.22, 239, 230, 210, 170, 127, 16);
+  artsFx(m, t);                                      // (the newer abilities, under the warnings: red is always on top)
   // warnings on the ground: red, filling as their moment comes
   for (const te of G.tele) {
     const p = clamp(te.t / te.dur, 0, 1), y = gy(te.x, te.z) + 0.02, a = te.done ? 200 : 60 + (p * 110 | 0), rC = 255, gC = te.fire ? 122 : 58, bC = te.fire ? 42 : 74;
@@ -3966,6 +4066,130 @@ function fxWorld(m, t) {
   // the healing light
   if (H.heal > 0) fxRing(m, H.x, H.y + 0.1, H.z, 0.7, 0.9, 138, 255, 184, 200, 127, 14);
 }
+// ---- the newer abilities, drawn (see FXA). Soft shapes: each has a light at one edge and another at the other, so nothing
+// ends in a hard line. EYE: the picture's right and up in the world, for what is turned to face whoever is looking.
+const EYE = new Float32Array(8);
+function eyeOn() {
+  let nx = cam.x - cam.tx, ny = cam.y - cam.ty, nz = cam.z - cam.tz; const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; nx /= l; ny /= l; nz /= l;
+  const k = Math.sqrt(nx * nx + nz * nz) || 1, rx = nz / k, rz = -nx / k; EYE[0] = rx; EYE[1] = 0; EYE[2] = rz; EYE[3] = ny * rz; EYE[4] = nz * rx - nx * rz; EYE[5] = -ny * rx; EYE[6] = -nx / k; EYE[7] = -nz / k;   // (6, 7: straight away from the eye, along the ground)
+}
+let LIT = 1;                                         // (how much of an ability's light is given, see artsFx)
+const FOOT = [-1e9];                                  // (the ground under what faces the eye: its light goes out as it comes down to it, and isn't cut off there)
+// part of a round band facing the eye, r0 to r1, from one colour and brightness (c0, a0) at its inside to another at its
+// outside; sy: squashed up and down; wave: how far its outer edge licks out and in, like a flame's, as time (t) goes
+function fxFace(m, x, y, z, r0, r1, c0, a0, c1, a1, add, segs, sy, wave, t) {
+  const S_ = m.s, st = TAU / segs, R0 = c0 >> 16, G0 = c0 >> 8 & 255, B0 = c0 & 255, R1 = c1 >> 16, G1 = c1 >> 8 & 255, B1 = c1 & 255; a0 |= 0; a1 |= 0;
+  const put = (r, a, o) => { const c = Math.cos(a) * r, s = Math.sin(a) * r * sy; S_[0] = x + EYE[0] * c + EYE[3] * s; S_[1] = y + EYE[4] * s; S_[2] = z + EYE[2] * c + EYE[5] * s; const al = add ? (o ? a1 : a0) * LIT * clamp((S_[1] - FOOT[0]) * 0.5, 0, 1) | 0 : o ? a1 : a0; if (o) m.v(R1, G1, B1, al, add); else m.v(R0, G0, B0, al, add); };
+  const far = a => wave ? r1 + wave * (Math.sin(a * 5 + t * 2.6) * 0.5 + Math.sin(a * 11 - t * 4.1) * 0.3 + Math.sin(a * 3 - t * 1.3) * 0.5) : r1;
+  for (let k = 0; k < segs && m.n + 6 <= m.cap; k++) { const p = st * k, n = k === segs - 1 ? 0 : p + st, f0 = far(p), f1 = far(n); put(r0, p, 0); put(f0, p, 1); put(f1, n, 1); if (r0 > 0) { put(r0, p, 0); put(f1, n, 1); put(r0, n, 0); } }
+}
+// the same laid on the ground
+function fxBand(m, x, z, r0, r1, a0, a1, rC, gC, bC, add, segs, from, to) {
+  const S_ = m.s, on = W.on || W.h, f = from || 0, st = ((to == null ? TAU : to) - f) / segs;
+  const put = (r, a, al) => { S_[0] = x + Math.sin(a) * r; S_[2] = z + Math.cos(a) * r; S_[1] = on(S_[0], S_[2]) + 0.1; m.v(rC, gC, bC, al, add); };
+  a0 = a0 * LIT | 0; a1 = a1 * LIT | 0;
+  for (let k = 0; k < segs && m.n + 6 <= m.cap; k++) { const p = f + st * k, n = p + st; put(r0, p, a0); put(r1, p, a1); put(r1, n, a1); if (r0 > 0) { put(r0, p, a0); put(r1, n, a1); put(r0, n, a0); } }
+}
+// a crack in the ground: n jagged pieces from x z the way `ang` goes, as far as `far` of its length so far: light spilt
+// either side, a thin dark strip, a bright line down it, and a fork or two off its bends
+function fxCrack(m, x, z, ang, len, wd, far, n, seed, rC, gC, bC, hot, dark, fork) {
+  const S_ = m.s, on = W.on || W.h, fx = Math.sin(ang), fz = Math.cos(ang), sway = Math.min(0.42, len * 0.13); if (far <= 0) return; hot |= 0; dark |= 0;
+  for (let k = 0; k < n && m.n + 24 <= m.cap; k++) {
+    const l0 = k / n, l1 = Math.min(far, (k + 1) / n); if (l0 >= far) break;
+    const j0 = k ? (hash1(seed + k) - 0.5) * 2 * sway : 0, j1 = (hash1(seed + k + 1) - 0.5) * 2 * sway, w0 = wd * (1 - l0 * 0.85), w1 = wd * (1 - l1 * 0.97) + 0.006;
+    const put = (l, sd, up, r, g, b, al, e) => { S_[0] = x + fx * l * len + fz * sd; S_[2] = z + fz * l * len - fx * sd; S_[1] = on(S_[0], S_[2]) + up; m.v(r, g, b, al, e); };
+    const glow = rich() ? hot >> 2 : 0; if (glow > 3) { const g0 = w0 * 4 + 0.12, g1 = w1 * 4 + 0.12;
+      put(l0, j0 + g0, 0.1, rC, gC, bC, 0, 127); put(l0, j0, 0.1, rC, gC, bC, glow, 127); put(l1, j1, 0.1, rC, gC, bC, glow, 127); put(l0, j0 + g0, 0.1, rC, gC, bC, 0, 127); put(l1, j1, 0.1, rC, gC, bC, glow, 127); put(l1, j1 + g1, 0.1, rC, gC, bC, 0, 127);
+      put(l0, j0, 0.1, rC, gC, bC, glow, 127); put(l0, j0 - g0, 0.1, rC, gC, bC, 0, 127); put(l1, j1 - g1, 0.1, rC, gC, bC, 0, 127); put(l0, j0, 0.1, rC, gC, bC, glow, 127); put(l1, j1 - g1, 0.1, rC, gC, bC, 0, 127); put(l1, j1, 0.1, rC, gC, bC, glow, 127); }
+    for (let ps = 0; ps < 2; ps++) { const a = ps ? hot : dark; if (a < 3) continue; const q0 = ps ? w0 * 0.55 : w0, q1 = ps ? w1 * 0.55 : w1, up = ps ? 0.13 : 0.115, r = ps ? rC : 34, g = ps ? gC : 18, b = ps ? bC : 10, e = ps ? 127 : 0;
+      put(l0, j0 + q0, up, r, g, b, a, e); put(l0, j0 - q0, up, r, g, b, a, e); put(l1, j1 - q1, up, r, g, b, a, e); put(l0, j0 + q0, up, r, g, b, a, e); put(l1, j1 - q1, up, r, g, b, a, e); put(l1, j1 + q1, up, r, g, b, a, e); }
+    if (fork && k > 0 && (k & 1) === (seed & 1) && far > l1) fxCrack(m, x + fx * l1 * len + fz * j1, z + fz * l1 * len - fx * j1, ang + (hash1(seed + k * 7) < 0.5 ? -1 : 1) * (0.5 + hash1(seed + k) * 0.5), len * 0.24, w1 * 0.8, clamp((far - l1) * 4, 0, 1), 2, seed + k * 17, rC, gC, bC, hot, dark, false);
+  }
+}
+// Barrow Teeth: where the i'th of the seven stones stands (out along the line, left and right by turns), and how far up it is
+const TOOTH = [0, 0];
+function toothAt(q, i) { const l = 1.7 + i * (q.A.len - 1.7) / 6, sd = (i & 1 ? 0.42 : -0.42) * (0.7 + hash1(q.seed + i) * 0.5), fx = Math.sin(q.yaw), fz = Math.cos(q.yaw); TOOTH[0] = q.x + fx * l + fz * sd; TOOTH[1] = q.z + fz * l - fx * sd; return TOOTH; }
+function toothUp(q, i) { const t = q.t - q.at - i * 0.016; if (!q.struck || t <= 0) return 0; const up = t < 0.09 ? t / 0.09 * 1.16 : 1 + 0.16 * Math.exp(-(t - 0.09) * 16), k = smooth(0.78 + i * 0.05, 1.12 + i * 0.05, t); return up * (1 - k); }
+let STONE = null;
+function toothMesh(g3) {                              // (one standing stone, split and leaning, a line of gold down two of its edges)
+  if (STONE && STONE.g3 === g3) return STONE.h;
+  const m = new L3.Mesh(256), N = 5, rows = [[-0.7, 0.5], [0.35, 0.46], [1.1, 0.34], [1.62, 0.2]], P = [];
+  for (let j = 0; j < rows.length; j++) for (let i = 0; i < N; i++) { const a = i / N * TAU + 0.3, r = rows[j][1] * (0.78 + hash1(j * 7 + i) * 0.45); P.push([Math.sin(a) * r + (rows[j][0] > 0 ? rows[j][0] * 0.09 : 0), rows[j][0] + (hash1(j * 3 + i * 5) - 0.5) * 0.16, Math.cos(a) * r * 0.72]); }
+  const top = [0.24, 2.05, 0.02], cols = [0x3a3f4e, 0x262a36, 0x4a5064, 0x303544, 0x20242e], T = (a, b, c, col) => m.tri(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], col, 0.08, (a[1] + b[1] + c[1]) / 3, 0);
+  for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < N; i++) { const a = P[j * N + i], b = P[j * N + (i + 1) % N], c = P[(j + 1) * N + (i + 1) % N], d = P[(j + 1) * N + i]; T(a, b, c, cols[(i + j) % 5]); T(a, c, d, cols[(i + j) % 5]); }
+  for (let i = 0; i < N; i++) T(P[(rows.length - 1) * N + i], P[(rows.length - 1) * N + (i + 1) % N], top, cols[(i + 2) % 5]);
+  const n0 = m.n, out = 1.06; for (const e of [0, 2]) for (let j = 1; j < rows.length; j++) { const a = P[j * N + e], b = j + 1 < rows.length ? P[(j + 1) * N + e] : top, w = 0.05, A = [a[0] * out, a[1], a[2] * out], B = [b[0] * out, b[1], b[2] * out]; T(A, [A[0] + w, A[1], A[2] - w], B, 0xffb52e); T([A[0] - w, A[1], A[2] + w], A, B, 0xffb52e); }
+  for (let k = n0; k < m.n; k++) m.i8[k * 20 + 15] = 127;
+  STONE = { g3, h: g3.upload(m) }; return STONE.h;
+}
+function teethStones(fn) {
+  for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on || q.A.id !== "Teeth" || !q.struck) continue; const plain = !rich();
+    for (let k = 0; k < 7; k++) { if (plain && (k === 1 || k === 4)) continue; const up = toothUp(q, k); if (up < 0.02) continue; const p = toothAt(q, k), s = 0.72 + k * 0.13, y = W.h(p[0], p[1]) - (1 - Math.min(1, up)) * 2.2 * s;
+      M4.model(MAT, p[0], y, p[1], q.yaw + (hash1(q.seed + k * 3) - 0.5) * 1.6, 0.2 + hash1(q.seed + k) * 0.16, k & 1 ? -0.24 : 0.24, s); if (up > 1) { MAT[4] *= up; MAT[5] *= up; MAT[6] *= up; } fn(toothMesh(E.g3), MAT, 1, 1, 1, 0, 0.5); } }
+}
+// the shapes. k: how strongly (held back while a power's warning lies on the ground, so red is always plain to see)
+function artsFx(m, t) {
+  eyeOn(); const R_ = rich(), warn = G.tele.length ? 0.45 : 1; LIT = R_ && save.opts.glow && E.rung.h >= 720 ? 0.52 : 1;   // (where the picture spreads what's bright, less is enough: or it all goes white)
+  for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const cap = m.cap; m.cap = Math.min(cap, m.n + (R_ ? 3000 : 1000)); if (q.A.id === "Sun") fxSun(m, q, t, R_, warn); else if (q.A.id === "Teeth") fxTeeth(m, q, t, R_, warn); m.cap = cap; }
+}
+function fxTeeth(m, q, t, R_, k) {
+  const go = clamp(q.t / q.at, 0, 1), a = q.t - q.at, n = R_ ? 10 : 6;
+  if (!q.struck) { fxCrack(m, q.x, q.z, q.yaw, q.A.len, 0.15, go * go, n, q.seed, 255, 156, 30, 230 * k, 190 * k, false); fxBand(m, q.x, q.z, 0, 1.3, 90 * go * k, 0, 255, 150, 30, 127, 16); return; }
+  const cool = clamp(1 - a / 1.5, 0, 1); fxCrack(m, q.x, q.z, q.yaw, q.A.len, 0.24, 1, n, q.seed, 255, 100 + 90 * cool | 0, 14 + 70 * cool * cool | 0, 255 * cool * k, 210 * Math.min(1, cool * 2) * k, R_);
+  for (let i = 0; i < 7; i++) { if (!R_ && (i === 1 || i === 4)) continue; const p = toothAt(q, i), x = p[0], z = p[1], s = 0.72 + i * 0.13, d = a - i * 0.016; if (d <= 0) continue;
+    fxDisc(m, x, W.h(x, z) + 0.08, z, 1.1 * s, 0, 0, 0, 120 * Math.min(1, toothUp(q, i)) | 0, 0, 8);
+    if (d < 0.34) { const e = 1 - d / 0.34; fxBand(m, x, z, 0.4 * s, (0.9 + d * 5) * s, 200 * e * k, 0, 255, 140, 28, 127, R_ ? 14 : 8); if (R_) fxColumn(m, x, W.h(x, z), z, 3.4 * s, 0.7 * s, 255, 150, 40, 170 * e * k | 0, 127); }
+    else if (R_ && cool > 0) fxBand(m, x, z, 0, 1.2 * s, 110 * cool * k, 0, 255, 120, 20, 127, 12); }
+}
+function fxSun(m, q, t, R_, k) {
+  FOOT[0] = q.y - 0.1;
+  const A = q.A, T = q.at, r = 3.1, bare = k < 1;
+  if (!q.struck) {                                   // it climbs behind the delver, hangs on the axe, and comes over the shoulder
+    const rise = smooth(0.02, 0.55, q.t / T), pull = smooth(0.88, 1, q.t / T), sx = q.x + EYE[6] * 2.7, sz = q.z + EYE[7] * 2.7, x = sx + (q.cx - sx) * pull, z = sz + (q.cz - sz) * pull, y = q.y - 2.6 + rise * 4.6 - pull * 1.8, al = Math.min(1, q.t / 0.18), n = R_ ? 40 : 18, sy = 1 - pull * 0.55, S_ = m.s;
+    // the glow about it, and long soft rays in two layers that turn against each other
+    fxFace(m, x, y, z, r * 0.9, r * (2 + rise * 0.35), 0xff7a10, 150 * al * k, 0xff4a00, 0, 127, n, sy);
+    const rays = R_ ? 11 : 6; for (let ly = 0; ly < 2; ly++) for (let i = 0; i < rays && m.n + 6 <= m.cap; i++) { const a0 = (i + hash1(i + ly * 31) * 0.7) / rays * TAU + t * (ly ? -0.16 : 0.12), w = 0.05 + hash1(i * 3 + ly) * 0.09, l = r * (1.7 + 1.3 * hash1(i + 9 + ly * 5)) * (0.45 + 0.55 * rise), b = (110 + 80 * hash1(i * 7 + ly)) * al * k;
+      const pt = (a, rr, al2) => { const c = Math.cos(a) * rr, s2 = Math.sin(a) * rr * sy; S_[0] = x + EYE[0] * c + EYE[3] * s2; S_[1] = y + EYE[4] * s2; S_[2] = z + EYE[2] * c + EYE[5] * s2; m.v(255, 150, 46, al2 * LIT * clamp((S_[1] - FOOT[0]) * 0.5, 0, 1) | 0, 127); };
+      pt(a0 - w, r * 0.8, 0); pt(a0 - w * 0.4, l, 0); pt(a0, r * 0.8, b); pt(a0, r * 0.8, b); pt(a0 + w * 0.4, l, 0); pt(a0 + w, r * 0.8, 0); }
+    // its body, white-gold at the heart to deep ember at the rim, and flames licking off it
+    { const be = al * (bare ? 0.55 : 1);   // (a warning live: thin enough to see a power through, and what it does)
+      fxFace(m, x, y, z, 0, r * 0.38, 0xfff2c4, 252 * be, 0xffd060, 252 * be, 0, n, sy); fxFace(m, x, y, z, r * 0.38, r * 0.72, 0xffd060, 252 * be, 0xf58a18, 250 * be, 0, n, sy); fxFace(m, x, y, z, r * 0.72, r, 0xf58a18, 250 * be, 0xb82c04, 240 * be, 0, n, sy); fxFace(m, x, y, z, r, r * 1.09, 0xb82c04, 240 * be, 0x801800, 0, 0, n, sy, r * 0.05, t); }
+    fxFace(m, x, y, z, r * 0.8, r, 0xff5a10, 0, 0xff6a14, 190 * al * k, 127, n, sy); fxFace(m, x, y, z, r, r * 1.2, 0xff6a14, 190 * al * k, 0xff4a04, 0, 127, n, sy, r * 0.13, t); if (R_) fxFace(m, x, y, z, r * 0.95, r * 1.34, 0xff7a18, 130 * al * k, 0xff3c00, 0, 127, n, sy, r * 0.17, t * -0.8 + 4);
+    fxFace(m, x, y, z, 0, r * 0.55, 0xffc870, 90 * al * k, 0xff7a10, 0, 127, n, sy);
+    // where it stands on the ground
+    fxBand(m, x, z, 0, 4.2, 190 * al * k * (1 - pull * 0.4), 0, 255, 104, 14, 127, R_ ? 26 : 14); fxBand(m, q.x, q.z, 0, 4.6, 80 * rise * k, 0, 255, 130, 30, 127, R_ ? 22 : 12); return;
+  }
+  const a = q.t - T, R1 = A.r, out = 1 - Math.pow(1 - clamp(a / 0.26, 0, 1), 3), y = W.h(q.cx, q.cz), n = R_ ? 40 : 18, cool = clamp(1 - a / 1.9, 0, 1);
+  if (a < 0.4) { const e = 1 - a / 0.4; fxFace(m, q.cx, y + 1.1, q.cz, 0, 2.4 + out * 3.4, 0xffe8b0, 255 * e * e * k, 0xff9420, 0, 127, R_ ? 30 : 14, 0.75); fxFace(m, q.cx, y + 1.1, q.cz, 0, 4 + out * 6, 0xff8a1c, 170 * e * e * k, 0xff5000, 0, 127, R_ ? 30 : 14, 0.6); }
+  if (a < 1.6 && k === 1) { const l0 = LIT, e = 1 - a / 1.6; LIT = 1; fxBand(m, q.cx, q.cz, 0, R1 * out * 0.9, 165 * e, 150 * e, 74, 26, 6, 0, n); fxBand(m, q.cx, q.cz, R1 * out * 0.9, R1 * out + 0.9, 150 * e, 0, 74, 26, 6, 0, n); LIT = l0; }   // (the ground scorched under it, so gold light on green grass is still gold)
+  if (a < 0.85) { const e = 1 - a / 0.85, e2 = e * e; fxBand(m, q.cx, q.cz, 0, R1 * out * 0.6, 30 * e2 * k, 60 * e2 * k, 255, 110, 14, 127, n); fxBand(m, q.cx, q.cz, R1 * out * 0.6, R1 * out, 60 * e2 * k, 230 * e * k, 255, 112, 16, 127, n); fxBand(m, q.cx, q.cz, R1 * out, R1 * out + 1.1, 230 * e * k, 0, 255, 128, 28, 127, n);
+    if (a > 0.08) { const o2 = 1 - Math.pow(1 - clamp((a - 0.08) / 0.45, 0, 1), 2), q2 = R1 * o2 * 0.88; fxBand(m, q.cx, q.cz, Math.max(0, q2 - 0.7), q2, 0, 170 * e * k, 255, 190, 90, 127, n); fxBand(m, q.cx, q.cz, q2, q2 + 0.12, 170 * e * k, 0, 255, 220, 150, 127, n); } }
+  const c = R_ ? 9 : 5; for (let i = 0; i < c; i++) fxCrack(m, q.cx, q.cz, q.yaw + (i + (hash1(q.seed + i) - 0.5) * 0.6) / c * TAU, R1 * (0.66 + 0.36 * hash1(q.seed + i * 3)), 0.17, clamp(a / 0.13, 0, 1), R_ ? 6 : 4, q.seed + i * 11, 255, 70 + 140 * cool | 0, 6 + 120 * cool * cool * cool | 0, 255 * Math.min(1, cool * 1.6) * k, 190 * Math.min(1, cool * 2.2) * k, R_);
+  if (a < 0.6) { const e = 1 - a / 0.6, cr = R_ ? 14 : 5; for (let i = 0; i < cr; i++) { const an = (i + hash1(q.seed + i * 7) * 0.6) / cr * TAU, rr = R1 * out * (0.84 + 0.16 * hash1(i)), x = q.cx + Math.sin(an) * rr, z = q.cz + Math.cos(an) * rr; fxColumn(m, x, W.h(x, z), z, (1.4 + 2.8 * hash1(i * 5 + q.seed)) * (0.35 + e), 0.4, 255, 120, 22, 230 * LIT * e * k | 0, 127); } }
+}
+// motes: what is drawn in to it as it gathers, and what rises off it after. Worked out from its age, none of them kept
+function artsDots(m) {
+  const S_ = m.s, R_ = rich();
+  for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const n = R_ ? 30 : 10, sun = q.A.id === "Sun";
+    if (!q.struck) { const go = q.t / q.at; for (let k = 0; k < n && m.n < m.cap; k++) { const u = (go * 1.7 + hash1(k + q.seed)) % 1, a = hash1(k * 3) * TAU, r = (1 - u) * (sun ? 3.6 : 2.2); S_[0] = q.x + Math.sin(a + u * 2) * r; S_[1] = q.y + (sun ? 0.4 + u * 2.3 : 0.2 + u * 1.9); S_[2] = q.z + Math.cos(a + u * 2) * r; m.v(255, 196, 90, 255 * u * go | 0, 127); } }
+    else if (sun) { const a = q.t - q.at; for (let k = 0; k < n * 1.5 && m.n < m.cap; k++) { const u = clamp((a - hash1(k) * 0.5) / 1.5, 0, 1); if (u <= 0 || u >= 1) continue; const an = hash1(k * 5 + 1) * TAU, r = Math.sqrt(hash1(k * 9 + 4)) * q.A.r, x = q.cx + Math.sin(an) * r + Math.sin(a * 2 + k) * 0.15, z = q.cz + Math.cos(an) * r; S_[0] = x; S_[1] = W.h(x, z) + 0.1 + u * (1.6 + 2 * hash1(k * 2)); S_[2] = z; m.v(255, 120 + 90 * (1 - u) | 0, 40, 255 * (1 - u) | 0, 127); } } }
+}
+// the light of one, on stone that has lamps; and the breath the world holds while a great one is gathered
+function artsLamps(L) { for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const a = q.t - q.at, sun = q.A.id === "Sun";
+  if (!q.struck) L.add(q.x, q.y + (sun ? 3 : 1.4), q.z, sun ? 13 : 5, 0xffb040, (sun ? 2.2 : 0.9) * q.t / q.at); else if (a < 0.9) L.add(q.cx, W.h(q.cx, q.cz) + 1.6, q.cz, sun ? 15 : 8, 0xffa830, (sun ? 4 : 1.8) * (1 - a / 0.9)); } }
+function artShade() { for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (q.on && q.A.great && !q.struck) return 1 - 0.8 * smooth(0.1, 0.45, q.t) * (1 - smooth(0.9, 1, q.t / q.at)); } return 1; }   // (the delver, a dark figure before what they have called up)
+function artsShine(g3) {
+  let k = 0, fl = 0; for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on || !q.A.great) continue; const a = q.t - q.at; k = Math.max(k, q.struck ? 1 - clamp(a / 0.22, 0, 1) : smooth(0, 0.22, q.t)); if (q.struck) { fl = Math.max(fl, 1 - clamp(a / 0.3, 0, 1)); k = 0; } }
+  if (CALM) { k *= 0.4; fl = 0; } g3.shine(1 - 0.46 * k + 0.34 * fl, 1 - 0.5 * k + 0.17 * fl, 1 - 0.36 * k);
+}
+// and with no graphics card: the same shapes, plainly, on the flat picture
+function artsFlat(ctx, flat) {
+  for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const a = q.t - q.at, go = clamp(q.t / q.at, 0, 1), dim = G.tele.length ? 0.5 : 1;
+    if (q.A.id === "Sun") { if (!q.struck) { if (!flat.project(q.x, q.y + 1.2 + go * 1.4, q.z, P2)) continue; const r = 2.6 * P2[2] * 0.5; ctx.globalAlpha = 0.75 * go * dim; ctx.fillStyle = "#ff9a26"; ctx.beginPath(); ctx.arc(P2[0], P2[1], r * 1.2, 0, TAU); ctx.fill(); ctx.fillStyle = "#ffd980"; ctx.beginPath(); ctx.arc(P2[0], P2[1], r * 0.8, 0, TAU); ctx.fill(); }
+      else if (flat.project(q.cx, W.h(q.cx, q.cz), q.cz, P2)) { const r = q.A.r * P2[2] * 0.5 * (1 - Math.pow(1 - clamp(a / 0.26, 0, 1), 3)); ctx.globalAlpha = 0.6 * clamp(1 - a / 0.9, 0, 1) * dim; ctx.fillStyle = "#ffb02e"; ctx.beginPath(); ctx.ellipse(P2[0], P2[1], r * 1.2, r * 0.75, 0, 0, TAU); ctx.fill(); } }
+    else if (q.struck) for (let k = 0; k < 7; k++) { const up = toothUp(q, k); if (up < 0.05) continue; const p = toothAt(q, k); if (!flat.project(p[0], W.h(p[0], p[1]), p[1], P2)) continue; const s = (0.72 + k * 0.13) * P2[2] * 0.5; ctx.globalAlpha = 1; ctx.fillStyle = k & 1 ? "#3a3e49" : "#565b68"; ctx.beginPath(); ctx.moveTo(P2[0] - s * 0.5, P2[1]); ctx.lineTo(P2[0] + s * (k & 1 ? 0.35 : -0.35), P2[1] - s * 2 * up); ctx.lineTo(P2[0] + s * 0.5, P2[1]); ctx.fill(); ctx.fillStyle = "#ffb52e"; ctx.globalAlpha = clamp(1 - a, 0, 1) * dim; ctx.fillRect(P2[0] - s * 0.5, P2[1] - 1, s, 2); }
+    ctx.globalAlpha = 1; }
+}
 // what the mastery gear adds each frame: the weapon's own light along it, and its look's small things (see dotsMastery)
 const AW = new Float32Array(18);
 function anchorsWorld(an) {
@@ -4010,7 +4234,7 @@ function dotsMastery(m, t, an, mantle, relic) {
   }
 }
 function dotsWorld(m, t) {
-  const S_ = m.s;
+  const S_ = m.s; artsDots(m);
   for (let i = 0; i < W.nodes.length; i++) { const nd = W.nodes[i]; if (nd.kind !== "fire" || !nd.on) continue; const c = FLAMECOL[nd.tier];      // sparks up off a fire
     for (let q = 0; q < 5 && m.n < m.cap; q++) { const ph = (t * 0.9 + q * 0.21 + i * 0.4) % 1; S_[0] = nd.x + Math.sin(q * 2.3 + t) * 0.3 * ph; S_[1] = nd.y + 0.5 + ph * 2.2; S_[2] = nd.z + Math.cos(q * 1.9 + t) * 0.3 * ph; m.v((c >> 16) & 255, (c >> 8) & 255, c & 255, (1 - ph) * 255 | 0, 127); } }
   { const hb = BODIES.get(heroKey), st = hb && hb.style; if (hb && hb.an && !pendingWorld) dotsMastery(m, t, hb.an[heroPose()] || hb.an.idle0, st.mantle, st.relic); }
@@ -4098,7 +4322,7 @@ function drawFlat(now) {
   // the warnings: red over the ground, drawn on the picture
   const ctx = flat.ctx; ctx.save(); ctx.globalAlpha = 0.35; ctx.fillStyle = "#ff3a4a";
   for (const te of G.tele) { if (!flat.project(te.x, W.h(te.x, te.z), te.z, P2)) continue; const r = (te.r || 2) * P2[2] * 0.5; ctx.beginPath(); ctx.ellipse(P2[0], P2[1], r * 1.2, r * 0.75, 0, 0, TAU); ctx.fill(); }
-  ctx.restore();
+  artsFlat(ctx, flat); ctx.restore();
 }
 function flatPose(p) { if (FLATPOSE.has(p)) return p; if (/^walk[13]/.test(p)) return "walk0"; if (/^idle/.test(p)) return "idle0"; if (/^swing/.test(p)) return "swing1"; if (/^chop/.test(p)) return "chop1"; if (/^draw/.test(p)) return "draw0"; if (/^cast/.test(p)) return "cast1"; if (/^fall/.test(p)) return "fall1"; if (/^mine/.test(p)) return "mine1"; if (/^hew/.test(p)) return "hew1"; if (/^smith/.test(p)) return "smith1"; if (/^weave/.test(p)) return "weave0"; if (/^kneel/.test(p)) return "kneel1"; if (/^bind/.test(p)) return "bind0"; return "idle0"; }
 function applyRung() {
@@ -4115,7 +4339,7 @@ function applyRung() {
 // ---------------------------------------------------------------- the numbers on the screen, drawn in the picture itself
 let hudKey = "";
 const PRJ = new Float32Array(4);
-const HS = { lvl: -1, lvlS: "", hp: -1, hpS: "", ghost: 1, k: 1, seen: 0, coin: -1, coinS: "", coinT: 0, thread: -1, threadS: "", pc: -1, pm: -1, packS: "", packT: 0, dr: -1, drS: "", trk: "", xp: -1, trkN: "", kl: {}, klT: -1, at: 0, rx: 0, ry: 0, title: "", titleT: 9 };
+const HS = { lvl: -1, lvlS: "", hp: -1, hpS: "", ghost: 1, k: 1, seen: 0, coin: -1, coinS: "", coinT: 0, thread: -1, threadS: "", pc: -1, pm: -1, packS: "", packT: 0, dr: -1, drS: "", trk: "", xp: -1, trkN: "", kl: {}, klT: -1, at: 0, rd: [0, 0, 0, 0], no: [0, 0, 0, 0], was: [0, 0, 0, 0], sk: ["1", "2", "3", "4"], title: "", titleT: 9 };
 function hudWords() {                                 // (a word built from numbers is memory made: these are built only when a number changes)
   const dt = clamp(G.t - HS.at, 0, 0.1); HS.at = G.t;
   if (HS.lvl !== D.level) { HS.lvl = D.level; HS.lvlS = String(D.level); }
@@ -4129,8 +4353,8 @@ function hudWords() {                                 // (a word built from numb
   if (HS.dr !== D.draughts) { HS.dr = D.draughts; HS.drS = String(D.draughts); }
   const q = G.track; if (q && (HS.trk !== q || HS.xp !== D.sk[q])) { HS.trk = q; HS.xp = D.sk[q]; HS.trkN = WR.SKILL[q].name + " " + lv(q); }
   if (HS.title !== G.title) { HS.title = G.title; HS.titleT = 0; } else HS.titleT += dt;
-  if (H.cdX > 0) HS.rx = 0.35; else if (HS.rx > 0) HS.rx -= dt; if (H.cdY > 0) HS.ry = 0.35; else if (HS.ry > 0) HS.ry -= dt;
-  const pad = input.pad() ? 1 : 0; if (HS.klT !== pad) { HS.klT = pad; for (const b of ["a", "b", "x", "y", "rb", "lb", "lt", "start", "select"]) HS.kl[b] = keyLabel(b); }
+  for (let i = 0; i < 4; i++) { const c = H.cds[i]; if (HS.was[i] > 0 && c <= 0 && artIn(i)) { HS.rd[i] = 0.4; if (i === 3) sfx("greatready"); else if (i === 2) sfx("ready"); } HS.was[i] = c; if (HS.rd[i] > 0) HS.rd[i] -= dt; if (HS.no[i] > 0) HS.no[i] -= dt; }
+  const pad = input.pad() ? 1 : HAND.remote ? 2 : 0; if (HS.klT !== pad) { HS.klT = pad; for (let i = 0; i < 4; i++) HS.sk[i] = pad === 1 ? keyLabel(["x", "y", "lb", "lt"][i]) : pad ? ["◀", "▶", "↓", "↑"][i] : String(i + 1); for (const b of ["a", "b", "x", "y", "rb", "lb", "lt", "start", "select"]) HS.kl[b] = keyLabel(b); }
 }
 function project(x, y, z, w, h, out) {               // a world point on the picture (GL's view; 2D's own project)
   if (E.mode === "flat") { if (!E.flat.project(x, y, z, out)) return false; out[0] = out[0] * w / E.flat.ctx.canvas.width; out[1] = out[1] * h / E.flat.ctx.canvas.height; return true; }
@@ -4146,6 +4370,65 @@ function hudAct(ui, x, y, r, em, key, k, ready, col, flash, u) {
   em.draw(ui, x, y, r * 0.52, ready ? BONE : 0x8a909c, ready ? 1 : 0.55, ready ? col : 0x8a909c);
   if (k > 0) { ui.dial(x, y, 0, r * 0.92, TAU * (1 - k), TAU, GLASS, 0.62); ui.dial(x, y, r * 0.86, r * 0.98, 0, TAU * (1 - k), col, 0.95); }
   if (key) { const kw = Math.max(ui.width(key, 0.62 * u) + 5 * u, 9 * u); ui.panel(x - kw / 2, y + r - 3.5 * u, kw, 8.5 * u, 4.2 * u, BONE, 0.95); ui.text(key, x, y + r - 1.4 * u, 0.62 * u, INK, 1, 0.5); }
+}
+// ---- the skill bar: a loom's beam in old bronze, bottom centre, with a round socket for each ability learned; a draught at
+// one end and the dodge at the other. Told by shape as well as colour: ready, a whole rim; cooling, the rim filling and the
+// seconds; too little focus, a grey picture and the rim filled from its foot as far as the focus goes
+const BRZ = { dark: 0x170f08, low: 0x4a2f18, mid: 0x7d532b, hi: 0xd9a860, pale: 0xf0dcb0 }, SECS = Array.from({ length: 100 }, (_, i) => String(i)), BARX = new Float32Array(6), BARR = new Float32Array(6), BARW = { on: false, y: 0, x0: 0, x1: 0, life: 0, right: 0 };   // (where it is now)
+// (whole circles are discs laid one on another, a corner's work each: a dial is thirty pieces, and only for what isn't whole.
+// rim: the colour round the inside)
+function hudSocket(ui, x, y, r, u, rim) {
+  ui.disc(x, y + 1.2 * u, r + 3 * u, 0x000000, 0.4); ui.disc(x, y, r + 2.8 * u, BRZ.dark, 1); ui.disc(x - 0.3 * u, y - 0.4 * u, r + 1.7 * u, BRZ.hi, 1); ui.disc(x + 0.35 * u, y + 0.45 * u, r + 1.6 * u, BRZ.low, 1); ui.disc(x, y, r + 1.2 * u, BRZ.mid, 1); ui.disc(x, y, r + 0.3 * u, 0x0b0910, 1);
+  if (rim != null) { ui.disc(x, y, r - 0.1 * u, rim, 1); ui.disc(x, y, r - 1.9 * u, 0x0b0910, 1); }
+}
+function hudKeyPlate(ui, key, x, y, u) { const k = 0.6 * u, kw = Math.max(ui.width(key, k) + 5 * u, 8.5 * u); ui.panel(x - kw / 2, y, kw, 7.4 * u, 2.4 * u, BRZ.pale, 1); ui.text(key, x, y + 1.6 * u, k, INK, 1, 0.5); }
+function drawBar(ui, u0, w, h, M, left, right, t) {
+  const K = KINDS[S.kind], col = KINDCOL[S.kind], room = right - left; if (h < 480) u0 *= 0.86; let u = u0, ends = true, n = 0;
+  for (;;) {                                         // (as big as there's room for: smaller beside an open bag, then without its two ends)
+    let x = 0; n = 0; for (let i = 0; i < 6; i++) { const end = i === 0 || i === 5; if (end ? !ends : !artIn(i - 1)) { BARR[i] = 0; continue; } const r = (end ? 9 : i === 4 ? 17 : 13) * u; x += n ? r + 6.5 * u : r; BARX[i] = x; BARR[i] = r; x += r; n++; }
+    BARW.x1 = x; if (x + 34 * u <= room || u < 0.5 * u0) break; if (u > 0.74 * u0) u -= 0.06 * u0; else if (ends) { ends = false; u = u0; } else u -= 0.06 * u0;
+  }
+  const W1 = BARW.x1, x0 = Math.round(clamp(w / 2 - W1 / 2, left + 17 * u, Math.max(left + 17 * u, right - W1 - 17 * u))), y = h - M - 21 * u;
+  BARW.on = true; BARW.y = y; BARW.x0 = x0; BARW.x1 = x0 + W1; BARW.life = left; BARW.right = right;
+  // the beam: its shadow, its two edges, the light along its top, and notches cut in it
+  const bx = x0 - 9 * u, bw = W1 + 18 * u; ui.panel(bx - u, y - 5.4 * u, bw + 2 * u, 12.4 * u, 5 * u, 0x000000, 0.35); ui.panel(bx - u, y - 5.6 * u, bw + 2 * u, 11.2 * u, 5 * u, BRZ.dark, 1); ui.panel(bx, y - 4.6 * u, bw, 9.2 * u, 4.2 * u, BRZ.low, 1); ui.panel(bx + u, y - 4 * u, bw - 2 * u, 5 * u, 2.4 * u, BRZ.mid, 1); ui.rect(bx + 5 * u, y - 3.8 * u, bw - 10 * u, 0.9 * u, BRZ.hi, 0.85);
+  for (let q = bx + 7 * u; q < bx + bw - 6 * u; q += 8 * u) ui.rect(q, y - 1.4 * u, 1.1 * u, 4 * u, BRZ.dark, 0.55);
+  for (let e = 0; e < 2; e++) { const ex = e ? bx + bw : bx; ui.disc(ex, y, 6 * u, BRZ.dark, 1); ui.disc(ex, y, 5 * u, BRZ.hi, 1); ui.disc(ex + 0.3 * u, y + 0.4 * u, 4.6 * u, BRZ.mid, 1); ui.disc(ex, y, 2.6 * u, BRZ.dark, 1); ui.disc(ex, y, 1.7 * u, col, 0.95); }
+  // attacking that goes on by itself: a loop at the left end, turning while it does
+  if (save.opts.auto) { const on = H.auto, ex = bx, a = on ? t * 5 : 0; ui.dial(ex, y, 6.6 * u, 8 * u, a, a + 2.4, on ? BRZ.pale : BRZ.hi, on ? 1 : 0.5); ui.dial(ex, y, 6.6 * u, 8 * u, a + PI, a + PI + 2.4, on ? BRZ.pale : BRZ.hi, on ? 1 : 0.5); }
+  if (BARR[0]) { const x = x0 + BARX[0], r = BARR[0], ok = D.draughts > 0; hudSocket(ui, x, y, r, u); HICON.flask.draw(ui, x, y, r * 0.6, ok ? 0xff8a9a : 0x6a6470, ok ? 1 : 0.6, ok ? 0xffd0d6 : 0x8a8490); if (H.cdD > 0) ui.dial(x, y, 0, r * 0.95, TAU * (1 - H.cdD / 1.2), TAU, 0x0b0910, 0.7);
+    ui.disc(x + r * 0.85, y - r * 0.8, 4.6 * u, BRZ.dark, 1); ui.disc(x + r * 0.85, y - r * 0.8, 3.8 * u, ok ? 0xc83a50 : 0x4a4450, 1); ui.text(HS.drS, x + r * 0.85, y - r * 0.8 - 2.3 * u, 0.66 * u, 0xffffff, 1, 0.5); if (!HAND.remote) hudKeyPlate(ui, HS.kl.rb || "Q", x, y + r - 1.5 * u, u); }
+  if (BARR[5]) { const x = x0 + BARX[5], r = BARR[5]; hudSocket(ui, x, y, r, u); HICON.dodge.draw(ui, x, y, r * 0.62, 0x9fdcff, H.cdB > 0 ? 0.4 : 1); if (H.cdB > 0) ui.dial(x, y, r * 0.8, r * 0.97, 0, TAU * (1 - H.cdB / 0.55), 0x9fdcff, 0.9); hudKeyPlate(ui, HAND.remote ? "OK" : HS.kl.b || "Space", x, y + r - 1.5 * u, u); }
+  for (let i = 0; i < 4; i++) { const r = BARR[i + 1]; if (!r) continue; const A = K.arts[i], cd = H.cds[i], cooling = cd > 0, short = H.focus < A.cost, ready = !cooling && !short, casting = H.act === A.id && !H.hit, kept = H.want && SLOT[H.want] === i, no = HS.no[i], pop = Math.max(0, HS.rd[i]) / 0.4;
+    const x = x0 + BARX[i + 1] + (no > 0 ? Math.sin(no * 60) * 1.6 * u : 0), yy = y + (casting ? 1.6 * u : 0);
+    if (ready || casting) ui.halo(x, yy, r * (casting ? 2.3 : 1.75), col, casting ? 0.8 : i === 3 ? 0.42 + 0.14 * Math.sin(t * 3) : 0.26); if (pop > 0) ui.halo(x, yy, r * 2.6, col, pop);
+    hudSocket(ui, x, yy, r, u, !ready ? 0x2a2420 : kept ? mix(col, 0xffffff, 0.35 + 0.35 * Math.sin(t * 24)) : col); if (ready) ui.halo(x, yy, r * 1.15, col, 0.5);
+    A.pic.draw(ui, x, yy, r * 0.62 * (1 + 0.28 * pop), ready || casting ? BRZ.pale : short && !cooling ? 0x7a7680 : 0x9a8c74, ready || casting ? 1 : cooling ? 0.26 : 0.7, ready || casting ? col : 0x8a8490);
+    if (cooling) { ui.dial(x, yy, r - 1.9 * u, r - 0.1 * u, 0, TAU * (1 - cd / A.cd), col, 0.95); if (cd > 1 && !casting) { const k = (i === 3 ? 1.75 : 1.4) * u; ui.text(SECS[Math.min(99, Math.ceil(cd))], x, yy - 3.4 * k, k, BRZ.pale, 1, 0.5, INK); } }
+    else if (short) { const f = PI * clamp(H.focus / A.cost, 0, 1); ui.dial(x, yy, r - 1.9 * u, r - 0.1 * u, PI - f, PI + f, CALMCOL, 0.75); }
+    else if (i === 3) { const a = t * 1.6; ui.dial(x, yy, r - 2.6 * u, r + 1.4 * u, a, a + 0.7, 0xffffff, 0.95); ui.dial(x, yy, r - 2.2 * u, r + 0.6 * u, a - 0.8, a, BRZ.pale, 0.7); }
+    hudKeyPlate(ui, HS.sk[i], x, yy + r - 1.5 * u, u); }
+}
+function drawFan(ui, u, w, h, t) {
+  if (!(HAND.open > 0) || !project(H.x, H.y + 1, H.z, w, h, PRJ)) return; const a = clamp((2.2 - HAND.open) * 9, 0, 1) * clamp(HAND.open * 5, 0, 1), cx = PRJ[0], cy = clamp(PRJ[1], 72 * u, h - 66 * u), D_ = 38 * u * (0.6 + 0.4 * a), col = KINDCOL[S.kind];
+  for (let i = 0; i < 5; i++) { const x = cx + (i === 0 ? -D_ : i === 1 ? D_ : 0), y = cy + (i === 2 ? D_ : i === 3 ? -D_ : 0), r = (i === 3 ? 15 : i === 4 ? 9 : 13) * u; if (i === 4) { hudSocket(ui, x, y, r, u); HICON.dodge.draw(ui, x, y, r * 0.62, 0x9fdcff, a); hudKeyPlate(ui, "OK", x, y + r - 1.5 * u, u); continue; }
+    const A = artIn(i); if (!A) continue; const ok = H.cds[i] <= 0 && H.focus >= A.cost; hudSocket(ui, x, y, r, u, ok ? col : 0x2a2420); A.pic.draw(ui, x, y, r * 0.62, ok ? BRZ.pale : 0x8a8074, ok ? a : 0.4 * a, ok ? col : 0x8a8490); if (H.cds[i] > 0) ui.dial(x, y, r - 1.9 * u, r - 0.1 * u, 0, TAU * (1 - H.cds[i] / A.cd), 0x6a5f50, a);
+    ui.arrow(x + (i === 0 ? -r - 7 * u : i === 1 ? r + 7 * u : 0), y + (i === 2 ? r + 8 * u : i === 3 ? -r - 8 * u : 0), 4 * u, i === 0 ? -PI / 2 : i === 1 ? PI / 2 : i === 2 ? PI : 0, BRZ.pale, a); }
+}
+// on a touch screen each of the thumb's buttons shows what it does: the ability's own picture, its rim filling as it
+// cools and the seconds, drawn where pad.js has the button (which draws its ring over it after)
+const TPLACE = { 2: 0, 3: 1, 4: 2, 6: 3 };
+function drawTouchBar(ui, w, h, t) {
+  const T = window.SofaPad.touch; if (!T.frame(!!menu.at) || !T.ctl || !T.box) return; const b = T.box, kx = w / b.w, ky = h / b.h, k = (kx + ky) / 2, fight = fighting(), col = KINDCOL[S.kind], nd = fight ? null : nearNode();
+  for (let q = 0; q < T.ctl.length; q++) { const c = T.ctl[q]; if (c.pause || c.small) continue; if (c.was == null) { c.was = c.label; c.wasWord = c.word; c.wasCol = c.col; }
+    let i = TPLACE[c.i]; if (i > 1 && !fight) i = -1; const A = i >= 0 ? artIn(i) : null, em = A ? A.pic : c.i === 1 ? HICON.dodge : c.i === 5 ? HICON.flask : c.i === 0 && !nd ? ITEMIC[S.kind] : c.i === 4 ? EMBLEMS.fire : null;
+    if (!em) { c.label = c.was; c.word = c.wasWord; c.col = c.wasCol; continue; } c.label = ""; c.word = "";
+    const x = (c.x - b.l) * kx, y = (c.y - b.t) * ky, r = c.r * k, cd = A ? H.cds[i] : 0, ok = A ? cd <= 0 && H.focus >= A.cost : c.i === 5 ? D.draughts > 0 : c.i !== 1 || H.cdB <= 0; c.col = ok ? (A || c.i === 0 ? col : BRZ.hi) : 0x6a5f50;
+    ui.disc(x, y, r, 0x0b0910, 0.62); if (ok && A) ui.halo(x, y, r * 1.5, col, i === 3 ? 0.45 : 0.22); if (A && HS.no[i] > 0) ui.halo(x, y, r * 1.4, HURT, HS.no[i] * 2);
+    em.draw(ui, x, y, r * (c.big ? 0.52 : 0.56), ok ? 0xffffff : 0xa09a90, ok ? 1 : 0.5, ok && A ? col : c.i === 5 ? 0xff8a9a : BRZ.hi);
+    if (cd > 0) { ui.dial(x, y, r * 0.84, r * 0.98, 0, TAU * (1 - cd / A.cd), col, 1); if (cd > 1) { const f = r / 9.5; ui.text(SECS[Math.min(99, Math.ceil(cd))], x, y - 3.5 * f, f, 0xffffff, 1, 0.5, INK); } }
+    else if (A && !ok) { const f = PI * clamp(H.focus / A.cost, 0, 1); ui.dial(x, y, r * 0.84, r * 0.98, PI - f, PI + f, CALMCOL, 0.9); }
+    if (c.i === 5) { ui.disc(x + r * 0.72, y - r * 0.72, r * 0.4, ok ? 0xc83a50 : 0x4a4450, 1); const f = r / 16; ui.text(HS.drS, x + r * 0.72, y - r * 0.72 - 3.5 * f, f, 0xffffff, 1, 0.5); } }
 }
 function drawHUD(now) {
   const kl0 = HS.kl.a || "A";
@@ -4170,7 +4453,7 @@ function drawHUD(now) {
   for (let i = 0; i < G.nums.length; i++) { const n = G.nums[i]; if (!project(n.x, n.y + (1 - (1 - n.t) * (1 - n.t)) * 1.3, n.z, w, h, PRJ)) continue;
     const big = n.slow ? 0.8 : n.col === PINK ? 1.5 : 1.05, k = u * big * (1 + 0.8 * Math.max(0, 1 - n.t * 7)); ui.text(n.v, PRJ[0], PRJ[1] - 3.5 * k, k, n.col, clamp(2 - n.t * 2, 0, 1), 0.5, INK); }
   // the skill being learned: its emblem in a ring that fills, for a few seconds after each gain
-  if (G.trackT > 0 && G.track) { const sk = WR.SKILL[G.track], a = clamp(G.trackT, 0, 1), r = 10 * u, nw = ui.width(HS.trkN, 0.8 * u), x = Math.round(w / 2 - nw / 2), y = h - M - r - (thumbs ? 0 : 2 * u);
+  if (G.trackT > 0 && G.track) { const sk = WR.SKILL[G.track], a = clamp(G.trackT, 0, 1), r = 10 * u, nw = ui.width(HS.trkN, 0.8 * u), x = Math.round(w / 2 - nw / 2), y = h - M - r - (thumbs ? 0 : 48 * u);
     ui.panel(x - r * 1.2, y - 6.5 * u, nw + r * 2 + 8 * u, 13 * u, 6.5 * u, GLASS, 0.62 * a); ui.disc(x - r * 0.4, y, r, GLASS, 0.85 * a); ui.dial(x - r * 0.4, y, r * 0.84, r, 0, TAU, 0x2c313c, a); ui.dial(x - r * 0.4, y, r * 0.84, r, 0, TAU * WR.into(D.sk[G.track]), sk.col, a);
     EMBLEMS[G.track].draw(ui, x - r * 0.4, y, r * 0.52, sk.col, a); ui.text(HS.trkN, x + r * 0.95, y - 2.8 * u, 0.8 * u, BONE, a); }
   // life, with the level at its head and what's to go to the next round it; focus under it
@@ -4183,13 +4466,11 @@ function drawHUD(now) {
   ui.text(HS.lvlS, x0, y0 - 4.2 * u, 1.2 * u, BONE, 1, 0.5);
   // what's on the delver: a mark each, its ring running out
   let bx = bx0 + 6 * u; for (const k in H.buff) if (H.buff[k] > 0) { const c = k === "cry" ? 0xffd28a : CALMCOL, y = thumbs ? y0 + 17 * u : y0 - 17 * u; ui.disc(bx, y, 6.5 * u, GLASS, 0.7); ui.dial(bx, y, 5.5 * u, 6.4 * u, 0, TAU * clamp(H.buff[k] / (k === "cry" ? 8 : 60), 0, 1), c, 1); HICON[k].draw(ui, bx, y, 3.3 * u, c, 1); bx += 16 * u; }
-  // what the delver can do, bottom right: a draught, the two skills, the dodge (on a touch screen, up beside the life: its own buttons are down there)
-  const K = KINDS[S.kind], ar = (thumbs ? 8.5 : 12) * u, gap = (thumbs ? 20 : 29) * u, dk = DOCK.on && !thumbs ? Math.min(h * 0.51, Math.max(0, w - M - ar * 2 - gap * 3 - bx0 - bw - 6 * u)) : 0, ax = thumbs ? bx0 + bw + 18 * u : w - M - ar - gap * 3 - dk, ay = thumbs ? y0 : h - M - ar - 5 * u, kl = HS.kl;
-  hudAct(ui, ax, ay, ar, HICON.flask, thumbs ? "" : kl.rb, H.cdD > 0 ? H.cdD / 1.2 : 0, D.draughts > 0, 0xff8a9a, 0, u);
-  ui.disc(ax + ar * 0.78, ay - ar * 0.72, 4.6 * u, D.draughts > 0 ? 0xff5f74 : 0x4a4f5c, 1); ui.text(HS.drS, ax + ar * 0.78, ay - ar * 0.72 - 2.4 * u, 0.68 * u, 0xffffff, 1, 0.5);
-  hudAct(ui, ax + gap, ay, ar, HICON[K.x.name], thumbs ? "" : kl.x, H.cdX / K.x.cd, H.focus >= K.x.cost, CALMCOL, H.cdX > 0 ? 0 : HS.rx, u);
-  hudAct(ui, ax + gap * 2, ay, ar, HICON[K.y.name], thumbs ? "" : kl.y, H.cdY / K.y.cd, H.focus >= K.y.cost, CALMCOL, H.cdY > 0 ? 0 : HS.ry, u);
-  if (!thumbs) hudAct(ui, ax + gap * 3, ay, ar, HICON.dodge, kl.b, H.cdB > 0 ? H.cdB / 0.55 : 0, true, 0x8ad0ff, 0, u);
+  // what the delver can do: the bar, bottom centre (on a touch screen, on its own buttons)
+  const dk = DOCK.on && !thumbs ? h * 0.51 : 0, kl = HS.kl; BARW.on = false;
+  if (!thumbs && !(HAND.open > 0)) drawBar(ui, u, w, h, M, bx0 + bw + 3 * u, w - M - dk, t);
+  else if (thumbs) drawTouchBar(ui, w, h, t);
+  drawFan(ui, u, w, h, t);
   // the map, round, top right; where this is, under it
   const mr = 24 * u, mcx = Math.round(w - M - mr), mcy = Math.round(M + mr), mw = mr * 2;
   ui.disc(mcx, mcy, mr + 1.5 * u, GLASS, 0.66); ui.ring(mcx, mcy, mr + 1.5 * u, BONE, 0.28);
@@ -4227,7 +4508,7 @@ function drawHUD(now) {
   if (E.mode !== "gl" && hidden() && project(H.x, H.y + 1.1, H.z, w, h, PRJ)) { ui.disc(PRJ[0], PRJ[1], 5 * S1, GREEN, 0.3); ui.arrow(PRJ[0], PRJ[1] - 10 * S1, 3 * S1, PI, GREEN, 0.9); }   // (2D: a mark where they stand behind a tree)
   if (H.gather) { const p = H.gather.t / H.gather.dur; if (project(H.x, H.y + 2.4, H.z, w, h, PRJ)) { ui.dial(PRJ[0], PRJ[1], 4 * u, 6 * u, 0, TAU, GLASS, 0.7); ui.dial(PRJ[0], PRJ[1], 4 * u, 6 * u, 0, TAU * clamp(p, 0, 1), GREEN, 1); } }
   // what just happened, right, over the buttons; what's said, high in the middle
-  let ty = thumbs ? y0 + lr + 12 * u : h - M - 50 * u;  // (on a touch screen, down the left, clear of the buttons)
+  let ty = thumbs ? y0 + lr + 12 * u : h - M - 54 * u;  // (on a touch screen, down the left, clear of the buttons)
   for (let i = G.toasts.length - 1; i >= 0; i--) { const q = G.toasts[i], a = clamp(q.t * 2, 0, 1), sl = clamp((3.2 - q.t) * 6, 0, 1), k = 0.78 * u, tw = ui.width(q.text, k), iw = q.em ? 11 * u : 0, off = (1 - sl) * (1 - sl) * 30 * u, x = thumbs ? M - off : w - M - dk - tw - iw - 12 * u + off;
     ui.panel(x, ty, tw + iw + 12 * u, 13 * u, 6.5 * u, GLASS, 0.62 * a); if (q.em) q.em.draw(ui, x + 9 * u, ty + 6.5 * u, 4 * u, q.col, a); ui.text(q.text, x + 6 * u + iw, ty + 3.8 * u, k, q.col, a); ty += (thumbs ? 1 : -1) * 15.5 * u; }
   if (G.sayT > 0 && !POPS.busy) { const cut = G.say.search(/ [\x18\u00b7] /), head = cut > 0 ? G.say.slice(0, cut) : G.say, sub = cut > 0 ? G.say.slice(cut + 3) : HS.titleT < 4 && G.say === G.title ? G.sub : "";
@@ -4291,6 +4572,11 @@ const synth = new L3.Synth();
   d("set", (s, t) => s.note(t, 523, 0.1, "square", 0.05)); d("snap", (s, t) => s.noise(t, 0.1, 0.35, 1500, 0.4));
   d("smash", (s, t) => { s.noise(t, 0.2, 0.3, 1400, 0.6); s.noise(t + 0.05, 0.15, 0.2, 700, 0.6); });
   d("drink", (s, t) => { for (let k = 0; k < 3; k++) s.note(t + k * 0.08, 520 + k * 90, 0.08, "sine", 0.06); });
+  d("grind", (s, t) => { for (let k = 0; k < 5; k++) s.noise(t + k * 0.055, 0.09, 0.13 + k * 0.03, 150 + k * 26, 1.4); s.note(t, 62, 0.34, "sawtooth", 0.06, null, 0.12, 190); });
+  d("teeth", (s, t) => { for (let k = 0; k < 7; k++) { s.noise(t + k * 0.018, 0.13, 0.34 - k * 0.02, 520 - k * 52, 0.9); s.note(t + k * 0.018, 128 - k * 11, 0.16, "triangle", 0.1, null, 0.003, 500); } s.note(t, 48, 0.5, "sine", 0.24, null, 0.004); for (let k = 0; k < 6; k++) s.noise(t + 0.3 + k * 0.08, 0.05, 0.07, 1500 + (k % 3) * 500, 1.5); });
+  d("sunrise", (s, t) => { [73, 110, 147, 220].forEach((f, i) => s.note(t + i * 0.09, f, 0.95 - i * 0.09, i ? "triangle" : "sawtooth", 0.1, null, 0.45, 260 + i * 170)); for (let k = 0; k < 9; k++) s.noise(t + k * 0.08, 0.14, 0.02 + k * 0.016, 2400 + k * 260, 0.6); });
+  d("sunfall", (s, t) => { s.note(t, 45, 1.3, "sine", 0.34, null, 0.004); s.note(t, 90, 0.5, "triangle", 0.18, null, 0.004, 400); s.noise(t, 0.5, 0.5, 240, 0.6); s.noise(t, 0.16, 0.3, 1600, 0.5); [147, 220, 294, 370].forEach((f, i) => s.note(t + 0.02, f, 1.6 - i * 0.2, "triangle", 0.07, null, 0.01, 1800)); s.noise(t + 0.1, 1.2, 0.12, 3000, 0.4); for (let k = 0; k < 7; k++) s.noise(t + 0.45 + k * 0.13, 0.03, 0.12, 2600 + (k * 733) % 1900, 2); });
+  d("ready", (s, t) => { s.note(t, 523, 0.07, "triangle", 0.045); }); d("greatready", (s, t) => { s.note(t, 196, 0.7, "triangle", 0.09, null, 0.02, 900); s.note(t + 0.06, 294, 0.7, "triangle", 0.07, null, 0.02, 1200); });
   d("fall", (s, t) => [392, 330, 262, 196].forEach((f, i) => s.note(t + i * 0.2, f, 0.5, "triangle", 0.1)));
   d("roll", (s, t) => s.noise(t, 0.2, 0.12, 700, 0.6));
   d("chop", (s, t) => { s.noise(t, 0.07, 0.3, 900, 0.8); s.note(t, 180, 0.06, "square", 0.07, null, 0.005, 700); });
@@ -4354,6 +4640,7 @@ const FIGHTNEAR = 6;
 function stopGoing() { GO.way.length = 0; GO.thing = null; GO.queue.length = 0; GO.fight = null; }
 function busy() { return GO.way.length || GO.thing || H.gather || (H.act && H.act !== "walk"); }
 function goNext() {
+  if (GO.fight && lairUp()) GO.fight = null;         // (a power is fought by hand)
   if (GO.fight && !GO.thing) {                        // fighting the way there: the nearest foe that's near, else on
     let best = null, bd = FIGHTNEAR * FIGHTNEAR;
     for (const f of G.foes) { if (f.st === "dead" || f.hidden) continue; const d = dist2(H.x, H.z, f.x, f.z); if (d < bd) { bd = d; best = f; } }
@@ -4366,6 +4653,7 @@ function goNext() {
   goTo(o.x, o.z, o.thing, o.act, true);
 }
 function order(o, after) {                            // a click's order: now, or after the ones before it
+  if (lairUp()) { if (o.fight) { toast("Not while a power stands", BONE); return; } if (o.thing && o.thing.def) after = false; }   // (no fighting by orders left in a line)
   if (after && (busy() || GO.queue.length || GO.fight)) { GO.queue.push(o); G.rings.push({ x: o.x, z: o.z, r: 0.2, grow: 1.6, life: 0.5, col: BONE }); toast((GO.queue.length === 1 ? "Then: " : "Then (" + GO.queue.length + "): ") + o.say, BONE); return; }
   GO.queue.length = 0; GO.fight = null;
   if (o.fight) { GO.fight = { x: o.x, z: o.z }; G.rings.push({ x: o.x, z: o.z, r: 0.25, grow: 2.5, life: 0.45, col: RED }); return; }
@@ -4373,7 +4661,7 @@ function order(o, after) {                            // a click's order: now, o
 }
 function arrive(t) {                                  // at the thing pointed at: work it, or fight it
   H.yaw = Math.atan2(t.x - H.x, t.z - H.z);
-  if (t.def) { if (canAct()) startAttack(); }
+  if (t.def) { if (canAct()) { autoArm(t); startAttack(); } }
   else if (GO.act !== false && canAct()) interact(t);
 }
 function goTo(x, z, thing, act, keep) {
@@ -4435,25 +4723,50 @@ const pointer = new L3.Pointer({ on: onPoint, ok: pointOk, touch: true, hover: (
 
 // ---------------------------------------------------------------- the controller and the keys
 const KEYS = { ArrowUp: "aU", ArrowDown: "aD", ArrowLeft: "aL", ArrowRight: "aR", w: "up", s: "down", a: "left", d: "right", W: "up", S: "down", A: "left", D: "right",
-  Enter: "enter", Delete: "del", j: "a", J: "a", e: "a", E: "a", " ": "space", k: "x", K: "x", l: "y", L: "y", q: "rb", Q: "rb", f: "lb", F: "lb", r: "lt", R: "lt", i: "select", I: "select", Tab: "select",
-  Escape: "back", Backspace: "back", BrowserBack: "back", GoBack: "back", p: "start", P: "start", z: "camL", Z: "camL", c: "camR", C: "camR", v: "view", V: "view" };
+  Enter: "enter", Delete: "del", j: "a", J: "a", e: "a", E: "a", " ": "space", k: "x", K: "x", l: "y", L: "y", q: "rb", Q: "rb", f: "fire", F: "fire", r: "ride", R: "ride", i: "select", I: "select", Tab: "select",
+  Escape: "back", Backspace: "back", BrowserBack: "back", GoBack: "back", p: "start", P: "start", z: "camL", Z: "camL", c: "camR", C: "camR", v: "view", V: "view", 1: "s1", 2: "s2", 3: "s3", 4: "s4", Digit1: "s1", Digit2: "s2", Digit3: "s3", Digit4: "s4", u: "s3", U: "s3", o: "s4", O: "s4", MediaPlayPause: "fan", MediaPlay: "fan", MediaPause: "fan", MediaFastForward: "ff", MediaTrackNext: "ff", MediaRewind: "rw", MediaTrackPrevious: "rw" };
 const input = new L3.Input({ keys: KEYS, on: onButton, top: () => menu.top(), connected: hints });
 const kb = b => "<kbd>" + esc(input.pad() ? keyLabel(b) : { a: "Space", b: "Esc" }[b] || keyLabel(b)) + "</kbd>";
 let state = "boot", confirmGo = 0;
 const ARROWS = { aU: "up", aD: "down", aL: "left", aR: "right" };
+// ---- a TV's own remote: arrows, OK and Back, and perhaps Play. Many send each press as down and up in the same instant, so
+// nothing can be held: an arrow tapped walks a short way. Play opens the fan round the delver: the four abilities, each at
+// its arrow, and a dodge on OK. Where there's no Play, OK again while the attack goes on by itself (Options) opens it too
+const HAND = { remote: false, other: false, open: 0, okT: -1e9, downT: -1e9, walkT: 0, x: 0, z: 0 }, FANOF = { aL: "s1", aR: "s2", aD: "s3", aU: "s4" };
+addEventListener("keydown", e => { if (/^(Arrow|Enter$|Media)/.test(e.key)) { if (!HAND.other) HAND.remote = true; } else if (e.key.length === 1 && !/[0-9]/.test(e.key) || e.key === "Tab" || e.key === "Shift") { HAND.other = true; HAND.remote = false; HAND.open = 0; } }, true);
+addEventListener("pointerdown", () => { HAND.other = true; HAND.remote = false; HAND.open = 0; }, true);
+const inPlay = () => state === "play" && !menu.at && !!H && !H.dead && !pendingWorld && !G.fallen;
+function handKey(b, how) {                            // (true: it was the remote's, and is dealt with)
+  if (!inPlay()) { HAND.open = 0; return b === "fan" || b === "ff" || b === "rw"; }
+  if (b === "ff" || b === "rw") { if (how === "press") { if (b === "rw") drink(); else if (!dodge()) ask("b"); } return true; }
+  if (b === "fan") { if (how === "press") HAND.open = HAND.open > 0 ? 0 : 2.2; return true; }
+  if (HAND.open > 0 && how !== "release") {
+    if (FANOF[b]) { input.k[b] = false; HAND.open = 0; HAND.downT = -1e9; if (how === "press") press(FANOF[b]); return true; }
+    if (b === "enter") { input.k[b] = false; HAND.open = 0; if (!dodge()) ask("b"); return true; }
+    if (b === "back") { HAND.open = 0; return true; }
+  }
+  if (FANOF[b] && how === "press") HAND.downT = performance.now();
+  if (!HAND.remote || DOCK.on) return false;
+  if (b === "enter" && how === "press") { const since = performance.now() - HAND.okT; HAND.okT = performance.now(); if (H.auto && H.keep && since > 600 && !(H.keep.reel > 0) && !(nearNode() && !fighting())) { HAND.open = 2.2; return true; } }
+  if (FANOF[b] && !arrowsTurn()) { if (how === "release" && performance.now() - HAND.downT < 50) { HAND.walkT = 0.45; HAND.x = b === "aL" ? -1 : b === "aR" ? 1 : 0; HAND.z = b === "aU" ? -1 : b === "aD" ? 1 : 0; } }
+  return false;
+}
 function onButton(b, how) {
   if (E.demo) return;
   used();
+  if (handKey(b, how)) return;
   if (b === "enter") { if (DOCK.on && !dockGone()) { if (how === "press") dockDo(); return; } b = "a"; }
   if (b === "space") b = menu.at ? "a" : "b";        // (the space bar: a dodge in play, and yes in a menu, never back)
   if (b === "del") { if (DOCK.on && how === "press") dockSalvage(); return; }
   if (ARROWS[b]) { if (!DOCK.on && arrowsTurn()) return; b = ARROWS[b]; if (dockButton(b, how === "release" ? "release" : "press")) return; }   // (an arrow key: a direction like any other, but the orbit view's while playing)
   synth.start(); volumes();
   if (how === "release") return;
+  if (SLOT[b] != null && b[0] === "s" && menu.at) return;   // (the bar's own keys are for the fight)
   if (menu.at === "bag" && how === "press") {
     if (b === "x") { salvageFocused(); return; }
     if (b === "select" || b === "start") { closeMenu(); return; }
   }
+  if ((b === "fire" || b === "ride") && menu.at) return;
   if (menu.at === "slots" && how === "press" && b === "x") { letGo(); return; }
   if (menu.at === "pause" && how === "press" && b === "start") { closeMenu(); return; }
   if (menu.button(b, how)) return;
@@ -4461,16 +4774,21 @@ function onButton(b, how) {
   if (G.fallen) return;
   if (DOCK.on && (input.pad() || b === "select" || b === "back") && dockButton(b, how)) return;   // (at a keyboard the letters go on fighting: the arrows, Enter and Delete are the dock's)
   if (how !== "press" && b !== "a") return;
-  if (b === "a") { if (how !== "press") return; const nd = nearNode(); if (nd && nd.kind !== "urn" && !nearestFoe(H.x, H.z, 3.2) && canAct()) interact(nd); else if (canAct()) startAttack(); else ask("a"); }
-  else if (b === "x" || b === "y") { if (canAct() || breaks()) skill(b); else ask(b); }
+  if (b === "a") { if (how !== "press") return; const nd = nearNode(); if (nd && nd.kind !== "urn" && !nearestFoe(H.x, H.z, 3.2) && canAct()) interact(nd); else { autoArm(); if (canAct()) startAttack(); else ask("a"); } }
+  else if ((b === "lb" || b === "lt") && fighting() && artIn(b === "lb" ? 2 : 3)) press(b === "lb" ? "s3" : "s4");   // (on a controller or a touch screen, in a fight: the third and the great one)
+  else if (SLOT[b] != null) press(b);
   else if (b === "b") { if (!dodge()) ask("b"); }
   else if (b === "rb") drink();
-  else if (b === "lb") lightFire();
-  else if (b === "lt") toggleRide();
+  else if (b === "lb" || b === "fire") lightFire();
+  else if (b === "lt" || b === "ride") toggleRide();
   else if (b === "start" || b === "back") openPause();
   else if (b === "select") openDock("bag");
   else if (b === "view" && E.mode === "gl") cycleView();
 }
+// a place on the bar asked for: now, or kept a moment if the delver is busy with a blow
+function press(b) { if (canAct() || breaks() || H.autoSwing && H.act === "atk") skill(b); else ask(b); }
+// is there a fight on? A power that's up, a foe that's after you, or one awake in front of you
+function fighting() { if (lairUp()) return true; for (const f of G.foes) if (AFTER[f.st] && dist2(f.x, f.z, H.x, H.z) < 256) return true; return !!nearestFoe(H.x, H.z, 12, H.yaw, 1); }
 const act = (b, what) => `<span data-b="${b}">${kb(b)} ${what}</span>`;   // (a button's name and what it does here: a mouse can press it too)
 addEventListener("pointerup", e => { const el = e.pointerType === "mouse" && e.button === 0 && menu.at && e.target && e.target.closest ? e.target.closest(".hint [data-b]") : null; if (el) onButton(el.dataset.b, "press"); });
 function inHand() { $("view").classList.toggle("hand", !!(window.SofaPad && SofaPad.touch.on) && $("view").clientHeight < 480); }
@@ -4501,6 +4819,7 @@ const OPTS = [
   { k: "sound", name: "Sounds", vals: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
   { k: "numbers", name: "Damage numbers", vals: [1, 0], names: { 1: "Shown", 0: "Hidden" } },
   { k: "cam", name: "Camera height", vals: [0, 1, 2], names: { 0: "High, looking down", 1: "Middle", 2: "Low, the sky ahead" } },
+  { k: "auto", name: "Attacking", vals: [0, 1, 2], names: { 0: "Each press, or held", 1: "Goes on once you attack", 2: "By itself" } },
   { k: "view", name: "Camera turns", vals: ["action", "orbit"], names: { action: "Behind you as you walk", orbit: "Only when you turn it" } }
 ];
 // Graphics: a preset (the engine holds that rung: Low3D PRESETS; Auto lets the box find its own, as before) and, under
@@ -4525,8 +4844,8 @@ const CREATE_OPTS = [
   { k: "hair", name: "Hair", vals: [0, 1, 2, 3], names: { 0: "Black", 1: "Auburn", 2: "Flaxen", 3: "Grey" } },
   { k: "cut", name: "Cut", vals: [0, 1, 2, 3], names: { 0: "Cropped", 1: "Tied back", 2: "Braided", 3: "Shaggy" } }, { k: "cloth", name: "Cloth", vals: [0, 1, 2, 3, 4, 5], names: { 0: "Blue", 1: "Wine", 2: "Moss", 3: "Umber", 4: "Violet", 5: "Coal" } }
 ];
-const KIND_ABOUT = { blade: "A blade: quick swings. X: Whirl, round you. Y: Lunge, through them.", axe: "An axe: slow, heavy blows. X: Cleave, a wide sweep. Y: Warcry, more damage and they flinch.",
-  bow: "A bow: shoot from afar. X: Volley, seven arrows. Y: Snare, a trap that holds them.", staff: "A staff: firebolts that burst. X: Frost Ring, slows all near. Y: Blink, a step through space." };
+const KIND_ABOUT = { blade: "A blade: quick swings. Whirl, round you, and Lunge, through them.", axe: "An axe: slow, heavy blows. Cleave, a wide sweep, and Warcry, more damage and they flinch.",
+  bow: "A bow: shoot from afar. Volley, seven arrows, and Snare, a trap that holds them.", staff: "A staff: firebolts that burst. Frost Ring, slows all near, and Blink, a step through space." };
 let pausedFrom = null, shopKind = null, bagMode = "bag";
 const menu = new L3.Menu({
   top: "title", sound: n => { if (synth.ac) synth.play(n); },
@@ -4687,6 +5006,8 @@ const HICON = {
   "Snare": new L3.Emblem([...icBand(0.74, 0.94, 0, TAU, 16)], [0, 1, 2, 3, 4, 5].map(i => emTurn([[-0.2, 0.76, 0.2, 0.76, 0, 0.3]], i * TAU / 6, 1, 0, 0)[0])),
   "Frost Ring": new L3.Emblem([0, 1, 2].flatMap(i => icBar(i * TAU / 6, 0.08, 0.95)), [0, 1, 2, 3, 4, 5].flatMap(i => emTurn([[0, 0.48, 0.3, 0.78, 0.22, 0.88, 0, 0.66], [0, 0.48, -0.3, 0.78, -0.22, 0.88, 0, 0.66]], i * TAU / 6, 1, 0, 0))),
   "Blink": new L3.Emblem([[0, 0.95, 0.2, 0.2, 0, 0, -0.2, 0.2], [0.95, 0, 0.2, -0.2, 0, 0, 0.2, 0.2], [0, -0.95, -0.2, -0.2, 0, 0, 0.2, -0.2], [-0.95, 0, -0.2, 0.2, 0, 0, -0.2, -0.2]], [[0.62, 0.95, 0.72, 0.68, 0.62, 0.42, 0.52, 0.68], [-0.62, -0.42, -0.52, -0.68, -0.62, -0.95, -0.72, -0.68]]),
+  "Teeth": new L3.Emblem([[-0.95, -0.62, -0.42, -0.62, -0.78, 0.12], [-0.46, -0.62, 0.14, -0.62, -0.06, 0.6], [0.12, -0.62, 0.92, -0.62, 0.4, 1]], [[-1, -0.7, 1, -0.7, 0.86, -0.92, -0.86, -0.92]]),
+  "Sun": new L3.Emblem([...icBand(0, 0.56, -1.5708, 1.5708, 10), ...[-2, -1, 0, 1, 2].map(i => emTurn([[-0.1, 0.7, 0.1, 0.7, 0, 1.06]], i * 0.62, 1, 0, 0)[0])].map(q => q.map((v, k) => k & 1 ? v - 0.12 : v)), [[-0.98, -0.26, 0.98, -0.26, 0.98, -0.42, -0.98, -0.42], [-0.5, -0.56, 0.5, -0.56, 0.3, -0.72, -0.3, -0.72]]),
   dodge: new L3.Emblem([...icBand(0.5, 0.78, -2.5, 1.25, 12), [0.42, 0.14, 1.06, 0.3, 0.66, -0.3]], []),
   flask: new L3.Emblem([[-0.2, 0.95, 0.2, 0.95, 0.2, 0.2, -0.2, 0.2], [-0.32, 1, 0.32, 1, 0.32, 0.82, -0.32, 0.82], ...icRound(0, -0.32, 0.64, 14)], [[-0.42, -0.24, 0.42, -0.24, 0.3, -0.62, -0.3, -0.62], [-0.3, -0.62, 0.3, -0.62, 0, -0.76]]),
   coin: new L3.Emblem(icRound(0, 0, 0.9, 16), [[0, 0.5, 0.36, 0, 0, -0.5, -0.36, 0]]),
@@ -4697,7 +5018,7 @@ const HICON = {
   guard: new L3.Emblem([[-0.75, 0.75, 0, 0.95, 0, -0.95, -0.7, -0.2], [0.75, 0.75, 0, 0.95, 0, -0.95, 0.7, -0.2]], [[0, 0.62, 0.45, 0.5, 0.42, -0.1, 0, -0.55]]),
   focus: new L3.Emblem([[-1, 0, 0, 0.6, 0, 0.34, -0.55, 0], [1, 0, 0, 0.6, 0, 0.34, 0.55, 0], [-1, 0, 0, -0.6, 0, -0.34, -0.55, 0], [1, 0, 0, -0.6, 0, -0.34, 0.55, 0]], icRound(0, 0, 0.26, 10))
 };
-HICON.cry = HICON["Warcry"];
+HICON.cry = HICON["Warcry"]; for (const id in ABIL) ABIL[id].pic = HICON[id];
 // and the bag's: a picture for each kind of piece
 const icAxe = [...emTurn([[-0.08, -1.1, 0.08, -1.1, 0.08, 1, -0.08, 1]], -0.7, 0.92, 0, 0), ...emTurn([[0.08, 0.95, 0.7, 1.1, 0.88, 0.5, 0.08, 0.5], [0.08, 0.5, 0.88, 0.5, 0.7, -0.1, 0.08, 0.1]], -0.7, 0.92, 0, 0)];
 const ITEMIC = {
@@ -5108,6 +5429,13 @@ function aiShuns(te) {
   return null;
 }
 const AI = { mx: 0, mz: 0, attack: false, god: false, t: 0, on: false, stay: false, walk: null, job: null };
+// the ability it would use now, the greatest first: into two or more, an elite or a power (never a step through space)
+function aiArt(f) {
+  let near = 0; for (const g of G.foes) if (g.st !== "dead" && g.st !== "sleep" && dist2(g.x, g.z, H.x, H.z) < 12) near++;
+  if (near < 2 && !f.boss && !f.elite) return "";
+  for (let i = 3; i >= 0; i--) { const A = artIn(i); if (A && A.id !== "Blink" && H.cds[i] <= 0 && H.focus >= A.cost) return "s" + (i + 1); }
+  return "";
+}
 function aiThink(dt) {
   AI.mx = AI.mz = 0; AI.attack = false; AI.t += dt;
   if (!H || H.dead || pendingWorld || !G) return;
@@ -5130,7 +5458,7 @@ function aiThink(dt) {
   let tx = null, tz = null;
   if (f) {
     const d = Math.sqrt(dist2(H.x, H.z, f.x, f.z));
-    if (d < (ranged ? 10 : 2.2 + f.r)) { if (canAct()) { const near = G.foes.filter(g => g.st !== "dead" && dist2(g.x, g.z, H.x, H.z) < 12).length; if (near >= 2 && H.focus > 45 && H.cdX <= 0) skill("x"); else { startAttack(); AI.attack = true; } } return; }
+    if (d < (ranged ? 10 : 2.2 + f.r)) { if (canAct()) { const k = aiArt(f); if (k) skill(k); else { startAttack(); AI.attack = true; } } return; }
     tx = f.x; tz = f.z;
   } else if (G.boss && G.boss.st === "sleep") { tx = G.boss.x; tz = G.boss.z; }
   else if (W.exit && !W.exit.hidden && !W.exit.sealed) { tx = W.exit.x; tz = W.exit.z; if (dist2(H.x, H.z, tx, tz) < 6) { G.demoNext = (G.demoNext || 0) + dt; if (G.demoNext > 0.5 && !AI.stay) { descend(E.demo ? (W.fi >= 1 ? 0 : W.fi + 1) : W.fi + 1); } return; } }
@@ -5160,11 +5488,12 @@ function restless() {                                 // (asked once a step, bef
   if (idleFor() > HUSH) hush();
   return true;
 }
+let heldStill = false;                               // (#test: the play stopped between steps taken by hand, to look at one moment)
 function update(dt) {
-  if (!W || !G || !H) return;
+  if (!W || !G || !H || heldStill) return;
   input.tick(performance.now());
   G.t += dt;
-  stepSparks(dt); updateFolk(dt);
+  stepSparks(dt); stepArts(dt); updateFolk(dt);
   for (let i = G.toasts.length - 1; i >= 0; i--) { G.toasts[i].t -= dt; if (G.toasts[i].t <= 0) G.toasts.splice(i, 1); }
   for (let i = G.nums.length - 1; i >= 0; i--) { const n = G.nums[i]; n.t += n.slow ? dt * 0.6 : dt; if (n.t > 1) G.nums.splice(i, 1); }
   G.sayT = Math.max(0, G.sayT - dt); G.shake = Math.max(0, G.shake - dt);
@@ -5208,9 +5537,9 @@ const E = L3.game({
   paused: () => !!H && restless(), resized: () => { hudKey = ""; inHand(); }
 });
 if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() { return D; }, get W() { return W; }, get S() { return S; }, E, menu, opts: save.opts,
-  sim: (sec) => { for (let i = 0, n = Math.round(sec * 60); i < n; i++) update(1 / 60); return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
+  hold: on => { heldStill = !!on; }, bar: () => BARW, fxN: () => { const n = fxTop; fxTop = 0; return n; }, sim: (sec) => { const was = heldStill; heldStill = false; for (let i = 0, n = Math.round(sec * 60); i < n; i++) update(1 / 60); heldStill = was; return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
   openDock, closeDock, DOCK, press: b => onButton(b, "press"), go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
-  killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI,
+  killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI, ABIL, FXA, HAND, artIn, lairUp, fighting,
   begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
   gainSkill, lightFire, toggleRide, bind, kinOf, lv, WR, EMBLEMS, packCount, packMax, openShop, shopDo: i => shopDo({ dataset: { i } }), SHOP: () => SHOP, master,
   moves: on => { MOVE.off = !on; return !MOVE.off; },

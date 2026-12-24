@@ -9,6 +9,23 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.145
+
+**Kharrow: a skill bar, and the axe's first two great blows.** The first piece of a bigger round on how the game fights.
+
+- **A bar of abilities**, bottom centre, in old bronze: up to four to a weapon, 1 to 4 on a keyboard. What's ready, what's cooling (and for
+  how many seconds) and what you've too little focus for can be told apart from the sofa. The third opens at level 3 and the great one at
+  level 8, so a delver you already have may find new ones waiting.
+- **The axe has all four.** Barrow Teeth: a row of old stones bursts up through everyone in line. Fell the Sun: the world dims, a low sun
+  climbs behind you, and you haul it down on them. A dodge gets you out of either before it lands. The other weapons' come next.
+- **Attacking that goes on by itself**, if you want it (Options, Attacking): each press, as before; going on once you attack; or by itself,
+  at whatever comes after you. Your own hand always wins. A power in its lair is still fought by hand: nothing begins there by itself,
+  goes on after a dodge or a hurt, or gives the finishing blow.
+- **On a controller**, LB and LT are the third and the great one in a fight, and light a fire and call your mount the rest of the time.
+- **On a phone**, each button shows the ability it is, how long till it's ready, and how many draughts are left.
+- **With a TV's own remote** you can walk, dodge and fight: tap an arrow to walk, Play for the abilities (each at an arrow, a dodge on OK),
+  Rewind for a draught, Fast forward to dodge.
+
 ## 1.1.144
 
 **Cosmic Cascade, made over.** The eleventh game of the round: the same rules, puzzles, scores and speeds, under six skies. Solved
