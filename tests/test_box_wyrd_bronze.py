@@ -93,8 +93,8 @@ class WyrdBronze(unittest.TestCase):
             self.open(size)
             self.p.value("""(() => { const W = WY, D = W.D; D.logs = [9, 9, 9, 9, 9, 9]; D.ore = [60, 40, 20, 9, 9, 9]; D.bars = [30, 30, 30, 30, 30, 30]; D.store = D.store || {}; D.coin = 1234567; D.thread = 9876; D.gems = D.gems.map(() => 3); D.herbs = [9, 9, 9, 9, 9, 9]; D.embers = 99;
               for (const c of W.WR.KIN) { D.kin.have.push(c.id); D.kin[c.kind === "pet" ? "pet" : "ride"] = c.id; } for (const k in D.sk) D.sk[k] = W.WR.TOTAL[60]; W.recalc(); return 1; })()""")
-            for show in SCREENS + SHOPS + WAYS:
-                self.assertEqual(self.p.value("(() => { %s; return spills(); })()" % show), [], (size, show))
+            out = {show: self.p.value("(() => { %s; return spills(); })()" % show) for show in SCREENS + SHOPS + WAYS}
+            self.assertEqual({k: v for k, v in out.items() if v}, {}, size)
             # down on a floor there's a way home too: the longest pause there is
             self.p.value("WY.menu.show('pause'); WY.press('start'); WY.go(7); 1")   # (closed as a player closes it: the play goes on)
             self.until("WY.W.kind !== 'town'")
@@ -107,10 +107,10 @@ class WyrdBronze(unittest.TestCase):
         self.open("tv")
         # every kind and rarity, with all a piece can have on it: knots, a lining, a temper, a set
         r = self.p.value("""(() => { const W = WY, D = W.D, bad = []; let n = 0;
-          for (const s of ["weapon", "helm", "chest", "gloves", "boots", "ring", "charm"]) for (let q = 0; q < 5; q++) { const a = W.makeItem(s, 5, 48, q, s === "weapon" ? "staff" : null), it = q === 3 && W.makeSetPiece(a) || a; it.kn = [-1, 4]; it.ln = s === "weapon" ? 0 : 6; it.up = 5; D.bag.length = 0; D.bag.push(it);
+          for (const s of ["weapon", "helm", "chest", "gloves", "boots", "ring", "charm"]) for (let k = 0; k < 6; k++) for (let q = 0; q < 5; q++) { const a = W.makeItem(s, 5, 48, q, s === "weapon" ? "staff" : null), it = q === 3 && W.makeSetPiece(a) || a; it.kn = [-1, 4]; it.ln = s === "weapon" ? 0 : 6; it.up = 5; D.bag.length = 0; D.bag.push(it);
             W.menu.show("bag"); W.menu.focus(0); W.sim(0.05); const e = document.getElementById("bagabout"); n++; if (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1) bad.push([s, q, e.scrollHeight - e.clientHeight, e.textContent.slice(0, 60)]); }
           const st = document.getElementById("herostats"); return { n, bad, stats: st.scrollHeight - st.clientHeight }; })()""")
-        self.assertEqual((r["n"], r["bad"]), (35, []))
+        self.assertEqual((r["n"], r["bad"]), (210, []))
         self.assertLessEqual(r["stats"], 1)
         # and each skill's slab, at every step of what it says
         r = self.p.value("""(() => { const W = WY, bad = []; for (const L of [1, 14, 40, 62, 74, 75]) { for (const k in W.D.sk) W.D.sk[k] = W.WR.TOTAL[L]; W.menu.show("skills"); for (let i = 0; i < 6; i++) { W.menu.focus(i); W.sim(0.05); const e = document.getElementById("skillabout"); if (e.scrollHeight > e.clientHeight + 1) bad.push([L, i, e.scrollHeight - e.clientHeight]); } } return bad; })()""")
