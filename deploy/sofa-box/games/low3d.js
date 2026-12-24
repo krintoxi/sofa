@@ -721,6 +721,15 @@ const UI_FS = `
 precision mediump float;
 uniform sampler2D uTex; varying vec2 vUV; varying vec4 vCol;
 void main() { float a = texture2D(uTex, vUV).a * vCol.a; gl_FragColor = vec4(vCol.rgb * a, a); }`;
+// and with coloured pictures among it: a corner whose v is below nought is cut from the pictures' sheet instead (its
+// colours are kept multiplied by how solid they are). Only for a list that has one: letters alone cost what they did
+const UIPICS_FS = `
+precision mediump float;
+uniform sampler2D uTex, uPics; varying vec2 vUV; varying vec4 vCol;
+void main() {
+  float a = texture2D(uTex, vUV).a * vCol.a; vec4 p = texture2D(uPics, vec2(vUV.x, -vUV.y)) * vCol.a;
+  gl_FragColor = vUV.y < -0.001 ? p : vec4(vCol.rgb * a, a);
+}`;
 
 function GL(canvas, opts) {
   opts = opts || {};
@@ -741,7 +750,7 @@ function GL(canvas, opts) {
     still: () => mk(STILL_VS, STILL_FS, ""), stillWind: () => mk(STILL_VS, STILL_FS, "#define WIND\n"),
     stillShade: () => mk(STILL_VS, STILL_FS, "#define SHADE\n"), stillWindShade: () => mk(STILL_VS, STILL_FS, "#define WIND\n#define SHADE\n"), cast: () => mk(CAST_VS, CAST_FS, ""), move: () => mk(MOVE_VS, STILL_FS, ""), dome: () => mk(DOME_VS, DOME_FS, ""),
     water: () => mk(WATER_VS, WATER_FS, ""), waterRich: () => mk(WATER_VS, WATER_FS, "#define RICH\n"),
-    fx: () => mk(FX_VS, FX_FS, ""), fxDots: () => mk(FX_VS, FX_FS, "#define DOTS\n"), ui: () => mk(UI_VS, UI_FS, ""),
+    fx: () => mk(FX_VS, FX_FS, ""), fxDots: () => mk(FX_VS, FX_FS, "#define DOTS\n"), ui: () => mk(UI_VS, UI_FS, ""), uiPics: () => mk(UI_VS, UIPICS_FS, ""),
     bright: () => mk(BLOOM_VS, BRIGHT_FS, ""), blur: () => mk(BLOOM_VS, BLUR_FS, ""), glowAdd: () => mk(BLOOM_VS, GLOWADD_FS, ""), grade: () => mk(BLOOM_VS, GRADE_FS, "") };
   this.flip = 0; this.skyVP = new Float32Array(16); this.tint = new Float32Array([1, 1, 1]);
   this.vp = new Float32Array(16); this.view = new Float32Array(16); this.proj = new Float32Array(16); this.m = new Float32Array(16);
@@ -3275,6 +3284,41 @@ SoftLetters.prototype = {
     }
   }
 };
+// Pictures: coloured ones for what's written on the screen (an icon, a portrait, a card's face), kept together on one
+// sheet beside the letters', so a HUD full of them is still one draw call. new Pictures({size: the sheet's side, a power
+// of two (512), pixel: true: hard-edged when it's drawn larger (pixel art)}); a game's own is ui.pictures(o).
+//   add(name, picture, w, h): a canvas or a loaded image onto the sheet, w × h there (left out: its own size; keep it
+//     near the size it's shown at). The same name again takes the old one's place. false: no room for it (it isn't there
+//     then, nor is an older one of its name: drop some and add it again)
+//   drop(name), clear(), has(name), size(name): [w, h] or null
+// Each add is a piece of work (a copy, and that piece sent to the graphics chip): behind a fade, or one a frame. What a
+// list shows must stay on the sheet as long as the list does.
+const PIC_EDGE = 4;                                  // (each one's edge goes on this far round it, so nothing beside it shows through when it's drawn small)
+function Pictures(o) {
+  o = o || {}; this.side = o.size || 512; this.pixel = !!o.pixel; this.c = document.createElement("canvas"); this.c.width = this.c.height = this.side;
+  this.g = this.c.getContext("2d", { willReadFrequently: true }); this.at = new Map(); this.free = []; this.shelves = []; this.y = 0; this.ver = 0; this.news = [];
+}
+Pictures.prototype = {
+  has(name) { return this.at.has(name); },
+  size(name) { const p = this.at.get(name); return p ? [p.w, p.h] : null; },
+  place(W, H) {                                      // room for W × H: a place given back, on a shelf with others about as high, or a new shelf
+    let best = -1; for (let i = 0; i < this.free.length; i++) { const f = this.free[i]; if (f.W >= W && f.H >= H && (best < 0 || f.W * f.H < this.free[best].W * this.free[best].H)) best = i; }
+    const had = best >= 0 ? this.free[best] : null, take = () => this.free.splice(best, 1)[0]; if (had && had.W * had.H <= W * H * 2) return take();
+    let on = null; for (const f of this.shelves) if (f.H >= H && f.H <= H * 1.3 && f.x + W <= this.side && (!on || f.H < on.H)) on = f;
+    if (!on) { if (W > this.side || this.y + H > this.side) return had && take(); on = { x: 0, y: this.y, H }; this.y += H; this.shelves.push(on); }
+    const r = { X: on.x, Y: on.y, W, H: on.H }; on.x += W; return r;
+  },
+  add(name, pic, w, h) {
+    const E = PIC_EDGE, g = this.g; w = Math.max(1, Math.round(w || pic.naturalWidth || pic.width)); h = Math.max(1, Math.round(h || pic.naturalHeight || pic.height));
+    this.drop(name); const r = this.place(w + E * 2, h + E * 2); if (!r) return false;
+    const x = r.X + E, y = r.Y + E, c = this.c; g.clearRect(r.X, r.Y, r.W, r.H); g.imageSmoothingEnabled = !this.pixel; g.imageSmoothingQuality = "high"; g.drawImage(pic, x, y, w, h);
+    g.imageSmoothingEnabled = false; g.drawImage(c, x, y, w, 1, x, r.Y, w, E); g.drawImage(c, x, y + h - 1, w, 1, x, y + h, w, E);
+    const H = h + E * 2; g.drawImage(c, x, r.Y, 1, H, r.X, r.Y, E, H); g.drawImage(c, x + w - 1, r.Y, 1, H, x + w, r.Y, E, H);
+    this.at.set(name, { x, y, w, h, r }); this.ver++; this.news.push(r); if (this.news.length > 64) this.news.splice(0, 32); return true;
+  },
+  drop(name) { const p = this.at.get(name); if (!p) return false; this.at.delete(name); if (this.at.size) this.free.push(p.r); else this.clear(); return true; },
+  clear() { this.at.clear(); this.free.length = this.shelves.length = 0; this.y = 0; }
+};
 const UI_COLS = 42, UI_W = 256, UI_H = 128;        // the picture the letters and shapes are cut from: 6 × 8 cells, then shapes
 // o: {face, weight, marks}: smooth letters from that font (see SoftLetters; marks: with the accents from the start);
 // without it, the pixels
@@ -3283,6 +3327,7 @@ function UI(o) {
   this.look = o && o.face ? o : null; this.soft = null; this.sw = this.look ? SOFT_W : UI_W; this.tall = !!(this.look && o.marks); this.sh = this.look ? this.tall ? SOFT_H * 2 : SOFT_H : UI_H;
   this.L = LETTERS; this.cap = 512; this.q = new Float32Array(this.cap * 16); this.n = 0; this.w = 320; this.h = 180;
   this.mesh = null; this.handle = null; this.tex = null; this.dirty = false; this.g3 = null; this.tints = new Map(); this.atlas = null;
+  this.pics = null; this.shown = 0; this.ptex = null; this.pg3 = null; this.pver = -1;   // (the pictures' sheet; whether the list has any; the sheet on the graphics chip, and which of its changes it has)
 }
 UI.prototype = {
   sheet() {                                          // the letters and a few shapes, white: made once
@@ -3304,7 +3349,7 @@ UI.prototype = {
   // the sheet made again (the page's font has come), and made taller (the first letter with a mark on it)
   grow() { const L = this.soft; this.tall = true; this.sh = SOFT_H * 2; this.again(); this.soft = L; },
   again() { this.soft = this.atlas = null; this.tints.clear(); if (this.g3 && this.g3.gl && this.tex) { this.g3.gl.deleteTexture(this.tex); this.g3.gl.deleteBuffer(this.buf); } this.g3 = null; this.dirty = true; },
-  begin(w, h) { this.fine = !!this.look && h >= 480; this.n = 0; this.base = 0; this.w = w; this.h = h; return this; },
+  begin(w, h) { this.fine = !!this.look && h >= 480; this.n = 0; this.base = 0; this.shown = 0; this.w = w; this.h = h; return this; },
   // what's in the list so far stays (a map's lines, a panel): rewind() goes back to here, to build the rest again
   hold() { this.base = this.n; return this; },
   rewind() { this.n = this.base || 0; return this; },
@@ -3349,6 +3394,29 @@ UI.prototype = {
   arrow(x, y, r, turn, col, a) {                     // an arrowhead pointing up, turned clockwise by turn
     const c = Math.cos(turn), s = Math.sin(turn);
     this.quad(x + (s - c) * r, y - (s + c) * r, x + (c + s) * r, y + (s - c) * r, x + (c - s) * r, y + (s + c) * r, x - (c + s) * r, y + (c - s) * r, 32, 40, 48, 56, col, a);
+  },
+  // coloured pictures: pictures(o) is this list's sheet of them (made the first time; see Pictures), and pic() draws one
+  // of them at x y, w × h (left out: as big as it is there), a: how solid, flip: the other way round. false: it isn't there
+  pictures(o) { return this.pics || (this.pics = new Pictures(o)); },
+  pic(name, x, y, w, h, a, flip) {
+    const p = this.pics && this.pics.at.get(name); if (!p) return false; if (w == null) w = p.w; if (h == null) h = p.h;
+    const X = x + w, Y = y + h; this.quad(x, y, X, y, X, Y, x, Y, flip ? p.x + p.w : p.x, p.y, flip ? p.x : p.x + p.w, p.y + p.h, 0xffffff, a); this.q[this.n * 16 - 2] = 1; this.shown = 1; return true;
+  },
+  // the pictures' sheet on the graphics chip: made whole the first time, then only what's new
+  send(g3) {
+    const gl = g3.gl, P = this.pics; gl.activeTexture(gl.TEXTURE1);
+    if (this.pg3 !== g3 || !this.ptex) { this.pg3 = g3; this.ptex = gl.createTexture(); this.pver = -1; }
+    gl.bindTexture(gl.TEXTURE_2D, this.ptex);
+    if (this.pver !== P.ver) {
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); const n = P.ver - this.pver;
+      if (this.pver < 0 || n > P.news.length) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, P.c);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, P.pixel ? gl.NEAREST : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST);
+      } else for (let i = P.news.length - n; i < P.news.length; i++) { const r = P.news[i]; gl.texSubImage2D(gl.TEXTURE_2D, 0, r.X, r.Y, gl.RGBA, gl.UNSIGNED_BYTE, P.g.getImageData(r.X, r.Y, r.W, r.H)); }
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.generateMipmap(gl.TEXTURE_2D); this.pver = P.ver;
+    }
+    gl.activeTexture(gl.TEXTURE0);
   },
   width(s, k) { return this.fine ? this.letters().width(String(s), k) : this.L.width(String(s), k); },
   // the biggest whole k, k at most, at which a line is no wider than room (1 at the least): a line that's crisp on a
@@ -3413,7 +3481,7 @@ UI.prototype = {
     if (g3) {
       const gl = g3.gl;
       if (this.g3 !== g3) { this.g3 = g3; this.gl = true; this.atlas = null; this.tex = g3.picture(this.sheet(), this.look ? { rgba: true, mip: true } : { rgba: true, nearest: true }); this.buf = gl.createBuffer(); this.dirty = true; this.sent = 0; }
-      const u = g3.use(g3.prog("ui"));
+      const pp = this.shown && g3.prog("uiPics"), u = g3.use(pp || g3.prog("ui")); if (pp) this.send(g3);
       if (g3.vao) g3.vao.bindVertexArrayOES(null);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); g3.curBuf = null;
       if (this.dirty) {
@@ -3421,11 +3489,11 @@ UI.prototype = {
         if (!this.vb || this.vb.byteLength < need) { this.vb = new ArrayBuffer(this.cap * 6 * 20); this.vf = new Float32Array(this.vb); this.vu = new Uint8Array(this.vb); this.sent = 0; }
         const f = this.vf, b8 = this.vu, q = this.q, ORD = UI.ORD;
         for (let i = 0; i < this.n; i++) {
-          const o = i * 16, col = q[o + 12], a = Math.max(0, Math.min(255, q[o + 13] * 255)) | 0, r = (col >> 16) & 255, gg = (col >> 8) & 255, bb = col & 255;
+          const o = i * 16, col = q[o + 12], pic = q[o + 14] === 1, a = pic && !pp ? 0 : Math.max(0, Math.min(255, q[o + 13] * 255)) | 0, W = pic ? this.pics.side : this.sw, H = pic ? -W : this.sh, r = (col >> 16) & 255, gg = (col >> 8) & 255, bb = col & 255;
           for (let k = 0; k < 6; k++) {
             const c = ORD[k], vi = (i * 6 + k) * 5, bi = (i * 6 + k) * 20;
             f[vi] = q[o + c * 2]; f[vi + 1] = q[o + c * 2 + 1];
-            f[vi + 2] = (c === 0 || c === 3 ? q[o + 8] : q[o + 10]) / this.sw; f[vi + 3] = (c < 2 ? q[o + 9] : q[o + 11]) / this.sh;
+            f[vi + 2] = (c === 0 || c === 3 ? q[o + 8] : q[o + 10]) / W; f[vi + 3] = (c < 2 ? q[o + 9] : q[o + 11]) / H;
             b8[bi + 16] = r; b8[bi + 17] = gg; b8[bi + 18] = bb; b8[bi + 19] = a;
           }
         }
@@ -3438,7 +3506,7 @@ UI.prototype = {
       gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 20, 16);
       gl.viewport(0, 0, g3.canvas.width, g3.canvas.height); gl.disable(gl.SCISSOR_TEST);
       gl.uniform4f(u.uView, 2 / this.w, -2 / this.h, -1, 1);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.uniform1i(u.uTex, 0);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.uniform1i(u.uTex, 0); if (pp) gl.uniform1i(u.uPics, 1);
       gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.drawArrays(gl.TRIANGLES, 0, this.n * 6); g3.calls++;
       gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE);
@@ -3452,7 +3520,12 @@ UI.prototype = {
       const o = i * 16, col = q[o + 12], a = q[o + 13];
       ctx.globalAlpha = Math.max(0, Math.min(1, a));
       const flat = q[o + 1] === q[o + 3] && q[o] === q[o + 6] && q[o + 2] === q[o + 4];
-      if (q[o + 8] === 2 && q[o + 9] === 42) {           // a block: a rectangle, or any four corners
+      if (q[o + 14] === 1) {                             // a coloured picture (the other way round: turned about its middle)
+        const P = this.pics, w = q[o + 2] - q[o], back = q[o + 10] < q[o + 8], u0 = back ? q[o + 10] : q[o + 8]; ctx.imageSmoothingEnabled = !P.pixel;
+        if (back) { ctx.save(); ctx.translate(q[o] * 2 + w, 0); ctx.scale(-1, 1); }
+        ctx.drawImage(P.c, u0, q[o + 9], Math.abs(q[o + 10] - q[o + 8]), q[o + 11] - q[o + 9], q[o], q[o + 1], w, q[o + 5] - q[o + 1]);
+        if (back) ctx.restore(); ctx.imageSmoothingEnabled = !!this.fine;
+      } else if (q[o + 8] === 2 && q[o + 9] === 42) {    // a block: a rectangle, or any four corners
         ctx.fillStyle = U.hex(col);
         if (flat) ctx.fillRect(q[o], q[o + 1], q[o + 2] - q[o], q[o + 5] - q[o + 1]);
         else { ctx.beginPath(); ctx.moveTo(q[o], q[o + 1]); ctx.lineTo(q[o + 2], q[o + 3]); ctx.lineTo(q[o + 4], q[o + 5]); ctx.lineTo(q[o + 6], q[o + 7]); ctx.closePath(); ctx.fill(); }
@@ -5420,7 +5493,7 @@ function Screen(c2d, cgl, useGL) {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       // what a UI needs of a renderer, to draw its list here (see UI.show)
       const S = this;
-      this.g3 = { gl, canvas: cgl, vao: null, calls: 0, curBuf: null, prog: () => S.prog("ui"), use(P) { if (S.cur !== P) { gl.useProgram(P.p); S.cur = P; } return P.u; },
+      this.g3 = { gl, canvas: cgl, vao: null, calls: 0, curBuf: null, prog: name => S.prog(name), use(P) { if (S.cur !== P) { gl.useProgram(P.p); S.cur = P; } return P.u; },
         picture(c) {
           const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -5435,7 +5508,7 @@ function Screen(c2d, cgl, useGL) {
 Screen.prototype = {
   prog(name) {                                       // a program, made the first time it's wanted (null: this GPU can't)
     if (!(name in this.P)) {
-      try { this.P[name] = name === "ui" ? GL.prototype.program.call(this, UI_VS, UI_FS) : GL.prototype.program.call(this, POST_VS, (name === "glow" ? "#define GLOW\n" : "") + POST_FS); }
+      try { this.P[name] = name === "ui" || name === "uiPics" ? GL.prototype.program.call(this, UI_VS, name === "ui" ? UI_FS : UIPICS_FS) : GL.prototype.program.call(this, POST_VS, (name === "glow" ? "#define GLOW\n" : "") + POST_FS); }
       catch (e) { this.P[name] = null; }
     }
     return this.P[name];
@@ -6032,5 +6105,5 @@ Car.prototype = {
 window.Low3D = { probe, family, NAMES, bench, plan, rows, line, LADDER, Governor, PRESETS, GL, Mesh, Flat, bake, M4, px, hexRGB, Rig, Skin, Moves, Model, Lamps,
   Roads, Car,
   U, Kit, Path, Pick, Route, Pointer, Popup, Chunks, Land, Trail, Particles, camera, chase, orbit, Follow, viewOf, begin, Input, Menu, Synth, game,
-  Palette, Tex, RayMap, Ray, Marks, Screen, planRay, heldRay, helpersFor, wholeSteps, ladderSig, fortyOn, withForty, UI, Letters, GLYPHS, SPECIAL, wholeSize, Confetti, Banners, Speech, Emblem, Stream, Slots, touchPaint, tiltOption, version: 5 };
+  Palette, Tex, RayMap, Ray, Marks, Screen, planRay, heldRay, helpersFor, wholeSteps, ladderSig, fortyOn, withForty, UI, Pictures, Letters, GLYPHS, SPECIAL, wholeSize, Confetti, Banners, Speech, Emblem, Stream, Slots, touchPaint, tiltOption, version: 5 };
 })();

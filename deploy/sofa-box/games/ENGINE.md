@@ -850,6 +850,14 @@ crisp on a wide picture and still on the screen of a 4:3 tablet or a 720-line TV
 what's in the list so far (a map's lines, a panel) and `rewind()` goes back to there, so only what changes is built
 again; build it when it changes (ten times a second is plenty), not every frame.
 
+**Pictures on it (`ui.pictures()`, `pic`).** Icons, portraits, a card's face: coloured pictures on one sheet beside the letters',
+drawn in the list's own order and in the same one call. `const P = E.ui.pictures()` (`{ size: 512, pixel: true }`: the sheet's side, a
+power of two; hard edges for pixel art), `P.add("fern", canvasOrImage, 64, 64)` puts one there (keep it near the size it's
+shown at), and `ui.pic("fern", x, y, w, h, a, flip)` draws it. `P.drop(name)` gives its place back; `add` says false when there's
+no room. Adding is work (that piece is sent to the graphics chip and the sheet's smaller sizes made again), so add behind a fade
+or one a frame, and keep what a list shows on the sheet while it shows. A sheet of 512 is 1 MB here and 1.3 MB on the chip;
+without one, a list draws exactly as before. A list that has pictures reads two sheets for each of its pixels.
+
 **A moment worth marking (`Confetti`, `Banners`).** Both write into `E.ui`, so they are part of the picture's one
 call for what's written on it, and a frame of either makes no garbage.
 - `new Confetti(n)`: n pieces of paper at most, in the picture's own pixels. `burst(x, y, count, power, colours, size,

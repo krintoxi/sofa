@@ -3092,6 +3092,46 @@ const N = new L3.Speech({ cps: 0, arrow: false }); N.say("go"); ui.begin(480, 27
         self.assertEqual((out["one"], out["none"], out["once"]), (1, [True, "done", False], [True, True, "next", True]))
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_pictures_beside_the_letters(self):
+        """Coloured pictures on a sheet of their own, drawn with the letters in one call; a list without any draws as it
+        did; places given back are used again, so icons that come and go for a week take no more room."""
+        out = self.node(self.MEASURE + r"""
+const said = [], gl = new Proxy({}, { get: (t, k) => typeof k !== "string" ? undefined : /^[A-Z0-9_]+$/.test(k) ? k : k in t ? t[k] : (...a) => { said.push([k, ...a]); return k === "createTexture" ? { n: said.length } : {}; }, set: (t, k, v) => { t[k] = v; return true; } });
+const g3 = { gl, canvas: { width: 640, height: 360 }, calls: 0, asked: [], vao: null, prog(n) { this.asked.push(n); return n; }, use: () => ({ uView: 1, uTex: 2, uPics: 3 }), picture: () => ({}) };
+const art = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }, kinds = () => said.map(a => a[0]).filter(k => /tex.*Image|drawArrays|generate/.test(k)), done = () => { const k = kinds(); said.length = 0; const r = [g3.asked.splice(0), k]; return r; };
+const ui = new L3.UI(); ui.begin(640, 360); out.none = ui.pic("fern", 0, 0); ui.text("AB", 4, 4, 2, 1); ui.end(); ui.show(g3); out.plain = done();
+const P = ui.pictures(); out.same = P === ui.pictures({ size: 64 }); out.added = [P.add("fern", art(64, 64)), P.add("face", art(300, 400), 120, 160), P.add("huge", art(900, 900))]; out.size = [P.size("fern"), P.size("face"), P.size("huge"), P.has("face")];
+ui.show(g3); out.still = done();                                    // (none in the list yet)
+const list = () => { ui.begin(640, 360); ui.panel(0, 0, 100, 60, 4, 1); ui.pic("fern", 10, 10); ui.pic("face", 80, 10, 60, 80, 0.5, true); ui.text("FERN", 10, 90, 2, 1); ui.end(); };
+list(); ui.show(g3); out.first = done(); out.calls = g3.calls; const v = ui.vf, fern = P.at.get("fern"), face = P.at.get("face"), i = ui.n - 6;
+const q = [...Array(ui.n).keys()].filter(i => ui.q[i * 16 + 14] === 1); out.pics = q.length; out.uv = [v[q[0] * 30 + 2] * 512 === fern.x, v[q[0] * 30 + 3] * 512 === -fern.y, ui.q[q[1] * 16 + 8] === face.x + face.w, ui.q[q[1] * 16 + 10] === face.x, ui.vu[q[1] * 120 + 19]];
+P.add("leaf", art(32, 32)); list(); ui.show(g3); out.later = done(); list(); ui.show(g3); out.again = done()[1];
+ui.begin(640, 360); ui.text("AB", 4, 4, 2, 1); ui.end(); ui.show(g3); out.back = done();
+// the 2D canvas: cut from the sheet itself, and turned round
+const drawn = [], ctx = new Proxy({ canvas: { width: 640, height: 360 } }, { get: (t, k) => k in t ? t[k] : (...a) => { drawn.push([k, ...a]); }, set: (t, k, x) => { t[k] = x; return true; } });
+const flat = new L3.UI(); flat.pics = P; flat.begin(640, 360); flat.pic("fern", 10, 20); flat.pic("face", 80, 10, 60, 80, 0.5, true); flat.end(); flat.show(null, ctx);
+out.flat = drawn.filter(a => a[0] === "drawImage").map(a => [a[1] === P.c, ...a.slice(2)]); out.turned = drawn.filter(a => a[0] === "scale" || a[0] === "translate"); out.want = [fern.x, fern.y, face.x, face.y];
+// a year of icons and portraits: never two in one place, never out of room, nothing kept of those that went
+const B = new L3.Pictures(), rnd = L3.U.rand(5), on = []; let no = 0, over = 0, most = 0;
+for (let i = 0; i < 20000; i++) { if (on.length >= 14) B.drop(on.splice(rnd() * on.length | 0, 1)[0]); const big = rnd() < 0.2 && on.filter(n => n[0] === "p").length < 3, n = (big ? "p" : "i") + i; if (B.add(n, art(8, 8), big ? 120 : 64, big ? 160 : 64)) on.push(n); else no++;
+  if (i % 50 === 0) { const l = [...B.at.values()].map(p => p.r); for (let a = 0; a < l.length; a++) { if (l[a].X + l[a].W > 512 || l[a].Y + l[a].H > 512) over++; for (let b = 0; b < a; b++) if (l[a].X < l[b].X + l[b].W && l[b].X < l[a].X + l[a].W && l[a].Y < l[b].Y + l[b].H && l[b].Y < l[a].Y + l[a].H) over++; } } most = Math.max(most, B.free.length + B.news.length + B.shelves.length + B.at.size); }
+out.year = [no, over, most < 120]; for (const n of on) B.drop(n); out.empty = [B.at.size, B.free.length, B.y];
+""")
+        self.assertEqual((out["none"], out["same"]), (False, True))
+        self.assertEqual(out["plain"], [["ui"], ["drawArrays"]])
+        self.assertEqual(out["still"], [["ui"], ["drawArrays"]])
+        self.assertEqual((out["added"], out["size"]), ([True, True, False], [[64, 64], [120, 160], None, True]))
+        self.assertEqual(out["first"], [["uiPics"], ["texImage2D", "generateMipmap", "drawArrays"]])   # one call, letters and all
+        self.assertEqual((out["calls"], out["pics"], out["uv"]), (3, 2, [True, True, True, True, 127]))
+        self.assertEqual(out["later"], [["uiPics"], ["texSubImage2D", "generateMipmap", "drawArrays"]])  # (only what's new is sent)
+        self.assertEqual(out["again"], ["drawArrays"])
+        self.assertEqual(out["back"], [["ui"], ["drawArrays"]])
+        x, y, fx, fy = out["want"]
+        self.assertEqual(out["flat"], [[True, x, y, 64, 64, 10, 20, 64, 64], [True, fx, fy, 120, 160, 80, 10, 60, 80]])
+        self.assertEqual(out["turned"], [["translate", 220, 0], ["scale", -1, 1]])
+        self.assertEqual((out["year"], out["empty"]), ([0, 0, True], [0, 0, 0]))
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_paper_in_the_air_and_lines_that_stack(self):
         """Confetti: a fixed pool, thrown and let fall, all of it landed in a few seconds, written as turned blocks into
         the game's own writing. Banners: they come in one after another, each said once, stack down the picture and go."""
