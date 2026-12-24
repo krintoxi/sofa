@@ -9,6 +9,12 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.154
+
+**Ironmaw's demo finds its way.** Left to play itself, it could stand on a ledge for a minute, looking at a wall. It steps down now,
+goes round barrels and hot floors, fetches a key when a door needs one, uses the switch at the end of a level, and walks on when its
+shots don't get through. Your own game plays as before.
+
 ## 1.1.150
 
 **Kharrow: menus made of the world they're in.** Old bronze and dark stone, letters cut for it, and a violet thread let down to what
