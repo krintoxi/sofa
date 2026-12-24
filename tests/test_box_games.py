@@ -3145,11 +3145,13 @@ out.broken = [M.add("b", { naturalWidth: 0, naturalHeight: 0, width: 64, height:
         self.assertEqual((out["regions"], out["stays"], out["broken"]), ([0, 0, True, True], True, [False, False, True, False, 0]))
 
     PACKS = r"""
-const asked = [], live = new Set(), files = {}, sleep = ms => new Promise(r => setTimeout(r, ms));   // (a server: a file's bytes, or how it fails)
+const asked = [], live = new Set(), files = {}, sleep = ms => new Promise(r => setTimeout(r, ms)), soonish = () => new Promise(r => setImmediate(r));
+const until = async f => { for (let i = 0; i < 2000; i++) { if (f()) return; await sleep(5); } throw new Error("never: " + f); };   // (waited for, not timed)
+// a server: a file's bytes, or how it fails
 globalThis.fetch = (url, o) => { asked.push([url, o.mode, o.redirect]); const n = url.replace(/^.*\//, "").replace(/\?.*/, ""), f = files[n]; return new Promise((yes, no) => {
   const dead = () => no(Object.assign(new Error("aborted"), { name: "AbortError" })); if (o.signal) o.signal.addEventListener("abort", dead);
-  setTimeout(() => { if (f === "line" || (f && f.fails > 0 && f.fails--)) return no(new TypeError("no line")); if (f === "never") return; if (f == null) return yes({ ok: false, status: 404 });
-    const b = f.data || new Uint8Array(f.size || 10), cut = [b.slice(0, b.length >> 1), b.slice(b.length >> 1)]; yes({ ok: true, status: 200, headers: new Map([["Content-Length", String(b.length)]]), body: { getReader: () => ({ read: async () => { await sleep(1); return cut.length ? { done: false, value: cut.shift() } : { done: true }; } }) } }); }, 2); }); };
+  setImmediate(() => { if (f === "line" || (f && f.fails > 0 && f.fails--)) return no(new TypeError("no line")); if (f === "never") return; if (f == null) return yes({ ok: false, status: 404 });
+    const b = f.data || new Uint8Array(f.size || 10), cut = [b.slice(0, b.length >> 1), b.slice(b.length >> 1)]; yes({ ok: true, status: 200, headers: new Map([["Content-Length", String(b.length)]]), body: { getReader: () => ({ read: async () => { await soonish(); return cut.length ? { done: false, value: cut.shift() } : { done: true }; } }) } }); }); }); };
 const make = (o) => new L3.Packs(Object.assign({ open: (b, n) => { live.add(n); return { n, size: b.byteLength }; }, close: (v, n) => { live.delete(n); } }, o)), fails = p => p.then(() => "came", e => e.message);
 """
 
@@ -3172,21 +3174,22 @@ await P.load("birds/fern.bin"); await new L3.Packs({ base: "" }).load("fern.bin"
 const P = make({ keep: 4 }); let most = 0; for (let i = 0; i < 200; i++) { files["p" + i] = { size: 1000 + i }; const [v] = await P.load("p" + i); if (v.size !== 1000 + i || P.get("p" + i) !== v) out.wrong = i; most = Math.max(most, live.size); } out.most = most; out.left = [...live]; out.kept = P.at.size;
 P.hold("p196"); P.get("p197"); await P.load("p5"); await P.load("p6"); out.used = [...live].sort(); await P.load("p7"); await P.load("p8"); out.held = live.has("p196"); P.release("p196"); await P.load("p9"); out.freed = live.has("p196");
 const six = ["p10", "p11", "p12", "p13", "p14", "p15"]; const got = await P.load(...six); out.six = [got.map(v => v.n).join() === six.join(), six.every(n => P.get(n))]; await P.load("p16"); out.after = live.size;
-asked.length = 0; const same = P.load("p20", "p21"), also = P.load("p20"); P.soon("p22", "p23"); P.load("p24"); out.part = P.progress("p20", "p21", "p16"); await Promise.all([same, also]); await sleep(60); out.order = asked.map(a => a[0].slice(6)); out.done = P.progress("p24", "p23");
+asked.length = 0; const same = P.load("p20", "p21"), also = P.load("p20"); P.soon("p22", "p23"); P.load("p24"); out.part = P.progress("p20", "p21", "p16"); await Promise.all([same, also]); await until(() => P.progress("p24", "p23", "p22") === 1); out.order = asked.map(a => a[0].slice(6)); out.done = P.progress("p24", "p23");
 files.shaky = { fails: 2 }; out.shaky = [(await P.load("shaky"))[0].n, asked.filter(a => /shaky/.test(a[0])).length]; files.dead = "line"; out.dead = [await fails(P.load("dead")), asked.filter(a => /dead/.test(a[0])).length, P.at.has("dead")];
 out.gone = [await fails(P.load("nowhere")), asked.filter(a => /nowhere/.test(a[0])).length]; files.dead = {}; out.back = (await P.load("dead"))[0].n;
-const Q = make({ stall: 30, most: 5000 }); files.big = { size: 6000 }; out.big = await fails(Q.load("big")); files.never = "never"; const t = Date.now(); out.never = await fails(Q.load("never")); out.tries = asked.filter(a => /never/.test(a[0])).length;
+const Q = make({ stall: 300, most: 5000 }); files.big = { size: 6000 }; out.big = await fails(Q.load("big")); files.never = "never"; const t = Date.now(); out.never = await fails(Q.load("never")); out.tries = asked.filter(a => /never/.test(a[0])).length;
 const early = fails(P.load("p30")); P.drop("p30"); out.let = await early; await sleep(20); out.ghost = live.has("p30"); const B = new L3.Packs({ open() { throw new Error("damaged"); } }); out.damaged = [await fails(B.load("p1")), B.at.size, B.busy];
 // what a game does wrong, or at an odd moment, stops nothing: a close() that throws, an open() that answers later, a pack let go of in its own open()
 process.on("uncaughtException", e => (out.said = (out.said || []).concat(e.message))); let shut = 0;
-const T = new L3.Packs({ keep: 1, close() { shut++; throw new Error("twice given back"); } }); for (const n of ["p1", "p2", "p3", "p4"]) await T.load(n); T.clear(); await sleep(5); out.throws = [shut, T.at.size];
-const Z = new L3.Packs({ keep: 1, open: (b, n) => sleep(15).then(() => { if (n === "p2" && !Z.ok) throw new Error("no picture in it"); return n + "!"; }), close: v => { out.late = (out.late || []).concat(v); } });
-const z1 = Z.load("p1"); await sleep(12); out.early2 = Z.get("p1"); await z1; out.then = Z.get("p1"); out.decode = await fails(Z.load("p2")); Z.ok = 1; out.decode2 = (await Z.load("p2"))[0]; const z3 = fails(Z.load("p3")); await sleep(14); Z.drop("p3"); out.mid = await z3; await sleep(30); out.closed = out.late;
-const K = make({ keep: 2 }); K.load("p1"); K.release("p1"); await sleep(20); for (const n of ["p2", "p3", "p4"]) await K.load(n); out.early3 = K.at.has("p1"); K.hold("p4"); for (const n of ["p5", "p6", "p7"]) await K.load(n); out.still = !!K.get("p4"); K.clear();
+const T = new L3.Packs({ keep: 1, close() { shut++; throw new Error("twice given back"); } }); for (const n of ["p1", "p2", "p3", "p4"]) await T.load(n); T.clear(); await until(() => (out.said || []).length >= 4); out.throws = [shut, T.at.size];
+let gate = null; const at = n => until(() => gate && gate.n === n), Z = new L3.Packs({ keep: 1, open: (b, n) => new Promise((yes, no) => { gate = { n, yes, no }; }), close: v => { out.late = (out.late || []).concat(v); } });
+const z1 = Z.load("p1"); await at("p1"); out.early2 = Z.get("p1"); gate.yes("p1!"); await z1; out.then = Z.get("p1"); const z2 = fails(Z.load("p2")); await at("p2"); gate.no(new Error("no picture in it")); out.decode = await z2;
+gate = null; const z4 = Z.load("p2"); await at("p2"); gate.yes("p2!"); out.decode2 = (await z4)[0]; const z3 = fails(Z.load("p3")); await at("p3"); Z.drop("p3"); out.mid = await z3; gate.yes("p3!"); await until(() => out.late.length > 1); out.closed = out.late;
+const K = make({ keep: 2 }); const k1 = K.load("p1"); K.release("p1"); await k1; for (const n of ["p2", "p3", "p4"]) await K.load(n); out.early3 = K.at.has("p1"); K.hold("p4"); for (const n of ["p5", "p6", "p7"]) await K.load(n); out.still = !!K.get("p4"); K.clear();
 const I = make({ open(b, n) { live.add("I" + n); I.clear(); return n; }, close: (v, n) => { live.delete("I" + n); } }); await fails(I.load("p1")); await sleep(5); out.inside = [...live].filter(n => n[0] === "I");
 asked.length = 0; const N = make(); for (let i = 0; i < 30; i++) { N.soon("absent"); await sleep(4); } out.nags = asked.length; await fails(N.load("absent")); out.asks = asked.length;
-const AC = globalThis.AbortController; delete globalThis.AbortController; const O = make({ stall: 30 }); files.never2 = "never"; out.old = await Promise.all([fails(O.load("never")), fails(O.load("never2")), fails(O.load("p1"))]); globalThis.AbortController = AC; O.clear();
-P.clear(); out.empty = [live.size, P.at.size, P.queue.length]; await sleep(20); out.idle = [P.busy, Q.busy];
+const AC = globalThis.AbortController; delete globalThis.AbortController; const O = make({ stall: 300 }); files.never2 = "never"; out.old = await Promise.all([fails(O.load("never")), fails(O.load("never2")), fails(O.load("p1"))]); globalThis.AbortController = AC; O.clear();
+P.clear(); out.empty = [live.size, P.at.size, P.queue.length]; await until(() => !P.busy && !Q.busy); out.idle = [P.busy, Q.busy];
 """, waits=True)
         self.assertNotIn("wrong", out)
         self.assertEqual((out["most"], out["kept"], out["left"]), (4, 4, ["p196", "p197", "p198", "p199"]))
