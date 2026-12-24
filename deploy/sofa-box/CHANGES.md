@@ -15,6 +15,23 @@ GitHub builds the card and makes the release by itself.
 colours on the screen than they kept, every copy was made again for every picture, which cost time in a browser that draws them
 without the graphics chip. They now keep every colour in use and let go of the ones that aren't. Nothing looks different.
 
+## 1.1.150
+
+**Kharrow: menus made of the world they're in.** Old bronze and dark stone, letters cut for it, and a violet thread let down to what
+you've chosen.
+
+- **The thread shows where you are.** It hangs from the beam at the top, winds round the row, the skill or the piece you're on, and
+  moves with you. In the title it comes down from the stone in the O.
+- **The bag** lays what you wear on a body, and each line of a piece says how much better or worse it is than yours. It counts the gems
+  and the lining too, and names what you'd lose.
+- **The shops and the Loom** have a card beside the list: the thing itself, what it takes and what you have of it. What you're short of is
+  marked in the list as well.
+- **Skills** hang on one beam, each in a ring that fills towards its next level. **Your delvers** are cards with their weapon on them.
+- **While you play,** your life and focus, the map, the purse, a power's life and the bag at the side are the same metal as the skill bar.
+  A power's life no longer lies near yours on a phone or a tablet, and nothing covers the marks on the map's edge.
+- **On a phone,** upright too, everything keeps to its place and is big enough for a finger.
+- All its pictures together are 185 KB, inside the game's own page. Your delvers are as you left them.
+
 ## 1.1.149
 
 **Games too big for one page.** The third piece of work on the engine our 3D games share. The games you have look and play as they did.
