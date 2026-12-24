@@ -1210,7 +1210,7 @@ drawn again only round a card that's taken up or put down; the board's picture i
 turned, and whatever a pair will need as it's found is made with the board. Making a board takes up to 0.6 s there, behind the fade.
 Void Drifter: 0.1 to 0.5 ms a frame here; with `#slow=20` it holds the light look at 60 (4 ms a frame, 5.3 ms in
 the Dreadnought's fight). Its ships are drawn at 32 angles once, from their outlines, a pixel at a time.
-Cosmic Cascade (made over): the stand-in Pi 3 holds the light look at 60, 4.1 / 10 ms a frame (median and 95th; 4.1 / 8.2 before), and
+Cosmic Cascade (made over): the stand-in Pi 3 holds the light look at 60, 4.1 / 8.1 ms a frame (median and 95th; 4.1 / 8 before), and
 draws 1.94 screens a frame where the page before it drew 3.46: the sky, the glass and the frame are one picture there, and the gems at
 rest another, mended only at a cell where one comes or goes. A sky is a function of a pixel's place: painted once
 behind the fade (about 40 ms on a fast computer) and kept, or a few hundred pixels a step while play goes on under the last one, as the
