@@ -416,6 +416,35 @@ class TwoScreens(unittest.TestCase):
         self.report("tv_really_full_screen", full)
         one.v("sofaPlayerControl({cmd: 'stop'}); 1")
 
+    def test_the_remote_keeps_to_the_row_it_is_on(self):
+        """Right from the button at the top left goes along the top to the people button, and Left comes back, whatever the
+        screen's shape. In a wide, short window (1280 by 520) it went down to "Back 10 seconds": that was nearer."""
+        one = self.one
+        one.go("/")
+        one.v("localStorage.setItem('sofa.tv', 'true'); 1")
+        self.addCleanup(lambda: one.v("localStorage.setItem('sofa.tv', 'false'); 1"))
+        self.addCleanup(lambda: one.page.call("Emulation.clearDeviceMetricsOverride"))
+        one.go("/")
+        one.v("location.hash = '#/play/' + encodeURIComponent(%s); 1" % json.dumps(self.film))
+        one.until("sofaPlayerState().at > 1")
+        on = "document.activeElement.dataset.act || document.activeElement.className.split(' ')[0]"
+        for w, h in ((1280, 520), (1280, 720), (960, 540), (1920, 1080), (1920, 640), (2560, 600)):
+            with self.subTest(size=(w, h)):
+                one.page.call("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": False})
+                one.v("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))")
+                got = []
+                one.v("document.querySelector('#player [data-act=close]').focus(); 1")
+                for k, code in (("ArrowRight", 39), ("ArrowLeft", 37)):                       # along the top and back
+                    one.page.press(k, code)
+                    got.append(one.v(on))
+                one.v("document.querySelector('#player [data-act=mute]').focus(); 1")         # the row below the picture, over its wide gap
+                for k, code in (("ArrowRight", 39), ("ArrowLeft", 37), ("ArrowUp", 38)):
+                    one.page.press(k, code)
+                    got.append(one.v(on))
+                self.assertEqual(got[:2] + got[3:4], ["room", "close", "mute"], got)
+                self.assertNotIn(got[2], ("scrub", "room", "close", "mute"), got)
+        one.v("sofaPlayerControl({cmd: 'stop'}); 1")
+
     def test_repackaged_video_keeps_in_step_after_a_skip(self):
         one, two = self.one, self.two
         code = self.start_room(self.packaged)
