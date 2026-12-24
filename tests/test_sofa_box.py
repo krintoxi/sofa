@@ -2438,19 +2438,19 @@ class BoxBrowser(unittest.TestCase):
         self.assertEqual(daily, [True, True, True])
         kept = json.loads(js("""(() => { const G = CC.G, was = G.o.update; G.o.update = () => {}; CC.startGame({ kind: 'endless' }); const b = CC.B[0], C = CC.COLS, step = n => { for (let i = 0; i < n; i++) CC.sim(1 / 60); };
                b.g[13 * C] = b.g[13 * C + 1] = 1; b.next = [2, 3, 4]; b.piece.v = 1; b.piece.c = 2; CC.land(b); const clearing = !!b.anim; step(3);
-               for (const k of ['right', 'right', 'a']) { G.press(k); step(1); } const waits = b.anim && !b.g[13 * C + 5]; step(24); G.o.update = was;
-               return JSON.stringify([clearing, waits, b.g[13 * C + 5], b.piece.v]); })()"""))
+               for (const k of ['right', 'a']) { G.press(k); step(1); } const waits = b.anim && !b.g[13 * C + 4]; step(24); G.o.update = was;
+               return JSON.stringify([clearing, waits, b.g[13 * C + 4], b.piece.v]); })()"""))
         self.assertEqual(kept, [True, True, 2, 3])                                             # aimed and slammed while the last ones cleared
         js("CC.startGame({ kind: 'endless' }); CC.B[0].score = 40; CC.B[0].over = true; CC.sim(2); 1")
         self.assertTrue(until("!!CC.over", 5))
         js("CC.onButton('a', 'press'); 1")
         self.assertTrue(until("CC.mode === 'play' && !CC.over && !CC.GAME.ended && CC.B[0].score === 0", 10))      # A: again
+        self.assertEqual(js("JSON.stringify(errs)"), "[]")
         js("""localStorage.setItem('cosmic-cascade', JSON.stringify({ v: 2, endless: { score: 900, level: 'x' }, solved: { 3: 1, 77: 1 }, daily: [], cpu: 4, opts: { sound: 3, cpu: 9 } })); location.reload(); 1""")
         time.sleep(1)
         self.assertTrue(until("typeof CC === 'object' && CC.mode === 'title'"))
         self.assertEqual(json.loads(js("JSON.stringify([CC.SAVE.endless, CC.SAVE.solved, CC.SAVE.daily, CC.SAVE.cpu, CC.SAVE.opts.sound, CC.SAVE.opts.music, CC.SAVE.opts.cpu])")),
                          [{"score": 900, "level": 0, "chain": 0}, {"3": 1}, {}, [0, 0, 0], 3, 6, 2])
-        self.assertEqual(js("JSON.stringify(errs)"), "[]")
         js("localStorage.removeItem('cosmic-cascade'); location.hash = '#demo-test'; location.reload(); 1")
         time.sleep(1)
         self.assertTrue(until("typeof CC === 'object' && window.SofaStats.demo === true && CC.mode === 'play'", 30))
