@@ -9,6 +9,12 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.151
+
+**Creatures that move without work.** The engine our 3D games share can now keep a creature's shapes on the graphics chip and move it
+there, with nothing worked out or sent again for each picture. It is for bigger, finer creatures in the games to come. The games you have
+look and play as they did.
+
 ## 1.1.149
 
 **Games too big for one page.** The third piece of work on the engine our 3D games share. The games you have look and play as they did.
