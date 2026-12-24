@@ -201,7 +201,7 @@
 </div>
 <script src="../pad.js"></script>
 <script src="../low3d.js"></script>
-<script>/* touch: a stick to walk; the right thumb, dragged off the buttons, turns the view; A acts on what's in reach or strikes; the roll, the two skills and a draught round it; a fire and the mount outside those; the bag at the top */
+<script>/* touch: a stick to walk; the right thumb, dragged off the buttons, turns the view; A acts on what's in reach or strikes; the roll, the first two abilities and a draught round it; a fire and the mount outside those, and in a fight the other two abilities; the bag at the top */
 SofaPad.touch.layout({ stick: "stick", look: true, buttons: [["a", "ACT"], ["b", "ROLL"], ["x", "SKILL"], ["y", "SKILL 2"], ["rb", "DRINK"], ["lb", "FIRE"], ["lt", "RIDE"]], top: [["select", "BAG"]], tilt: "xy" });
 </script>
 <script>
@@ -2147,6 +2147,7 @@ function moveInput() {
     const held = b => DOCK.on ? input.key(b) : input.held(b);
     if (held("left") || (ar && input.key("aL"))) mx = -1; else if (held("right") || (ar && input.key("aR"))) mx = 1;
     if (held("up") || (ar && input.key("aU"))) mz = -1; else if (held("down") || (ar && input.key("aD"))) mz = 1;
+    if (HAND.walkT > 0) { if (mx || mz) HAND.walkT = 0; else { mx = HAND.x; mz = HAND.z; } }   // (an arrow tapped on a TV's remote)
     if (CAM.turn && E.mode === "gl") { CAM.move(mx, mz, WAY); mx = WAY[0]; mz = WAY[1]; }   // (up: away from the eye, however it's turned)
     if (mx || mz) stopGoing();
     else { goNext(); if (GO.way.length || GO.thing) { const g = goStep(); mx = g[0]; mz = g[1]; } }
@@ -2396,6 +2397,7 @@ function updateHero(dt) {
   if (W.kind === "town" && H.x * H.x + H.z * H.z < 3600) { H.hp = Math.min(S.hpMax, H.hp + S.hpMax * 0.2 * dt); H.focus = Math.min(100, H.focus + 20 * dt); }
   if (H.dead) { H.at += dt; return; }
   asked(dt); H.comboT = Math.max(0, H.comboT - dt); H.edge = Math.max(0, H.edge - dt); H.fresh = Math.max(0, H.fresh - dt); H.step = Math.max(0, H.step - dt * 6);
+  if (HAND.walkT > 0) HAND.walkT -= dt; if (HAND.open > 0) HAND.open -= dt;
   const mv = moveInput(); autoStep(dt, mv);
   if (H.deed) { const d = H.deed; d.t += dt;
     if (d.t >= d.dur || mv[0] || mv[1] || H.act && H.act !== "walk" || H.ride) H.deed = null;
@@ -2644,7 +2646,7 @@ function gainXp(n) {
   D.xp += n;
   while (D.level < 50 && D.xp >= xpNeed(D.level)) {
     D.xp -= xpNeed(D.level); D.level++; recalc(); H.hp = S.hpMax; H.focus = 100;
-    toast("Level " + D.level + "!", GREEN); sfx("level"); burst(H.x, H.y + 1, H.z, 30, GREEN, 6); G.rings.push({ x: H.x, z: H.z, r: 0.4, grow: 9, life: 0.6, col: GREEN });
+    toast("Level " + D.level + "!", GREEN); { const A = KINDS[S.kind].arts.find(q => q && q.lvl === D.level); if (A && D.level > 1) toast("New: " + A.name + ", " + A.says, KINDCOL[S.kind], A.pic); } sfx("level"); burst(H.x, H.y + 1, H.z, 30, GREEN, 6); G.rings.push({ x: H.x, z: H.z, r: 0.4, grow: 9, life: 0.6, col: GREEN });
   }
 }
 // ---------------------------------------------------------------- the skills: xp won, levels, and what a level opens
@@ -4351,7 +4353,7 @@ function hudWords() {                                 // (a word built from numb
   const q = G.track; if (q && (HS.trk !== q || HS.xp !== D.sk[q])) { HS.trk = q; HS.xp = D.sk[q]; HS.trkN = WR.SKILL[q].name + " " + lv(q); }
   if (HS.title !== G.title) { HS.title = G.title; HS.titleT = 0; } else HS.titleT += dt;
   for (let i = 0; i < 4; i++) { const c = H.cds[i]; if (HS.was[i] > 0 && c <= 0 && artIn(i)) { HS.rd[i] = 0.4; if (i === 3) sfx("greatready"); else if (i === 2) sfx("ready"); } HS.was[i] = c; if (HS.rd[i] > 0) HS.rd[i] -= dt; if (HS.no[i] > 0) HS.no[i] -= dt; }
-  const pad = input.pad() ? 1 : 0; if (HS.klT !== pad) { HS.klT = pad; for (let i = 0; i < 4; i++) HS.sk[i] = pad ? keyLabel(["x", "y", "lb", "lt"][i]) : String(i + 1); for (const b of ["a", "b", "x", "y", "rb", "lb", "lt", "start", "select"]) HS.kl[b] = keyLabel(b); }
+  const pad = input.pad() ? 1 : HAND.remote ? 2 : 0; if (HS.klT !== pad) { HS.klT = pad; for (let i = 0; i < 4; i++) HS.sk[i] = pad === 1 ? keyLabel(["x", "y", "lb", "lt"][i]) : pad ? ["◀", "▶", "↓", "↑"][i] : String(i + 1); for (const b of ["a", "b", "x", "y", "rb", "lb", "lt", "start", "select"]) HS.kl[b] = keyLabel(b); }
 }
 function project(x, y, z, w, h, out) {               // a world point on the picture (GL's view; 2D's own project)
   if (E.mode === "flat") { if (!E.flat.project(x, y, z, out)) return false; out[0] = out[0] * w / E.flat.ctx.canvas.width; out[1] = out[1] * h / E.flat.ctx.canvas.height; return true; }
@@ -4380,9 +4382,9 @@ function drawBar(ui, u0, w, h, M, left, right, t) {
   const K = KINDS[S.kind], col = KINDCOL[S.kind], room = right - left; let u = u0, ends = true, n = 0;
   for (;;) {                                         // (as big as there's room for: smaller beside an open bag, then without its two ends)
     let x = 0; n = 0; for (let i = 0; i < 6; i++) { const end = i === 0 || i === 5; if (end ? !ends : !artIn(i - 1)) { BARR[i] = 0; continue; } const r = (end ? 9 : i === 4 ? 17 : 13) * u; x += n ? r + 6.5 * u : r; BARX[i] = x; BARR[i] = r; x += r; n++; }
-    BARW.x1 = x; if (x + 16 * u <= room || u < 0.5 * u0) break; if (u > 0.74 * u0) u -= 0.06 * u0; else if (ends) { ends = false; u = u0; } else u -= 0.06 * u0;
+    BARW.x1 = x; if (x + 34 * u <= room || u < 0.5 * u0) break; if (u > 0.74 * u0) u -= 0.06 * u0; else if (ends) { ends = false; u = u0; } else u -= 0.06 * u0;
   }
-  const W1 = BARW.x1, x0 = Math.round(clamp(w / 2 - W1 / 2, left + 8 * u, Math.max(left + 8 * u, right - W1 - 8 * u))), y = h - M - 21 * u;
+  const W1 = BARW.x1, x0 = Math.round(clamp(w / 2 - W1 / 2, left + 17 * u, Math.max(left + 17 * u, right - W1 - 17 * u))), y = h - M - 21 * u;
   BARW.on = true; BARW.y = y; BARW.x0 = x0; BARW.x1 = x0 + W1; BARW.life = left; BARW.right = right;
   // the beam: its shadow, its two edges, the light along its top, and notches cut in it
   const bx = x0 - 9 * u, bw = W1 + 18 * u; ui.panel(bx - u, y - 5.4 * u, bw + 2 * u, 12.4 * u, 5 * u, 0x000000, 0.35); ui.panel(bx - u, y - 5.6 * u, bw + 2 * u, 11.2 * u, 5 * u, BRZ.dark, 1); ui.panel(bx, y - 4.6 * u, bw, 9.2 * u, 4.2 * u, BRZ.low, 1); ui.panel(bx + u, y - 4 * u, bw - 2 * u, 5 * u, 2.4 * u, BRZ.mid, 1); ui.rect(bx + 5 * u, y - 3.8 * u, bw - 10 * u, 0.9 * u, BRZ.hi, 0.85);
@@ -4391,8 +4393,8 @@ function drawBar(ui, u0, w, h, M, left, right, t) {
   // attacking that goes on by itself: a loop at the left end, turning while it does
   if (save.opts.auto) { const on = H.auto, ex = bx, a = on ? t * 5 : 0; ui.dial(ex, y, 6.6 * u, 8 * u, a, a + 2.4, on ? BRZ.pale : BRZ.hi, on ? 1 : 0.5); ui.dial(ex, y, 6.6 * u, 8 * u, a + PI, a + PI + 2.4, on ? BRZ.pale : BRZ.hi, on ? 1 : 0.5); }
   if (BARR[0]) { const x = x0 + BARX[0], r = BARR[0], ok = D.draughts > 0; hudSocket(ui, x, y, r, u); HICON.flask.draw(ui, x, y, r * 0.6, ok ? 0xff8a9a : 0x6a6470, ok ? 1 : 0.6, ok ? 0xffd0d6 : 0x8a8490); if (H.cdD > 0) ui.dial(x, y, 0, r * 0.95, TAU * (1 - H.cdD / 1.2), TAU, 0x0b0910, 0.7);
-    ui.disc(x + r * 0.85, y - r * 0.8, 4.6 * u, BRZ.dark, 1); ui.disc(x + r * 0.85, y - r * 0.8, 3.8 * u, ok ? 0xc83a50 : 0x4a4450, 1); ui.text(HS.drS, x + r * 0.85, y - r * 0.8 - 2.3 * u, 0.66 * u, 0xffffff, 1, 0.5); hudKeyPlate(ui, HS.kl.rb || "Q", x, y + r - 1.5 * u, u); }
-  if (BARR[5]) { const x = x0 + BARX[5], r = BARR[5]; hudSocket(ui, x, y, r, u); HICON.dodge.draw(ui, x, y, r * 0.62, 0x9fdcff, H.cdB > 0 ? 0.4 : 1); if (H.cdB > 0) ui.dial(x, y, r * 0.8, r * 0.97, 0, TAU * (1 - H.cdB / 0.55), 0x9fdcff, 0.9); hudKeyPlate(ui, HS.kl.b || "Space", x, y + r - 1.5 * u, u); }
+    ui.disc(x + r * 0.85, y - r * 0.8, 4.6 * u, BRZ.dark, 1); ui.disc(x + r * 0.85, y - r * 0.8, 3.8 * u, ok ? 0xc83a50 : 0x4a4450, 1); ui.text(HS.drS, x + r * 0.85, y - r * 0.8 - 2.3 * u, 0.66 * u, 0xffffff, 1, 0.5); if (!HAND.remote) hudKeyPlate(ui, HS.kl.rb || "Q", x, y + r - 1.5 * u, u); }
+  if (BARR[5]) { const x = x0 + BARX[5], r = BARR[5]; hudSocket(ui, x, y, r, u); HICON.dodge.draw(ui, x, y, r * 0.62, 0x9fdcff, H.cdB > 0 ? 0.4 : 1); if (H.cdB > 0) ui.dial(x, y, r * 0.8, r * 0.97, 0, TAU * (1 - H.cdB / 0.55), 0x9fdcff, 0.9); hudKeyPlate(ui, HAND.remote ? "OK" : HS.kl.b || "Space", x, y + r - 1.5 * u, u); }
   for (let i = 0; i < 4; i++) { const r = BARR[i + 1]; if (!r) continue; const A = K.arts[i], cd = H.cds[i], cooling = cd > 0, short = H.focus < A.cost, ready = !cooling && !short, casting = H.act === A.id && !H.hit, kept = H.want && SLOT[H.want] === i, no = HS.no[i], pop = Math.max(0, HS.rd[i]) / 0.4;
     const x = x0 + BARX[i + 1] + (no > 0 ? Math.sin(no * 60) * 1.6 * u : 0), yy = y + (casting ? 1.6 * u : 0);
     if (ready || casting) ui.halo(x, yy, r * (casting ? 2.3 : 1.75), col, casting ? 0.8 : i === 3 ? 0.42 + 0.14 * Math.sin(t * 3) : 0.26); if (pop > 0) ui.halo(x, yy, r * 2.6, col, pop);
@@ -4403,6 +4405,27 @@ function drawBar(ui, u0, w, h, M, left, right, t) {
     else if (short) { const f = PI * clamp(H.focus / A.cost, 0, 1); ui.dial(x, yy, r - 1.9 * u, r - 0.1 * u, PI - f, PI + f, CALMCOL, 0.75); }
     else { ui.dial(x, yy, r - 1.9 * u, r - 0.1 * u, 0, TAU, col, kept ? 0.6 + 0.4 * Math.sin(t * 24) : 1); if (i === 3) { const a = t * 1.6; ui.dial(x, yy, r - 2.6 * u, r + 1.4 * u, a, a + 0.7, 0xffffff, 0.95); ui.dial(x, yy, r - 2.2 * u, r + 0.6 * u, a - 0.8, a, BRZ.pale, 0.7); } }
     hudKeyPlate(ui, HS.sk[i], x, yy + r - 1.5 * u, u); }
+}
+function drawFan(ui, u, w, h, t) {
+  if (!(HAND.open > 0) || !project(H.x, H.y + 1, H.z, w, h, PRJ)) return; const a = clamp((2.2 - HAND.open) * 9, 0, 1) * clamp(HAND.open * 5, 0, 1), cx = PRJ[0], cy = clamp(PRJ[1], 72 * u, h - 66 * u), D_ = 38 * u * (0.6 + 0.4 * a), col = KINDCOL[S.kind];
+  for (let i = 0; i < 5; i++) { const x = cx + (i === 0 ? -D_ : i === 1 ? D_ : 0), y = cy + (i === 2 ? D_ : i === 3 ? -D_ : 0), r = (i === 3 ? 15 : i === 4 ? 9 : 13) * u; if (i === 4) { hudSocket(ui, x, y, r, u); HICON.dodge.draw(ui, x, y, r * 0.62, 0x9fdcff, a); hudKeyPlate(ui, "OK", x, y + r - 1.5 * u, u); continue; }
+    const A = artIn(i); if (!A) continue; const ok = H.cds[i] <= 0 && H.focus >= A.cost; hudSocket(ui, x, y, r, u); A.pic.draw(ui, x, y, r * 0.62, ok ? BRZ.pale : 0x8a8074, ok ? a : 0.4 * a, ok ? col : 0x8a8490); ui.dial(x, y, r - 1.9 * u, r - 0.1 * u, 0, TAU * (H.cds[i] > 0 ? 1 - H.cds[i] / A.cd : 1), ok ? col : 0x6a5f50, a);
+    ui.arrow(x + (i === 0 ? -r - 7 * u : i === 1 ? r + 7 * u : 0), y + (i === 2 ? r + 8 * u : i === 3 ? -r - 8 * u : 0), 4 * u, i === 0 ? -PI / 2 : i === 1 ? PI / 2 : i === 2 ? PI : 0, BRZ.pale, a); }
+}
+// on a touch screen each of the thumb's buttons shows what it does: the ability's own picture, its rim filling as it
+// cools and the seconds, drawn where pad.js has the button (which draws its ring over it after)
+const TPLACE = { 2: 0, 3: 1, 4: 2, 6: 3 };
+function drawTouchBar(ui, w, h, t) {
+  const T = window.SofaPad.touch; if (!T.frame(!!menu.at) || !T.ctl || !T.box) return; const b = T.box, kx = w / b.w, ky = h / b.h, k = (kx + ky) / 2, fight = fighting(), col = KINDCOL[S.kind], nd = fight ? null : nearNode();
+  for (let q = 0; q < T.ctl.length; q++) { const c = T.ctl[q]; if (c.pause || c.small) continue; if (c.was == null) { c.was = c.label; c.wasWord = c.word; c.wasCol = c.col; }
+    let i = TPLACE[c.i]; if (i > 1 && !fight) i = -1; const A = i >= 0 ? artIn(i) : null, em = A ? A.pic : c.i === 1 ? HICON.dodge : c.i === 5 ? HICON.flask : c.i === 0 && !nd ? ITEMIC[S.kind] : c.i === 4 ? EMBLEMS.fire : null;
+    if (!em) { c.label = c.was; c.word = c.wasWord; c.col = c.wasCol; continue; } c.label = ""; c.word = "";
+    const x = (c.x - b.l) * kx, y = (c.y - b.t) * ky, r = c.r * k, cd = A ? H.cds[i] : 0, ok = A ? cd <= 0 && H.focus >= A.cost : c.i === 5 ? D.draughts > 0 : c.i !== 1 || H.cdB <= 0; c.col = ok ? (A || c.i === 0 ? col : BRZ.hi) : 0x6a5f50;
+    ui.disc(x, y, r, 0x0b0910, 0.62); if (ok && A) ui.halo(x, y, r * 1.5, col, i === 3 ? 0.45 : 0.22); if (A && HS.no[i] > 0) ui.halo(x, y, r * 1.4, HURT, HS.no[i] * 2);
+    em.draw(ui, x, y, r * (c.big ? 0.52 : 0.56), ok ? 0xffffff : 0xa09a90, ok ? 1 : 0.5, ok && A ? col : c.i === 5 ? 0xff8a9a : BRZ.hi);
+    if (cd > 0) { ui.dial(x, y, r * 0.84, r * 0.98, 0, TAU * (1 - cd / A.cd), col, 1); if (cd > 1) { const f = r / 9.5; ui.text(SECS[Math.min(99, Math.ceil(cd))], x, y - 3.5 * f, f, 0xffffff, 1, 0.5, INK); } }
+    else if (A && !ok) { const f = PI * clamp(H.focus / A.cost, 0, 1); ui.dial(x, y, r * 0.84, r * 0.98, PI - f, PI + f, CALMCOL, 0.9); }
+    if (c.i === 5) { ui.disc(x + r * 0.72, y - r * 0.72, r * 0.4, ok ? 0xc83a50 : 0x4a4450, 1); const f = r / 16; ui.text(HS.drS, x + r * 0.72, y - r * 0.72 - 3.5 * f, f, 0xffffff, 1, 0.5); } }
 }
 function drawHUD(now) {
   const kl0 = HS.kl.a || "A";
@@ -4440,12 +4463,11 @@ function drawHUD(now) {
   ui.text(HS.lvlS, x0, y0 - 4.2 * u, 1.2 * u, BONE, 1, 0.5);
   // what's on the delver: a mark each, its ring running out
   let bx = bx0 + 6 * u; for (const k in H.buff) if (H.buff[k] > 0) { const c = k === "cry" ? 0xffd28a : CALMCOL, y = thumbs ? y0 + 17 * u : y0 - 17 * u; ui.disc(bx, y, 6.5 * u, GLASS, 0.7); ui.dial(bx, y, 5.5 * u, 6.4 * u, 0, TAU * clamp(H.buff[k] / (k === "cry" ? 8 : 60), 0, 1), c, 1); HICON[k].draw(ui, bx, y, 3.3 * u, c, 1); bx += 16 * u; }
-  // what the delver can do: the bar, bottom centre (on a touch screen a row beside the life: its own buttons are down there)
-  const K = KINDS[S.kind], dk = DOCK.on && !thumbs ? h * 0.51 : 0, kl = HS.kl; BARW.on = false;
-  if (!thumbs) drawBar(ui, u, w, h, M, bx0 + bw + 3 * u, w - M - dk, t);
-  else { const ar = 8.5 * u, gap = 20 * u; let ax = bx0 + bw + 18 * u;
-    hudAct(ui, ax, y0, ar, HICON.flask, "", H.cdD > 0 ? H.cdD / 1.2 : 0, D.draughts > 0, 0xff8a9a, 0, u); ui.disc(ax + ar * 0.78, y0 - ar * 0.72, 4.6 * u, D.draughts > 0 ? 0xff5f74 : 0x4a4f5c, 1); ui.text(HS.drS, ax + ar * 0.78, y0 - ar * 0.72 - 2.4 * u, 0.68 * u, 0xffffff, 1, 0.5);
-    for (let i = 0; i < 4; i++) { const A = artIn(i); if (!A) continue; ax += gap; hudAct(ui, ax, y0, ar, A.pic, "", H.cds[i] / A.cd, H.focus >= A.cost, KINDCOL[S.kind], H.cds[i] > 0 ? 0 : HS.rd[i], u); } }
+  // what the delver can do: the bar, bottom centre (on a touch screen, on its own buttons)
+  const dk = DOCK.on && !thumbs ? h * 0.51 : 0, kl = HS.kl; BARW.on = false;
+  if (!thumbs && !(HAND.open > 0)) drawBar(ui, u, w, h, M, bx0 + bw + 3 * u, w - M - dk, t);
+  else if (thumbs) drawTouchBar(ui, w, h, t);
+  drawFan(ui, u, w, h, t);
   // the map, round, top right; where this is, under it
   const mr = 24 * u, mcx = Math.round(w - M - mr), mcy = Math.round(M + mr), mw = mr * 2;
   ui.disc(mcx, mcy, mr + 1.5 * u, GLASS, 0.66); ui.ring(mcx, mcy, mr + 1.5 * u, BONE, 0.28);
@@ -4698,15 +4720,37 @@ const pointer = new L3.Pointer({ on: onPoint, ok: pointOk, touch: true, hover: (
 
 // ---------------------------------------------------------------- the controller and the keys
 const KEYS = { ArrowUp: "aU", ArrowDown: "aD", ArrowLeft: "aL", ArrowRight: "aR", w: "up", s: "down", a: "left", d: "right", W: "up", S: "down", A: "left", D: "right",
-  Enter: "enter", Delete: "del", j: "a", J: "a", e: "a", E: "a", " ": "space", k: "x", K: "x", l: "y", L: "y", q: "rb", Q: "rb", f: "lb", F: "lb", r: "lt", R: "lt", i: "select", I: "select", Tab: "select",
-  Escape: "back", Backspace: "back", BrowserBack: "back", GoBack: "back", p: "start", P: "start", z: "camL", Z: "camL", c: "camR", C: "camR", v: "view", V: "view", 1: "s1", 2: "s2", 3: "s3", 4: "s4", Digit1: "s1", Digit2: "s2", Digit3: "s3", Digit4: "s4", u: "s3", U: "s3", o: "s4", O: "s4" };
+  Enter: "enter", Delete: "del", j: "a", J: "a", e: "a", E: "a", " ": "space", k: "x", K: "x", l: "y", L: "y", q: "rb", Q: "rb", f: "fire", F: "fire", r: "ride", R: "ride", i: "select", I: "select", Tab: "select",
+  Escape: "back", Backspace: "back", BrowserBack: "back", GoBack: "back", p: "start", P: "start", z: "camL", Z: "camL", c: "camR", C: "camR", v: "view", V: "view", 1: "s1", 2: "s2", 3: "s3", 4: "s4", Digit1: "s1", Digit2: "s2", Digit3: "s3", Digit4: "s4", u: "s3", U: "s3", o: "s4", O: "s4", MediaPlayPause: "fan", MediaPlay: "fan", MediaPause: "fan", MediaFastForward: "ff", MediaTrackNext: "ff", MediaRewind: "rw", MediaTrackPrevious: "rw" };
 const input = new L3.Input({ keys: KEYS, on: onButton, top: () => menu.top(), connected: hints });
 const kb = b => "<kbd>" + esc(input.pad() ? keyLabel(b) : { a: "Space", b: "Esc" }[b] || keyLabel(b)) + "</kbd>";
 let state = "boot", confirmGo = 0;
 const ARROWS = { aU: "up", aD: "down", aL: "left", aR: "right" };
+// ---- a TV's own remote: arrows, OK and Back, and perhaps Play. Many send each press as down and up in the same instant, so
+// nothing can be held: an arrow tapped walks a short way. Play opens the fan round the delver: the four abilities, each at
+// its arrow, and a dodge on OK. Where there's no Play, OK again while the attack goes on by itself (Options) opens it too
+const HAND = { remote: false, other: false, open: 0, okT: -9, downT: 0, walkT: 0, x: 0, z: 0 }, FANOF = { aL: "s1", aR: "s2", aD: "s3", aU: "s4" };
+addEventListener("keydown", e => { if (/^(Arrow|Enter$|Media)/.test(e.key)) { if (!HAND.other) HAND.remote = true; } else if (e.key.length === 1 && !/[0-9]/.test(e.key) || e.key === "Tab" || e.key === "Shift") { HAND.other = true; HAND.remote = false; HAND.open = 0; } }, true);
+addEventListener("pointerdown", () => { HAND.other = true; HAND.remote = false; HAND.open = 0; }, true);
+const inPlay = () => state === "play" && !menu.at && !!H && !H.dead && !pendingWorld && !G.fallen;
+function handKey(b, how) {                            // (true: it was the remote's, and is dealt with)
+  if (!inPlay()) { HAND.open = 0; return b === "fan" || b === "ff" || b === "rw"; }
+  if (b === "ff" || b === "rw") { if (how === "press") { if (b === "rw") drink(); else if (!dodge()) ask("b"); } return true; }
+  if (b === "fan") { if (how === "press") HAND.open = HAND.open > 0 ? 0 : 2.2; return true; }
+  if (HAND.open > 0 && how !== "release") {
+    if (FANOF[b]) { input.k[b] = false; HAND.open = 0; if (how === "press") press(FANOF[b]); return true; }
+    if (b === "enter") { input.k[b] = false; HAND.open = 0; if (!dodge()) ask("b"); return true; }
+    if (b === "back") { HAND.open = 0; return true; }
+  }
+  if (!HAND.remote || DOCK.on) return false;
+  if (b === "enter" && how === "press") { const since = performance.now() - HAND.okT; HAND.okT = performance.now(); if (H.auto && H.keep && since > 600 && !(H.keep.reel > 0) && !(nearNode() && !fighting())) { HAND.open = 2.2; return true; } }
+  if (FANOF[b] && !arrowsTurn()) { if (how === "press") HAND.downT = performance.now(); else if (how === "release" && performance.now() - HAND.downT < 50) { HAND.walkT = 0.45; HAND.x = b === "aL" ? -1 : b === "aR" ? 1 : 0; HAND.z = b === "aU" ? -1 : b === "aD" ? 1 : 0; } }
+  return false;
+}
 function onButton(b, how) {
   if (E.demo) return;
   used();
+  if (handKey(b, how)) return;
   if (b === "enter") { if (DOCK.on && !dockGone()) { if (how === "press") dockDo(); return; } b = "a"; }
   if (b === "space") b = menu.at ? "a" : "b";        // (the space bar: a dodge in play, and yes in a menu, never back)
   if (b === "del") { if (DOCK.on && how === "press") dockSalvage(); return; }
@@ -4718,6 +4762,7 @@ function onButton(b, how) {
     if (b === "x") { salvageFocused(); return; }
     if (b === "select" || b === "start") { closeMenu(); return; }
   }
+  if ((b === "fire" || b === "ride") && menu.at) return;
   if (menu.at === "slots" && how === "press" && b === "x") { letGo(); return; }
   if (menu.at === "pause" && how === "press" && b === "start") { closeMenu(); return; }
   if (menu.button(b, how)) return;
@@ -4726,12 +4771,12 @@ function onButton(b, how) {
   if (DOCK.on && (input.pad() || b === "select" || b === "back") && dockButton(b, how)) return;   // (at a keyboard the letters go on fighting: the arrows, Enter and Delete are the dock's)
   if (how !== "press" && b !== "a") return;
   if (b === "a") { if (how !== "press") return; const nd = nearNode(); if (nd && nd.kind !== "urn" && !nearestFoe(H.x, H.z, 3.2) && canAct()) interact(nd); else { autoArm(); if (canAct()) startAttack(); else ask("a"); } }
-  else if ((b === "lb" || b === "lt") && input.pad() && fighting() && artIn(b === "lb" ? 2 : 3)) press(b === "lb" ? "s3" : "s4");   // (on a controller, in a fight: the third and the great one)
+  else if ((b === "lb" || b === "lt") && fighting() && artIn(b === "lb" ? 2 : 3)) press(b === "lb" ? "s3" : "s4");   // (on a controller or a touch screen, in a fight: the third and the great one)
   else if (SLOT[b] != null) press(b);
   else if (b === "b") { if (!dodge()) ask("b"); }
   else if (b === "rb") drink();
-  else if (b === "lb") lightFire();
-  else if (b === "lt") toggleRide();
+  else if (b === "lb" || b === "fire") lightFire();
+  else if (b === "lt" || b === "ride") toggleRide();
   else if (b === "start" || b === "back") openPause();
   else if (b === "select") openDock("bag");
   else if (b === "view" && E.mode === "gl") cycleView();
@@ -4795,8 +4840,8 @@ const CREATE_OPTS = [
   { k: "hair", name: "Hair", vals: [0, 1, 2, 3], names: { 0: "Black", 1: "Auburn", 2: "Flaxen", 3: "Grey" } },
   { k: "cut", name: "Cut", vals: [0, 1, 2, 3], names: { 0: "Cropped", 1: "Tied back", 2: "Braided", 3: "Shaggy" } }, { k: "cloth", name: "Cloth", vals: [0, 1, 2, 3, 4, 5], names: { 0: "Blue", 1: "Wine", 2: "Moss", 3: "Umber", 4: "Violet", 5: "Coal" } }
 ];
-const KIND_ABOUT = { blade: "A blade: quick swings. X: Whirl, round you. Y: Lunge, through them.", axe: "An axe: slow, heavy blows. X: Cleave, a wide sweep. Y: Warcry, more damage and they flinch.",
-  bow: "A bow: shoot from afar. X: Volley, seven arrows. Y: Snare, a trap that holds them.", staff: "A staff: firebolts that burst. X: Frost Ring, slows all near. Y: Blink, a step through space." };
+const KIND_ABOUT = { blade: "A blade: quick swings. Whirl, round you, and Lunge, through them.", axe: "An axe: slow, heavy blows. Cleave, a wide sweep, and Warcry, more damage and they flinch.",
+  bow: "A bow: shoot from afar. Volley, seven arrows, and Snare, a trap that holds them.", staff: "A staff: firebolts that burst. Frost Ring, slows all near, and Blink, a step through space." };
 let pausedFrom = null, shopKind = null, bagMode = "bag";
 const menu = new L3.Menu({
   top: "title", sound: n => { if (synth.ac) synth.play(n); },
@@ -5490,7 +5535,7 @@ const E = L3.game({
 if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() { return D; }, get W() { return W; }, get S() { return S; }, E, menu, opts: save.opts,
   hold: on => { heldStill = !!on; }, bar: () => BARW, fxN: () => { const n = fxTop; fxTop = 0; return n; }, sim: (sec) => { const was = heldStill; heldStill = false; for (let i = 0, n = Math.round(sec * 60); i < n; i++) update(1 / 60); heldStill = was; return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
   openDock, closeDock, DOCK, press: b => onButton(b, "press"), go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
-  killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI, ABIL, FXA, artIn, lairUp, fighting,
+  killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI, ABIL, FXA, HAND, artIn, lairUp, fighting,
   begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
   gainSkill, lightFire, toggleRide, bind, kinOf, lv, WR, EMBLEMS, packCount, packMax, openShop, shopDo: i => shopDo({ dataset: { i } }), SHOP: () => SHOP, master,
   moves: on => { MOVE.off = !on; return !MOVE.off; },

@@ -109,6 +109,30 @@ class WyrdSkills(unittest.TestCase):
         self.p.value(self.KEYS)
         self.assertEqual(self.p.value("(() => { WY.menu.show('pause'); tap('1'); tap('4'); return WY.menu.at; })()"), "pause")
 
+    def test_a_tvs_remote_fights(self):
+        """arrows, OK, Back and Play, each press down and up in the same instant, as a TV sends them"""
+        self.ready()
+        self.p.call("Page.navigate", {"url": "about:blank"})
+        self.ready()
+        self.p.value("WY.HAND.other = false; WY.HAND.remote = false; 1")
+        self.assertGreater(self.p.value("(() => { const H = axe(); WY.G.foes.length = 0; H.act = null; const x = H.x; tap('ArrowRight'); WY.sim(0.6); return H.x - x; })()"), 1)
+        # Play, then an arrow: the ability at it, aimed at the foe and not the way the arrow points; and OK there is a dodge
+        for key, act in (("ArrowLeft", "Cleave"), ("ArrowRight", "Warcry"), ("ArrowDown", "Teeth"), ("ArrowUp", "Sun")):
+            r = self.p.value("(() => { const H = axe(); H.cdB = 0; tap('MediaPlayPause'); const open = WY.HAND.open > 0; tap('%s'); const a = H.act, w = WY.HAND.walkT; WY.sim(1.6); return [open, a, w > 0, WY.HAND.open > 0]; })()" % key)
+            self.assertEqual(r, [True, act, False, False], key)
+        self.assertEqual(self.p.value("(() => { const H = axe(); H.cdB = 0; tap('MediaPlayPause'); tap('Enter'); return H.act; })()"), "roll")
+        self.assertEqual(self.p.value("(() => { const H = axe(); tap('MediaPlayPause'); tap('Escape'); return [WY.HAND.open > 0, WY.menu.at]; })()"), [False, None])
+
+    def test_the_phones_buttons_are_the_abilities(self):
+        self.open("phone")
+        self.p.value(AXE)
+        r = self.p.value("""(async () => { axe(); const f = { st: "chase" }; WY.H.cds[0] = 2; await new Promise(r => setTimeout(r, 1600)); const T = SofaPad.touch, out = {}; for (const c of T.ctl) out[c.i] = [c.label, c.was]; return { on: T.on, out, bar: WY.bar().on }; })()""")
+        self.assertTrue(r["on"])
+        self.assertFalse(r["bar"])
+        for i in ("0", "1", "2", "3", "5"):
+            self.assertEqual(r["out"][i][0], "", (i, r))                       # (a picture in place of its letter)
+        self.assertTrue(r["out"]["6"][0] or r["out"]["6"][1], r)               # the mount keeps its word out of a fight
+
     def test_the_bar_is_clear_of_all_else(self):
         for size in ("tv", "small"):
             self.open(size)
