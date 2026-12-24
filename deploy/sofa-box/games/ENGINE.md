@@ -1196,7 +1196,7 @@ Rune Tactics: 0.31 ms a frame on the light look, 0.47 ms on rich; with `#slow=20
 time, behind the fade, and a tile again only when it burns or freezes, twenty rows a frame. A figure is drawn in shades of its
 materials and coloured for the land it stands in, twelve poses each way, before the battle opens; what stands in front of it is
 copied over it from the painted field. What a blow would do is the rules themselves, played on a copy of the battle (`foresee`).
-Pair Up (made over): with `#slow=20` its biggest board, a card turned as often as it can be, holds the light look at 60 (4 ms a frame,
+Pair Up (made over): with `#slow=20` its biggest board, a card turned as often as it can be, holds the light look at 60 (4.6 ms a frame,
 8.7 at the 95th; the page before it 3.6 and 6.5) and the full look at a steady 30 (6.8 and 13.6). The table, its light and every card at rest
 are one picture, drawn again only round a card that's taken up or put down; the board's picture is painted a few lines a frame while the first
 cards are turned. A board takes about 40 ms to make on an M4, behind the fade: longer on a Pi 3, not timed on one.
