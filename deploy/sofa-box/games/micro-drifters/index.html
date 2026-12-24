@@ -656,15 +656,19 @@ function walls(c) {
   const vn = c.vx * nx + c.vy * ny;
   if (vn > 0) { c.vx -= nx * vn * 1.4; c.vy -= ny * vn * 1.4; c.vx *= 0.95; c.vy *= 0.95; c.av += (rnd() - 0.5) * vn * 0.03; bang(c, vn, c.x + nx * 4, c.y + ny * 4); }
 }
+const FALL = 0.8;                                    // how long a car's gone when it falls in
+const alone = c => c.human && P.length === 1 && !RACE.attract;   // (the screen shakes and holds for one player only)
+const feel = (c, a, b, ms) => { if (c.human && c.ctl && c.ctl.rumble) c.ctl.rumble(a, b, ms); };
 function bang(c, v, x, y) {                          // a knock: sparks, a sound from where it is, a shake for the one in it
   if (v < 40) return;
   c.hits++;
   sparks(x, y, Math.min(10, v / 18));
   if (inView(x, y)) play(v > 120 ? "crash" : "bump", x, Math.min(1, v / 160));
-  if (c.human && c.ctl) { c.ctl.rumble(Math.min(1, v / 200), Math.min(1, v / 120), 120); if (v > 110 && P.length === 1) G.shake(Math.min(0.5, v / 400)); }
+  if (c.human && c.ctl) { c.ctl.rumble(Math.min(1, v / 200), Math.min(1, v / 120), 120); if (v > 90 && alone(c)) { G.shake(Math.min(0.7, v / 320)); if (v > 165) G.stop(50); } }
+  if (v > 110) for (let k = 0; k < 4; k++) puffAt(c).emit(x, y, { c: 0, r: 3, to: 10, life: 0.5, vx: (rnd() - 0.5) * 60, vy: (rnd() - 0.5) * 60, a: 0.45 });
 }
 function fallIn(c, sf) {
-  c.falls = (c.falls || 0) + 1; c.fall = 1.1; c.vx = c.vy = 0; c.z = 0; c.vz = 0; c.drifting = false; c.charge = 0;
+  c.falls = (c.falls || 0) + 1; c.fall = FALL; if (alone(c)) G.shake(0.4); c.vx = c.vy = 0; c.z = 0; c.vz = 0; c.drifting = false; c.charge = 0;
   if (sf === S_WATER) { parts.emit(c.x, c.y, 18, { c: [9, 0], v: 70, life: 0.7, g: 160, up: 40 }); play("splash", c.x, 1); }
   else { parts.emit(c.x, c.y, 10, { c: [1, 4], v: 40, life: 0.6 }); play("fall", c.x, 1); }
   if (c.human && c.ctl) c.ctl.rumble(0.8, 0.4, 260);
@@ -676,7 +680,7 @@ function respawn(c) {                                // back on the road a littl
     for (let q = -2; q <= 8 && ok; q++) { const m = (j + q + N) % N, s = surfAt(R.x[m], R.y[m]); if (SURF[s].drop || s === S_OUT) ok = false; }
     if (ok && k >= 3) { i = j; break; }
   }
-  c.si = i; c.x = R.x[i]; c.y = R.y[i]; c.a = Math.atan2(R.ty[i], R.tx[i]); c.vx = R.tx[i] * 40; c.vy = R.ty[i] * 40; c.av = 0; c.hold = 0.5; c.flash = 1.2;
+  c.si = i; c.x = R.x[i]; c.y = R.y[i]; c.a = Math.atan2(R.ty[i], R.tx[i]); c.vx = R.tx[i] * 40; c.vy = R.ty[i] * 40; c.av = 0; c.hold = 0.3; c.flash = 1.2;
   locate(c);
 }
 function lapDone(c) {
@@ -733,6 +737,7 @@ function stepCar(c, dt) {
     const vr0 = vr;
     vr *= Math.exp(-(c.drifting ? C.slide * (S.grip == null ? 1 : Math.max(0.5, S.grip)) : grip) * dt);
     if (c.drifting) { vf += Math.abs(vr0 - vr) * 0.38; c.charge += dt * C.charge * (0.6 + 0.4 * Math.abs(steer)); c.driftT += dt; }
+    { const lv = chargeLvl(c); if (lv > (c.lv || 0)) { if (c.human) { play("tier" + lv, c.x); feel(c, 0, 0.2 + lv * 0.15, 50 + lv * 15); } } c.lv = lv; }   // (each step of the charge is heard and felt)
     c.slide = Math.abs(vr);
     const turnK = clamp(sp / 45, 0, 1) * (1 - 0.24 * clamp((sp - 130) / 120, 0, 1));
     let w = steer * C.turn * turnK * (vf < -5 ? -1 : 1);
@@ -744,7 +749,7 @@ function stepCar(c, dt) {
     if (S.bump && sp > 60 && c.human && c.ctl && (G.steps & 7) === 0) c.ctl.rumble(0.12, 0.2, 60);
   } else {
     c.av *= Math.exp(-1.5 * dt); c.vz -= 760 * dt; c.z += c.vz * dt;
-    if (c.z <= 0) { c.z = 0; const hard = -c.vz; c.vz = 0; if (hard > 140) { parts.emit(c.x, c.y, 6, { c: dustOf(c), v: 50, life: 0.5 }); if (inView(c.x, c.y)) play("land", c.x, Math.min(1, hard / 300)); } }
+    if (c.z <= 0) { c.z = 0; const hard = -c.vz; c.vz = 0; if (hard > 140) { parts.emit(c.x, c.y, 6, { c: dustOf(c), v: 50, life: 0.5 }); if (inView(c.x, c.y)) play("land", c.x, Math.min(1, hard / 300)); feel(c, Math.min(0.8, hard / 350), 0.4, 110); if (alone(c)) G.shake(Math.min(0.45, hard / 700)); for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; puffAt(c).emit(c.x, c.y, { c: puffOf(c), r: 3, to: 9, life: 0.5, vx: Math.cos(a) * 60, vy: Math.sin(a) * 45, a: 0.5 }); } } }
   }
   c.a += c.av * dt;
   if (c.boost > 0) c.boost -= dt;
@@ -761,16 +766,19 @@ function stepCar(c, dt) {
   if (c.fall <= 0) marks(c, vf, brake, air);
 }
 function endDrift(c, fire) {
-  const lvl = c.charge > 2.0 ? 3 : c.charge > 1.3 ? 2 : c.charge > 0.65 ? 1 : 0;
-  c.drifting = false;
+  const q = c.charge + 0.07, lvl = q > 2.0 ? 3 : q > 1.3 ? 2 : q > 0.65 ? 1 : 0;   // (let go a hair early, it's the next one)
+  c.drifting = false; c.lv = 0;
   if (c.driftT > c.longest) c.longest = c.driftT;
-  if (fire && lvl) { c.boost = Math.max(c.boost, [0, 0.45, 0.8, 1.15][lvl]); if (c.human || inView(c.x, c.y)) play("boost" + lvl, c.x, c.human ? 1 : 0.5); parts.emit(c.x - Math.cos(c.a) * 7, c.y - Math.sin(c.a) * 7, 6 + lvl * 3, { c: [10, 7, 5], v: 60, a: c.a + Math.PI, sp: 0.8, life: 0.35 }); }
+  if (fire && lvl) { c.boost = Math.max(c.boost, [0, 0.45, 0.8, 1.15][lvl]); if (c.human || inView(c.x, c.y)) play("boost" + lvl, c.x, c.human ? 1 : 0.5); parts.emit(c.x - Math.cos(c.a) * 7, c.y - Math.sin(c.a) * 7, 6 + lvl * 3, { c: [10, 7, 5], v: 60, a: c.a + Math.PI, sp: 0.8, life: 0.35 }); feel(c, 0.15 * lvl, 0.3 + 0.2 * lvl, 90 + 50 * lvl); if (alone(c)) G.shake(0.08 + 0.07 * lvl);
+    for (let k = 0; k < 3 + lvl; k++) puffAt(c).emit(c.x - Math.cos(c.a) * 8, c.y - Math.sin(c.a) * 8, { c: 0, r: 3, to: 9 + lvl, life: 0.45, vx: -Math.cos(c.a) * 60 + (rnd() - 0.5) * 50, vy: -Math.sin(c.a) * 60 + (rnd() - 0.5) * 50, a: 0.5 }); }
   c.charge = 0;
 }
 const chargeLvl = c => !c.drifting ? 0 : c.charge > 2.0 ? 3 : c.charge > 1.3 ? 2 : c.charge > 0.65 ? 1 : 0;
+const puffOf = c => { const s = c.surf; return s === S_SAND ? 1 : s === S_SNOW || s === S_ICE ? 2 : s === S_GRASS || s === S_MUD ? 3 : 0; };   // (its colour in soft clouds)
 function dustOf(c) { const s = c.surf; return s === S_SAND ? [2] : s === S_SNOW || s === S_ICE ? [3, 0] : s === S_GRASS ? [11, 4] : s === S_MUD ? [4] : [1, 0]; }
 // what the tyres leave: black marks when they slide or lock (on the road), ruts in sand, snow and mud (always), all
 // painted into the ground itself, so they stay for the race
+const puffAt = c => c.level || c.z > 2 ? puffsUp : puffs;                 // (a car on the bridge smokes above its deck)
 function marks(c, vf, brake, air) {
   if (air) return;
   const s = c.surf, S = SURF[s], sp = Math.hypot(c.vx, c.vy), g = TR.gg;
@@ -784,8 +792,10 @@ function marks(c, vf, brake, air) {
   for (const side of [-1, 1]) g.fillRect(Math.round(c.x + fx * u - fy * v * side), Math.round(c.y + fy * u + fx * v * side), 2, 2);
   if (sliding && (G.steps & 3) === 0 && sp > 40) {
     parts.emit(c.x - fx * 6, c.y - fy * 6, 1, { c: S.dust ? dustOf(c) : [0, 1], v: 20, life: 0.6, drag: 2 });
+    if (inView(c.x, c.y)) { const q = puffAt(c); q.skip = !!(G.steps & 4); for (const side of [-1, 1]) q.emit(c.x + fx * u - fy * v * side, c.y + fy * u + fx * v * side, { c: puffOf(c), r: 2, to: 6 + Math.min(7, c.slide / 16), life: 0.55, vx: c.vx * 0.14, vy: c.vy * 0.14, a: 0.4 }); }   // (the plain look draws every other puff: each wheel in turn)
     const lv = chargeLvl(c); if (lv) parts.emit(c.x - fx * 6, c.y - fy * 6, 2, { c: [lv === 1 ? 6 : lv === 2 ? 7 : 8], v: 50, life: 0.25, bright: 1 });
   } else if (rut && S.dust && (G.steps & 7) === 0 && sp > 80) parts.emit(c.x - fx * 6, c.y - fy * 6, 1, { c: dustOf(c), v: 20, life: 0.5, drag: 2 });
+  if (rut && S.dust && (G.steps & 3) === 1 && sp > 70 && inView(c.x, c.y)) puffAt(c).emit(c.x - fx * 7, c.y - fy * 7, { c: puffOf(c), r: 3, to: 11, life: 0.8, vx: c.vx * 0.1, vy: c.vy * 0.1, a: 0.42 });
 }
 // cars against cars: two round ends each, pushed apart by their weight, a bounce that can set one spinning
 function shove() {
@@ -804,7 +814,7 @@ function shove() {
       if (rv < 0) {
         const imp = -rv * 1.25; a.vx -= nx * imp * ia; a.vy -= ny * imp * ia; b.vx += nx * imp * ib; b.vy += ny * imp * ib;
         a.av -= ea * imp * 0.012 * ia * (rnd() < 0.5 ? 1 : -1); b.av += eb * imp * 0.012 * ib * (rnd() < 0.5 ? 1 : -1);
-        if (-rv > 50) { const x = (ax + bx) / 2, y = (ay + by) / 2; sparks(x, y, Math.min(8, -rv / 20)); if (inView(x, y)) play("bump", x, Math.min(1, -rv / 150)); for (const q of [a, b]) if (q.human && q.ctl) q.ctl.rumble(0.5, 0.6, 100); }
+        if (-rv > 50) { const x = (ax + bx) / 2, y = (ay + by) / 2; sparks(x, y, Math.min(8, -rv / 20)); if (inView(x, y)) play("bump", x, Math.min(1, -rv / 150)); for (const q of [a, b]) { feel(q, Math.min(1, -rv / 170), 0.6, 100); if (-rv > 90 && alone(q)) { G.shake(Math.min(0.5, -rv / 400)); if (-rv > 170) G.stop(45); } } }
       }
     }
   }
@@ -892,9 +902,9 @@ const CTL = {}, ctlOf = n => CTL[n] || (CTL[n] = G.control(n));   // (one for ea
 let mode = "boot", modeT = 0;                       // boot title garage pick cup play results standings podium pause
 function setMode(m) { mode = m; modeT = 0; }
 let P = [];                                         // the players: { pad, ci, col }
-let parts = null, light = null, GLOWS = null;
-function onTier(G, t) { if (parts) { parts.k = t.parts; parts.cap = Math.min(parts.max, t.cap); } if (light) light.size(t.light); }
-const inView = (x, y) => x > camX - 30 && x < camX + VW + 30 && y > camY - 30 && y < camY + VH + 30;
+let parts = null, puffs = null, puffsUp = null, light = null, GLOWS = null, CLOUDS = null, LIT = null;
+function onTier(G, t) { if (parts) { parts.k = t.parts; parts.cap = Math.min(parts.max, t.cap); } if (light) light.size(t.light); if (puffs) { puffs.tier(t); puffsUp.tier(t); } }
+const inView = (x, y, m = 30) => x > camX - m && x < camX + VW + m && y > camY - m && y < camY + VH + m;
 function sparks(x, y, n) { parts.emit(x, y, n, { c: [5, 7, 0], v: 90, life: 0.3, bright: 1 }); }
 function play(n, x, gain) {
   if (x == null) { synth.play(n); return; }
@@ -911,6 +921,8 @@ function sounds() {
   d("poof", (s, t) => s.noise(t, 0.25, 0.25, 1800, 0.6));
   d("boost", (s, t) => { s.noise(t, 0.5, 0.25, 900, 0.5); s.note(t, 220, 0.4, "sawtooth", 0.05, null, 0.01, 2200); });
   for (let k = 1; k <= 3; k++) d("boost" + k, (s, t) => { s.noise(t, 0.3 + k * 0.15, 0.2 + k * 0.06, 700 + k * 300, 0.6); [262, 330, 392].slice(0, k).forEach((f, i) => s.note(t + i * 0.04, f * 2, 0.25, "square", 0.04, null, 0.004, 3000)); });
+  for (let k = 1; k <= 3; k++) d("tier" + k, (s, t) => { s.note(t, [523, 659, 880][k - 1], 0.09, "triangle", 0.1); s.note(t + 0.05, [659, 880, 1175][k - 1], 0.12, "triangle", 0.08); });
+  d("up", (s, t) => { s.note(t, 740, 0.06, "square", 0.035, null, 0.003, 2400); s.note(t + 0.05, 988, 0.1, "square", 0.035, null, 0.003, 2400); });
   d("jump", (s, t) => s.noise(t, 0.3, 0.15, 1400, 1.2));
   d("land", (s, t) => { s.noise(t, 0.15, 0.3, 300, 1); s.note(t, 70, 0.15, "sine", 0.25); });
   d("splash", (s, t) => { s.noise(t, 0.6, 0.4, 900, 0.5); s.noise(t + 0.1, 0.4, 0.2, 2600, 1); });
@@ -973,12 +985,12 @@ function weatherStep(dt) {
     FLAKES[i * 3] = x; FLAKES[i * 3 + 1] = y;
   }
 }
-function weatherDraw(g) {
+function weatherDraw(g, lit) {                        // (lit: the light's been drawn already, its colour with it)
   const k = WX.kind;
-  if (k === "dusk") { g.globalCompositeOperation = "multiply"; g.fillStyle = TR.T.set === "desert" ? "#f8b888" : "#f0b8a0"; g.fillRect(0, 0, VW, VH); g.globalCompositeOperation = "source-over"; g.fillStyle = "rgba(255,120,60,0.06)"; g.fillRect(0, 0, VW, VH); }
+  if (k === "dusk" && !lit) { g.globalCompositeOperation = "multiply"; g.fillStyle = TR.T.set === "desert" ? "#f8b888" : "#f0b8a0"; g.fillRect(0, 0, VW, VH); g.globalCompositeOperation = "source-over"; g.fillStyle = "rgba(255,120,60,0.06)"; g.fillRect(0, 0, VW, VH); }
   if (k === "sand") { g.fillStyle = "rgba(214,150,80," + (0.2 + 0.06 * Math.sin(WX.t * 0.7)) + ")"; g.fillRect(0, 0, VW, VH); }
   if (k === "blizzard") { g.fillStyle = "rgba(232,238,250," + (0.2 + 0.1 * Math.max(0, Math.sin(WX.t * 0.4))) + ")"; g.fillRect(0, 0, VW, VH); }
-  if (k === "rain" || k === "storm") { g.fillStyle = "rgba(20,30,60,0.12)"; g.fillRect(0, 0, VW, VH); }
+  if ((k === "rain" || k === "storm") && !lit) { g.fillStyle = "rgba(20,30,60,0.12)"; g.fillRect(0, 0, VW, VH); }
   if (!FLAKES) return;
   const n = FLAKES.length / 3, live = Math.round(n * Math.min(1, G.tier.parts));
   g.fillStyle = k === "rain" || k === "storm" ? "rgba(190,210,250,0.55)" : k === "sand" ? "rgba(240,190,120,0.7)" : "#f4f8ff";
@@ -986,7 +998,7 @@ function weatherDraw(g) {
     const x = FLAKES[i * 3] | 0, y = FLAKES[i * 3 + 1] | 0, z = FLAKES[i * 3 + 2];
     if (k === "rain" || k === "storm") g.fillRect(x, y, 1, 4 + (z * 3 | 0)); else if (k === "sand") g.fillRect(x, y, 3 + (z * 3 | 0), 1); else g.fillRect(x, y, z > 0.6 ? 2 : 1, z > 0.6 ? 2 : 1);
   }
-  if (WX.flash > 0) { g.fillStyle = "rgba(230,236,255," + Math.min(0.6, WX.flash * 2) + ")"; g.fillRect(0, 0, VW, VH); }
+  if (WX.flash > 0) { g.fillStyle = "rgba(230,236,255," + Math.min(lit ? 0.2 : 0.6, WX.flash * 2) + ")"; g.fillRect(0, 0, VW, VH); }
 }
 
 // ---------------------------------------------------------------- a race: the grid, the countdown, the laps, the end
@@ -1024,7 +1036,7 @@ function startRace(o) {
   if (o.kind === "trial") { const b = SAVE.best[T.id]; if (b && b.ghost) RACE.ghost = { f: decodeGhost(b.ghost), ci: b.gci || 0, col: b.gcol || COLS[0] }; for (const c of cars) c.ghostRec = []; }
   setWeather(T.weather);
   const lead = cars[cars.length - 1]; camX = clamp(lead.x - VW / 2, 0, T.w - VW); camY = clamp(lead.y - VH / 2, 0, T.h - VH); lastCam = [camX, camY];
-  parts.clear(); light.clear();
+  parts.clear(); puffs.clear(); puffsUp.clear(); light.clear(); CLOUDS = T.weather === "clear" && T.set !== "night" ? (CLOUDS || new L2.Clouds(7, 0.42)) : CLOUDS;
   if (!o.attract) { synth.song(Object.assign({}, SETS[T.set].music)); engines(true); }
   G.gov.hold(1500);
 }
@@ -1048,7 +1060,7 @@ function raceStep(dt) {
   } else if (R.state === "race") R.t += dt;
   for (const c of cars) {
     if (c.human) humanDrive(c); else botDrive(c, dt);
-    if (c.msgT > 0) c.msgT -= dt;
+    if (c.msgT > 0) c.msgT -= dt; if (c.upT > 0) c.upT -= dt;
   }
   for (const c of cars) if (!c.out) stepCar(c, dt);
   shove(); knock(dt);
@@ -1057,7 +1069,7 @@ function raceStep(dt) {
   camera(dt);
   if (R.kind === "ko") koStep(dt); else if (!R.attract && R.kind !== "trial") { catchUp(dt); ending(dt); } else if (R.attract || R.kind === "demo") ending(dt);
   for (const c of cars) if (c.human && c.wrongCheck !== undefined) {}
-  parts.step(dt); light.step(dt); weatherStep(dt);
+  parts.step(dt); puffs.step(dt); puffsUp.step(dt); light.step(dt); weatherStep(dt);
 }
 function humanDrive(c) {
   const k = c.ctl, help = SAVE.opts.help;
@@ -1070,11 +1082,17 @@ function humanDrive(c) {
   if (k.take("y", 200)) { play("horn" + c.ci, c.x); c.horn = 0.3; }
   // the wrong way round, for a second: say so
   const fwd = Math.cos(c.a) * TR.tx[c.si] + Math.sin(c.a) * TR.ty[c.si], sp = Math.hypot(c.vx, c.vy);
-  if (RACE.state === "race" && fwd < -0.5 && sp > 30) c.wrongT += DT; else c.wrongT = Math.max(0, c.wrongT - DT * 2);
+  if (c.out) c.wrongT = 0; else if (RACE.state === "race" && fwd < -0.5 && sp > 30) c.wrongT += DT; else c.wrongT = Math.max(0, c.wrongT - DT * 2);
 }
 function places() {
   const list = cars.slice().sort((a, b) => (a.out - b.out) || (b.finished - a.finished) || (a.finished && b.finished ? a.ftime - b.ftime : b.prog - a.prog));
-  list.forEach((c, i) => { if (!c.finished || RACE.kind === "ko") c.place = i + 1; });
+  const told = RACE.state === "race" && RACE.t > 1.5 && RACE.kind !== "ko";
+  list.forEach((c, i) => {
+    if (c.finished && RACE.kind !== "ko") return; c.place = i + 1; if (!c.human) return;
+    if (!told) c.told = c.place; if (c.place === c.told) { c.tellT = 0; return; }
+    if ((c.tellT = (c.tellT || 0) + DT) < 0.3) return;                       // (side by side the order swaps every few steps: a place is told once it holds)
+    c.up = c.place < c.told; c.told = c.place; c.tellT = 0; c.upT = 0.9; if (c.up) play("up", c.x, 0.8);
+  });
   RACE.sorted = list;
 }
 // the camera: one player, just ahead of them; several, the middle of them while they fit, the leader when they don't
@@ -1144,7 +1162,7 @@ function koStep(dt) {
   if (R.state === "race") {
     for (const c of cars) {
       if (c.out) continue;
-      if (offView(c, 4) || c.fall > 0.6) c.offT += dt; else c.offT = 0;
+      if (offView(c, 4) || c.fall > 0) c.offT += dt; else c.offT = 0;
       if (c.offT > 0.25) { c.out = true; c.fall = 0; play("ko"); parts.emit(clamp(c.x, camX + 4, camX + VW - 4), clamp(c.y, camY + 4, camY + VH - 4), 10, { c: [5, 7], v: 80, life: 0.5, bright: 1 }); }
     }
     const left = cars.filter(c => !c.out);
@@ -1197,23 +1215,75 @@ function drawCone(g, k, cx, cy) {
 }
 function draw(g) {
   if (!TR) { px(g, 0, 0, VW, VH, "#0b0912"); return; }
-  const cx = Math.round(camX), cy = Math.round(camY), T = TR.T;
+  const T = TR.T, cx = clamp(Math.round(camX) + G.ox, 0, T.w - VW), cy = clamp(Math.round(camY) + G.oy, 0, T.h - VH), lit = G.tier.extras ? litAs(T) : null;
   g.drawImage(TR.ground, cx, cy, VW, VH, 0, 0, VW, VH);
+  if (G.tier.extras) glints(g, cx, cy);
   for (const k of cones) if (!k.gone) drawCone(g, k, cx, cy);
   const low = [], high = [];
   for (const c of cars) { if (c.out || c.fall > 0) continue; (c.level || c.z > 2 ? high : low).push(c); }
   for (const c of low) shadowCar(g, c, cx, cy);
-  for (const c of low) if (!TR.under[c.si]) drawCar(g, c, cx, cy);
+  for (const c of low) if (!TR.under[c.si]) { trail(g, c, cx, cy); drawCar(g, c, cx, cy); }
+  puffs.draw(g, cx, cy);
   if (RACE && RACE.ghost && RACE.ghost.f && RACE.state === "race") drawGhost(g, cx, cy);
   g.drawImage(TR.overC, cx, cy, VW, VH, 0, 0, VW, VH);
   for (const c of low) if (TR.under[c.si]) drawCar(g, c, cx, cy, 0.45);
-  for (const c of high) { shadowCar(g, c, cx, cy); drawCar(g, c, cx, cy); }
-  for (const c of cars) if (c.fall > 0 && c.fall > 0.5) { const f = c.fall; g.globalAlpha = f - 0.5; drawCar(g, Object.assign({}, c, { flash: 0, z: -(1.1 - f) * 10 }), cx, cy); g.globalAlpha = 1; }
+  puffsUp.draw(g, cx, cy);
+  for (const c of high) { shadowCar(g, c, cx, cy); trail(g, c, cx, cy); drawCar(g, c, cx, cy); }
+  for (const c of cars) if (c.fall > FALL - 0.5) { const f = c.fall - FALL + 0.5; drawCar(g, Object.assign({}, c, { flash: 0, z: -(0.5 - f) * 12 }), cx, cy, f * 1.6); }
   parts.draw(g, cx, cy, false);
-  if (T.set === "night") nightLight(g, cx, cy);
+  if (CLOUDS && T.weather === "clear" && T.set !== "night" && G.tier.extras) CLOUDS.draw(g, cx + G.time * 14, cy + G.time * 5, T.set === "snow" ? 0.17 : 0.22);
+  if (lit) shadeLight(g, cx, cy, lit); if (T.set === "night") nightLight(g, cx, cy, !!lit);
   parts.draw(g, cx, cy, true);
-  weatherDraw(g);
+  weatherDraw(g, !!lit);
   if (T.weather === "fog") { g.fillStyle = "rgba(110,120,146,0.16)"; g.fillRect(0, 0, VW, VH); }
+  if (G.tier.extras) L2.corners(g, VW, VH, T.set === "night" ? 0.45 : 0.18);
+}
+// the light on the richer looks: the dark (or the sundown, or the rain's grey) and what lights it: lamps and signs lie on
+// the ground in their own colours, baked once a track; each car carries its headlights and its tail lights
+const LITAS = { night: ["rgb(62,66,122)", 0.9, 1], fog: ["rgb(52,58,90)", 0.75, 0.75], dusk: ["rgb(222,158,138)", 0.5, 0.4, [255, 100, 24]], sand: ["rgb(240,176,128)", 0.4, 0.35, [255, 100, 24]], rain: ["rgb(142,154,192)", 0.6, 0.55] };   // (the dark, the lamps, the headlights, and their colour where the light left is red already)
+const litAs = T => T.set === "night" ? (T.weather === "fog" ? LITAS.fog : LITAS.night) : T.weather === "dusk" ? (T.set === "desert" ? LITAS.sand : LITAS.dusk) : T.weather === "rain" ? LITAS.rain : null;
+const BEAMS = [];
+function shadeLight(g, cx, cy, A) {
+  const R = TR, T = R.T; LIT = LIT || new L2.Shade(G);
+  if (!R.sh) R.sh = LIT.bake(null, T.w, T.h, A[0], q => {
+    for (const l of R.lamps) L2.pool(q, l[0], l[1], null, 54, A[3] || [255, 206, 130], A[1]);
+    for (const l of R.glows) if (l[2] > 0) L2.pool(q, l[0], l[1] + 16, null, 46, rgb(NEON[l[2] - 1]), A[1] * 0.8);
+    for (const b of R.boosts || []) L2.pool(q, b[0], b[1], null, 30, [80, 220, 255], A[1] * 0.7);
+  });
+  const q = LIT.begin(R.sh, cx, cy, A[0]);
+  for (const c of cars) if (!c.out && c.fall <= 0 && inView(c.x, c.y, 96)) {   // (its beams reach in before it does)
+    const f = frameOf(c.a), a = f / ANG * TAU, x = c.x + Math.cos(c.a) * 5, y = c.y + Math.sin(c.a) * 5 - c.z * 0.6, t = c.sheet.tails[f];
+    const B = BEAMS[f] || (BEAMS[f] = L2.fan(0, 0, a, 0.44, 88, () => false, 0, 10));
+    L2.pool(q, x, y, B, 88, A[3] || [255, 236, 190], A[2]); L2.pool(q, c.x, c.y, null, 14, A[3] || [255, 240, 220], A[2] * 0.6);
+    L2.pool(q, c.x + t[0], c.y + t[1], null, 16, [255, 60, 40], (c.inp.b ? 0.9 : 0.35) * A[2]);
+    if (c.boost > 0) L2.pool(q, c.x - Math.cos(c.a) * 12, c.y - Math.sin(c.a) * 12, null, 26, [255, 150, 60], A[2]);
+    const lv = chargeLvl(c); if (lv) L2.pool(q, c.x, c.y, null, 22, [[70, 160, 255], [255, 160, 70], [200, 100, 255]][lv - 1], A[2] * 0.7);
+  }
+  if (WX.flash > 0) { q.setTransform(1, 0, 0, 1, 0, 0); q.fillStyle = "rgba(150,165,225," + Math.min(0.8, WX.flash * 2.4).toFixed(2) + ")"; q.fillRect(0, 0, VW, VH); }
+  LIT.end(g);
+  if ((T.weather === "rain" || T.weather === "storm") && G.tier.reflect) {   // a wet road gives the lights back, long and trembling
+    g.globalCompositeOperation = "lighter"; const w = GLOWS.wet || (GLOWS.wet = NEON.map(rgb).concat([[255, 206, 130], [255, 60, 40]]).map(wetOf));
+    let n = 0; const put = (k, x, y, a) => { x = Math.round(x - cx); y = Math.round(y - cy); if (n > 40 || x < -8 || y < -50 || x > VW + 8 || y > VH) return; n++; g.globalAlpha = Math.max(0, a * (0.8 + 0.2 * Math.sin(G.time * 5 + x))); g.drawImage(w[k], x - 5 + Math.round(Math.sin(G.time * 3 + y) * 0.7), y); };
+    for (const l of R.lamps) put(6, l[0], l[1] - 6, 0.3); for (const l of R.glows) if (l[2] > 0) put(l[2] - 1, l[0], l[1] + 14, 0.34);
+    for (const c of cars) if (!c.out && c.fall <= 0) put(7, c.x, c.y + 3, c.inp.b ? 0.5 : 0.2);
+    g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+  }
+}
+function wetOf(c) { const o = mk(10, 46), g = g2(o), f = g.createLinearGradient(0, 0, 0, 46), s = "rgba(" + c.join() + ","; f.addColorStop(0, s + "0)"); f.addColorStop(0.2, s + "0.9)"); f.addColorStop(1, s + "0)"); g.fillStyle = f; for (let k = 0; k < 46; k += 1) { const w = 3 + ((hash(k, 7) * 6) | 0); g.fillRect((10 - w) >> 1, k, w, 1); } return o; }
+// water that catches the light, and ice: a few glints where there's any in the picture
+function glints(g, cx, cy) {
+  const R = TR, night = R.T.set === "night";
+  for (let k = 0; k < 90; k++) {
+    const t = G.time * 0.7 + k * 0.37, s = Math.floor(t), p = t - s, x = Math.floor(hash(k, s) * VW) , y = Math.floor(hash(s, k + 50) * VH), wx = x + cx, wy = y + cy, sf = R.surf[((wy / CS) | 0) * R.GW + ((wx / CS) | 0)];
+    if (sf !== S_WATER && sf !== S_ICE) continue; const a = Math.sin(p * Math.PI) * (night ? 0.35 : 0.7), w = sf === S_ICE ? 1 : 2 + (k % 4);
+    g.fillStyle = "rgba(235,246,255," + a.toFixed(2) + ")"; g.fillRect(x - (w >> 1), y, w, 1); if (sf === S_ICE) g.fillRect(x, y - 1, 1, 3);
+  }
+}
+// what a boost leaves behind it: the car's own shape, twice, thinning
+function trail(g, c, cx, cy) {
+  if (!(c.boost > 0) || !G.tier.extras || c.flash > 0) return;
+  for (let k = 3; k > 0; k--) { g.globalAlpha = 0.3 - k * 0.07; g.drawImage(c.sheet.c, frameOf(c.a) * CELL, 0, CELL, CELL, Math.round(c.x - c.vx * 0.022 * k - cx - 10), Math.round(c.y - c.vy * 0.022 * k - cy - 10 - c.z * 0.6), CELL, CELL); }
+  g.globalAlpha = 1;
 }
 function drawGhost(g, cx, cy) {
   const gh = RACE.ghost, h = cars[0]; if (!h || h.lap < 1) return;
@@ -1223,7 +1293,15 @@ function drawGhost(g, cx, cy) {
   g.globalAlpha = 0.42; g.drawImage(sheet.c, frameOf(a) * CELL, 0, CELL, CELL, Math.round(x - cx - 10), Math.round(y - cy - 10), CELL, CELL); g.globalAlpha = 1;
   RACE.ghostAt = [x, y];
 }
-function nightLight(g, cx, cy) {
+function nightLight(g, cx, cy, lit) {
+  if (!lit) nightDark(g, cx, cy);
+  light.glowBegin(g);
+  for (const q of TR.glows) { const x = q[0] - cx, y = q[1] - cy; if (x > -20 && y > -20 && x < VW + 20 && y < VH + 20) light.glow(g, x, y, GLOWS[q[2]], 0.8 + 0.2 * Math.sin(G.time * 3 + q[0])); }
+  for (const l of TR.lamps) light.glow(g, l[0] - cx, l[1] - cy, GLOWS.lamp, 0.5);
+  for (const c of cars) if (!c.out && c.fall <= 0) { const t = c.sheet.tails[frameOf(c.a)], x = c.x - cx, y = c.y - cy; light.glow(g, x + t[0], y + t[1], GLOWS.tail, c.inp.b ? 1 : 0.45); light.glow(g, x + t[2], y + t[3], GLOWS.tail, c.inp.b ? 1 : 0.45); }
+  light.pulseGlows(g, cx, cy); light.glowEnd(g);
+}
+function nightDark(g, cx, cy) {
   const fog = TR.T.weather === "fog", flash = WX.flash > 0;
   light.begin(flash ? "rgba(40,46,80,0.4)" : fog ? "rgba(4,6,16,0.86)" : "rgba(6,8,26,0.8)", true);
   for (const l of TR.lamps) { const x = l[0] - cx, y = l[1] - cy; if (x > -60 && y > -60 && x < VW + 60 && y < VH + 60) light.cut(x, y, fog ? 34 : 46, 0.9); }
@@ -1234,31 +1312,32 @@ function nightLight(g, cx, cy) {
     light.cut(x, y, 12, 0.9); light.cut(x + fx * 20, y + fy * 20, fog ? 14 : 18, 1); light.cut(x + fx * 40, y + fy * 40, fog ? 16 : 24, 0.85); if (!fog) light.cut(x + fx * 62, y + fy * 62, 26, 0.6);
   }
   light.pulses(cx, cy); light.end(g);
-  light.glowBegin(g);
-  for (const q of TR.glows) { const x = q[0] - cx, y = q[1] - cy; if (x > -20 && y > -20 && x < VW + 20 && y < VH + 20) light.glow(g, x, y, GLOWS[q[2]], 0.8 + 0.2 * Math.sin(G.time * 3 + q[0])); }
-  for (const l of TR.lamps) light.glow(g, l[0] - cx, l[1] - cy, GLOWS.lamp, 0.5);
-  for (const c of cars) if (!c.out && c.fall <= 0) { const t = c.sheet.tails[frameOf(c.a)], x = c.x - cx, y = c.y - cy; light.glow(g, x + t[0], y + t[1], GLOWS.tail, c.inp.b ? 1 : 0.45); light.glow(g, x + t[2], y + t[3], GLOWS.tail, c.inp.b ? 1 : 0.45); }
-  light.pulseGlows(g, cx, cy); light.glowEnd(g);
 }
 
 // ---------------------------------------------------------------- the numbers on screen
 const LB = {}; const lab = (k, w, sc) => LB[k] || (LB[k] = new L2.Label(w || 120, null, sc));
+const pic = L2.pics({
+  flag: "c...... cwdwd.. cdwdw.. cwdwd.. cdwdw.. c...... c......", clock: "..ccc.. .c.c.c. c..c..c c..cc.c c.....c .c...c. ..ccc..", star: "...c... ...c... ccccccc .ccccc. ..ccc.. .cc.cc. .c...c.",
+  flame: "...c... ..cc... ..ccc.. .ccwcc. .cwwwc. .cwwwc. ..ccc..", cup: "ccccccc c.cwc.c c.cwc.c .cccccc ...c... ...c... ..ccc..", out: "c.....c .c...c. ..c.c.. ...c... ..c.c.. .c...c. c.....c",
+  turn: "..ccccc... .cc...cc.. .c.....c.. .c.....c.. .c...c.c.c .c....ccc. .c.....c.. .c........"
+});
+// a player's corner: the place, big (it jumps when it changes, with an arrow for which way), the lap, the drift's charge
 function panel(g, c, x, y, right) {
-  const R = RACE, ko = R.kind === "ko", trial = R.kind === "trial", al = (s, w) => right ? x - w : x;
-  g.fillStyle = "rgba(8,6,14,0.42)"; g.fillRect(right ? x - 74 : x - 4, y - 4, 78, c.msgT > 0 || c.wrongT > 1 ? 66 : 48);
-  px(g, al(0, 6), y, 6, 6, c.col); px(g, al(0, 6) + 1, y + 1, 4, 4, shade(c.col, 0.7));
-  font.shadow(g, c.name, al(0, 6) + (right ? -4 - font.width(c.name) : 10), y - 1, 0);
-  let line2 = "", big = "";
-  if (ko) { big = c.pts + "/" + R.ko.target; line2 = c.out ? "OUT THIS ROUND" : "ROUNDS WON"; }
-  else if (trial) { big = fmt(R.state === "race" && c.lap >= 1 ? R.t - c.lapStart : 0); line2 = "BEST " + fmt(SAVE.best[TR.T.id] && SAVE.best[TR.T.id].lap); }
-  else { big = ORD(c.place); line2 = "LAP " + clamp(c.lap, 1, R.laps) + "/" + R.laps; }
-  const L1 = lab("big" + c.name, 120, 2); L1.set(big, ko ? 2 : c.place === 1 ? 2 : 0); L1.draw(g, right ? x - L1.w : x, y + 8);
-  if (line2) { const L2b = lab("l2" + c.name, 140); L2b.set(line2, c.out ? 3 : 1); L2b.draw(g, right ? x - L2b.w : x, y + 26); }
-  // the drift's charge, and the boost
-  const bw = 40, bx = right ? x - bw : x, by = y + 37, lv = chargeLvl(c);
-  px(g, bx, by, bw, 3, "#14101c"); px(g, bx, by, Math.round(bw * clamp(c.drifting ? c.charge / 2 : c.boost / 1.15, 0, 1)), 3, c.drifting ? ["#8c879c", "#3a9aff", "#ff9a3c", "#c05aff"][lv] : "#ffd27a");
-  if (c.msgT > 0) { const L3 = lab("m" + c.name, 200); L3.set(c.msg, 2); L3.draw(g, right ? x - L3.w : x, y + 43); }
-  if (c.wrongT > 1 && (G.frame >> 4) & 1) { const L4 = lab("w" + c.name, 120); L4.set("WRONG WAY", 3); L4.draw(g, right ? x - L4.w : x, y + 52); }
+  const R = RACE, ko = R.kind === "ko", trial = R.kind === "trial", many = P.length > 1, up = c.upT > 0, at = c.finished ? c.place : c.told || c.place;
+  g.fillStyle = "rgba(8,6,14,0.42)"; g.fillRect(right ? x - 74 : x - 4, y - 4, 78, (c.msgT > 0 ? 52 : 40) + (many ? 7 : 0));
+  if (many) { const w = font.width(c.name); px(g, right ? x - 5 : x, y, 5, 5, c.col); font.text(g, c.name, right ? x - 9 - w : x + 9, y - 1, 0); }
+  const top = many ? y + 7 : y, big = ko ? c.pts + "/" + R.ko.target : trial ? fmt(R.state === "race" && c.lap >= 1 ? R.t - c.lapStart : 0) : ORD(at), pop = up && c.upT > 0.72;
+  const L1 = lab((pop ? "pop" : "big") + c.name, 120, pop ? 3 : 2); L1.set(big, ko || at === 1 ? 2 : 0); const bx = right ? x - L1.w : x; L1.draw(g, bx, top - (pop ? 3 : 0));
+  if (up && !pop) font.text(g, c.up ? "↑" : "↓", right ? bx - 8 : x + L1.w + 3, top + 4, c.up ? 5 : 3);
+  if (ko) pic(g, c.out ? "out" : "cup", right ? bx - 11 : x + L1.w + 5, top + 4, c.out ? "#e8463c" : "#ffd27a");
+  const two = ko ? "" : trial ? fmt(SAVE.best[TR.T.id] && SAVE.best[TR.T.id].lap) : clamp(c.lap, 1, R.laps) + "/" + R.laps, last = !trial && c.lap === R.laps;
+  if (two) { const L2b = lab("l2" + c.name, 140); L2b.set(two, last ? 2 : 1); const lx = right ? x - L2b.w : x + 10; L2b.draw(g, lx, top + 18); pic(g, trial ? "star" : "flag", lx - 10, top + 18, last || trial ? "#ffd27a" : "#c8c4d4"); }
+  // the drift's charge, and the boost it lets go
+  const bw = 34, lv = chargeLvl(c), X = right ? x - bw - 10 : x, by = top + 29, col = c.drifting ? ["#8c879c", "#3a9aff", "#ff9a3c", "#c05aff"][lv] : c.boost > 0 ? "#ffd27a" : "#4a4658";
+  pic(g, "flame", X, by - 2, col, c.drifting || c.boost > 0 ? null : 0.45); px(g, X + 10, by, bw, 3, "#14101c"); px(g, X + 10, by, Math.round(bw * clamp(c.drifting ? c.charge / 2 : c.boost / 1.15, 0, 1)), 3, col);
+  if (c.drifting) for (const k of [0.65, 1.3]) px(g, X + 10 + Math.round(bw * k / 2), by, 1, 3, "#08060e");      // (where each step is)
+  if (c.msgT > 0) { const L3 = lab("m" + c.name, 200); L3.set(c.msg, 2); L3.draw(g, right ? x - L3.w : x, top + 37); }
+  if (c.wrongT > 1 && !c.out && c.fall <= 0 && (G.frame >> 4) & 1) { const wx = many ? Math.round(clamp(c.x - camX, 20, VW - 20)) - 10 : VW / 2 - 15, wy = many ? Math.round(clamp(c.y - camY, 44, VH - 20)) - 36 : 60; pic(g, "turn", wx + 1, wy + 1, "#08060e", null, many ? 2 : 3); pic(g, "turn", wx, wy, "#ff4a3a", null, many ? 2 : 3); }
 }
 function hud(g) {
   if (mode === "title" || mode === "boot") return drawTitle(g);
@@ -1268,12 +1347,12 @@ function hud(g) {
   if (!RACE || mode === "cup") return;
   const R = RACE, hs = cars.filter(c => c.human);
   if (DEMO || R.attract) { font.shadow(g, "DEMO", 6, 6, 1); return; }
-  const spots = [[6, 6, 0], [VW - 6, 6, 1], [6, VH - 66, 0], [VW - 6, VH - 66, 1]];
+  const spots = [[6, 6, 0], [VW - 6, 6, 1], [6, VH - 56, 0], [VW - 6, VH - 56, 1]];
   hs.forEach((c, i) => { const s = spots[hs.length === 1 ? 0 : i]; panel(g, c, s[0], s[1], s[2]); });
   if (hs.length === 1 && R.kind !== "ko") {
-    g.fillStyle = "rgba(8,6,14,0.42)"; g.fillRect(VW - 92, 2, 90, 34);
-    const c = hs[0], L = lab("time", 120); L.set(fmt(R.t), 0); L.draw(g, VW - 6 - L.w, 6);
-    if (R.kind !== "trial") { const L2b = lab("lapt", 140); L2b.set("LAP " + fmt(R.state === "race" && c.lap >= 1 ? R.t - c.lapStart : 0), 1); L2b.draw(g, VW - 6 - L2b.w, 16); if (c.best) { const L3 = lab("bestl", 140); L3.set("BEST " + fmt(c.best), 2); L3.draw(g, VW - 6 - L3.w, 26); } }
+    if (R.kind !== "trial") { g.fillStyle = "rgba(8,6,14,0.42)"; g.fillRect(VW - 72, 2, 70, hs[0].best ? 34 : 23); }
+    const c = hs[0], row = (k, y, name, txt, col, ic) => { const L = lab(k, 120); L.set(txt, col); L.draw(g, VW - 6 - L.w, y); pic(g, name, VW - 68, y, ic); };   // the race, this lap, the best one
+    if (R.kind !== "trial") { row("time", 5, "clock", fmt(R.t), 0, "#c8c4d4"); row("lapt", 15, "flag", fmt(R.state === "race" && c.lap >= 1 ? R.t - c.lapStart : 0), 1, "#8c879c"); if (c.best) row("bestl", 25, "star", fmt(c.best), 2, "#ffd27a"); }
   }
   // the map: the road and a dot for each car
   const mm = TR.mm, mx = hs.length > 2 ? (VW - mm.c.width) >> 1 : VW - mm.c.width - 4, my = VH - mm.c.height - 4;
@@ -1292,7 +1371,7 @@ function hud(g) {
     if (R.kind === "ko" && R.ko.round > 1) font.center(g, "ROUND " + R.ko.round, VW / 2, 70, 2, 2);
     for (let k = 0; k < 3; k++) { const on = k < n; px(g, VW / 2 - 40 + k * 28, 90, 22, 22, "#08060e"); px(g, VW / 2 - 37 + k * 28, 93, 16, 16, on ? "#ff2a2a" : "#3a1414"); }
   } else if (R.state === "race" && R.t < 0.8) font.center(g, "GO!", VW / 2, 92, 5, 4);
-  if (R.kind === "ko" && R.state === "round" && R.ko.winner) font.center(g, R.ko.winner.name + " TAKES THE ROUND", VW / 2, 110, 2, 2);
+  if (R.kind === "ko" && R.state === "round" && R.ko.winner) { const w = font.width(R.ko.winner.name) * 2, x = (VW - w - 24) >> 1; pic(g, "cup", x, 108, "#ffd27a", null, 2); font.shadow(g, R.ko.winner.name, x + 22, 108, 2, 2); }
   if (mode === "pause") { g.fillStyle = "rgba(0,0,0,0.35)"; g.fillRect(0, 0, VW, VH); }
 }
 
@@ -1499,7 +1578,7 @@ function update(dt) {
 }
 function ready() {
   sounds(); parts = new L2.Particles(600, L2.dots(["#e8e8f0", "#8c8c9c", "#e0b878", "#f0f6ff", "#6a4a2c", "#ffea00", "#3a9aff", "#ff9a3c", "#c05aff", "#7ab8f0", "#ff4a2a", "#5a9a44"]));
-  light = new L2.Light(G); onTier(G, G.tier); G.options(SAVE.opts);
+  puffs = new L2.Puffs(160, ["#d8d8e2", "#e2bc84", "#f4f8ff", "#a08a5c"]); puffsUp = new L2.Puffs(40, ["#d8d8e2", "#e2bc84", "#f4f8ff", "#a08a5c"]); light = new L2.Light(G); onTier(G, G.tier); G.options(SAVE.opts);
   GLOWS = NEON.map(h => L2.glowOf(10, rgb(h), 0.5)); GLOWS.unshift(L2.glowOf(4, [255, 220, 150], 0.5)); GLOWS.lamp = L2.glowOf(14, [255, 220, 150], 0.35); GLOWS.tail = L2.glowOf(4, [255, 40, 40], 0.7);
   for (let i = 0; i < 4; i++) carSheet(i, COLS[i]);
   if (DEMO) { window.SofaStats.demo = true; P = []; attractI = 0; startRace({ kind: "demo", track: TRACKS[0].id, laps: 2, tier: 1 }); setMode("play"); return; }
@@ -1508,8 +1587,8 @@ function ready() {
 // for the checks: a race run ahead in steps, as fast as it goes (no drawing)
 function sim(secs) { const n = Math.round(secs / DT); for (let i = 0; i < n && RACE && RACE.state !== "over"; i++) { raceStep(DT); G.steps++; } return RACE ? RACE.state : null; }
 if (G.test) window.MD = { get mode() { return mode; }, get TR() { return TR; }, get RACE() { return RACE; }, get cars() { return cars; }, get cones() { return cones; }, get P() { return P; }, set P(v) { P = v; },
-  get cam() { return [camX, camY]; }, TRACKS, CLASSES, CUPS, TIERS, SAVE, store, menu, G, WX, buildTrack, startRace: o => { menu.hide(); go(o); return RACE; }, sim, surfAt, locate, stepCar, endDrift, respawn,
-  carSheet, layout, clearOf, botDrive, decodeGhost, encodeGhost, standings, cupDone, onButton, places, setMode, openGarage, get sel() { return sel; }, get pick() { return pick; } };
+  get cam() { return [camX, camY]; }, TRACKS, CLASSES, CUPS, TIERS, SAVE, store, menu, G, WX, buildTrack, startRace: o => { menu.hide(); go(o); return RACE; }, sim, surfAt, locate, stepCar, bang, endDrift, respawn,
+  carSheet, layout, clearOf, botDrive, decodeGhost, encodeGhost, standings, cupDone, onButton, puffs: () => puffs.n, lit: () => !!(TR && TR.sh), places, setMode, openGarage, get sel() { return sel; }, get pick() { return pick; } };
 G.start();
 })();
 </script></body></html>
