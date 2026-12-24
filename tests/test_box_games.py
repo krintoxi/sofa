@@ -1032,7 +1032,7 @@ class TheEngine(unittest.TestCase):
             if "../low3d.js" in html:                                    # pad.js first: the engine's input reads it
                 on_engine.append(g["id"])
                 self.assertLess(html.index('src="../pad.js"'), html.index('src="../low3d.js"'), g["id"])
-                for online in ("fetch(", "XMLHttpRequest", "WebSocket"):
+                for online in ("fetch(", "XMLHttpRequest", "WebSocket", "<base"):
                     self.assertNotIn(online, html, g["id"])
         self.assertIn("tidewing", on_engine)
         self.assertIn("ironmaw", on_engine)
@@ -3177,6 +3177,15 @@ files.shaky = { fails: 2 }; out.shaky = [(await P.load("shaky"))[0].n, asked.fil
 out.gone = [await fails(P.load("nowhere")), asked.filter(a => /nowhere/.test(a[0])).length]; files.dead = {}; out.back = (await P.load("dead"))[0].n;
 const Q = make({ stall: 30, most: 5000 }); files.big = { size: 6000 }; out.big = await fails(Q.load("big")); files.never = "never"; const t = Date.now(); out.never = await fails(Q.load("never")); out.tries = asked.filter(a => /never/.test(a[0])).length;
 const early = fails(P.load("p30")); P.drop("p30"); out.let = await early; await sleep(20); out.ghost = live.has("p30"); const B = new L3.Packs({ open() { throw new Error("damaged"); } }); out.damaged = [await fails(B.load("p1")), B.at.size, B.busy];
+// what a game does wrong, or at an odd moment, stops nothing: a close() that throws, an open() that answers later, a pack let go of in its own open()
+process.on("uncaughtException", e => (out.said = (out.said || []).concat(e.message))); let shut = 0;
+const T = new L3.Packs({ keep: 1, close() { shut++; throw new Error("twice given back"); } }); for (const n of ["p1", "p2", "p3", "p4"]) await T.load(n); T.clear(); await sleep(5); out.throws = [shut, T.at.size];
+const Z = new L3.Packs({ keep: 1, open: (b, n) => sleep(15).then(() => { if (n === "p2" && !Z.ok) throw new Error("no picture in it"); return n + "!"; }), close: v => { out.late = (out.late || []).concat(v); } });
+const z1 = Z.load("p1"); await sleep(12); out.early2 = Z.get("p1"); await z1; out.then = Z.get("p1"); out.decode = await fails(Z.load("p2")); Z.ok = 1; out.decode2 = (await Z.load("p2"))[0]; const z3 = fails(Z.load("p3")); await sleep(14); Z.drop("p3"); out.mid = await z3; await sleep(30); out.closed = out.late;
+const K = make({ keep: 2 }); K.load("p1"); K.release("p1"); await sleep(20); for (const n of ["p2", "p3", "p4"]) await K.load(n); out.early3 = K.at.has("p1"); K.hold("p4"); for (const n of ["p5", "p6", "p7"]) await K.load(n); out.still = !!K.get("p4"); K.clear();
+const I = make({ open(b, n) { live.add("I" + n); I.clear(); return n; }, close: (v, n) => { live.delete("I" + n); } }); await fails(I.load("p1")); await sleep(5); out.inside = [...live].filter(n => n[0] === "I");
+asked.length = 0; const N = make(); for (let i = 0; i < 30; i++) { N.soon("absent"); await sleep(4); } out.nags = asked.length; await fails(N.load("absent")); out.asks = asked.length;
+const AC = globalThis.AbortController; delete globalThis.AbortController; const O = make({ stall: 30 }); files.never2 = "never"; out.old = await Promise.all([fails(O.load("never")), fails(O.load("never2")), fails(O.load("p1"))]); globalThis.AbortController = AC; O.clear();
 P.clear(); out.empty = [live.size, P.at.size, P.queue.length]; await sleep(20); out.idle = [P.busy, Q.busy];
 """, waits=True)
         self.assertNotIn("wrong", out)
@@ -3189,6 +3198,12 @@ P.clear(); out.empty = [live.size, P.at.size, P.queue.length]; await sleep(20); 
         self.assertEqual(out["gone"], ["Packs: nowhere answered 404", 1])     # (not there: asked once)
         self.assertEqual((out["big"], out["never"], out["tries"]), ("Packs: big is too big", "Packs: never stopped coming", 3))
         self.assertEqual((out["let"], out["ghost"], out["damaged"]), ("Packs: p30 was let go", False, ["damaged", 0, 0]))
+        self.assertEqual((out["throws"], out["said"]), ([4, 0], ["twice given back"] * 4))
+        self.assertEqual((out["early2"], out["then"], out["decode"], out["decode2"]), (None, "p1!", "no picture in it", "p2!"))
+        self.assertEqual((out["mid"], out["closed"]), ("Packs: p3 was let go", ["p1!", "p3!"]))
+        self.assertEqual((out["early3"], out["still"], out["inside"]), (False, True, []))
+        self.assertEqual((out["nags"], out["asks"]), (1, 2))                  # (asked for every frame, a file that isn't there is fetched once)
+        self.assertEqual(out["old"], ["Packs: never stopped coming", "Packs: never2 stopped coming", "came"])
         self.assertEqual((out["empty"], out["idle"]), ([0, 0, 0], [0, 0]))
 
     @unittest.skipUnless(shutil.which("node"), "needs node")

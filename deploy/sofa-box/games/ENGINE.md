@@ -861,10 +861,10 @@ without one, a list draws exactly as before. A list that has pictures reads two 
 **A game's own files (`Packs`).** For a game too big to be one page: a region's creatures, a chapter's words, fetched while it plays and
 let go of again. `const P = new L3.Packs({ keep: 6, files: { "marsh.bin": { v: "3f9a", bytes: 812344 } }, open(bytes, name), close(value,
 name) })`: the files are in `packs/` beside the game's page. `await P.load("marsh.bin", "reeds.bin")` has them open (behind a loading
-screen, with `P.progress(…)`), `P.soon("hill.bin")` fetches one while there's time, `P.get(name)` is what `open` made of it, or null.
+screen, with `P.progress(…)`), `P.soon("hill.bin")` fetches one while there's time, `P.get(name)` is what `open` made of it (it may answer with a promise: a picture decoded), or null.
 Past `keep`, the one used longest ago is closed; `hold(name)` keeps one that's on the screen and `release(name)` lets it go. `close`
 gives back what `open` made: buffers on the graphics chip, pictures on a sheet. They open one at a time, a file that
-stops coming is tried twice more, and one over 16 MB (`most`) is refused; for the box keep them to 1 MB or less.
+stops coming is tried twice more, and one over 16 MB (`most`) is refused; for the box keep them to 1 MB or less, and name them `.bin` or `.json`.
 This is the one place the engine asks for a file, and only for one in the game's own folder on the address the page came
 from: it can't name another address, and an answer that sends it elsewhere is refused. A game's page still never asks for one
 itself (`tests/test_box_games.py` checks both). Put `v` (the start of the file's sha256) on every file of a game that goes to
