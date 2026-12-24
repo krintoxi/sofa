@@ -96,7 +96,7 @@ class WyrdBronze(unittest.TestCase):
             for show in SCREENS + SHOPS + WAYS:
                 self.assertEqual(self.p.value("(() => { %s; return spills(); })()" % show), [], (size, show))
             # down on a floor there's a way home too: the longest pause there is
-            self.p.value("WY.menu.hide(); WY.go(7); 1")
+            self.p.value("WY.menu.show('pause'); WY.press('start'); WY.go(7); 1")   # (closed as a player closes it: the play goes on)
             self.until("WY.W.kind !== 'town'")
             r = self.p.value("(() => { WY.menu.show('pause'); calm(); const n = WY.menu.items(); return { n: n.length, spills: spills(), last: box(n[n.length - 1]).b, hint: box(document.getElementById('pauseHint')).t, foot: box(document.getElementById('view')).b, least: Math.min(...n.map(e => box(e).h)) }; })()")
             self.assertEqual((r["n"], r["spills"]), (9, []), r)
