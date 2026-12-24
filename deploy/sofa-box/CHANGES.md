@@ -9,6 +9,15 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.147
+
+**The games' own lettering can write Spanish.** Work on the engine our 3D games share, for the games to come. The games you have look
+and play as they did.
+
+- **Accents**, in the pixel letters and the smooth ones: á é í ó ú ü ñ ¿ ¡, ç à â ê, and the other letters of western Europe.
+- **A text box** for what somebody says: a few lines at a time, letter by letter, with a wait at a full stop. A press shows the rest, the
+  next goes on.
+
 ## 1.1.145
 
 **Kharrow: a skill bar, and the axe's first two great blows.** The first piece of a bigger round on how the game fights.
