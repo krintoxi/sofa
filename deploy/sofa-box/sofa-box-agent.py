@@ -5972,6 +5972,14 @@ class Handler(BaseHTTPRequestHandler):
         for k, v in out_headers:
             self.send_header(k, v)
         length = r.getheader("Content-Length")
+        # Nothing follows the headers of these: not even the "0" that ends a chunked answer. Sent after a 304 (a page
+        # opened again), the browser read it as the start of its next answer, and Sofa stayed on its opening screen.
+        if self.command == "HEAD" or r.status in (204, 304):
+            if length is not None:
+                self.send_header("Content-Length", length)
+            self.end_headers()
+            conn.close()
+            return
         if length is not None:
             self.send_header("Content-Length", length)
             self.end_headers()

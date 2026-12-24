@@ -2,9 +2,11 @@
 clock, from the guide), the Record dialog, Live TV → Recordings, REC in the player, and Server → Live TV's tuners
 and guide. Against the stand-in tuner (tests/stand_in_tuner.py) and an XMLTV guide written for the moment it runs.
 No real tuner, and no real TV, has run any of it."""
+import calendar
 import datetime
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -27,12 +29,12 @@ def stamp(t):
 def xmltv(now):
     """A guide for the stand-in's channels: the half hour now, then the evening. 11.3 is listed with no programmes.
     With under five minutes of it left, what's on now goes on through the next one: the tests take a minute, and what
-    was on when they began has to be on when they end."""
+    was on when they began has to be on when they end. All of it starts within the two hours the page shows, then too."""
     first = now - now % 1800
     t0 = first if now + 300 < first + 1800 else first + 1800
     shows = [("kstn", first, t0 + 1800, "Evening News", ""),
-             ("kstn", t0 + 1800, t0 + 5400, "Harbor Patrol", '<sub-title>Low Tide</sub-title><episode-num system="xmltv_ns">1.3.0/1</episode-num><new/>'),
-             ("kstn", t0 + 5400, t0 + 12600, "The Long Night", "<category>Movie</category><date>1958</date>"),
+             ("kstn", t0 + 1800, t0 + 3600, "Harbor Patrol", '<sub-title>Low Tide</sub-title><episode-num system="xmltv_ns">1.3.0/1</episode-num><new/>'),
+             ("kstn", t0 + 3600, t0 + 12600, "The Long Night", "<category>Movie</category><date>1958</date>"),
              ("kstn", t0 + 12600, t0 + 16200, "Harbor Patrol", '<sub-title>The Reef</sub-title><episode-num system="xmltv_ns">1.4.0/1</episode-num><new/>'),
              ("two", first, t0 + 3600, "Two at Noon", ""), ("two", t0 + 3600, t0 + 5400, "Quiz Bowl", "")]
     return ('<?xml version="1.0" encoding="UTF-8"?><tv>'
@@ -41,6 +43,20 @@ def xmltv(now):
             '<channel id="news"><display-name>11.3 News Now</display-name></channel>'
             + "".join('<programme start="%s" stop="%s" channel="%s"><title>%s</title>%s</programme>' % (stamp(a), stamp(b), c, t, x)
                       for c, a, b, t, x in shows) + "</tv>").encode()
+
+
+class TheGuideTheyUse(unittest.TestCase):
+    def test_what_the_tests_look_for_is_on_the_page_at_any_minute(self):
+        """The page shows two hours from the half hour it is; the tests may begin at any moment and take a few minutes."""
+        half = 998912 * 1800
+        for began in range(half, half + 1800, 20):
+            shows = re.findall(r'<programme start="(\d+) \+0000" stop="(\d+) \+0000" channel="kstn"><title>([^<]+)', xmltv(began).decode())
+            at = [(calendar.timegm(time.strptime(a, "%Y%m%d%H%M%S")), calendar.timegm(time.strptime(b, "%Y%m%d%H%M%S")), t) for a, b, t in shows]
+            for now in (began, began + 299):
+                left = now - now % 1800
+                seen = [t for a, b, t in at if b > left and a < left + 7200]
+                self.assertEqual(seen[:3], ["Evening News", "Harbor Patrol", "The Long Night"], (began - half, now - began))
+                self.assertEqual([t for a, b, t in at if a <= now < b], ["Evening News"], (began - half, now - began))
 
 
 @unittest.skipUnless(media.tool("ffmpeg"), "needs ffmpeg (the stand-in tuner's channel)")
@@ -142,8 +158,9 @@ class TheTunerScreens(unittest.TestCase):
 
     def cell(self, title, n=0, click=True):
         """Focus (and click) the n-th programme by that title in Antenna's guide."""
-        self.page.value("(() => { const b = [...document.querySelectorAll('#gRows .g-prog')].filter(x => x.textContent.trim() === %s)[%d];"
-                        " b.focus(); %s return 1; })()" % (json.dumps(title), n, "b.click();" if click else ""))
+        there = self.page.value("(() => { const b = [...document.querySelectorAll('#gRows .g-prog')].filter(x => x.textContent.trim() === %s)[%d];"
+                                " if (!b) return 0; b.focus(); %s return 1; })()" % (json.dumps(title), n, "b.click();" if click else ""))
+        self.assertEqual(there, 1, "%s isn't in the guide: %s" % (title, self.page.value("document.querySelector('#guide').innerText")))
 
     def test_antenna_is_the_tuners_on_the_clock_by_their_own_numbers(self):
         p = self.open()
