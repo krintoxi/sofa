@@ -3188,6 +3188,7 @@ const MARKED = {                                     // code: [rows above the li
   0x85: [0, 0, 0, 0, 0, 0, 0, 21], 0x8c: [0, 15, 20, 20, 23, 20, 20, 15]                                                                     // … Œ (the codes they're kept under)
 };
 for (let c = 0xc0; c < 0xde; c++) { const d = String.fromCharCode(c).normalize("NFD"); if (OVER[d[1]] && UNDER[d[0]]) MARKED[c] = [2].concat(OVER[d[1]], 0, UNDER[d[0]]); }
+MARKED[0xc5] = [2, 4, 10, 4].concat(UNDER.A);              // (Å: its ring closes on the letter; with the gap it would be Â)
 MARKED[0xff] = [2].concat(OVER["\u0308"], 0, UNDER.Y);   // (ÿ: the only one whose capital isn't among them)
 const MORE = { 0x2026: 0x85, 0x152: 0x8c, 0x153: 0x8c, 0x178: 0xff, 0x2018: 39, 0x2019: 39, 0x201c: 34, 0x201d: 34, 0x201e: 34, 0x2013: 45, 0x2014: 45 };   // (kept under another code, or written as the plain sign)
 function Letters() {
@@ -3244,16 +3245,18 @@ SoftLetters.prototype = {
       if (y + this.line > SOFT_H) return false;
       this.at[c] = this.list.length; this.list.push({ c, u: x, v: y, w, adv: adv / this.unit, pad: !sign && c > 47 && c < 58 ? (digit - g.measureText(String.fromCharCode(c)).width) / 2 : 0, up: 0, s: sign ? "" : String.fromCharCode(c) }); x += w + 1;
     }
+    { const adv = g.measureText("\u2026").width, w = Math.ceil(adv) + 4; if (x + w > SOFT_W) { x = 2; y += this.line; }   // (… is written in English too: up here, if there's room)
+      if (y + this.line <= SOFT_H) { this.at[0x85] = this.list.length; this.list.push({ c: 0x85, u: x, v: y, w, adv: adv / this.unit, pad: 0, up: 0, s: "\u2026" }); } }
     this.up = Math.ceil(em * 0.2); x = 2; y = SOFT_H + 2;   // (a capital's mark stands higher than any plain letter)
-    const more = Object.keys(MARKED).map(Number); for (let c = 0xe0; c < 0xff; c++) if (this.at[c] < 0 && c !== 0xf7) more.push(c); more.push(0x9c);
+    const more = Object.keys(MARKED).map(Number).filter(c => this.at[c] < 0); for (let c = 0xe0; c < 0xff; c++) if (this.at[c] < 0 && c !== 0xf7) more.push(c); more.push(0x9c, 0x9f);
     for (const c of more) {
-      const s = c === 0x85 ? "\u2026" : c === 0x8c ? "\u0152" : c === 0x9c ? "\u0153" : String.fromCharCode(c), adv = g.measureText(s).width, w = Math.ceil(adv) + 4;
+      const s = c === 0x85 ? "\u2026" : c === 0x8c ? "\u0152" : c === 0x9c ? "\u0153" : c === 0x9f ? "\u0178" : String.fromCharCode(c), adv = g.measureText(s).width, w = Math.ceil(adv) + 4;
       if (x + w > SOFT_W) { x = 2; y += this.line + this.up; } if (y + this.line + this.up > SOFT_H * 2) break;
       this.at[c] = this.list.length; this.list.push({ c, u: x, v: y, w, adv: adv / this.unit, pad: 0, up: this.up, s }); x += w + 1;
     }
     return true;
   },
-  code(s, i) { const c = s.charCodeAt(i); return SPECIAL[c] || c < 256 && c || (c === 0x153 ? 0x9c : MORE[c] || 63); },
+  code(s, i) { const c = s.charCodeAt(i); return SPECIAL[c] || c < 256 && c || (c === 0x153 ? 0x9c : c === 0x178 ? 0x9f : MORE[c] || 63); },
   width(s, k) { let w = 0; for (let i = 0; i < s.length; i++) { const n = this.at[this.code(s, i)]; w += n < 0 ? this.space : this.list[n].adv; } return w * (k || 1); },
   ink(g, tall) {                                     // (tall: the marked ones too)
     g.font = this.font; g.textBaseline = "alphabetic"; g.fillStyle = g.strokeStyle = "#fff"; g.lineCap = g.lineJoin = "round";
@@ -3344,8 +3347,8 @@ UI.prototype = {
     for (let i = 1; i <= n; i++) { const s1 = Math.sin(from + st * i), c1 = -Math.cos(from + st * i); this.quad(x + s0 * r1, y + c0 * r1, x + s1 * r1, y + c1 * r1, x + s1 * r0, y + c1 * r0, x + s0 * r0, y + c0 * r0, 2, 42, 6, 46, col, a); s0 = s1; c0 = c1; }
   },
   arrow(x, y, r, turn, col, a) {                     // an arrowhead pointing up, turned clockwise by turn
-    const c = Math.cos(turn), s = Math.sin(turn), P = (px, py, k) => k ? x + (px * c - py * s) * r : y + (px * s + py * c) * r;
-    this.quad(P(-1, -1, 1), P(-1, -1, 0), P(1, -1, 1), P(1, -1, 0), P(1, 1, 1), P(1, 1, 0), P(-1, 1, 1), P(-1, 1, 0), 32, 40, 48, 56, col, a);
+    const c = Math.cos(turn), s = Math.sin(turn);
+    this.quad(x + (s - c) * r, y - (s + c) * r, x + (c + s) * r, y + (s - c) * r, x + (c - s) * r, y + (s + c) * r, x - (c + s) * r, y + (c - s) * r, 32, 40, 48, 56, col, a);
   },
   width(s, k) { return this.fine ? this.letters().width(String(s), k) : this.L.width(String(s), k); },
   // the biggest whole k, k at most, at which a line is no wider than room (1 at the least): a line that's crisp on a
@@ -3589,25 +3592,26 @@ Banners.prototype = {
 // Speech: a text box. It breaks what's said into lines, shows them a few at a time, letter by letter, and waits for a
 // press between one boxful and the next. new Speech({rows: lines at a time (3), cps: letters a second (45; 0: all at
 // once), rest: a full stop's wait in seconds (0.2; half that at a comma), on(c): a letter has come (its sound; at most
-// one a step)}).
+// one a step), arrow: false: none drawn (lines that go on by themselves)}).
 //   say(text): a new one (\n: a new line); step(dt): true when there's something new to draw
 //   press(): "all" (the rest of this boxful shown at once), "next" (the next boxful), "done" (it was the last: closed)
 //     or "" (nothing said)
-//   draw(ui, x, y, w, k, col, a, shade): its letters from x y in a width of w, k as for text(); height(k): how high the
+//   draw(ui, x, y, w, k, col, a, shade): its letters from x y in a width of w, k as for text() (whole, for the pixels; the
+//     lines stop 8 k short of w, where the arrow is); height(k): how high the
 //     lines are, together. Lines are broken again when w, k or the lettering changes, and it goes on from the same letter
 //   open, full (this boxful is all there), page, pages (known once it has been drawn)
 function Speech(o) {
-  o = o || {}; this.rows = o.rows || 3; this.cps = o.cps == null ? 45 : o.cps; this.rest = o.rest == null ? 0.2 : o.rest; this.on = o.on || null;
-  this.s = ""; this.close();
+  o = o || {}; this.rows = o.rows || 3; this.cps = o.cps == null ? 45 : o.cps; this.rest = o.rest == null ? 0.2 : o.rest; this.on = o.on || null; this.arrow = o.arrow !== false;
+  this.s = ""; this.cut = []; this.cutAt = []; this.close();   // (cut: the lines shown, kept so a frame makes no strings)
 }
 Speech.prototype = {
-  say(s) { this.s = String(s).normalize("NFC"); this.open = true; this.full = false; this.seen = this.from = 0; this.page = 0; this.pages = 0; this.t = 0; this.blink = 0; this.b = null; this.key = ""; this.cut = ""; this.cutAt = -1; return this; },
-  close() { this.open = false; this.full = false; this.seen = this.from = 0; this.page = this.pages = 0; this.b = null; this.key = ""; this.cut = ""; this.cutAt = -1; this.t = this.blink = 0; },
+  say(s) { this.close(); this.s = String(s).normalize("NFC").replace(/\s+$/, ""); this.cutAt.length = 0; this.open = true; return this; },
+  close() { this.open = this.full = false; this.seen = this.from = this.page = this.pages = this.t = this.blink = 0; this.b = this.soft = null; },
   height(k) { return (this.rows * 11 - 4) * k; },
   end() { return this.b[Math.min(this.b.length, (this.page + 1) * this.rows * 2) - 1]; },
   lay(ui, w, k) {
-    const key = w + "," + k + "," + ui.fine; if (key === this.key && (!ui.fine || this.soft === ui.letters())) return;
-    this.key = key; this.soft = ui.fine ? ui.letters() : null; this.b = ui.breaks(this.s, k, w); this.pages = Math.max(1, Math.ceil(this.b.length / 2 / this.rows)); this.cutAt = -1;
+    const soft = ui.fine ? ui.letters() : null; if (this.b && w === this.lw && k === this.lk && soft === this.soft) return;
+    this.lw = w; this.lk = k; this.soft = soft; this.b = ui.breaks(this.s, k, this.arrow ? w - 8 * k : w); this.pages = Math.max(1, Math.ceil(this.b.length / 2 / this.rows));
     const on = this.full || this.seen > this.from ? this.seen - 1 : this.seen; let i = 0; while (i + 2 < this.b.length && this.b[i + 2] <= on) i += 2;   // (the boxful the last letter shown is on)
     this.page = Math.floor(i / 2 / this.rows); this.from = this.b[this.page * this.rows * 2]; if (!this.cps) this.seen = this.end(); this.full = this.seen >= this.end();
   },
@@ -3627,17 +3631,17 @@ Speech.prototype = {
   press() {
     if (!this.open || !this.b) return "";
     if (!this.full) { this.seen = this.end(); this.full = true; this.t = this.blink = 0; return "all"; }
-    if (this.page + 1 < this.pages) { this.page++; this.seen = this.from = this.b[this.page * this.rows * 2]; this.t = 0; this.cutAt = -1; this.full = false; if (!this.cps) { this.seen = this.end(); this.full = true; } return "next"; }
+    if (this.page + 1 < this.pages) { this.page++; this.seen = this.from = this.b[this.page * this.rows * 2]; this.t = 0; this.full = false; if (!this.cps) { this.seen = this.end(); this.full = true; } return "next"; }
     this.close(); return "done";
   },
   draw(ui, x, y, w, k, col, a, shade) {
     if (!this.open) return; if (!ui.fine) k = Math.max(1, Math.round(k)); this.lay(ui, w, k);
     for (let i = this.page * this.rows * 2, n = 0; n < this.rows && i < this.b.length; i += 2, n++) {
       const from = this.b[i], to = Math.min(this.b[i + 1], this.seen); if (to <= from) continue;
-      if (this.cutAt !== from * 65536 + to) { this.cut = this.s.slice(from, to); this.cutAt = from * 65536 + to; }
-      ui.text(this.cut, x, y + n * 11 * k, k, col, a, 0, shade);
+      if (this.cutAt[n] !== from * 65536 + to) { this.cut[n] = this.s.slice(from, to); this.cutAt[n] = from * 65536 + to; }
+      ui.text(this.cut[n], x, y + n * 11 * k, k, col, a, 0, shade);
     }
-    if (this.full && this.blink % 1 < 0.5) ui.arrow(x + w - 3 * k, y + this.height(k) - 3 * k, 3 * k, this.page + 1 < this.pages ? Math.PI : Math.PI / 2, col, a);   // (down: there's more; right: that was all)
+    if (this.arrow && this.full && this.blink % 1 < 0.5) ui.arrow(x + w - 3 * k, y + this.height(k) - 3 * k, 3 * k, this.page + 1 < this.pages ? Math.PI : Math.PI / 2, col, a);   // (down: there's more; right: that was all)
   }
 };
 

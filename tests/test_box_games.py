@@ -3038,14 +3038,16 @@ out.plain = [L.plain === plain.length, plain.every((c, i) => L.GI[plain[i].charC
 out.missing = [...SPANISH].filter(c => L.GI[L.code(c, 0)] < 0); out.raw = [...SPANISH].filter(c => c < "\u0100" && L.GI[c.charCodeAt(0)] < 0);   // (a page may look for the letter itself)
 const places = new Set(), over = []; for (let i = 0; i < L.rows.length; i++) { for (let y = 0; y < L.GH[i]; y++) for (let x = 0; x < 5; x++) { const at = (L.GU[i] + x) + "," + (L.GV[i] + y); if (places.has(at)) over.push(i); places.add(at); } if (L.GV[i] + L.GH[i] > 40 || L.GU[i] + 5 > 256) over.push(i); }
 out.over = over; out.same = ["\u00e9", "\u00c9"].map(c => ui.width(c, 1)).concat(ui.width("E", 1));
-ui.text("E", 10, 20, 2, 1); ui.text("\u00e9", 10, 20, 2, 1); ui.text("\u00e7", 10, 20, 2, 1); out.high = [0, 1, 2].map(i => [ui.q[i * 16 + 1], ui.q[i * 16 + 5]]);
-const s = new L3.UI(FACE); s.begin(1920, 1080); s.text("Plain words, 1 2 3", 0, 0, 6, 1); out.small = [s.sw, s.sh, s.tall, s.sheet().inked.some(q => q[0] > "\u00a0")];
+ui.text("E", 10, 20, 2, 1); ui.text("\u00e9", 10, 20, 2, 1); ui.text("\u00e7", 10, 20, 2, 1); { const seen = {}; out.twins = []; for (const c in L.GI) if (L.GI[c] >= 0 && !(c >= 224 && c < 255)) { const k = L.GT[L.GI[c]] + ":" + L.rows[L.GI[c]]; if (seen[k]) out.twins.push([seen[k], c]); seen[k] = c; } }
+out.high = [0, 1, 2].map(i => [ui.q[i * 16 + 1], ui.q[i * 16 + 5]]);
+const s = new L3.UI(FACE); s.begin(1920, 1080); s.text("Plain words, 1 2 3", 0, 0, 6, 1); out.small = [s.sw, s.sh, s.tall, s.sheet().inked.some(q => q[0] > "\u00a0" && q[0] !== "\u2026")]; s.text("Wait\u2026", 0, 0, 6, 1); out.dots = [s.tall, s.letters().at[0x85] >= 0];
 const first = JSON.stringify(s.letters().list.filter(q => !q.up)); s.text("a\u00f1o", 0, 40, 6, 1); out.tall = [s.sw, s.sh, s.tall, s.sheet().inked.some(q => q[0] === "\u00f1"), JSON.stringify(s.letters().list.filter(q => !q.up)) === first];
-const Z = s.letters(); out.lost = [...SPANISH].filter(c => !(Z.at[Z.code(c, 0)] >= 0)); out.off = Z.list.filter(q => q.u + q.w > 512 || q.v + q.up + Z.line > 512 || (q.up ? q.v < 257 : q.v + Z.line > 256)).length;
+const Z = s.letters(); out.caps = ["\u0178", "\u00ff", "\u0152", "\u0153"].filter(c => Z.list[Z.at[Z.code(c, 0)]].s !== c); out.lost = [...SPANISH].filter(c => !(Z.at[Z.code(c, 0)] >= 0)); out.off = Z.list.filter(q => q.u + q.w > 512 || q.v + q.up + Z.line > 512 || (q.up ? q.v < 257 : q.v + Z.line > 256)).length;
 const early = new L3.UI(Object.assign({ marks: true }, FACE)); out.early = [early.tall, early.sh]; s.again(); out.again = [s.tall, s.sh, s.letters() !== Z];
 """)
         self.assertEqual(out["plain"], [True, True, True])
         self.assertEqual((out["missing"], out["raw"], out["over"], out["lost"], out["off"]), ([], [], [], [], 0))
+        self.assertEqual((out["twins"], out["caps"], out["dots"]), ([], [], [False, True]))   # (no two alike; … in English too)
         self.assertEqual(out["same"], [5, 5, 5])                            # (a mark takes no width)
         self.assertEqual(out["high"], [[20, 34], [16, 34], [20, 38]])       # E; its mark two rows above; the hook two below
         self.assertEqual(out["small"], [512, 256, False, False])            # English: the sheet it was,
@@ -3069,6 +3071,12 @@ out.some = draw(60); out.presses = []; while (S.open) { out.presses.push(S.press
 S.say(T); draw(150); const kept = []; for (const w of [150, 90, 300, 60, 200]) { const was = S.seen; draw(w); kept.push(S.seen >= was && S.seen >= S.from && S.seen <= S.end()); for (let i = 0; i < 30; i++) S.step(1 / 60); if (S.full) S.press(); } out.kept = kept;
 S.say("a\u0301"); draw(90); out.one = S.s.length; S.say(""); draw(90); out.none = [S.full, S.press(), S.open];
 const Q = new L3.Speech({ cps: 0, rows: 1 }); Q.say("all of it at once"); Q.draw(ui, 0, 0, 60, 1, 1); out.once = [Q.full, Q.seen === Q.end(), Q.press(), Q.full];
+const E2 = new L3.Speech({ rows: 2, cps: 0 }); E2.say("Has ganado.\nSubes al nivel 5.\n"); E2.draw(ui, 0, 0, 200, 1, 1); out.last = E2.pages;
+// the arrow never on the words, and none where it isn't wanted
+out.under = 0; out.boxes = 0; for (const [w, h, k, look] of [[384, 216, 1, null], [1920, 1080, 6, FACE]]) { const u = new L3.UI(look); for (let room = 60; room < 320; room += 7) { const B = new L3.Speech({ cps: 0 }); B.say(T + T + T); while (B.open) {
+  u.begin(w, h); B.draw(u, 0, 0, room * k, k, 1); const A = u.n - 1, at = i => [0, 2, 4, 6].map(j => u.q[i * 16 + j]).concat([1, 3, 5, 7].map(j => u.q[i * 16 + j])), a = at(A), lo = Math.min(...a.slice(0, 4)), top = Math.min(...a.slice(4)); out.boxes++;
+  for (let i = 0; i < A; i++) { const q = at(i); if (Math.max(...q.slice(0, 4)) > lo && Math.max(...q.slice(4)) > top) { out.under++; break; } } B.press(); } } }
+const N = new L3.Speech({ cps: 0, arrow: false }); N.say("go"); ui.begin(480, 270); N.draw(ui, 0, 0, 90, 1, 1); out.bare = ui.n;
 """)
         self.assertEqual((out["wide"], out["lost"]), ([], []))
         self.assertEqual(out["lines"], ["one two", "three", "", "four"])
@@ -3079,6 +3087,8 @@ const Q = new L3.Speech({ cps: 0, rows: 1 }); Q.say("all of it at once"); Q.draw
         self.assertEqual(out["presses"], ["all", "next", "all", "done"])
         self.assertEqual(out["heard"], "One.")
         self.assertEqual(out["kept"], [True] * 5)
+        self.assertEqual((out["last"], out["under"], out["bare"]), (1, 0, 2))
+        self.assertGreater(out["boxes"], 60)
         self.assertEqual((out["one"], out["none"], out["once"]), (1, [True, "done", False], [True, True, "next", True]))
 
     @unittest.skipUnless(shutil.which("node"), "needs node")

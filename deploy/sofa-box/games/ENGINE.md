@@ -829,14 +829,15 @@ clockwise: a cooldown, a level), `fade(x, y, w, h, col, a, way)` and `halo(x, y,
 **Accents.** Both letterings have the letters of the other languages written in ours: á é í ó ú ü ñ ¿ ¡, ç à â ê and the rest of
 Latin-1, with œ and … (curly quotes and long dashes are written as the plain ones). In pixels a mark stands two rows above
 the line and its letter gives up its top row for the gap, so leave a line about 10 k. The smooth ones have a second half
-of the sheet (512×512), made when the first of them is written: a game in English keeps the small one. That takes a moment
+of the sheet (512×512), made when the first of them is written: a game in English keeps the small one ("…" is on it too, where the face leaves room). That takes a moment
 (3 ms on a fast Mac), so a game that knows its language says `lettering: { …, marks: true }` and has it from the start; twice as
 fine, the taller sheet is some 2.7 MB more of the graphics chip's memory. Low2D's letters don't have them yet.
 
 **A text box (`Speech`).** `new L3.Speech({ rows: 3, cps: 45, rest: 0.2, on })` says something a few lines at a time, letter by letter:
 `say(text)`, `step(dt)` (true when there's something new to draw), `draw(ui, x, y, w, k, col, a, shade)`, and `press()`, which shows the
 rest of this boxful (`"all"`), goes on to the next (`"next"`) or closes it (`"done"`). It waits at a full stop, and half as long at a
-comma; `on(letter)` is for its sound; `cps: 0` shows each boxful at once. Lines break again when the picture's size
+comma; `on(letter)` is for its sound; `cps: 0` shows each boxful at once, and `arrow: false` leaves out the arrow that asks
+for a press (lines that go on by themselves). Lines break again when the picture's size
 changes, and it goes on from the letter it was at. The panel behind it is the game's own; `height(k)` is how high the lines are.
 `ui.wrap(s, k, room)` gives the lines of any text.
 
