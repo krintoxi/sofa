@@ -2306,7 +2306,7 @@ class BoxBrowser(unittest.TestCase):
         """Void Drifter in the box's browser: four ships, six weapons, eight modules, four bosses, five events. A zone's
         map has five columns of sectors and the boss, every one reachable, a shop in each zone; a fight clears; an
         asteroid field ends; each boss can be beaten and the next zone opens; every weapon fires; a shield takes a hit
-        before the hull; a trader fits a module; a shop sells a weapon; a second ship joins mid-run and brings a downed
+        before the hull; a trader fits a module; events with no fight go on to the map; a shop sells a weapon; a second ship joins mid-run and brings a downed
         one back; beating the Dreadnought unlocks the Spectre and is kept; the demo flies by itself and keeps nothing."""
         self.post("/box/api/open", {"url": self.base + "/box/games/void-drifter/#test"})
         js = lambda e: self.page_value("/box/games/void-drifter", e)
@@ -2371,6 +2371,13 @@ class BoxBrowser(unittest.TestCase):
                VD.openShop(); const it = VD.SHOP.find(i => i.t === 'SPREAD GUN' || i.t === 'LASER' || i.t === 'MISSILES' || i.t === 'RAILGUN' || i.t === 'FLAK'); VD.RUN.ore = 500; it.buy(); a.push(VD.RUN.weapons.length === 2);
                return JSON.stringify(a); })()"""))
         self.assertEqual(mods, [True, True, True, True, True, True])
+        # an event with nothing to fly ends on the map again (once it ended nowhere, and the run with it), and the next asks afresh
+        self.assertTrue(until("!VD.G.fadeV && !VD.G.fadeFn"))                       # (what the steps above were fading to is done)
+        js("""(() => { const M = VD.start('vagrant', [{ pad: 0, bot: true }]).map; window.ways = VD.EVENTS.map(e => e.opts[0][1]); VD.EVENTS.forEach(e => { e.opts[0][1] = 'round'; });
+               for (let c = 0; c < 4; c++) for (const s of M[c]) s.type = 'event'; VD.openMap(); return 1; })()""")
+        self.assertTrue(until("VD.RUN.col >= 2 && VD.mode === 'map' && VD.RUN.map[2].some(s => s.done)", 40), js("VD.mode + ' ' + VD.RUN.col"))
+        self.assertEqual(js("VD.EVENTS.filter(e => e.done).length"), 0)
+        js("VD.EVENTS.forEach((e, i) => { e.opts[0][1] = ways[i]; }); 1")
         two = json.loads(js("""(() => { VD.start('vagrant', [{ pad: 0 }]); VD.fly('mine'); for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { key: 'z' })); VD.onButton('start', 'press', 2); const [a, b] = VD.PL; b.inv = 0; b.dashT = 0; VD.hurtPilot(b, 9999);
                const down = b.down; a.x = b.x + 10; a.y = b.y; a.vx = a.vy = 0; VD.RO.length = 0; a.ctl = { x: () => 0, y: () => 0, held: () => false, take: () => false, stick2: () => ({ x: 0, y: 0 }), pad: () => null, rumble() {} }; b.ctl = a.ctl; VD.sim(2.5); return JSON.stringify([VD.PL.length, down, b.down]); })()"""))
         self.assertEqual(two, [2, True, False])

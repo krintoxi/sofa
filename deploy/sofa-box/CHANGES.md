@@ -9,6 +9,14 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.153
+
+**Void Drifter: an event no longer ends a run.** Between fights the map can send you to a freighter in distress, a derelict or a
+trader. When it came to nothing you had to fly, the game was left in an empty sky with no way on, and the run was lost. You're back on
+the map now. An event you meet a second time asks you again; before, it gave its last answer without asking.
+
+This version also brings 1.1.152, below: quicker lettering for the 3D games in a browser with no graphics chip to use.
+
 ## 1.1.152
 
 **Quicker lettering where there's no graphics chip to use.** Our 3D games keep a copy of their lettering in each colour. With more
