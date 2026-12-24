@@ -1196,10 +1196,10 @@ Rune Tactics: 0.31 ms a frame on the light look, 0.47 ms on rich; with `#slow=20
 time, behind the fade, and a tile again only when it burns or freezes, twenty rows a frame. A figure is drawn in shades of its
 materials and coloured for the land it stands in, twelve poses each way, before the battle opens; what stands in front of it is
 copied over it from the painted field. What a blow would do is the rules themselves, played on a copy of the battle (`foresee`).
-Pair Up (made over): with `#slow=20` its biggest board, a card turned as often as it can be, holds the light look at 60 (4.6 ms a frame,
-8.7 at the 95th; the page before it 3.6 and 6.5) and the full look at a steady 30 (6.8 and 13.6). The table, its light and every card at rest
-are one picture, drawn again only round a card that's taken up or put down; the board's picture is painted a few lines a frame while the first
-cards are turned. A board takes about 40 ms to make on an M4, behind the fade: longer on a Pi 3, not timed on one.
+Pair Up (made over): with `#slow=20` its biggest board, a card turned as often as it can be, holds the light look at 60 (4.1 ms a frame,
+6.9 at the 95th; the page before it 3.6 and 6.5); the full look is 6.8 and 11.6. The table, its light and every card at rest are one picture,
+drawn again only round a card that's taken up or put down; the board's picture is painted a line or two a step while the first cards are
+turned, and whatever a pair will need as it's found is made with the board. Making a board takes up to 0.6 s there, behind the fade.
 Void Drifter: 0.1 to 0.5 ms a frame here; with `#slow=20` it holds the light look at 60 (4 ms a frame, 5.3 ms in
 the Dreadnought's fight). Its ships are drawn at 32 angles once, from their outlines, a pixel at a time.
 Cosmic Cascade: about 0.35 ms a frame; with `#slow=20` it holds the light look at 60 (4.4 ms a frame). Its board's

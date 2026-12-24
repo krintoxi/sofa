@@ -358,7 +358,7 @@ const CUTS = [
 const ENAMELS = new Map();
 function enamel(si, ci, N) {
   const key = si + "," + ci + "," + N; let c = ENAMELS.get(key); if (c) return c;
-  c = enamelOf(SHAPES[si][1], TINT[ci], CUTS[ci], N); if (ENAMELS.size > 160) ENAMELS.clear(); ENAMELS.set(key, c); return c;
+  c = enamelOf(SHAPES[si][1], TINT[ci], CUTS[ci], N); if (ENAMELS.size > 400) ENAMELS.clear(); ENAMELS.set(key, c); return c;
 }
 function enamelOf(f, S, cut, N) {
   const q = 14.6 / N, W = N + 2, on = new Uint8Array(W * W), E = [], bw = Math.max(2, N * 0.17);
@@ -611,7 +611,8 @@ function startGame(o, first) {
 const ART = { back: null, fronts: [], shadow: null, w: 0, h: 0 };
 function makeCards(Gm) {
   const { w, h } = Gm.L; if (ART.w !== w || ART.h !== h) { ART.w = w; ART.h = h; ART.back = backArt(w, h); ART.shadow = shadowArt(w, h); }
-  ART.fronts = Gm.faces.map(([s, c]) => frontArt(w, h, s, c));
+  if (ENAMELS.size > 240) ENAMELS.clear(); pairGlow([255, 210, 120]); for (const on of [true, false]) { starArt(13, on); starArt(30, on); } starArt(38, true);                  // (and what flies to the side and lies there, now: painted as a pair is found, it stops a slow box)
+  ART.fronts = Gm.faces.map(([s, c]) => { for (const n of [24, 18, 11]) enamel(s, c, n); pairGlow(rgbOf(c)); return frontArt(w, h, s, c); });
 }
 // the board's picture, painted a few lines a frame while the first cards are turned (all at once, a slow box would stop for it);
 // need(y0, y1): those lines now
@@ -621,7 +622,7 @@ const easel = {
   line(y) { if (this.done[y]) return; this.done[y] = 1; this.left--; this.wet = true; const { w, h, u } = this.B; for (let x = 0, k = y * w; x < w; x++) u[k++] = this.f((x + 0.5 - w / 2) / this.s, (y + 0.5 - h / 2) / this.s, BAY[(y & 3) * 4 + (x & 3)], x, y); if (!this.left) this.show(); },
   show() { if (this.wet) { this.B.put(); this.wet = false; } },   // (lines painted since it was last put on its canvas)
   need(a, b) { for (let y = Math.max(0, a); y < Math.min(this.B.h, b); y++) this.line(y); this.show(); },
-  some(ms) { if (!this.left) return; const end = performance.now() + ms; while (this.left && performance.now() < end) this.line(this.y++); }
+  some(n) { while (this.left && n-- > 0) this.line(this.y++); }
 };
 
 // ---------------------------------------------------------------- playing
@@ -745,7 +746,7 @@ function update(dt) {
   if (mode === "title") { titleStep(dt); return; }
   if (mode !== "play" || !GAME) return;
   const Gm = GAME;
-  easel.some(rich ? 4 : 1.2);
+  easel.some(rich ? 12 : 2);
   if (learn) { learn.t += dt; return; }
   if (!Gm.ended) Gm.t += dt;
   if (Gm.moodT > 0 && (Gm.moodT -= dt) <= 0) Gm.mood[1] = Gm.mood[2] = 0;
@@ -881,6 +882,7 @@ function motes(dt) {
 }
 const flicker = () => 0.86 + Math.sin(clock * 9.1) * 0.05 + Math.sin(clock * 23.7 + 1) * 0.04 + Math.sin(clock * 5.3) * 0.05;
 const GLOWS = new Map(), glow = (r, rgb, a) => { const k = r + "," + rgb + "," + a; let c = GLOWS.get(k); if (!c) { if (GLOWS.size > 40) GLOWS.clear(); GLOWS.set(k, c = L2.glowOf(r, rgb, a)); } return c; };
+const pairGlow = rgb => glow(rich ? 60 : 46, rgb, rich ? 0.6 : 0.5);   // (where two that match have clapped)
 const addGlow = (g, x, y, c, a) => { g.globalCompositeOperation = "lighter"; g.globalAlpha = clamp(a, 0, 1); g.drawImage(c, Math.round(x - c.width / 2), Math.round(y - c.height / 2)); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; };
 let WAVES = null;
 function waves() {                                    // (light through water, thrown up on the ship's table: a tile that meets itself)
@@ -950,7 +952,7 @@ function draw(g) {
   if (Gm.whole > 0 && Gm.whole < 1) { const w = 70, x = L.x0 - w + (L.W + w) * Gm.whole; g.save(); g.beginPath(); g.rect(L.x0, L.y0, L.W, L.H); g.clip(); g.globalAlpha = 0.5; g.fillStyle = "#fff6d8"; g.beginPath(); g.moveTo(x, L.y0); g.lineTo(x + w * 0.6, L.y0); g.lineTo(x + w * 0.2, L.y0 + L.H); g.lineTo(x - w * 0.4, L.y0 + L.H); g.fill(); g.restore(); }
   drawPaw(g);
   if (rich) airGlow(g, Gm.table);
-  for (const q of LIGHTS) addGlow(g, q.x, q.y, glow(rich ? 60 : 46, q.rgb, rich ? 0.6 : 0.5), 1 - q.t / q.life);
+  for (const q of LIGHTS) addGlow(g, q.x, q.y, pairGlow(q.rgb), 1 - q.t / q.life);
   if (parts) { parts.draw(g, 0, 0, false); parts.draw(g, 0, 0, true); }
   if (G.ox || G.oy) g.restore();
 }
