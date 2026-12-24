@@ -4152,7 +4152,8 @@ function fxSun(m, q, t, R_, k) {
       const pt = (a, rr, al2) => { const c = Math.cos(a) * rr, s2 = Math.sin(a) * rr * sy; S_[0] = x + EYE[0] * c + EYE[3] * s2; S_[1] = y + EYE[4] * s2; S_[2] = z + EYE[2] * c + EYE[5] * s2; m.v(255, 150, 46, al2 * LIT * clamp((S_[1] - FOOT[0]) * 0.5, 0, 1) | 0, 127); };
       pt(a0 - w, r * 0.8, 0); pt(a0 - w * 0.4, l, 0); pt(a0, r * 0.8, b); pt(a0, r * 0.8, b); pt(a0 + w * 0.4, l, 0); pt(a0 + w, r * 0.8, 0); }
     // its body, white-gold at the heart to deep ember at the rim, and flames licking off it
-    if (!bare) { fxFace(m, x, y, z, 0, r * 0.38, 0xfff2c4, 252 * al, 0xffd060, 252 * al, 0, n, sy); fxFace(m, x, y, z, r * 0.38, r * 0.72, 0xffd060, 252 * al, 0xf58a18, 250 * al, 0, n, sy); fxFace(m, x, y, z, r * 0.72, r, 0xf58a18, 250 * al, 0xb82c04, 240 * al, 0, n, sy); fxFace(m, x, y, z, r, r * 1.09, 0xb82c04, 240 * al, 0x801800, 0, 0, n, sy, r * 0.05, t); }
+    { const be = al * (bare ? 0.55 : 1);   // (a warning live: thin enough to see a power through, and what it does)
+      fxFace(m, x, y, z, 0, r * 0.38, 0xfff2c4, 252 * be, 0xffd060, 252 * be, 0, n, sy); fxFace(m, x, y, z, r * 0.38, r * 0.72, 0xffd060, 252 * be, 0xf58a18, 250 * be, 0, n, sy); fxFace(m, x, y, z, r * 0.72, r, 0xf58a18, 250 * be, 0xb82c04, 240 * be, 0, n, sy); fxFace(m, x, y, z, r, r * 1.09, 0xb82c04, 240 * be, 0x801800, 0, 0, n, sy, r * 0.05, t); }
     fxFace(m, x, y, z, r * 0.8, r, 0xff5a10, 0, 0xff6a14, 190 * al * k, 127, n, sy); fxFace(m, x, y, z, r, r * 1.2, 0xff6a14, 190 * al * k, 0xff4a04, 0, 127, n, sy, r * 0.13, t); if (R_) fxFace(m, x, y, z, r * 0.95, r * 1.34, 0xff7a18, 130 * al * k, 0xff3c00, 0, 127, n, sy, r * 0.17, t * -0.8 + 4);
     fxFace(m, x, y, z, 0, r * 0.55, 0xffc870, 90 * al * k, 0xff7a10, 0, 127, n, sy);
     // where it stands on the ground
