@@ -68,13 +68,14 @@ class WyrdMenus(unittest.TestCase):
 
     def open(self, size, full=False):
         """full: the 3D way on its fuller look, asked for outright. Where there's no graphics card (GitHub's machines) the game draws
-        flat by itself, and has no such bodies; it can still be made to draw them, on a picture small enough for a processor."""
+        flat by itself, and has no such bodies; it can still be made to draw them, on a picture small enough for a processor.
+        A number: that rung, whatever its look."""
         w, h, scale, touch = SIZES[size]
         self.p.call("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": scale, "mobile": touch})
         self.p.call("Emulation.setTouchEmulationEnabled", {"enabled": touch, "maxTouchPoints": 5 if touch else 1})
-        self.p.call("Page.navigate", {"url": "http://127.0.0.1:%d/games/wyrd/index.html?%s#test%s" % (self.server.server_port, time.time(), "&gl&rung=6" if full else "")})
+        self.p.call("Page.navigate", {"url": "http://127.0.0.1:%d/games/wyrd/index.html?%s#test%s" % (self.server.server_port, time.time(), "&gl&rung=%d" % (6 if full is True else full) if full else "")})
         self.until("!!(window.WY && WY.E.ready && WY.W)")
-        if full:
+        if full is True:
             self.assertEqual(self.p.value("[WY.E.mode, WY.E.rung.look, !!WY.E.g3]"), ["gl", 1, True])
         self.p.value("WY.begin()")
         self.until("WY.W.kind === 'town' && !document.querySelector('#view > .screen:not(.hidden)')")

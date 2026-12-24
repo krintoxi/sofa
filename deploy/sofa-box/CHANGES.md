@@ -9,6 +9,21 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.146
+
+**Kharrow: every weapon has its great blows.** The blade, the bow and the staff get their third ability, from level 3, and their great
+one, from level 8, beside the axe's.
+
+- **The blade.** Nine Strings: a harp of light stands up before you and you draw the blade across it; all it reaches are cut, and held a
+  moment. The Last Shear: a pair of shears as long as a street opens over the field, and closes. Worst for those down its middle.
+- **The bow.** Thistledown: leap back, and a thistle clock bursts where you stood and slows whatever chased you. Loomfall: threads hang
+  down out of nowhere over the thick of them, all go tight, and you pull.
+- **The staff.** Kindling Moths: five burning moths circle you and fly, one after another, at what comes near. The Sea Remembers: a ring
+  of standing water rises round you with dark shapes swimming in it, and falls in, taking everyone with it.
+- A dodge gets you out of the great ones, the harp and the moths before they land. Thistledown is off at once.
+- **The lairs are as hard as they were.** A power isn't held, slowed, stunned or moved by any of these, and in its lair the moths go only
+  for the one you struck last yourself.
+
 ## 1.1.145
 
 **Kharrow: a skill bar, and the axe's first two great blows.** The first piece of a bigger round on how the game fights.

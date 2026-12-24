@@ -1,14 +1,18 @@
 """Kharrow's skill bar, its newer abilities, and attacking that goes on by itself, in a real browser.
 
-1.1.145. Until then a weapon had two abilities on two small buttons, and nothing struck unless a button was pressed."""
+1.1.145. Until then a weapon had two abilities on two small buttons, and nothing struck unless a button was pressed.
+1.1.146 gives the blade, the bow and the staff their third and their great one."""
 import unittest
 
 from tests import test_box_wyrd_menus as menus
 from tests.test_box_speed import chrome
 
 # a fight set out by hand (menus' own), the delver with an axe at level 12, everything ready
-AXE = """window.axe = (lvl) => { const W = window.WY; W.level(lvl || 12); W.D.gear.weapon = W.makeItem("weapon", 2, lvl || 12, 2, "axe"); W.recalc(); W.S.crit = 0; W.G.shots.length = 0; const H = W.H; H.focus = 100; for (let i = 0; i < 4; i++) H.cds[i] = 0; H.act = null; H.want = ""; H.auto = false; H.keep = null; H.still = 0; H.dead = false; H.hp = W.S.hpMax; return H; };
-  window.line = (n, gap) => { fight(n, 3); const W = window.WY, H = W.H; W.G.foes.forEach((f, i) => { f.x = H.x; f.z = H.z - 2 - i * (gap || 1.8); f.root = f.stun = 9; f.cd = 9; }); H.yaw = Math.PI; return W.G.foes.length; }; 1"""
+AXE = """window.axe = (lvl, kind) => { const W = window.WY; W.level(lvl || 12); W.D.gear.weapon = W.makeItem("weapon", 2, lvl || 12, 2, kind || "axe"); W.recalc(); W.S.crit = 0; W.G.shots.length = 0; const H = W.H; H.focus = 100; for (let i = 0; i < 4; i++) H.cds[i] = 0; H.act = null; H.want = ""; H.auto = false; H.keep = null; H.still = 0; H.dead = false; H.hp = W.S.hpMax; return H; };
+  window.line = (n, gap) => { fight(n, 3); const W = window.WY, H = W.H; W.G.foes.forEach((f, i) => { f.x = H.x; f.z = H.z - 2 - i * (gap || 1.8); f.root = f.stun = 9; f.cd = 9; }); H.yaw = Math.PI; return W.G.foes.length; };
+  /* foes set at places before the delver ([across, out], out being the way they face), held still; and what each has lost since, in blows */
+  window.wield = (kind, at) => { const W = WY, H = axe(12, kind); for (const q of W.FXA) q.on = false; for (const q of W.MOTHS) q.on = false; H.cdB = 0; H.inv = 0; H.last = null; fight(at.length, 3); W.G.foes.forEach((f, i) => { f.x = H.x + at[i][0]; f.z = H.z - at[i][1]; f.root = f.stun = 0; f.slow = 0; f.st = "chase"; f.stun = 9; f.cd = 9; f.kx = f.kz = 0; f.hp = f.hpMax = 9999; f.poise = f.poiseMax = 9999; f.reel = 0; f.armour = 0; }); H.yaw = Math.PI; return H; };
+  window.lost = () => WY.G.foes.map(f => +((9999 - f.hp) / WY.S.dmg).toFixed(2)); 1"""
 
 
 @unittest.skipUnless(chrome(), "needs Chrome")
@@ -28,6 +32,8 @@ class WyrdSkills(unittest.TestCase):
         self.open("tv")
         self.p.value(self.KEYS)
         self.p.value(AXE)
+        for kind in ("axe", "blade", "bow", "staff"):
+            self.assertEqual(self.p.value("[1, 3, 8].map(l => { axe(l, '%s'); return [0, 1, 2, 3].filter(i => WY.artIn(i) && WY.artIn(i).pic && WY.artIn(i).name).length; })" % kind), [2, 3, 4], kind)
         for level, want in ((1, 2), (2, 2), (3, 3), (7, 3), (8, 4), (50, 4)):
             self.assertEqual(self.p.value("(() => { axe(%d); return [0, 1, 2, 3].filter(i => WY.artIn(i)).length; })()" % level), want, level)
         # not learned: its key does nothing, and costs nothing
@@ -56,6 +62,81 @@ class WyrdSkills(unittest.TestCase):
         self.assertEqual((r["early"], r["far"], r["act"]), (9999, 9999, "Sun"))
         self.assertTrue(4.4 < r["mid"] < 5.6, r)                              # (never a sure blow, nor more on a foe that's reeling)
         self.assertTrue(2.6 < r["side"] < 3.4, r)
+
+    def test_nine_strings_cut_and_hold_those_before_you(self):
+        self.ready()
+        r = self.p.value("""(() => { const H = wield("blade", [[0, 2], [2, 4], [-3, 3.5], [0, -2.5], [0, 8]]); const x = WY.G.foes.map(f => f.x); tap("3"); const act = H.act; WY.sim(0.3); const early = lost(); WY.sim(0.12); const root = WY.G.foes.map(f => f.root > 0.9); WY.sim(1); return { act, early, lost: lost(), root, focus: H.focus }; })()""")
+        self.assertEqual((r["act"], r["early"]), ("Strings", [0] * 5), r)
+        for k in range(3):
+            self.assertTrue(1.9 < r["lost"][k] < 2.5, r)
+        self.assertEqual((r["lost"][3:], r["root"]), ([0, 0], [True, True, True, False, False]), r)   # (one behind, one too far)
+        self.assertLessEqual(r["focus"], 90, r)                                # (15 at most comes back, and what a second gives)
+
+    def test_the_last_shear_cuts_deepest_down_its_middle(self):
+        self.ready()
+        r = self.p.value("""(() => { const H = wield("blade", [[0, 3], [0.4, 9], [4, 7], [0, -3], [-9, 3]]); WY.G.foes[0].reel = 5; tap("4"); const act = H.act; WY.sim(0.75); const early = lost(); WY.sim(0.5); return { act, early, lost: lost() }; })()""")
+        self.assertEqual((r["act"], r["early"]), ("Shear", [0] * 5), r)
+        for k, want in ((0, 5), (1, 5), (2, 3)):
+            self.assertAlmostEqual(r["lost"][k], want, delta=want * 0.13, msg=r)   # (nor any more on one that's reeling)
+        self.assertEqual(r["lost"][3:], [0, 0], r)
+
+    def test_thistledown_leaps_back_and_slows_what_chased(self):
+        self.ready()
+        r = self.p.value("""(() => { const H = wield("bow", [[0, 1.5], [0, 7]]), z = H.z; tap("3"); const act = H.act, safe = H.inv > 0.25; WY.sim(0.15); const early = lost(); WY.sim(0.5); return { act, safe, early, back: H.z - z, lost: lost(), slow: WY.G.foes.map(f => f.slow > 2), yaw: Math.cos(H.yaw) }; })()""")
+        self.assertEqual((r["act"], r["safe"], r["early"], r["slow"]), ("Thistle", True, [0, 0], [True, False]), r)
+        self.assertTrue(3.8 < r["back"] < 5.6, r)
+        self.assertTrue(1 < r["lost"][0] < 1.4 and r["lost"][1] == 0, r)
+        self.assertLess(r["yaw"], -0.9, r)                                     # (eyes still on what it leapt from)
+        # it can't be given up for its focus or a short wait: a dodge in the middle of it leaves the whole of its cooldown
+        r = self.p.value("""(() => { const H = wield("bow", [[0, 1.5]]); tap("3"); WY.sim(0.1); H.cdB = 0; WY.dodge(); const a = H.act; WY.sim(0.3); H.cdB = 0; WY.dodge(); WY.sim(0.2); return [a, H.cds[2] > 8, lost()[0] > 1]; })()""")
+        self.assertEqual(r, ["Thistle", True, True])
+        # and by a TV's remote, where Down picks it, it's away from the foe and not the way the arrow points
+        self.assertTrue(self.p.value("""(() => { WY.HAND.other = false; WY.HAND.remote = true; const H = wield("bow", [[0, -1.5]]); H.yaw = 0; const z = H.z; tap("MediaPlayPause"); tap("ArrowDown"); const a = H.act; WY.sim(0.6); WY.HAND.remote = false; return a === "Thistle" && H.z < z - 3.5; })()"""))
+
+    def test_loomfall_comes_down_on_the_crowd_and_stays_put(self):
+        self.ready()
+        r = self.p.value("""(() => { const H = wield("bow", [[1, 9.5], [-1.5, 10.5], [2, 11], [0, 2.5]]); tap("4"); const act = H.act; WY.sim(0.3); const f = WY.G.foes[2]; f.x += 9; WY.sim(0.35); const early = lost(); WY.sim(0.4); return { act, early, lost: lost() }; })()""")
+        self.assertEqual((r["act"], r["early"]), ("Loomfall", [0] * 4), r)
+        self.assertEqual(sorted(round(v) for v in r["lost"]), [0, 0, 3, 5], r)
+        self.assertEqual(r["lost"][2:], [0, 0], r)                             # (one that ran out from under it, one too near)
+
+    def test_the_sea_draws_them_in(self):
+        self.ready()
+        r = self.p.value("""(() => { const H = wield("staff", [[0, 6], [5, 0], [0, 1.6], [0, 11]]); const d = () => WY.G.foes.map(f => Math.hypot(f.x - H.x, f.z - H.z)); const was = d(); tap("4"); const act = H.act; WY.sim(0.8); const early = lost(); WY.sim(0.9); return { act, early, lost: lost(), was, now: d(), slow: WY.G.foes.map(f => f.slow > 1) }; })()""")
+        self.assertEqual((r["act"], r["early"]), ("Sea", [0] * 4), r)
+        self.assertEqual([round(v) for v in r["lost"]], [3, 3, 5, 0], r)
+        for k in (0, 1):
+            self.assertAlmostEqual(r["was"][k] - r["now"][k], 2.5, delta=0.7, msg=r)
+        self.assertGreater(r["now"][2], 1, r)                                  # (never through the middle)
+        self.assertEqual(r["slow"], [True, True, True, False], r)
+
+    def test_moths_fly_at_what_comes_for_you(self):
+        self.ready()
+        r = self.p.value("""(() => { const H = wield("staff", [[0, 4], [3, 3], [-3, 3]]); WY.G.foes[1].st = "sleep"; WY.G.foes[2].st = "idle"; WY.G.foes[2].stun = 99; tap("3"); const act = H.act; WY.sim(0.6); const five = WY.MOTHS.filter(m => m.on).length, had = H.focus; H.act = null; let still = 0; for (let i = 0; i < 300; i++) { WY.sim(1 / 60); H.focus = 50; if (H.stop > 0) still++; } return { act, five, had, lost: lost(), left: WY.MOTHS.filter(m => m.on).length, still }; })()""")
+        self.assertEqual((r["act"], r["five"], r["left"], r["still"]), ("Moths", 5, 0, 0), r)
+        self.assertAlmostEqual(r["lost"][0], 3, delta=0.45, msg=r)
+        self.assertEqual(r["lost"][1:], [0, 0], r)                             # (asleep, or going about its business: let be)
+        # none near: they go out by themselves. Another weapon in hand, or another place: they're gone
+        self.assertEqual(self.p.value("(() => { const H = wield('staff', [[0, 40]]); tap('3'); WY.sim(5); const a = WY.MOTHS.filter(m => m.on).length; WY.sim(4.5); return [a, WY.MOTHS.filter(m => m.on).length]; })()"), [5, 0])
+        self.assertEqual(self.p.value("(() => { const H = wield('staff', [[0, 40]]); tap('3'); WY.sim(1); axe(12, 'bow'); WY.sim(0.1); return WY.MOTHS.filter(m => m.on).length; })()"), 0)
+
+    def test_powers_stand_through_all_of_them(self):
+        """in a lair: none of the newer abilities moves, slows, holds or stuns a power, and the moths fly only at whom the
+        delver's own hand struck last"""
+        self.open("tv")
+        self.p.value(self.KEYS)
+        self.p.value("WY.go(2); 1")
+        self.until("WY.W.kind === 'lair' && WY.G.boss")
+        self.p.value(self.FIGHT)
+        self.p.value(AXE)
+        self.p.value("""window.power = (kind, gap) => { const W = WY, H = axe(12, kind), f = W.G.boss; W.G.foes.length = 0; W.G.foes.push(f); f.st = "idle"; f.t = 999; f.hp = f.hpMax = 1e6; f.poise = f.poiseMax = 1e6; f.reel = 0; f.slow = f.root = f.stun = f.kx = f.kz = 0; H.x = f.x; H.z = f.z + f.r + gap; H.yaw = Math.PI; H.last = null; return f; }; 1""")
+        for kind, key, gap in (("axe", "3", 2), ("axe", "4", 2), ("blade", "3", 2), ("blade", "4", 2), ("bow", "3", 0.6), ("bow", "4", 6), ("staff", "4", 4)):
+            r = self.p.value("(() => { const f = power('%s', %s); tap('%s'); const act = WY.H.act; let held = 0; for (let i = 0; i < 100; i++) { WY.sim(1 / 60); f.t = 999; WY.H.inv = 1; held = Math.max(held, f.slow, f.root, f.stun, Math.abs(f.kx), Math.abs(f.kz)); } return [act, f.hp < 1e6, held]; })()" % (kind, gap, key))
+            self.assertTrue(r[0])
+            self.assertEqual(r[1:], [True, 0], (kind, key, r))
+        still = "for (let i = 0; i < 240; i++) { WY.sim(1 / 60); f.t = 999; WY.H.inv = 1; }"
+        self.assertEqual(self.p.value("(() => { const f = power('staff', 4); tap('3'); %s return f.hp; })()" % still), 1e6)
+        self.assertLess(self.p.value("(() => { const f = power('staff', 4); tap('3'); WY.H.last = f; %s return f.hp; })()" % still), 1e6)
 
     def test_a_dodge_gives_it_up(self):
         self.ready()
@@ -144,16 +225,25 @@ class WyrdSkills(unittest.TestCase):
                 self.assertLessEqual(r["x1"], r["right"], (size, dock, r))
 
     def test_what_is_drawn_has_room(self):
-        """the see-through things share one mesh, and what's past its end isn't drawn: with both abilities out among a full
-        floor there's room to spare"""
-        self.open("tv", full=True)
+        self.room(True)
+
+    def test_what_is_drawn_has_room_on_the_plain_look(self):
+        self.room(3)
+
+    def room(self, full):
+        """the see-through things share one mesh, and what's past its end isn't drawn: with every weapon's abilities out among
+        a full floor there's room to spare"""
+        self.open("tv", full=full)
         self.p.value(self.KEYS)
         self.p.value("WY.go(7); 1")
         self.until("WY.W.kind !== 'town' && WY.G.foes.length > 5")
         self.p.value(self.FIGHT)
         self.p.value(AXE)
-        n = self.p.value("""(async () => { WY.fxN(); let top = 0; for (const k of ["s3", "s4"]) { axe(); line(5); WY.hold(true); WY.press(k); for (let i = 0; i < 12; i++) { WY.sim(0.12); await new Promise(r => setTimeout(r, 90)); } top = Math.max(top, WY.fxN()); WY.hold(false); } return top; })()""")
-        self.assertTrue(300 < n < 9000, n)
+        r = self.p.value("""(async () => { const out = {}; WY.fxN(); WY.fxCut(); for (const [kind, keys] of [["axe", ["s3"]], ["axe", ["s4"]], ["blade", ["s3"]], ["blade", ["s4"]], ["bow", ["s3"]], ["bow", ["s4"]], ["staff", ["s3", "s4", "s1"]]]) { axe(12, kind); line(5); WY.hold(true);
+            for (const k of keys) { WY.H.act = null; WY.H.focus = 100; WY.press(k); for (let i = 0; i < 13; i++) { WY.sim(k === "s3" && keys.length > 1 ? 0.05 : 0.12); await new Promise(r => setTimeout(r, 60)); } } out[kind + keys.join("")] = [WY.fxN(), WY.fxCut()]; WY.hold(false); WY.sim(2.5); await new Promise(r => setTimeout(r, 60)); WY.fxN(); WY.fxCut(); } return out; })()""")
+        for k, (n, cut) in r.items():
+            self.assertTrue(200 < n < 9000, r)
+            self.assertEqual(cut, 0, r)                                        # (each has a share of it, and none runs out)
         self.assertEqual(self.p.value("WY.FXA.length"), 12)
 
 
