@@ -2525,8 +2525,9 @@ class BoxBrowser(unittest.TestCase):
     def test_cinder_knight_plays(self):
         """Cinder Knight in the box's browser, on the 2D engine: the first stage of each region plays a while with every
         move and nothing thrown; a boss's bar shows only once you're in its room, its gates shut behind you and open
-        when it falls, leaving its move; a shard and a stage's end are kept; the forge spends shards and embers; the
-        demo plays itself, says so, and keeps nothing."""
+        when it falls, leaving its move; a shard and a stage's end are kept (a pause at the door loses nothing); the
+        forge spends shards and embers; a press is kept until it can be used, one mistake costs one heart; the land
+        behind shows through the dark; the demo plays itself, says so, and keeps nothing."""
         self.post("/box/api/open", {"url": self.base + "/box/games/cinder-knight/#test"})
         js = lambda e: self.page_value("/box/games/cinder-knight", e)
 
@@ -2554,7 +2555,7 @@ class BoxBrowser(unittest.TestCase):
         room = json.loads(js("JSON.stringify({ on: CK.ST.bossOn, awake: CK.ST.boss.awake, gate: CK.ST.map.at(CK.ST.gates[0].x, CK.ST.gates[0].y), dash: CK.MV.dash })"))
         self.assertEqual(room, {"on": True, "awake": True, "gate": 10, "dash": False})
         js("CK.KN.hp = 99; CK.hitBoss(CK.ST.boss, 999); 1")
-        time.sleep(1.8)
+        until("CK.MV.dash", 8)
         down = json.loads(js("JSON.stringify({ on: CK.ST.bossOn, done: CK.ST.bossDone, gate: CK.ST.map.at(CK.ST.gates[0].x, CK.ST.gates[0].y), dash: CK.MV.dash,"
                              " kept: !!JSON.parse(localStorage.getItem('cinder-knight')).slots[0].learned.dash })"))
         self.assertEqual(down, {"on": False, "done": True, "gate": 9, "dash": True, "kept": True})
@@ -2563,11 +2564,48 @@ class BoxBrowser(unittest.TestCase):
         time.sleep(0.6)
         self.assertGreater(js("JSON.parse(localStorage.getItem('cinder-knight')).slots[0].shards[0]"), 0)
         js("CK.KN.x = CK.ST.exit.x; CK.KN.y = CK.ST.exit.y; 1")
-        time.sleep(1.5)
+        until("CK.mode === 'tally'", 8)
         clear = json.loads(js("(() => { const s = JSON.parse(localStorage.getItem('cinder-knight')).slots[0]; return JSON.stringify({ mode: CK.mode, best: s.best['1-1'] > 0, reached: s.reached }); })()"))
         self.assertEqual(clear, {"mode": "tally", "best": True, "reached": 1})
         forge = json.loads(js("(() => { CK.slot.embers = 100; CK.slot.shards[1] = 7; CK.buy(CK.FORGE[0]); return JSON.stringify({ blade: CK.slot.forge.blade, embers: CK.slot.embers, spent: CK.slot.spent }); })()"))
         self.assertEqual(forge, {"blade": 1, "embers": 40, "spent": 3})
+        self.assertEqual(js("errs.length"), 0, js("JSON.stringify(errs)"))
+        # a stop at the door doesn't lose the stage's end: it comes once you go on
+        js("CK.loadStage(0); CK.setMode('play'); CK.KN.x = CK.ST.exit.x; CK.KN.y = CK.ST.exit.y; 1")
+        until("CK.ST.cleared")
+        js("CK.onButton('start', 'press'); 1")
+        time.sleep(1)
+        self.assertEqual(js("CK.mode"), "pause")
+        js("CK.menu.o.choose({ act: 'resume' }, 'pause'); 1")
+        until("CK.mode === 'tally'", 6)
+        js("CK.onButton('a', 'press'); CK.onButton('a', 'press'); 1")
+        until("CK.mode === 'map'", 6)
+        # leaving a stage, then Back as it fades: the road all the same, and nothing stuck
+        js("CK.loadStage(0); CK.setMode('play'); CK.onButton('start', 'press'); CK.menu.o.choose({ act: 'leave' }, 'pause'); CK.onButton('back', 'press'); 1")
+        until("CK.mode === 'map' && !CK.menu.at", 6)
+        self.assertEqual(js("errs.length"), 0, js("JSON.stringify(errs)"))
+        # a strike pressed while the last one's still ending is kept, and comes as soon as it can
+        kept = json.loads(js("(() => { CK.loadStage(0); CK.setMode('play'); const k = CK.KN; k.swing = 0; k.atkCD = 0.1; k.bS = 0.2; k.bSK = 'f'; k.bSF = 1; return JSON.stringify(k.swing); })()"))
+        self.assertEqual(kept, 0)
+        until("CK.KN.swing === 1", 3)
+        # one mistake costs one heart: a blow, and the thorns it threw you in; then the last safe ground again
+        self.assertTrue(js("(() => { const k = CK.KN; CK.loadStage(0); k.hp = 5; k.hitT = 0; k.x0 = k.x; CK.hurtKnight(1, k.x + 9); CK.hazard(false); return k.hazT > 0; })()"))
+        until("CK.KN.hazT <= 0 && CK.KN.ground", 8)
+        hurt = json.loads(js("JSON.stringify({ hp: CK.KN.hp, back: Math.abs(CK.KN.x - CK.KN.x0) < 40, dead: CK.KN.dead })"))
+        self.assertEqual(hurt, {"hp": 4, "back": True, "dead": False})
+        # a knocked foe breaks off its thrust, and does you no harm by touch while it slides
+        foe = json.loads(js("(() => { CK.loadStage(1); const f = CK.ST.foes.find(q => q.kind === 'husk'); f.hp = 9; f.st = 1; f.t = 0.4; CK.hitFoe(f, 2, 1, 3); return JSON.stringify({ st: f.st, reel: f.reel > 0, on: f.on, hp: f.hp }); })()"))
+        self.assertEqual(foe, {"st": 3, "reel": True, "on": True, "hp": 7})
+        # what's behind the stage shows through the dark, on every look; and a frost veil can be seen
+        lit = ("(() => { const c = document.createElement('canvas'); c.width = 48; c.height = 27; const g = c.getContext('2d'); g.drawImage(CK.G.g.canvas, 0, 0, 48, 27);"
+               " const d = g.getImageData(0, 4, 48, 10).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i] + d[i + 1] + d[i + 2]; return n / (d.length / 4); })()")
+        for look, least in (("light", 75), ("rich", 60)):                 # (it was 57 and 52 when the dark hid it all)
+            js("CK.SAVE.opts.fx = '%s'; CK.G.options(CK.SAVE.opts); CK.loadStage(0); CK.setMode('play'); CK.ST.title = 0; 1" % look)
+            time.sleep(1.2)
+            self.assertGreater(js(lit), least, look)
+        veil = json.loads(js("(() => { CK.loadStage(13); const [x, y] = CK.ST.veils[0], c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d');"
+                             " CK.paintTile(g, x, y, 8, CK.ST.map, 0, 0); const d = g.getImageData(0, 0, 16, 16).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return JSON.stringify([CK.ST.veils.length > 0, n]); })()"))
+        self.assertEqual(veil, [True, 256])
         self.assertEqual(js("errs.length"), 0, js("JSON.stringify(errs)"))
         # the demo: it plays by itself, says so, and keeps nothing
         js("localStorage.removeItem('cinder-knight'); location.hash = '#demo-test'; location.reload(); 1")
