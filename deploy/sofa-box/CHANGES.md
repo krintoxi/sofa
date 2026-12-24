@@ -9,6 +9,12 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.153
+
+**Void Drifter: an event no longer ends a run.** Between fights the map can send you to a freighter in distress, a derelict or a
+trader. When it came to nothing you had to fly, the game was left in an empty sky with no way on, and the run was lost. You're back on
+the map now. An event you meet a second time asks you again; before, it gave its last answer without asking.
+
 ## 1.1.150
 
 **Kharrow: menus made of the world they're in.** Old bronze and dark stone, letters cut for it, and a violet thread let down to what

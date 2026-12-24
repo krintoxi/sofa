@@ -488,7 +488,7 @@ const nextNodes = () => RUN.col < 0 ? RUN.map[0].map((s, i) => i) : RUN.map[RUN.
 function goNode(i) {
   if (mode !== "map") return;                         // (only from the map, once)
   RUN.col++; RUN.row = i; const s = RUN.map[RUN.col][i];
-  if (s.type === "event") { EVT = EVENTS[(RUN.seed + RUN.col * 7 + i * 3 + RUN.zone * 11) % EVENTS.length]; mode = "event"; modeT = 0; evSel = 0; play("ok"); return; }
+  if (s.type === "event") { EVT = Object.assign({}, EVENTS[(RUN.seed + RUN.col * 7 + i * 3 + RUN.zone * 11) % EVENTS.length]); mode = "event"; modeT = 0; evSel = 0; play("ok"); return; }
   if (s.type === "shop") { openShop(); return; }
   mode = "fading"; G.fade(() => { mode = "play"; modeT = 0; enterSector(s.type); }, 4);   // (once: no second press while it fades)
 }
@@ -823,9 +823,9 @@ function eventInput() {
     if ((bot && modeT > 1.5) || (modeT > 0.4 && c.take("a", 200))) { play("ok"); eventChoice(EVT.opts[bot ? 0 : evSel][1]); modeT = 0; }
   } else if ((bot && modeT > 1.5) || (modeT > 0.4 && c.take("a", 200))) {
     const nx = EVT.next; EVT = Object.assign({}, EVT, { done: false });
+    if (nx !== "ambush" && nx !== "mine") { RUN.map[RUN.col][RUN.row].done = true; openMap(); return; }   // (nothing to fly: the map, at once)
     if (nx === "ambush") G.fade(() => { mode = "play"; modeT = 0; enterSector("fight", { ambush: 1 }); }, 4);
-    else if (nx === "mine") G.fade(() => { mode = "play"; modeT = 0; enterSector("mine", { storm: 1 }); }, 4);
-    else { RUN.map[RUN.col][RUN.row].done = true; openMap(); }
+    else G.fade(() => { mode = "play"; modeT = 0; enterSector("mine", { storm: 1 }); }, 4);
     mode = "fading";
   }
 }
