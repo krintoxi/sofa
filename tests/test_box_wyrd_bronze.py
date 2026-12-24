@@ -37,6 +37,8 @@ class WyrdBronze(unittest.TestCase):
     until, start = menus.WyrdMenus.until, menus.WyrdMenus.open
 
     def open(self, size, **more):
+        """the menus' own sizes, and two more: a phone held upright, a touch tablet"""
+        menus.SIZES.setdefault("upright", (375, 667, 2, True)); menus.SIZES.setdefault("tablet", (1024, 768, 1, True))
         self.start(size, **more)
         self.p.value(TOOLS)
 
@@ -87,7 +89,7 @@ class WyrdBronze(unittest.TestCase):
         self.assertEqual(r, ["hidden", True])
 
     def test_the_fullest_lists_stay_in_their_pieces(self):
-        for size in ("tv", "phone"):
+        for size in ("tv", "phone", "upright", "tablet"):
             self.open(size)
             self.p.value("""(() => { const W = WY, D = W.D; D.logs = [9, 9, 9, 9, 9, 9]; D.ore = [60, 40, 20, 9, 9, 9]; D.bars = [30, 30, 30, 30, 30, 30]; D.store = D.store || {}; D.coin = 1234567; D.thread = 9876; D.gems = D.gems.map(() => 3); D.herbs = [9, 9, 9, 9, 9, 9]; D.embers = 99;
               for (const c of W.WR.KIN) { D.kin.have.push(c.id); D.kin[c.kind === "pet" ? "pet" : "ride"] = c.id; } for (const k in D.sk) D.sk[k] = W.WR.TOTAL[60]; W.recalc(); return 1; })()""")
@@ -113,6 +115,47 @@ class WyrdBronze(unittest.TestCase):
         # and each skill's slab, at every step of what it says
         r = self.p.value("""(() => { const W = WY, bad = []; for (const L of [1, 14, 40, 62, 74, 75]) { for (const k in W.D.sk) W.D.sk[k] = W.WR.TOTAL[L]; W.menu.show("skills"); for (let i = 0; i < 6; i++) { W.menu.focus(i); W.sim(0.05); const e = document.getElementById("skillabout"); if (e.scrollHeight > e.clientHeight + 1) bad.push([L, i, e.scrollHeight - e.clientHeight]); } } return bad; })()""")
         self.assertEqual(r, [])
+
+    def test_the_card_counts_what_is_set_in_a_piece_too(self):
+        """what a piece rolled, the gems in it and its lining are one sum, and what's worn is weighed the same way"""
+        self.open("tv")
+        r = self.p.value("""(() => { const W = WY, D = W.D, mk = (a, kn, ln, p) => Object.assign(W.makeItem("chest", 2, 20, 2), { a, kn, ln, p, up: 0, set: null, m: null }); const say = (worn, held) => { D.gear.chest = worn; D.bag.length = 0; D.bag.push(held); W.menu.show("bag"); W.menu.focus(0); W.sim(0.05);
+            const e = document.getElementById("bagabout"); return [[...e.querySelectorAll(".ln")].map(l => (l.querySelector("b") || { textContent: "" }).textContent.trim()), (e.querySelector(".was .worse") || { textContent: "" }).textContent]; };
+          const might = W.WR.GEMS.findIndex(g => g.power === "might") * 3; return { a: say(mk([["vigor", 20]], [might + 1], 3, 10), mk([["vigor", 25]], [], 0, 12)), b: say(mk([["might", 5]], [might], 0, 10), mk([["might", 7]], [], 0, 10)), c: say(mk([], [], 0, 10), mk([["guard", 4]], [might], 0, 10)), none: say(null, mk([["guard", 4]], [], 0, 10)) }; })()""")
+        self.assertEqual(r["a"], [["\u25b2 2", "\u25bc 10"], "You'd lose +9% damage"])       # 25 life against 20 and a lining's 15; the gem goes
+        self.assertEqual(r["b"], [["", "\u25bc 2%"], ""])                                   # 7 against 5 and a gem's 4
+        self.assertEqual(r["c"], [["", "\u25b2 4", "\u25b2 4%"], ""])                       # a power that's only in the gem says so there
+        self.assertEqual(r["none"][0], ["", ""])
+
+    def test_a_coloured_row_is_ink_once_its_chosen(self):
+        """a well's rows and a gate's have a colour of their own; chosen, they're ink on the bronze, and what's short stays marked"""
+        self.open("tv")
+        for show in WAYS[1:] + ["WY.openShop('loom')"]:
+            r = self.p.value("(() => { WY.D.gates = [0, 1, 2]; %s; const on = WY.menu.items().map((e, i) => { WY.menu.focus(i); return [e.classList.contains('off'), getComputedStyle(e).color]; }); return on; })()" % show)
+            self.assertTrue(r)
+            for off, col in r:
+                self.assertEqual(col, "rgb(244, 234, 210)" if off else "rgb(20, 16, 11)", show)
+        r = self.p.value("(() => { WY.D.bars = [0, 0, 0, 0, 0, 0]; WY.D.store.bars = [0, 0, 0, 0, 0, 0]; WY.openShop('smith'); WY.menu.focus(0); return getComputedStyle(document.querySelector('#shoplist .on .lack')).color; })()")
+        self.assertEqual(r, "rgb(255, 154, 122)")
+
+    def test_the_docks_card_has_room_too(self):
+        self.open("tv")
+        r = self.p.value("""(() => { const W = WY, D = W.D, bad = []; for (const s of ["weapon", "helm", "chest", "gloves", "boots", "ring", "charm"]) { const it = W.makeItem(s, 3, 40, 3, s === "weapon" ? "blade" : null); it.kn = [-1, 4]; it.n = "Prospector's Silverstring Recurve of the Mountain"; D.bag.length = 0; D.bag.push(it); W.openDock("bag"); W.sim(0.3);
+            const e = document.getElementById("dockcard"), d = box(document.getElementById("dock")), v = box(document.getElementById("view")); if (e.scrollHeight > e.clientHeight + 1 || d.b > v.b) bad.push([s, e.scrollHeight, e.clientHeight, d.b]); W.closeDock(); } return bad; })()""")
+        self.assertEqual(r, [])
+
+    def test_a_powers_life_is_clear_of_yours_under_the_thumbs(self):
+        for size in ("phone", "tablet", "tv"):
+            self.open(size)
+            self.p.value("WY.menu.hide(); WY.go(2); 1")
+            self.until("!!WY.boss()")
+            self.p.value("WY.boss().st = 'idle'; WY.H.inv = 99; WY.hold(true); 1")
+            self.until("WY.bar().boss[2] > 0", 10)
+            r = self.p.value("(() => { const b = WY.bar(); return { boss: [...b.boss], own: b.own, w: WY.E.size()[0] }; })()")
+            self.assertTrue(0 < r["boss"][0] < r["boss"][2] < r["w"], (size, r))
+            if size != "tv":                                                  # (on a TV yours is at the foot of the picture)
+                self.assertGreater(r["boss"][0], r["own"], (size, r))
+            self.p.value("WY.hold(false); 1")
 
     def test_a_shop_says_what_a_thing_takes_and_what_there_is(self):
         self.open("tv")

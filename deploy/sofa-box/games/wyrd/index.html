@@ -47,7 +47,7 @@
   /* what's chosen: ink on bright bronze, whatever colour the row has (the colour under the picture is the bronze's own);
      one that can't be had yet stays dark when it's chosen: it isn't lit as if it could */
   .item.on:not(.slot):not(.card) { color: var(--ink); background-color: var(--hi); background-clip: content-box; }
-  .item.on:not(.slot):not(.card):not(.off) :is(span, b, small) { color: var(--ink) !important; }
+  .item.on:not(.slot):not(.card):not(.off), .item.on:not(.slot):not(.card):not(.off) :is(span, b, small) { color: var(--ink) !important; }
   .item.on.off:not(.slot):not(.card) { color: var(--bone); background-color: #33241a; }
   .item.off { color: #c4b797 !important; } .item.off.on, .item.off.on span { color: var(--bone) !important; }
   .item.row:not(.slot):not(.card) { justify-content: space-between; gap: calc(var(--u) * 4); text-align: left; min-width: calc(var(--u) * 104); padding-left: calc(var(--u) * 12.5); }
@@ -55,10 +55,11 @@
   svg.emblem { display: inline-block; width: 1.05em; height: 1.05em; vertical-align: -.16em; }
   .cost { display: inline-flex; align-items: center; gap: calc(var(--u) * 1.8); font-size: calc(var(--u) * 2.25); white-space: nowrap; }
   .cost svg.emblem, .chips svg.emblem { margin-left: .3em; }
-  .item.on:not(.off):not(.slot):not(.card) svg.emblem path { fill: var(--ink); } .item.on:not(.off):not(.slot) svg.emblem path + path { fill: #8a5a1e; }
-  .lack { color: var(--down); }
+  .item.on:not(.off):not(.slot):not(.card) svg.emblem path { fill: var(--ink); } .item.on:not(.off):not(.slot):not(.card) svg.emblem path + path { fill: #8a5a1e; }
+  .lack { color: var(--down); } .item.off.on .lack { color: var(--down) !important; }
 
   /* the thread, let down from what's over it to what's chosen, and wound round that */
+  .strand, .wound { will-change: transform; }
   .strand { position: absolute; left: 0; top: 0; width: calc(var(--u) * .6); height: calc(var(--u) * 100); margin-left: calc(var(--u) * -.3); transform-origin: 0 0; pointer-events: none; background: linear-gradient(90deg, #1d0b38 0 18%, #8a49f0 18% 40%, #e6d4ff 40% 60%, #7a3fd8 60% 82%, #1d0b38 82%); transition: transform .14s ease-out; }
   .wound { position: absolute; left: 0; top: 0; width: calc(var(--u) * 6); height: calc(var(--u) * 10); margin: calc(var(--u) * -5) 0 0 calc(var(--u) * -3); pointer-events: none; background: 0 0 / 100% 100% no-repeat; transition: transform .14s ease-out; }
   .wound.bead { width: calc(var(--u) * 5); height: calc(var(--u) * 5); margin: calc(var(--u) * -2.5) 0 0 calc(var(--u) * -2.5); }
@@ -132,11 +133,11 @@
   /* the skills: the bar itself, writ large, a setting each; the enamel runs round as the level fills */
   #skills .menu { position: relative; flex-direction: row; gap: 0; margin-top: calc(var(--u) * 7); }
   #skills .menu::before { --b: var(--u); content: ""; position: absolute; left: calc(var(--u) * -4.2); right: calc(var(--u) * -4.2); top: calc(var(--u) * 4.7); height: calc(var(--u) * 11); box-sizing: border-box; border: calc(var(--u) * .1) solid transparent; border-image-slice: 0 20% fill; border-image-width: 0 calc(var(--u) * 14.4); }
-  .sk { flex: none; width: calc(var(--u) * 26.6); padding: calc(var(--u) * 21.4) 0 0; text-align: center; font-size: calc(var(--u) * 2.4); line-height: 1.1; }
+  .sk { flex: none; width: calc(var(--u) * 26.6); padding: calc(var(--u) * 21.9) calc(var(--u) * 3) calc(var(--u) * .5); text-align: center; font-size: calc(var(--u) * 2.4); line-height: 1.1; }
   .bigring { position: absolute; left: calc(var(--u) * 3.3); top: 0; width: calc(var(--u) * 20); height: calc(var(--u) * 20); background-size: 100% 100%; }
   .xp { position: absolute; left: 14.5%; top: 14.5%; width: 71%; height: 71%; border-radius: 50%; background: radial-gradient(closest-side, var(--well) 83%, transparent 85%), conic-gradient(var(--c) var(--p), #2a2420 0); }
   .bigring svg.emblem { position: absolute; left: 31%; top: 31%; width: 38%; height: 38%; } .bigring svg.emblem path { fill: var(--pale); } .bigring svg.emblem path + path { fill: var(--c); }
-  .sk .cap { position: relative; display: block; box-sizing: border-box; margin: 0 calc(var(--u) * 1.4); padding: calc(var(--u) * .9) 0; border: calc(var(--u) * .1) solid transparent; border-image-slice: 34.8% 17.5% fill; border-image-width: calc(var(--u) * 3.2) calc(var(--u) * 5); border-image-outset: calc(var(--u) * 1) calc(var(--u) * 1.6); }
+  .sk .cap { position: relative; display: block; box-sizing: border-box; margin: calc(var(--u) * -.5) calc(var(--u) * -1.6); padding: calc(var(--u) * .9) 0; border: calc(var(--u) * .1) solid transparent; border-image-slice: 34.8% 17.5% fill; border-image-width: calc(var(--u) * 3.2) calc(var(--u) * 5); border-image-outset: calc(var(--u) * 1) calc(var(--u) * 1.6); }
   .sk b { display: block; font-size: calc(var(--u) * 3.7); font-weight: 700; }
   .sk.on { z-index: 1; } .sk.on .bigring { transform: scale(1.1); } .sk.on .xp { background: radial-gradient(closest-side, var(--c) 78%, var(--well) 80% 84%, transparent 85%), conic-gradient(var(--c) var(--p), #0b0910 0); } .sk.on .bigring svg.emblem path, .sk.on .bigring svg.emblem path + path { fill: var(--ink) !important; }
   .sk.on .bigring::after { content: ""; position: absolute; inset: 4.5%; border-radius: 50%; border: calc(var(--u) * .5) solid var(--thread); }
@@ -164,7 +165,7 @@
   table.box td:last-child { font-weight: 700; word-break: break-word; }
 
   /* the dock, under the map: what's carried, worn, learnt and tamed, opened beside the play, which goes on */
-  #dock { position: absolute; z-index: 4; right: calc(var(--u) * 2.4); top: calc(var(--u) * 27); width: calc(var(--u) * 52); max-height: calc(var(--u) * 72); display: flex; flex-direction: column; box-sizing: border-box; padding: calc(var(--u) * 2.2); border-image-width: calc(var(--u) * 5); will-change: transform; animation: dockin .16s ease-out; }
+  #dock { position: absolute; z-index: 4; right: calc(var(--u) * 2.4); top: calc(var(--u) * 27); width: calc(var(--u) * 52); max-height: calc(var(--u) * 72); display: flex; flex-direction: column; box-sizing: border-box; padding: calc(var(--u) * 2.2); border-image-width: calc(var(--u) * 5); background: linear-gradient(#14100d, #14100d) center / calc(100% - var(--u) * 2.4) calc(100% - var(--u) * 2.4) no-repeat; will-change: transform; animation: dockin .16s ease-out; }
   @keyframes dockin { from { opacity: 0; transform: translateX(calc(var(--u) * 3)); } }
   @media (prefers-reduced-motion: reduce) { #dock { animation: none; } }
   #dock .tabs, #dockbar { display: flex; gap: calc(var(--u) * .7); }
@@ -173,7 +174,7 @@
   .dt.x { flex: 0 0 calc(var(--u) * 6); }
   #dockbar { position: absolute; z-index: 3; right: calc(var(--u) * 3); top: calc(var(--u) * 27); } #dockbar .dt { flex: none; width: calc(var(--u) * 5.8); height: calc(var(--u) * 5.8); border-radius: 50%; border-color: var(--mid); background: var(--well); } #dockbar .dt:hover { border-color: var(--pale); }
   #dockgrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: calc(var(--u) * .4); margin: calc(var(--u) * 1) 0; }
-  #dock .slot { height: calc(var(--u) * 7.1); cursor: pointer; } #dock .slot.on { transform: scale(1.08); }
+  #dock .slot { height: calc(var(--u) * 6.5); cursor: pointer; } #dock .slot.on { transform: scale(1.08); }
   #dockgrid.worn3 { grid-template-columns: repeat(4, 1fr); } #dockgrid.worn3 .slot { height: calc(var(--u) * 10.4); font-size: calc(var(--u) * 2.15); }
   #dockgrid.rings { grid-template-columns: repeat(4, 1fr); } #dockgrid.rings .slot { height: calc(var(--u) * 11); } #dockgrid.rings .slot .k { text-align: center; }
   #dock .ring { position: absolute; left: 50%; top: 50%; height: 80%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(closest-side, var(--well) 83%, transparent 85%), conic-gradient(var(--c) var(--p), #2a2420 0); }
@@ -204,7 +205,7 @@
   .hand .lintel { --b: 3.7px; width: calc(100% - 16px); } .hand .hint { display: none; }
   .hand #title.screen { justify-content: center; padding-left: 28px; } .hand #title .menu { margin-top: 2px; margin-left: -14px; padding: 8px 14px; width: 62%; gap: 7px; }
   .hand #fallen.screen, .hand #ending.screen { justify-content: center; }
-  .hand .tag, .hand .story { font-size: 13px; line-height: 1.3; flex: none; max-width: 92%; } .hand .tag { padding: 0 8px; } .hand .story { width: 92%; padding: 16px 24px; }
+  .hand .tag, .hand .story { font-size: 13px; line-height: 1.3; flex: none; max-width: 92%; } .hand .tag, .hand #title .tag, .hand #gfxNow { padding: 0 8px; font-size: 13px; } .hand .story { width: 92%; padding: 16px 24px; }
   .hand #shopAbout, .hand #wayAbout, .hand #createAbout, .hand #slots .tag { display: none; }
   .hand .menu, .hand #shoplist, .hand #waylist { overflow-x: hidden; overflow-y: auto; flex: 0 1 auto; min-height: 0; max-height: none; box-sizing: border-box; }
   .hand #optlist, .hand #gfxlist, .hand #createlist, .hand #pausemenu { gap: 8px; padding: 5px 14px; min-width: 62%; max-width: 96%; margin-top: 0; }
@@ -218,7 +219,7 @@
   .hand .pop { font-size: 15px; } .hand .pop .pi { padding: 12px 14px; }
   .hand #create.screen { padding-left: 8px; } .hand #create .lintel { width: 62%; } .hand #create .menu { width: 60%; min-width: 0; margin-left: 0; }
   .hand #skills .menu { width: 96%; max-width: none; flex: none; margin-top: 4px; overflow: visible; } .hand #skills .menu::before { left: 0; right: 0; top: 14px; height: 36px; border-image-width: 0 48px; }
-  .hand .sk { flex: 1; width: auto; min-width: 0; padding-top: 66px; font-size: 12px; } .hand .sk .cap { margin: 0 5px; padding: 3px 0; } .hand .sk b { font-size: 16px; } .hand .sk .bigring { width: 62px; height: 62px; left: 50%; margin-left: -31px; }
+  .hand .sk { flex: 1; width: auto; min-width: 0; padding: 68px 11px 2px; font-size: 12px; } .hand .sk .cap { margin: -2px -6px; padding: 3px 0; } .hand .sk b { font-size: 16px; } .hand .sk .bigring { width: 62px; height: 62px; left: 50%; margin-left: -31px; }
   .hand #skillabout { width: 94%; height: auto; min-height: 0; flex: 0 1 auto; margin-top: 2px; padding: 12px 20px; overflow-y: auto; font-size: 13px; line-height: 1.35; gap: 14px; } .hand #skillabout .nm { font-size: 17px; }
   .hand .bagwrap { display: flex; flex: 1 1 0; min-height: 0; gap: 8px; } .hand .grid { display: grid; grid-template-columns: repeat(6, 48px); gap: 2px; align-content: start; } .hand .worn { display: grid; grid-template-columns: repeat(2, 48px); gap: 2px; align-content: start; } .hand #worn { background-image: none; } .hand #worn .slot { position: relative !important; left: auto; top: auto; width: auto; }
   .hand .slot { height: 48px; font-size: 11px; } .hand .slot .up { font-size: 11px; } .hand .slot.on { transform: none; }
@@ -229,13 +230,14 @@
   .hand table.box { display: block; font-size: 12px; max-width: 94%; flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 14px; } .hand .row-buttons { flex: none; gap: 26px; margin-bottom: 3px; } .hand .row-buttons .item:not(.slot) { min-width: 0; padding-left: 26px; padding-right: 26px; } .hand #loading p { font-size: 14px; }
   .hand .chips { font-size: 12px; flex: none; }
   .hand #dock { right: 6px; top: 6px; bottom: 6px; width: 318px; padding: 10px; border-image-width: 18px; display: flex; flex-direction: column; } .hand #dock .dt { height: 44px; font-size: 16px; } .hand #dock .dt.x { flex-basis: 44px; } .hand #dock .tabs { gap: 4px; flex: none; }
-  .hand #dockgrid { gap: 3px; margin: 5px 0; flex: 1 1 0; min-height: 44px; overflow-y: auto; align-content: start; } .hand #dock { max-height: none; } .hand #dock .slot { height: 46px; } .hand #dockgrid.worn3 .slot, .hand #dockgrid.rings .slot { height: 60px; font-size: 11px; } .hand #dock .slot .lv { font-size: 12px; }
+  .hand #dockgrid { gap: 3px; margin: 5px 0; flex: 1 1 0; min-height: 44px; overflow-y: auto; align-content: start; } .hand #dock { max-height: none; background-size: calc(100% - 9px) calc(100% - 9px); } .hand #dock .slot { height: 46px; } .hand #dockgrid.worn3 .slot, .hand #dockgrid.rings .slot { height: 60px; font-size: 11px; } .hand #dock .slot .lv { font-size: 12px; }
   .hand #dockcard { font-size: 12px; min-height: 0; max-height: 80px; overflow-y: auto; flex: none; } .hand #dock .does { margin-top: 4px; } .hand #dock .do { font-size: 14px; padding: 0; line-height: 42px; min-height: 44px; } .hand #dockbar { display: none; }
   @media (max-width: 560px) {                        /* (a phone held upright: the picture's a band; the bag three across, scrolled) */
     .hand #dock { width: 62%; } .hand #dockgrid { grid-template-columns: repeat(4, 1fr); } .hand #dockcard { max-height: 46px; }
-    .hand .lintel { --b: 2.7px; } .hand #title .menu { width: 90%; } .hand #title h1.logo { width: 200px; height: 46px; } .hand .item.row:not(.slot):not(.card) { padding-left: 34px; gap: 8px; }
+    .hand .lintel { --b: 2.7px; } .hand .held { font-size: 12px; gap: 6px; } .hand .sofa-tbar { left: 8px; gap: 4px; } .hand .sofa-tbtn { padding: 0 8px; font-size: 12px; }
+    .hand .cards { margin-top: 4px; gap: 5px; min-height: 0; overflow-y: auto; } .hand .card { padding: 9px; min-height: 0; } .hand .card .bigring { display: none; } .hand #title .menu { width: 90%; } .hand #title h1.logo { width: 200px; height: 46px; } .hand .item.row:not(.slot):not(.card) { padding-left: 34px; gap: 8px; }
     .hand #bag .bagwrap { flex-direction: column; align-items: center; width: 96%; } .hand .grid { flex: 1 1 0; min-height: 0; overflow-y: auto; } .hand .worn { display: none; } .hand .baglow { width: 100%; height: 62px; flex: none; }
-    .hand .sk { padding-top: 46px; font-size: 11px; } .hand .sk .bigring { width: 44px; height: 44px; margin-left: -22px; } .hand #skills .menu::before { top: 9px; height: 28px; border-image-width: 0 36px; } .hand .sk .cap { margin: 0 1px; } .hand #skillabout { grid-template-columns: 1fr; gap: 4px; }
+    .hand .sk { padding: 48px 6px 2px; font-size: 11px; } .hand .sk .bigring { width: 44px; height: 44px; margin-left: -22px; } .hand #skills .menu::before { top: 9px; height: 28px; border-image-width: 0 36px; } .hand .sk .cap { margin: -2px -5px; } .hand #skillabout { grid-template-columns: 1fr; gap: 4px; }
   }
 </style>
 <style id="bronze">
@@ -4715,20 +4717,11 @@ function project(x, y, z, w, h, out) {               // a world point on the pic
   const vp = E.g3.vp, cx = vp[0] * x + vp[4] * y + vp[8] * z + vp[12], cy = vp[1] * x + vp[5] * y + vp[9] * z + vp[13], cw = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
   if (cw <= 0.1) return false; out[0] = (cx / cw * 0.5 + 0.5) * w; out[1] = (0.5 - cy / cw * 0.5) * h; return true;
 }
-const HURT = 0xff4b5c, HURTDARK = 0x3a1620, CALMCOL = 0x54e0a0, XPCOL = 0x9a86ff, GLASS = 0x0b0910, EARTH = 0x0e0a07;
-function bar(ui, x, y, w, h, k, col, back) { const r = h / 2; ui.panel(x, y, w, h, r, back == null ? GLASS : back, 0.72); const f = w * clamp(k, 0, 1); if (f > 1) ui.panel(x, y, Math.max(f, Math.min(h, w)), h, r, col, 1); }
-// one of the round buttons at the right: its picture, how long till it's ready, and the key that does it
-function hudAct(ui, x, y, r, em, key, k, ready, col, flash, u) {
-  ui.disc(x, y, r, GLASS, 0.62); ui.ring(x, y, r, ready ? col : 0x5a6070, ready ? 0.95 : 0.5);
-  if (flash > 0) ui.halo(x, y, r * 2.1, col, flash * 2);
-  em.draw(ui, x, y, r * 0.52, ready ? BONE : 0x8a909c, ready ? 1 : 0.55, ready ? col : 0x8a909c);
-  if (k > 0) { ui.dial(x, y, 0, r * 0.92, TAU * (1 - k), TAU, GLASS, 0.62); ui.dial(x, y, r * 0.86, r * 0.98, 0, TAU * (1 - k), col, 0.95); }
-  if (key) { const kw = Math.max(ui.width(key, 0.62 * u) + 5 * u, 9 * u); ui.panel(x - kw / 2, y + r - 3.5 * u, kw, 8.5 * u, 4.2 * u, BONE, 0.95); ui.text(key, x, y + r - 1.4 * u, 0.62 * u, INK, 1, 0.5); }
-}
+const HURT = 0xff4b5c, CALMCOL = 0x54e0a0, XPCOL = 0x9a86ff, GLASS = 0x0b0910, EARTH = 0x0e0a07;
 // ---- the skill bar: a loom's beam in old bronze, bottom centre, with a round socket for each ability learned; a draught at
 // one end and the dodge at the other. Told by shape as well as colour: ready, a whole rim; cooling, the rim filling and the
 // seconds; too little focus, a grey picture and the rim filled from its foot as far as the focus goes
-const BRZ = { dark: 0x170f08, low: 0x4a2f18, mid: 0x7d532b, hi: 0xd9a860, pale: 0xf0dcb0 }, SECS = Array.from({ length: 100 }, (_, i) => String(i)), BARX = new Float32Array(6), BARR = new Float32Array(6), BARW = { on: false, y: 0, x0: 0, x1: 0, life: 0, right: 0 };   // (where it is now)
+const BRZ = { dark: 0x170f08, low: 0x4a2f18, mid: 0x7d532b, hi: 0xd9a860, pale: 0xf0dcb0 }, SECS = Array.from({ length: 100 }, (_, i) => String(i)), BARX = new Float32Array(6), BARR = new Float32Array(6), BARW = { on: false, y: 0, x0: 0, x1: 0, life: 0, right: 0, own: 0, boss: new Float32Array(4) };   // (where it is now)
 // (whole circles are discs laid one on another, a corner's work each: a dial is thirty pieces, and only for what isn't whole.
 // rim: the colour round the inside)
 function hudSocket(ui, x, y, r, u, rim) {
@@ -4741,8 +4734,9 @@ function hudTrough(ui, x, y, w, h, u) {
   ui.panel(x - 3 * u, y - 2 * u, w + 6 * u, h + 5.4 * u, 2.4 * u, 0x000000, 0.35); ui.panel(x - 2.8 * u, y - 2.8 * u, w + 5.6 * u, h + 5.6 * u, 2.2 * u, BRZ.dark, 1); ui.panel(x - 2 * u, y - 2 * u, w + 4 * u, h + 4 * u, 1.6 * u, BRZ.mid, 1);
   ui.rect(x - u, y - 1.8 * u, w + 2 * u, 0.8 * u, BRZ.hi, 0.9); ui.rect(x - u, y + h + u, w + 2 * u, 0.9 * u, BRZ.low, 1); ui.rect(x - 0.6 * u, y - 0.6 * u, w + 1.2 * u, h + 1.2 * u, 0x0b0910, 1);
 }
-function hudPlate(ui, x, y, w, h, u, a) {
-  ui.panel(x - 0.8 * u, y - 0.6 * u, w + 1.6 * u, h + 2 * u, 2.2 * u, 0x000000, 0.35 * a); ui.panel(x - 0.8 * u, y - 0.8 * u, w + 1.6 * u, h + 1.6 * u, 2 * u, BRZ.dark, a); ui.panel(x, y, w, h, 1.6 * u, BRZ.mid, a); ui.rect(x + 1.6 * u, y + 0.2 * u, w - 3.2 * u, 0.7 * u, BRZ.hi, 0.9 * a); ui.panel(x + 1.1 * u, y + 1.1 * u, w - 2.2 * u, h - 2.2 * u, u, 0x1b130d, a);
+function hudPlate(ui, x, y, w, h, u, a) {                // (three pieces one on another: each a little fainter as it goes, so together they fade as its words do)
+  const b = a >= 1 ? 1 : 1 - Math.cbrt(1 - a);
+  ui.panel(x - 0.8 * u, y - 0.6 * u, w + 1.6 * u, h + 2 * u, 2.2 * u, 0x000000, 0.35 * a); ui.panel(x - 0.8 * u, y - 0.8 * u, w + 1.6 * u, h + 1.6 * u, 2 * u, BRZ.dark, b); ui.panel(x, y, w, h, 1.6 * u, BRZ.mid, b); ui.rect(x + 1.6 * u, y + 0.2 * u, w - 3.2 * u, 0.7 * u, BRZ.hi, 0.9 * a); ui.panel(x + 1.1 * u, y + 1.1 * u, w - 2.2 * u, h - 2.2 * u, u, 0x1b130d, b);
 }
 function hudBoss(ui, x, y, r, col) { ui.disc(x, y, r, BRZ.dark, 1); ui.disc(x, y, r * 0.84, BRZ.hi, 1); ui.disc(x + r * 0.05, y + r * 0.07, r * 0.77, BRZ.mid, 1); ui.disc(x, y, r * 0.46, BRZ.dark, 1); ui.disc(x, y, r * 0.32, col, 1); }
 function hudKeyPlate(ui, key, x, y, u) { const k = 0.6 * u, kw = Math.max(ui.width(key, k) + 5 * u, 8.5 * u); ui.panel(x - kw / 2, y, kw, 7.4 * u, 2.4 * u, BRZ.pale, 1); ui.text(key, x, y + 1.6 * u, k, INK, 1, 0.5); }
@@ -4820,14 +4814,14 @@ function drawHUD(now) {
     const big = n.slow ? 0.8 : n.col === PINK ? 1.5 : 1.05, k = u * big * (1 + 0.8 * Math.max(0, 1 - n.t * 7)); ui.text(n.v, PRJ[0], PRJ[1] - 3.5 * k, k, n.col, clamp(2 - n.t * 2, 0, 1), 0.5, INK); }
   // the skill being learned: its emblem in a ring that fills, for a few seconds after each gain
   if (G.trackT > 0 && G.track) { const sk = WR.SKILL[G.track], a = clamp(G.trackT, 0, 1), r = 10 * u, nw = ui.width(HS.trkN, 0.8 * u), x = Math.round(w / 2 - nw / 2), y = h - M - r - (thumbs ? 0 : 48 * u);
-    hudPlate(ui, x - r * 0.4, y - 6.5 * u, nw + r + 11 * u, 13 * u, u, a); ui.disc(x - r * 0.4, y, r + 2 * u, BRZ.dark, a); ui.disc(x - r * 0.4, y, r + 1.2 * u, BRZ.mid, a); ui.disc(x - r * 0.4, y, r, 0x2a2420, a); ui.disc(x - r * 0.4, y, r * 0.84, GLASS, a); ui.dial(x - r * 0.4, y, r * 0.84, r, 0, TAU * WR.into(D.sk[G.track]), sk.col, a);
+    hudPlate(ui, x - r * 0.4, y - 6.5 * u, nw + r + 11 * u, 13 * u, u, a); const b = a >= 1 ? 1 : 1 - Math.pow(1 - a, 0.25); ui.disc(x - r * 0.4, y, r + 2 * u, BRZ.dark, b); ui.disc(x - r * 0.4, y, r + 1.2 * u, BRZ.mid, b); ui.disc(x - r * 0.4, y, r, 0x2a2420, b); ui.disc(x - r * 0.4, y, r * 0.84, GLASS, b); ui.dial(x - r * 0.4, y, r * 0.84, r, 0, TAU * WR.into(D.sk[G.track]), sk.col, a);
     EMBLEMS[G.track].draw(ui, x - r * 0.4, y, r * 0.52, sk.col, a); ui.text(HS.trkN, x + r * 0.95, y - 2.8 * u, 0.8 * u, BONE, a); }
   // life, with the level at its head and what's to go to the next round it; focus under it
   const lr = 12.5 * u, x0 = M + lr, y0 = thumbs ? M + lr + 14 * u : h - M - lr, bx0 = x0 + lr * 0.7, bw = 88 * u, hurtNow = H.hurtT > 0.12;
   hudTrough(ui, bx0, y0 + 3.4 * u, bw * 0.72, 3.4 * u, u); if (H.focus > 2) { ui.rect(bx0, y0 + 3.4 * u, bw * 0.72 * H.focus / 100, 3.4 * u, CALMCOL, 1); ui.rect(bx0, y0 + 3.9 * u, bw * 0.72 * H.focus / 100, 0.8 * u, 0xffffff, 0.3); }
   hudTrough(ui, bx0, y0 - 8 * u, bw, 7.4 * u, u); if (HS.ghost > HS.k + 0.004) ui.rect(bx0, y0 - 8 * u, bw * HS.ghost, 7.4 * u, 0xffd0a0, 0.55);
   if (HS.k > 0.005) { ui.rect(bx0, y0 - 8 * u, bw * HS.k, 7.4 * u, hurtNow ? 0xffffff : HURT, 1); ui.rect(bx0, y0 - 7 * u, bw * HS.k, 1.6 * u, 0xffffff, 0.28); }
-  hudBoss(ui, bx0 + bw + 2 * u, y0 - 4.3 * u, 5 * u, HURT); if (HS.k < 0.995) ui.text(HS.hpS, bx0 + bw - 5 * u, y0 - 6.9 * u, 0.75 * u, 0xffffff, 1, 1, INK);
+  hudBoss(ui, bx0 + bw + 2 * u, y0 - 4.3 * u, 5 * u, HURT); BARW.own = bx0 + bw + 7 * u; if (HS.k < 0.995) ui.text(HS.hpS, bx0 + bw - 5 * u, y0 - 6.9 * u, 0.75 * u, 0xffffff, 1, 1, INK);
   hudSocket(ui, x0, y0, lr - 1.6 * u, u, 0x2a2420); ui.dial(x0, y0, lr - 3.4 * u, lr - 1.7 * u, 0, TAU * (D.level >= 50 ? 1 : clamp(D.xp / xpNeed(D.level), 0, 1)), XPCOL, 1);
   ui.text(HS.lvlS, x0, y0 - 4.2 * u, 1.2 * u, BONE, 1, 0.5);
   // what's on the delver: a mark each, its ring running out
@@ -4839,7 +4833,7 @@ function drawHUD(now) {
   drawFan(ui, u, w, h, t);
   // the map, round, top right; where this is, under it
   const mr = 24 * u, mcx = Math.round(w - M - mr), mcy = Math.round(M + mr), mw = mr * 2;
-  ui.disc(mcx, mcy + 1.2 * u, mr + 3.6 * u, 0x000000, 0.35); ui.disc(mcx, mcy, mr + 3.4 * u, BRZ.dark, 1); ui.disc(mcx - 0.3 * u, mcy - 0.4 * u, mr + 2.3 * u, BRZ.hi, 1); ui.disc(mcx + 0.35 * u, mcy + 0.45 * u, mr + 2.2 * u, BRZ.low, 1); ui.disc(mcx, mcy, mr + 1.8 * u, BRZ.mid, 1); ui.disc(mcx, mcy, mr + 0.6 * u, 0x11130f, 1);
+  ui.disc(mcx, mcy + 1.2 * u, mr + 3.6 * u, 0x000000, 0.35); ui.disc(mcx, mcy, mr + 3.4 * u, BRZ.dark, 1); ui.disc(mcx - 0.3 * u, mcy - 0.4 * u, mr + 2.3 * u, BRZ.hi, 1); ui.disc(mcx + 0.35 * u, mcy + 0.45 * u, mr + 2.2 * u, BRZ.low, 1); ui.disc(mcx, mcy, mr + 1.8 * u, BRZ.mid, 1); ui.disc(mcx, mcy, mr + 0.6 * u, GLASS, 1);
   // (no closures and whole numbers only in these loops: the open world has hundreds of things round the delver, and a
   // number with a fraction handed to a function is made anew each time)
   const sc = mw / (W.kind === "town" ? 84 : Math.max(W.rx, W.rz) * 2.2), reach = (mr - 2 * u) / sc, rr2 = reach * reach, nodes = W.nodes, foes = G.foes, d2 = Math.max(1, Math.round(1.3 * u)), d3 = Math.max(2, Math.round(2.1 * u));
@@ -4853,22 +4847,22 @@ function drawHUD(now) {
   for (let i = 0; i < foes.length; i++) { const f = foes[i]; if (f.st === "dead" || f.st === "sleep" && !f.boss) continue;
     const dx = f.x - H.x, dz = f.z - H.z; if (dx * dx + dz * dz > rr2) continue;
     ui.disc((mcx + dx * sc) | 0, (mcy + dz * sc) | 0, f.elite || f.boss ? d3 : d2, f.elite || f.boss ? PINK : HURT, 1); }
+  hudBoss(ui, mcx, mcy - mr - 0.6 * u, 4.4 * u, KINDCOL[S.kind]);
+  if (G.title) { const k = ui.fit(G.title, 0.72 * u, 90 * u), tw = ui.width(G.title, k) + 10 * u, x = Math.min(w - M - tw + 2 * u, mcx - tw / 2); hudPlate(ui, x, mcy + mr - 0.5 * u, tw, 11 * u, u, 1); ui.text(G.title, x + tw / 2, mcy + mr + 5 * u - 3.5 * k, k, BONE, 1, 0.5); }
   if (W.over) {                                       // on its edge: Brinkstead (bone), the nearest well (blue) and gate (pink), when they're off the map
     let bw2 = null, bp = null, dw = 1e9, dp = 1e9;
     for (let i = 0; i < W.feats.length; i++) { const q = W.feats[i], d = dist2(H.x, H.z, q.x, q.z); if (q.kind === "well" && d < dw) { dw = d; bw2 = q; } else if (q.kind === "portal" && d < dp) { dp = d; bp = q; } }
     edgeMark(ui, 0, 4, mcx, mcy, mr, sc, u, BONE); if (bw2) edgeMark(ui, bw2.x, bw2.z, mcx, mcy, mr, sc, u, 0x6ae8ff); if (bp) edgeMark(ui, bp.x, bp.z, mcx, mcy, mr, sc, u, PINK);
   }
   ui.arrow(mcx, mcy, 3.4 * u, PI - H.yaw, INK, 0.8); ui.arrow(mcx, mcy, 2.7 * u, PI - H.yaw, 0xffffff, 1);   // (the way the delver faces; the map stays north up)
-  hudBoss(ui, mcx, mcy - mr - 0.6 * u, 4.4 * u, KINDCOL[S.kind]);
-  if (G.title) { const k = ui.fit(G.title, 0.72 * u, 90 * u), tw = ui.width(G.title, k) + 10 * u, x = Math.min(w - M - tw + 2 * u, mcx - tw / 2); hudPlate(ui, x, mcy + mr - 0.5 * u, tw, 11 * u, u, 1); ui.text(G.title, x + tw / 2, mcy + mr + 5 * u - 3.5 * k, k, BONE, 1, 0.5); }
   // the purse and the pack, left of the map: in town, and for a moment when they change (or the pack is nearly full)
   const inTown_ = W.kind === "town" && H.x * H.x + H.z * H.z < 3600, pa = inTown_ ? 1 : clamp(HS.coinT, 0, 1), ka = inTown_ || HS.pc >= HS.pm * 0.85 ? 1 : clamp(HS.packT, 0, 1); let px = mcx - mr - 11 * u, py = M + 5 * u;
   if (pa > 0) { hudHeld(ui, px, py, HICON.coin, HS.coinS, COIN, pa, u); py += 13 * u; hudHeld(ui, px, py, HICON.thread, HS.threadS, 0xb79aff, pa, u); py += 13 * u; }
   if (ka > 0) hudHeld(ui, px, py, HICON.pack, HS.packS, HS.pc >= HS.pm ? PINK : BONE, ka, u);
   if (D.glow > 0) { const gx = M + lr, gy2 = thumbs ? y0 + 22 * u : y0 - lr - 9 * u; ui.disc(gx, gy2, 6.5 * u, GLASS, 0.7); EMBLEMS.fire.draw(ui, gx, gy2, 3.6 * u, WR.SKILL.fire.col, 1); }
   // the power's life, top centre
-  if (G.boss && G.boss.st !== "sleep") { const b = G.boss, q = b.reel > 0 ? 1 : 1 - b.poise / b.poiseMax, bw2 = Math.round(Math.min(w * 0.42, 210 * u)); ui.text(b.def.name, w / 2, M, 1.1 * u, BONE, 1, 0.5, INK); const bx3 = (w - bw2) / 2, by3 = M + 13 * u, bk = clamp(b.hp / b.hpMax, 0, 1); hudTrough(ui, bx3, by3, bw2, 5.6 * u, u); ui.rect(bx3, by3, bw2 * bk, 5.6 * u, PINK, 1); ui.rect(bx3, by3 + 0.9 * u, bw2 * bk, 1.2 * u, 0xffffff, 0.28);
-    if (q > 0.02) ui.rect(bx3, by3 + 4 * u, bw2 * clamp(q, 0, 1), 1.6 * u, b.reel > 0 ? 0xffffff : 0x8ad0ff, 0.95); hudBoss(ui, bx3 - 2 * u, by3 + 2.8 * u, 5.4 * u, PINK); hudBoss(ui, bx3 + bw2 + 2 * u, by3 + 2.8 * u, 5.4 * u, PINK); }
+  if (G.boss && G.boss.st !== "sleep") { const b = G.boss, q = b.reel > 0 ? 1 : 1 - b.poise / b.poiseMax, bw2 = Math.round(thumbs ? 100 * u : Math.min(w * 0.42, 210 * u)); ui.text(b.def.name, w / 2, thumbs ? M + 19 * u : M, 1.1 * u, BONE, 1, 0.5, INK); const bx3 = (w - bw2) / 2, by3 = M + (thumbs ? 30 : 13) * u, bk = clamp(b.hp / b.hpMax, 0, 1); hudTrough(ui, bx3, by3, bw2, 5.6 * u, u); ui.rect(bx3, by3, bw2 * bk, 5.6 * u, PINK, 1); ui.rect(bx3, by3 + 0.9 * u, bw2 * bk, 1.2 * u, 0xffffff, 0.28);
+    if (q > 0.02) ui.rect(bx3, by3 + 4 * u, bw2 * clamp(q, 0, 1), 1.6 * u, b.reel > 0 ? 0xffffff : 0x8ad0ff, 0.95); hudBoss(ui, bx3 - 2 * u, by3 + 2.8 * u, 5.4 * u, PINK); hudBoss(ui, bx3 + bw2 + 2 * u, by3 + 2.8 * u, 5.4 * u, PINK); const Q = BARW.boss; Q[0] = bx3 - 7.4 * u; Q[1] = by3 - 2.8 * u; Q[2] = bx3 + bw2 + 7.4 * u; Q[3] = by3 + 8.4 * u; }
   // what the button does here
   const nd = !H.dead && !H.act && nearNode();
   if (nd && !(nd.kind === "urn")) { const label = nodeLabel(nd), k = 0.8 * u, lw = ui.width(label, k), kw = Math.max(ui.width(kl.a, k) + 5 * u, 11 * u), tw = lw + kw + 10 * u;
@@ -5467,14 +5461,17 @@ function renderBag() {
 }
 const clothList = () => { const out = []; for (let t = 0; t < 6; t++) { if (D.cloth[t]) out.push(D.cloth[t] + " " + WR.CLOTHS[t]); if (D.fibre[t]) out.push(D.fibre[t] + " " + WR.CLOTHS[t] + " fibre"); } return out; };
 let bagI = -1;
+// what a piece adds, power by power: what it rolled, its lining, and the gems in it (as recalc() counts them)
+function powers(it) { const s = {}; if (!it) return s; for (const [a, v] of it.a) s[a] = (s[a] || 0) + v; if (it.ln) s.vigor = (s.vigor || 0) + WR.LINING[it.ln - 1]; if (it.kn) for (const g of it.kn) if (g >= 0) { const P = WR.GEMS[g / 3 | 0].power; s[P] = (s[P] || 0) + WR.GEM_POWER[P][g % 3]; } return s; }
 function bagAbout() {                                  // the chosen piece, each of its numbers against the worn one's
   bagI = menu.i; const it = D.bag[menu.i], el = $("bagabout"), cur = it && D.gear[it.k];
   for (const q of $("worn").children) q.classList.toggle("cmp", !!cur && q.classList.contains("worn-" + it.k));
   if (!it) { el.innerHTML = '<b class="nm">Empty</b><span class="kind">What you find goes here.</span>'; return; }
-  const better = Math.round(itemScore(it) - itemScore(cur)) >= 0, was = {}, L = itemLines(it, true), first = it.k === "weapon" || it.p ? 1 : 0; if (cur) for (const [a, v] of cur.a) was[a] = v;
+  const better = Math.round(itemScore(it) - itemScore(cur)) >= 0, L = itemLines(it, true), first = it.k === "weapon" || it.p ? 1 : 0, now = powers(it), was = powers(cur), told = {};
   const by = (v, s) => Math.abs(v) < 0.05 ? "" : `<b class="${v > 0 ? "better" : "worse"}">${v > 0 ? "\u25b2" : "\u25bc"} ${Math.round(Math.abs(v) * 10) / 10}${s}</b>`, unit = a => /\d%/.test(AFFIX[a].f(1)) ? "%" : "";
-  const rows = L.map((s, i) => { let d = ""; const a = it.a[i - first]; if (cur && i < first) d = by(power(it) - power(cur), ""); else if (cur && a) { d = by(a[1] - (was[a[0]] || 0), unit(a[0])); delete was[a[0]]; } return `<div class="ln"><span>${s}</span>${d}</div>`; }).join("");
-  const lost = cur ? Object.keys(was).filter(a => !it.a.some(q => q[0] === a)).map(a => esc(AFFIX[a].f(was[a]))) : [];
+  const what = it.a.map(q => q[0]).concat((it.kn || []).map(g => g < 0 ? null : WR.GEMS[g / 3 | 0].power), it.ln ? "vigor" : null);   // (which power each line after the first is about)
+  const rows = L.map((s, i) => { let d = ""; const a = what[i - first]; if (cur && i < first) d = by(power(it) - power(cur), ""); else if (cur && a && !told[a]) { told[a] = 1; d = by(now[a] - (was[a] || 0), unit(a)); } return `<div class="ln"><span>${s}</span>${d}</div>`; }).join("");
+  const lost = Object.keys(was).filter(a => !(a in now)).map(a => esc(AFFIX[a].f(Math.round(was[a] * 10) / 10))); if (cur && cur.m) lost.push(esc(cur.k === "weapon" ? "a weapon that grows with your best find" : WR.MASTERY[cur.m].perk));
   el.innerHTML = `<b class="nm" style="color:${hex(itemCol(it))}">${esc(it.n)}</b><span class="kind">${it.m ? "Mastery" : it.set ? "Set" : RARITY[it.r].name} ${esc(SLOTNAME[it.k].toLowerCase())}, level ${it.lvl}</span>` +
     `<span class="verdict ${better ? "better" : "worse"}">${cur ? (better ? "\u25b2 better" : "\u25bc weaker") + " than yours" : "\u25b2 nothing worn there"}</span>` + rows + (it.set ? `<div class="was">${setAbout(it)}</div>` : "") +
     (cur ? `<div class="was">Worn: <b>${esc(cur.n)}</b>${lost.length ? `<br><span class="worse">You'd lose ${lost.join(", ")}</span>` : ""}</div>` : "");
@@ -5527,7 +5524,7 @@ function dockPick(i) {
     const it = at === "bag" ? D.bag[i] : D.gear[WORN[i]], cur = it && at === "bag" ? D.gear[it.k] : null;
     if (!it) card = at === "bag" ? `<b>${D.bag.length} of 30</b><br><span class="dim">${D.coin} coin, ${D.thread} thread</span>` : `<b>${esc(SLOTNAME[WORN[i]])}</b><br><span class="dim">Nothing worn there</span>`;
     else { const diff = Math.round(itemScore(it) - itemScore(cur)), L = itemLines(it, true);
-      card = `<b style="color:${hex(itemCol(it))}">${esc(it.n)}</b>${at === "bag" ? ` <span class="${diff >= 0 ? "better" : "worse"}">${diff >= 0 ? "\u25b2" : "\u25bc"}</span>` : ""}<br>` + L.slice(0, 5).join("<br>") + (L.length > 5 ? ` <span class="dim">and ${L.length - 5} more</span>` : "");
+      card = `<b style="color:${hex(itemCol(it))}">${esc(it.n)}</b>${at === "bag" ? ` <span class="${diff >= 0 ? "better" : "worse"}">${diff >= 0 ? "\u25b2" : "\u25bc"}</span>` : ""}<br>` + L.slice(0, 4).join("<br>") + (L.length > 4 ? ` <span class="dim">and ${L.length - 4} more</span>` : "");
       if (at === "bag") { main = "Wear"; also = it.m ? "" : DOCK.sure === it ? "Sure?" : "Salvage"; } }
   } else if (at === "skills") { const k = WR.SKILLS[i], sk = WR.SKILL[k], L = lv(k); card = `<b style="color:${hex(sk.col)}">${esc(sk.name)} ${L}</b><br>${esc(sk.about)}` + (L < WR.MAX ? `<br><span class="dim">${Math.round(WR.into(D.sk[k]) * 100)}% of the way to ${L + 1}</span>` : ""); }
   else { const c = kinList()[i]; if (!c) card = "<b>No creatures yet</b><br><span class=\"dim\">Some take to you as you work: bind them at a kinstone</span>";

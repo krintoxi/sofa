@@ -63,8 +63,7 @@ function rowOps(w, h, how) {
   o.push({ s: shift(grow(S, 0.5), 0, 0.55), c: BLACK, a: 0.55, soft: 0.9 }, { s: grow(S, 0.34), t: 0 });
   if (lit) o.push({ s: S, t: 0.7, b: 0.5, g: 0.3, f: 0.04, fs: 3 }, { s: (x, y) => Math.min(S(x, y) - 0.5, cy + hh * 0.3 - y), t: 0.79, f: 0.06, fs: 3 });
   else o.push({ s: S, t: off ? 0.88 : 0.4, b: 0.34, g: off ? 0.2 : 0.3, v: off ? 0 : 0.5 }, { s: grow(S, off ? -0.5 : -0.42), t: 0 }, { s: grow(S, off ? -0.66 : -0.6), c: off ? "#33241a" : "#1b130d", f: 0.05, fs: 3 }, { s: box(cx, cy + hh - 0.86, hw - 1.6, 0.09), t: 0.34, a: 0.7 });
-  if (lit || off) { const r = Math.min(2.75, hh * 0.86);
-    if (lit) o.push({ s: box(cx, cy - hh + 0.78, hw - 5, 0.17), t: 1, a: 0.85 }); }
+  if (lit) o.push({ s: box(cx, cy - hh + 0.78, hw - 5, 0.17), t: 1, a: 0.85 });
   return o;
 }
 // a heavy beam, for a heading: the skill bar's, with its light along the top and its notches
