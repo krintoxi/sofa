@@ -1,0 +1,10 @@
+{
+  "hrock1": {"src": "hrock1.json"},
+  "hrock2": {"src": "hrock2.json"},
+  "hrock3": {"src": "hrock3.json"},
+  "hfern": {"src": "hfern.json"},
+  "hcoral": {"src": "hcoral.json"},
+  "hbones": {"src": "hbones.json"},
+  "hcaps": {"src": "hcaps.json"},
+  "hspikes": {"src": "hspikes.json"}
+}

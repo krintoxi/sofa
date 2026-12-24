@@ -1,0 +1,18 @@
+{
+  "pface": {"src": "face.json"},
+  "phair0": {"src": "hair0.json"},
+  "phair1": {"src": "hair1.json"},
+  "phair3": {"src": "hair3.json"},
+  "ptail1": {"src": "tail1.json"},
+  "ptail2": {"src": "tail2.json"},
+  "phairlow": {"src": "hairlow.json"},
+  "phorns": {"src": "horns.json"},
+  "pbeard": {"src": "beard.json"},
+  "phelm0": {"src": "helm0.json"},
+  "phelm1": {"src": "helm1.json"},
+  "phelm2": {"src": "helm2.json"},
+  "phelm3": {"src": "helm3.json"},
+  "phelm4": {"src": "helm4.json"},
+  "phelm5": {"src": "helm5.json"},
+  "phood": {"src": "hood.json"}
+}

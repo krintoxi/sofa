@@ -444,6 +444,29 @@ void main() {
 // the world's picture, ripples and glints on it, see-through at a glancing angle so that what's drawn under it shows:
 // the world drawn again upside down (mirror images, as old consoles did floors). Every see-through thing goes into one
 // mesh (fx) and everything written on the screen into another (UI), each drawn with one call.
+// The deep look (GL.deep), for machines with room to spare: what the plain shaders work out a corner, worked out a pixel.
+// Stone, earth and rock get their relief from tiling pictures (Kit.relief: which way each point leans, its height, its
+// stain) laid on the world from above and from the sides; the light baked into the world is turned by that relief; up to
+// eight lamps light what's near them; and what's worn smooth has a shine where a lamp or the sun meets the eye.
+const DEEP_FS = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#endif
+uniform vec3 uEye; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb; uniform vec3 uGround; uniform vec2 uWrap;
+uniform vec4 uDeep;                                  // a pattern's share of a metre, how deep the relief, how strong the stain, how much shine
+uniform vec4 uLampAt[8]; uniform vec3 uLampCol[8]; uniform float uLamps;
+varying vec3 vP; varying vec4 vN;
+vec3 lightOn(vec3 n) { return mix(uGround, uAmb, 0.5 + 0.5 * n.y) + uSunCol * max((dot(n, uSun) + uWrap.x) * uWrap.y, 0.0); }
+vec3 lampsOn(vec3 p, vec3 n, vec3 e, vec3 own, float shine) {
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 8; i++) {
+    if (float(i) >= uLamps) break;
+    vec3 l = uLampAt[i].xyz - p; float d2 = dot(l, l), k = max(1.0 - d2 * uLampAt[i].w, 0.0); if (k <= 0.0) continue;
+    l *= inversesqrt(max(d2, 0.0001)); float s = max(dot(n, normalize(l + e)), 0.0); s *= s; s *= s; s *= s; s *= s;
+    sum += uLampCol[i] * (k * k) * (own * max(dot(n, l) * 0.85 + 0.15, 0.0) + shine * s);
+  }
+  return sum;
+}`;
 const STILL_VS = `
 attribute vec3 aPos; attribute vec4 aNor; attribute vec4 aCol;
 uniform mat4 uVP; uniform vec3 uEye; uniform vec2 uAir; uniform vec3 uFogCol; uniform vec3 uFogSun; uniform vec3 uSun; uniform vec3 uShine; uniform float uFlip; uniform float uCap;
@@ -454,9 +477,15 @@ uniform vec3 uWind;                                  // time, how far a thing th
 uniform mat4 uLVP;                                   // the sun's view of the movers (GL.shadows)
 varying vec3 vLS; varying float vOff;
 #endif
+#ifdef DEEP
+varying vec3 vP; varying vec4 vN; varying float vOwn;
+#endif
 varying vec3 vCol; varying vec4 vFog;
 void main() {
   vec3 p = aPos;
+#ifdef DEEP
+  vP = aPos; vOwn = aNor.w; vN = vec4(aNor.xyz, (1.0 - aNor.w) * step(0.986, aCol.a) * (1.0 + step(0.99, aCol.a) * step(aCol.a, 0.9945)));   // (w: does it have relief? 0 not: grass, or a light of its own; 1 the ground's; 2 dressed stone's, Mesh.STONE)
+#endif
 #ifdef WIND
   float give = (1.0 - aCol.a) * step(aCol.a, 0.986) * uWind.y;   // (a vertex's alpha: 252/255 and over stand still, less gives way: Mesh.sway, Mesh.LAID)
   p.x += give * sin(uWind.x * uWind.z + aPos.x * 0.35 + aPos.z * 0.27);
@@ -484,8 +513,27 @@ uniform sampler2D uShadeTex; uniform vec4 uShadeK;  // how dark (0.58), a pixel 
 varying vec3 vLS; varying float vOff;
 float sunOn(vec2 uv) { vec4 c = texture2D(uShadeTex, uv); return step(vLS.z - uShadeK.z, dot(c.rg, vec2(1.0, 1.0 / 255.0))); }
 #endif
+#ifdef DEEP
+uniform sampler2D uTopTex; uniform sampler2D uSideTex; varying float vOwn;
+#endif
 void main() {
   vec3 c = vCol;
+#ifdef DEEP
+  vec3 n = normalize(vN.xyz), e_ = normalize(uEye - vP);
+  if (vN.w > 0.5) {
+    vec3 w = abs(n); w = w * w * w * w; w /= w.x + w.y + w.z; vec3 q = vP * uDeep.x;
+    float st = step(1.5, vN.w);
+    vec4 a = mix(texture2D(uTopTex, q.xz), texture2D(uSideTex, q.xz * 1.7 + 0.2), st), b = texture2D(uSideTex, q.xy), d = texture2D(uSideTex, q.zy), wide = texture2D(uTopTex, q.xz * 0.137 + 0.31);
+    vec4 m = a * w.y + b * w.z + d * w.x; vec2 ta = a.rg - 0.5, tb = b.rg - 0.5, td = d.rg - 0.5;
+    float near = 1.0 - 0.75 * vFog.a;                 // (far off, the relief is let go: it would only shimmer)
+    vec3 bump = vec3(ta.x, 0.0, ta.y) * w.y + vec3(tb.x, tb.y, 0.0) * w.z + vec3(0.0, td.y, td.x) * w.x, n2 = normalize(n - bump * uDeep.y * near * (1.0 - 0.45 * st));
+    vec3 l0 = lightOn(n), own = c / max(l0, vec3(0.16));
+    c *= clamp(lightOn(n2) / max(l0, vec3(0.05)), 0.35, 2.2);
+    c *= 1.0 + ((m.a - 0.5) * 1.3 + (wide.a - 0.5) * 0.9) * uDeep.z; c *= mix(1.0, 0.62 + 0.62 * m.b, near * min(1.0, uDeep.y));   // (stained; and dark in the cracks)
+    vec3 h = normalize(uSun + e_); float s = max(dot(n2, h), 0.0); s = pow(s, 24.0) * uDeep.w * m.b;
+    c += uSunCol * s * 0.35 + lampsOn(vP, n2, e_, min(own, vec3(1.2)) * (0.55 + 0.6 * m.b), uDeep.w * m.b);
+  } else c += lampsOn(vP, n, e_, min(c / max(lightOn(n), vec3(0.2)), vec3(1.0)), 0.0) * (1.0 - vOwn);
+#endif
 #ifdef SHADE
   vec2 e = min(vLS.xy, 1.0 - vLS.xy);
   if (vOff < 0.5 && min(e.x, e.y) > 0.0) {
@@ -514,6 +562,9 @@ attribute vec3 aPos; attribute vec4 aNor; attribute vec4 aCol;
 uniform mat4 uVP; uniform mat4 uM; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb; uniform vec3 uGround;
 uniform vec3 uEye; uniform vec2 uAir; uniform vec3 uFogCol; uniform vec3 uFogSun; uniform vec4 uTint; uniform float uFlip; uniform float uRim; uniform float uCap; uniform vec2 uWrap;
 varying vec3 vCol; varying vec4 vFog;
+#ifdef DEEP
+varying vec3 vP; varying vec4 vN; varying float vRim;
+#endif
 void main() {
   vec4 w = uM * vec4(aPos, 1.0);
   vec3 n = normalize((uM * vec4(aNor.xyz, 0.0)).xyz);
@@ -522,11 +573,22 @@ void main() {
   vec3 c = aCol.rgb * uTint.rgb;
   vec3 lit = c * (mix(uGround, uAmb, 0.5 + 0.5 * n.y) + uSunCol * max((dot(n, uSun) + uWrap.x) * uWrap.y, 0.0)) + uAmb * (rim * uRim);
   vCol = mix(min(lit, vec3(uCap)), c, max(uTint.a, aNor.w));
+#ifdef DEEP
+  vCol = c; vP = w.xyz; vN = vec4(n, max(uTint.a, aNor.w)); vRim = uRim;
+#endif
   w.y = mix(w.y, -w.y, uFlip);
   rel = w.xyz - uEye; d = length(rel);
   float s = max(dot(rel, uSun) / d, 0.0);
   vFog = vec4(mix(uFogCol, uFogSun, s * s * s), clamp((d - uAir.x) * uAir.y, 0.0, 1.0));
   gl_Position = uVP * w;
+}`;
+// (and a pixel at a time, on the deep look: round where the body is round, a lamp's light on the side that faces it)
+const MOVE_FS = `
+uniform float uCap; varying vec3 vCol; varying vec4 vFog; varying float vRim;
+void main() {
+  vec3 n = normalize(vN.xyz), e = normalize(uEye - vP), h = normalize(uSun + e); float rim = clamp(1.0 - dot(n, e), 0.0, 1.0), s = pow(max(dot(n, h), 0.0), 20.0);
+  vec3 lit = vCol * lightOn(n) + uAmb * (rim * rim * vRim) + uSunCol * s * 0.12 + lampsOn(vP, n, e, vCol, 0.1);
+  gl_FragColor = vec4(mix(mix(min(lit, vec3(uCap)), vCol, vN.w), vFog.rgb, vFog.a), 1.0);
 }`;
 // the sky: a picture on a dome round the eye (its place on the picture in each vertex's colour: red across, green down)
 const DOME_VS = `
@@ -673,6 +735,9 @@ function GL(canvas, opts) {
   // the rest when first wanted (each takes a moment to make on a Pi 3): null when this GPU can't
   this.make = { sea: () => mk(SEA_VS, SEA_FS, ""), skySun: () => mk(SKY_VS, SKY_FS, "#define SUN\n"),
     seaWave: () => this.derivatives ? mk(SEA_VS, SEA_FS, "#define WAVES\n") : null,
+    ...(() => { const o = {}, D = "#define DEEP\n", dk = (name, defs) => { o[name] = () => this.program(D + defs + STILL_VS, D + defs + "precision mediump float;\n" + DEEP_FS + STILL_FS); };   // (the deep look's own: made only when a game asks for it)
+      dk("stillDeep", ""); dk("stillWindDeep", "#define WIND\n"); dk("stillShadeDeep", "#define SHADE\n"); dk("stillWindShadeDeep", "#define WIND\n#define SHADE\n");
+      o.moveDeep = () => this.program(D + MOVE_VS, D + "precision mediump float;\n" + DEEP_FS + MOVE_FS); return o; })(),
     still: () => mk(STILL_VS, STILL_FS, ""), stillWind: () => mk(STILL_VS, STILL_FS, "#define WIND\n"),
     stillShade: () => mk(STILL_VS, STILL_FS, "#define SHADE\n"), stillWindShade: () => mk(STILL_VS, STILL_FS, "#define WIND\n#define SHADE\n"), cast: () => mk(CAST_VS, CAST_FS, ""), move: () => mk(MOVE_VS, STILL_FS, ""), dome: () => mk(DOME_VS, DOME_FS, ""),
     water: () => mk(WATER_VS, WATER_FS, ""), waterRich: () => mk(WATER_VS, WATER_FS, "#define RICH\n"),
@@ -795,6 +860,8 @@ GL.prototype = {
     if (u.uCap) gl.uniform1f(u.uCap, this.held || 8);
     if (u.uWind) gl.uniform3f(u.uWind, this.windT || 0, this.windy || 0, this.windG || 1.6);
     if (u.uLVP) { const S = this.sh; gl.uniformMatrix4fv(u.uLVP, false, S.lvp); gl.uniform4f(u.uShadeK, S.dark, 1 / S.size, S.bias, S.k); gl.uniform1i(u.uShadeTex, 2); }
+    if (u.uLamps) { const d = this.dp, l = d.lamps; gl.uniform1f(u.uLamps, l ? l.n : 0); if (l && l.n) { gl.uniform4fv(u["uLampAt[0]"], l.at); gl.uniform3fv(u["uLampCol[0]"], l.col); }
+      if (u.uDeep) gl.uniform4fv(u.uDeep, d.k); if (u.uTopTex) gl.uniform1i(u.uTopTex, 3); if (u.uSideTex) gl.uniform1i(u.uSideTex, 4); }
     if (u.uFogCol) gl.uniform3fv(u.uFogCol, L.fogCol);
     if (u.uSun) gl.uniform3fv(u.uSun, L.sun);
     if (u.uSunCol) gl.uniform3fv(u.uSunCol, L.sunCol);
@@ -884,14 +951,14 @@ GL.prototype = {
   // a still mesh with its light baked in (Mesh.light, Chunks.upload with a light): moved by nothing, only fogged
   still(h) {
     if (!h || !h.n) return;
-    const gl = this.gl, sh = this.sh && this.sh.on;
-    this.use(sh && (this.windy ? this.prog("stillWindShade") : this.prog("stillShade")) || this.windy && this.prog("stillWind") || this.prog("still"));
+    const gl = this.gl, sh = this.sh && this.sh.on, dp = this.dp && this.prog("still" + (this.windy ? "Wind" : "") + (sh ? "Shade" : "") + "Deep");
+    this.use(dp || sh && (this.windy ? this.prog("stillWindShade") : this.prog("stillShade")) || this.windy && this.prog("stillWind") || this.prog("still"));
     this.bind(h); gl.drawArrays(gl.TRIANGLES, 0, h.n); this.calls++; this.tris += h.n / 3;
   },
   // a thing that moves: m its place, tint r g b, glow 0 lit … 1 its own colours, rim: how much its edges catch the sky
   moved(h, m, r, g, b, glow, rim) {
     if (!h || !h.n) return;
-    const gl = this.gl, u = this.use(this.prog("move"));
+    const gl = this.gl, u = this.use(this.dp && this.prog("moveDeep") || this.prog("move"));
     gl.uniformMatrix4fv(u.uM, false, m || IDENT);
     gl.uniform4f(u.uTint, r == null ? 1 : r, g == null ? 1 : g, b == null ? 1 : b, glow || 0);
     gl.uniform1f(u.uRim, rim || 0);
@@ -953,6 +1020,24 @@ GL.prototype = {
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, S.tex); gl.activeTexture(gl.TEXTURE0);
     S.on = S.n > 0 && S.k > 0; this.frame++;
+  },
+  // The deep look, from now on (until deep(null)): the still world and what moves are lit a pixel at a time (see DEEP_FS).
+  // o {top, side: the relief of level ground and of what stands (GL.relief), tile: how many metres a pattern covers (3),
+  // relief: how deep it looks (1.2), stain: how much its colour varies (0.35), shine: how smooth it's worn (0.25),
+  // lamps: a Lamps}. For a GPU with room to spare: a pixel costs several times what it does without. Call it each frame
+  // before the world is drawn. False when this GPU can't (then everything is drawn as it was).
+  deep(o) {
+    const gl = this.gl; if (!o) { if (this.dp) { this.dp = null; this.frame++; } return false; }
+    if (!this.prog("stillDeep") || !this.prog("moveDeep")) { this.dp = null; return false; }
+    const d = this.dpK || (this.dpK = { k: new Float32Array(4), lamps: null }), k = d.k; this.dp = d; d.lamps = o.lamps || null;
+    k[0] = 1 / (o.tile || 3); k[1] = o.relief == null ? 1.2 : o.relief; k[2] = o.stain == null ? 0.35 : o.stain; k[3] = o.shine == null ? 0.25 : o.shine;
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, o.top); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, o.side || o.top); gl.activeTexture(gl.TEXTURE0);
+    this.frame++; return true;
+  },
+  // a relief (Kit.relief(kind)) as a picture for deep(): it tiles, and is looked at edge on, so it's kept at every size
+  relief(kind, n) {
+    const gl = this.gl, R = Kit.relief(kind, n), t = this.picture(null, { data: [R, Math.sqrt(R.length / 4), Math.sqrt(R.length / 4)], mip: true, repeat: true });
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); const x = gl.getExtension("EXT_texture_filter_anisotropic"); if (x) gl.texParameterf(gl.TEXTURE_2D, x.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(x.MAX_TEXTURE_MAX_ANISOTROPY_EXT))); return t;
   },
   // from now on (until wind(0)): the still world's grass and crowns move. t: the time (seconds); reach: how far the
   // lightest thing is pushed (metres; 0.12 is a breeze); gusts: how fast they come (1.6). Only what was built to give
@@ -1077,6 +1162,19 @@ GL.prototype = {
   }
 };
 const IDENT = M4.ident(new Float32Array(16));
+
+// The lamps a deep picture is lit by: the eight that matter most where the eye looks. Each frame: from(x, y, z), then
+// add() for whatever gives light (x y z, how far it reaches, its colour, how strong: 1 a lamp), nothing made new.
+function Lamps() { this.n = 0; this.at = new Float32Array(32); this.col = new Float32Array(24); this.w = new Float32Array(8); this.o = new Float32Array(3); }
+Lamps.prototype = {
+  from(x, y, z) { this.n = 0; this.o[0] = x; this.o[1] = y; this.o[2] = z; return this; },
+  add(x, y, z, reach, col, k) {
+    const dx = x - this.o[0], dy = y - this.o[1], dz = z - this.o[2], d = Math.sqrt(dx * dx + dy * dy + dz * dz); k = k == null ? 1 : k; if (k <= 0) return;
+    const w = k * reach / (4 + d); let i = this.n; if (i === 8) { i = 0; for (let j = 1; j < 8; j++) if (this.w[j] < this.w[i]) i = j; if (this.w[i] >= w) return; } else this.n++;
+    this.w[i] = w; this.at[i * 4] = x; this.at[i * 4 + 1] = y; this.at[i * 4 + 2] = z; this.at[i * 4 + 3] = 1 / (reach * reach);
+    this.col[i * 3] = (col >> 16 & 255) / 255 * k; this.col[i * 3 + 1] = (col >> 8 & 255) / 255 * k; this.col[i * 3 + 2] = (col & 255) / 255 * k;
+  }
+};
 
 // ---------------------------------------------------------------- the 2D renderer: mode-7 ground, sky, sprites
 const LE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
@@ -1605,9 +1703,9 @@ Mesh.prototype.sway = function (y0, y1, k) {
   return this;
 };
 // A still mesh's vertex alpha, all it means: 255 stands still; 254 is its own light (Mesh.light turns it into glow);
-// 253 is kept for later; 252 (Mesh.LAID) is a shadow laid on the ground (Kit.cast), and stands still; 251 and less
+// 253 (Mesh.STONE) is dressed stone in a deep picture (GL.deep: paving on grass has stone's relief, not the grass's); 252 (Mesh.LAID) is a shadow laid on the ground (Kit.cast), and stands still; 251 and less
 // give way to the wind, the less the more (Mesh.sway). The wind's shader moves nothing at 252 and over.
-Mesh.LAID = 252;
+Mesh.LAID = 252; Mesh.STONE = 253;
 // Every face of this mesh lit as if it faced one way (up, by default): for grass and leaves, whose blades face every
 // way and would be lit bright and black by turns. Before its light is worked out.
 Mesh.prototype.facing = function (nx, ny, nz) {
@@ -1789,6 +1887,123 @@ Rig.clips = function (poses) {
   for (const name of Object.keys(poses)) { const m = /^(.*?)(\d+)$/.exec(name), c = m ? m[1] : name; (out[c] || (out[c] = [])).push(name); }
   for (const c in out) out[c].sort((a, b) => (+(/\d+$/.exec(a) || [0])[0]) - (+(/\d+$/.exec(b) || [0])[0]));
   return out;
+};
+
+// ---------------------------------------------------------------- models made elsewhere: shapes with joins, shade and movement
+// What tools/low3d-models.py packs (made in Blender, or any glTF in flat colours), unpacked once and put into meshes like
+// anything built in code. Two kinds of data: the first is points, triangles and a colour each, lit flat. The second also
+// has a shade a point (what lies in a hollow is darker: worked out when it was made, so it costs nothing to draw), an
+// angle (k, degrees: where two faces meet more gently than that they shade as one round surface, sharper stays an
+// edge), and shapes: the same points stood otherwise (a stride, a blow), by name.
+//   into(m, { shape, tint, fine })  one shape into m, through its transform as it stands (m.at). tint(colour, glow) →
+//                                   colour. fine: four triangles for each, the round parts truly rounder (a stronger
+//                                   machine's look, from the same data; edges stay where they were and nothing gaps)
+//   moving({ tint, fine })          a body that goes from shape to shape: .mesh (upload it as a mesh that changes) and
+//                                   .show(a, b, k), k of the way from shape a to shape b, in place, nothing made new
+//                                   (and four more numbers to ease out of the movement before it: see show)
+// A machine that would rather not move points each frame uploads a mesh a shape and draws the one for the moment.
+function Model(def) {
+  const s = atob(def.d), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+  const dv = new DataView(b.buffer), nv = dv.getUint16(0, true), nt = dv.getUint16(2, true), bx = def.box, two = def.v === 2, wide = two ? 65535 : 255;
+  const P = new Float32Array(nv * 3), T = new Uint16Array(nt * 3), C = new Uint8Array(nt); let o = 4;
+  for (let i = 0; i < nv * 3; i++, o += two ? 2 : 1) P[i] = bx[i % 3] + (two ? dv.getUint16(o, true) : b[o]) / wide * bx[3 + i % 3];
+  this.S = two ? b.slice(o, o += nv) : null;
+  const small = two && nv <= 256;
+  for (let t = 0; t < nt; t++) { for (let k = 0; k < 3; k++, o += small ? 1 : 2) T[t * 3 + k] = small ? b[o] : dv.getUint16(o, true); C[t] = b[o++]; }
+  this.P = P; this.T = T; this.C = C; this.cols = def.c.map(c => [(c[0] << 16) | (c[1] << 8) | c[2], c[3]]); this.k = two ? def.k || 0 : 0;
+  this.x0 = bx[0]; this.y0 = bx[1]; this.z0 = bx[2]; this.w = bx[3]; this.h = bx[4]; this.d = bx[5];
+  this.names = two && def.s || ["idle0"]; this.shapes = { [this.names[0]]: P };
+  for (let n = 1; n < this.names.length; n++) { const sc = dv.getFloat32(o, true) / 127, Q = this.shapes[this.names[n]] = new Float32Array(nv * 3); o += 4; for (let i = 0; i < nv * 3; i++) Q[i] = P[i] + dv.getInt8(o++) * sc; }
+  this.tops = [null, null]; this.sets = {};
+}
+Model.prototype = {
+  has(shape) { return shape in this.shapes; },
+  // How its corners share points, from the first shape: round a point, faces that meet more gently than k are one
+  // surface, with one facing. ix: each corner's shared point; pv: the model's point each is; fine: and the middles of
+  // the edges (ma, mb: between which two; mc: 1 where the surface goes on over the edge, so the middle may bulge)
+  top(fine) {
+    const at = fine ? 1 : 0; if (this.tops[at]) return this.tops[at];
+    const T = this.T, n = T.length, nt = n / 3, F = facesOf(this.P, T), cos = Math.cos(this.k * Math.PI / 180), up = new Int32Array(n), root = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, seen = new Map();
+    for (let i = 0; i < n; i++) up[i] = i;
+    for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) {
+      const ca = t * 3 + k, cb = t * 3 + (k + 1) % 3, a = T[ca], b = T[cb], key = Math.min(a, b) * 65536 + Math.max(a, b), e = seen.get(key), one = a < b ? [ca, cb, t] : [cb, ca, t];
+      if (!e) { seen.set(key, [one]); continue; }
+      for (const q of e) { const u = q[2] * 3, v = t * 3; if (F[u] * F[v] + F[u + 1] * F[v + 1] + F[u + 2] * F[v + 2] >= cos) { up[root(q[0])] = root(one[0]); up[root(q[1])] = root(one[1]); } }
+      e.push(one);
+    }
+    const num = new Map(), pv = [], ix = new Uint16Array(n); for (let i = 0; i < n; i++) { const r = root(i); let u = num.get(r); if (u == null) { num.set(r, u = pv.length); pv.push(T[i]); } ix[i] = u; }
+    const plain = this.tops[0] || (this.tops[0] = { ix, pv, col: this.C, ma: [], mb: [], mc: [], nu: pv.length }); if (!fine) return plain;
+    // (an edge the surface goes on over is the same two shared points from both sides; a sharp one isn't, and its middle stays on the line, so both sides still meet)
+    const uses = new Map(), ma = [], mb = [], mc = [], mid = new Map(), ix2 = new Uint16Array(n * 4), col = new Uint8Array(nt * 4), id = (a, b) => Math.min(a, b) * 65536 + Math.max(a, b);
+    for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) { const e = id(ix[t * 3 + k], ix[t * 3 + (k + 1) % 3]); uses.set(e, (uses.get(e) || 0) + 1); }
+    const half = (a, b) => { const e = id(a, b); let m = mid.get(e); if (m == null) { mid.set(e, m = pv.length + ma.length); ma.push(a); mb.push(b); mc.push(uses.get(e) === 2 ? 1 : 0); } return m; };
+    for (let t = 0; t < nt; t++) { const a = ix[t * 3], b = ix[t * 3 + 1], c = ix[t * 3 + 2], d = half(a, b), e = half(b, c), f = half(c, a); ix2.set([a, d, f, d, b, e, f, e, c, d, e, f], t * 12); col.fill(this.C[t], t * 4, t * 4 + 4); }
+    return (this.tops[1] = { ix: ix2, pv, col, ma, mb, mc, nu: pv.length + ma.length });
+  },
+  // one shape's shared points: where (p) and which way they face (q). Kept once worked out
+  set(shape, fine) {
+    if (!(shape in this.shapes)) shape = this.names[0];
+    const key = shape + (fine ? "+" : ""); let g = this.sets[key]; if (g) return g;
+    const top = this.top(fine), P = this.shapes[shape], T = this.T, ix = this.top(false).ix, F = facesOf(P, T, true), nb = top.pv.length, p = new Float32Array(top.nu * 3), q = new Float32Array(top.nu * 3);
+    for (let i = 0; i < nb; i++) for (let k = 0; k < 3; k++) p[i * 3 + k] = P[top.pv[i] * 3 + k];
+    for (let i = 0; i < ix.length; i++) { const u = ix[i] * 3, t = (i / 3 | 0) * 3; q[u] += F[t]; q[u + 1] += F[t + 1]; q[u + 2] += F[t + 2]; }   // (a bigger face counts for more)
+    const unit = u => { const l = Math.sqrt(q[u] * q[u] + q[u + 1] * q[u + 1] + q[u + 2] * q[u + 2]) || 1; q[u] /= l; q[u + 1] /= l; q[u + 2] /= l; };
+    for (let i = 0; i < nb; i++) unit(i * 3);
+    for (let i = 0; i < top.ma.length; i++) {
+      const a = top.ma[i] * 3, b = top.mb[i] * 3, u = (nb + i) * 3; let da = 0, db = 0;
+      for (let k = 0; k < 3; k++) { const h = (p[b + k] - p[a + k]) / 2; da += h * q[a + k]; db -= h * q[b + k]; }   // (how far the middle stands off each end's plane)
+      for (let k = 0; k < 3; k++) { p[u + k] = (p[a + k] + p[b + k]) / 2 - (top.mc[i] ? 0.375 * (da * q[a + k] + db * q[b + k]) : 0); q[u + k] = q[a + k] + q[b + k]; }
+      unit(u);
+    }
+    return (this.sets[key] = { p, q });
+  },
+  into(m, o) {
+    o = o || {}; const g0 = m.glow, tint = o.tint, shape = o.shape && o.shape in this.shapes ? o.shape : this.names[0];
+    if (!this.k) {                                    // (lit flat: triangle by triangle, as things built in code are)
+      const P = this.shapes[shape], T = this.T;
+      for (let t = 0, n = T.length / 3; t < n; t++) { const a = T[t * 3] * 3, b = T[t * 3 + 1] * 3, c = T[t * 3 + 2] * 3, cc = this.cols[this.C[t]]; m.glow = cc[1]; m.tri(P[a], P[a + 1], P[a + 2], P[b], P[b + 1], P[b + 2], P[c], P[c + 1], P[c + 2], tint ? tint(cc[0], cc[1]) : cc[0]); }
+      m.glow = g0; return m;
+    }
+    const top = this.top(o.fine), g = this.set(shape, o.fine), t = m.t, ix = top.ix, col = this.cols.map(c => tint ? tint(c[0], c[1]) : c[0]);
+    const n0 = t[4] * t[8] - t[5] * t[7], n1 = t[5] * t[6] - t[3] * t[8], n2 = t[3] * t[7] - t[4] * t[6], n3 = t[7] * t[2] - t[8] * t[1], n4 = t[8] * t[0] - t[6] * t[2], n5 = t[6] * t[1] - t[7] * t[0], n6 = t[1] * t[5] - t[2] * t[4], n7 = t[2] * t[3] - t[0] * t[5], n8 = t[0] * t[4] - t[1] * t[3];   // (facings go through the cofactors, so an uneven size keeps them true)
+    m.room(ix.length);
+    for (let i = 0; i < ix.length; i++) {
+      const u = ix[i] * 3, x = g.p[u], y = g.p[u + 1], z = g.p[u + 2], a = g.q[u], b = g.q[u + 1], c = g.q[u + 2], ci = top.col[i / 3 | 0], cc = col[ci], k = this.cols[ci][1] ? 1 : this.shadeOf(top, ix[i]);
+      const nx = n0 * a + n3 * b + n6 * c, ny = n1 * a + n4 * b + n7 * c, nz = n2 * a + n5 * b + n8 * c, l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+      m.put(t[0] * x + t[3] * y + t[6] * z + t[9], t[1] * x + t[4] * y + t[7] * z + t[10], t[2] * x + t[5] * y + t[8] * z + t[11], nx / l, ny / l, nz / l,
+        Math.min(255, (cc >> 16 & 255) * k) | 0, Math.min(255, (cc >> 8 & 255) * k) | 0, Math.min(255, (cc & 255) * k) | 0, m.alpha, this.cols[ci][1] || g0);
+    }
+    return m;
+  },
+  shadeOf(top, u) { const S = this.S, nb = top.pv.length; if (!S) return 1; return u < nb ? S[top.pv[u]] / 200 : (S[top.pv[top.ma[u - nb]]] + S[top.pv[top.mb[u - nb]]]) / 400; },   // (200: as painted)
+  moving(o) { return new Moving(this, o || {}); }
+};
+function facesOf(P, T, whole) {                      // each triangle's facing, unit length (whole: as long as twice its area)
+  const F = new Float32Array(T.length);
+  for (let i = 0; i < T.length; i += 3) {
+    const a = T[i] * 3, b = T[i + 1] * 3, c = T[i + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = whole ? 1 : Math.sqrt(x * x + y * y + z * z) || 1; F[i] = x / l; F[i + 1] = y / l; F[i + 2] = z / l;
+  }
+  return F;
+}
+function Moving(model, o) {
+  this.model = model; this.fine = !!o.fine; const m = this.mesh = new Mesh(model.top(this.fine).ix.length); model.into(m, { tint: o.tint, fine: this.fine });
+  this.ix = model.top(this.fine).ix; this.W = new Float32Array(model.top(this.fine).nu * 3); this.N = new Int8Array(this.W.length);
+}
+// (c, d, j and e: what showed before, j of the way from c to d, and how much of it is left, 1 to 0: a change of movement eased)
+const MOVE4 = [null, null, null, null], MOVEK = new Float32Array(4);
+Moving.prototype.show = function (a, b, k, c, d, j, e) {
+  const W = this.W, N = this.N, ix = this.ix, f = this.mesh.f, i8 = this.mesh.i8, M_ = this.model, n = W.length; let used = 0; k = k || 0; e = c ? e || 0 : 0;
+  const w0 = (1 - k) * (1 - e), w1 = k * (1 - e), w2 = e ? (1 - j) * e : 0, w3 = e ? j * e : 0;
+  if (w0 > 0.001) { MOVE4[used] = M_.set(a, this.fine); MOVEK[used++] = w0; } if (w1 > 0.001) { MOVE4[used] = M_.set(b, this.fine); MOVEK[used++] = w1; }
+  if (w2 > 0.001) { MOVE4[used] = M_.set(c, this.fine); MOVEK[used++] = w2; } if (w3 > 0.001) { MOVE4[used] = M_.set(d, this.fine); MOVEK[used++] = w3; }
+  for (let i = 0; i < n; i += 3) {
+    let px = 0, py = 0, pz = 0, x = 0, y = 0, z = 0;
+    for (let s = 0; s < used; s++) { const p = MOVE4[s].p, q = MOVE4[s].q, v = MOVEK[s]; px += p[i] * v; py += p[i + 1] * v; pz += p[i + 2] * v; x += q[i] * v; y += q[i + 1] * v; z += q[i + 2] * v; }
+    const l = 127 / (Math.sqrt(x * x + y * y + z * z) || 1); W[i] = px; W[i + 1] = py; W[i + 2] = pz; N[i] = x * l; N[i + 1] = y * l; N[i + 2] = z * l;
+  }
+  for (let i = 0, n = ix.length; i < n; i++) { const u = ix[i] * 3, o = i * 5, e = i * 20 + 12; f[o] = W[u]; f[o + 1] = W[u + 1]; f[o + 2] = W[u + 2]; i8[e] = N[u]; i8[e + 1] = N[u + 1]; i8[e + 2] = N[u + 2]; }
+  return this.mesh;
 };
 
 // ---------------------------------------------------------------- a kit of low-poly things, put into a mesh where it's
@@ -2242,6 +2457,39 @@ const Kit = {
   // ripples for the water (GL.water's det): n × n and the same at every edge. Red and green: two nets of thin bright
   // lines (the edges between cells scattered over the picture: light on a ruffled surface, as cartoons draw it), drawn
   // over each other and drifting apart; blue: broad soft swells. Returns what GL.picture takes: {data: [bytes, n, n]…}
+  // a tiling relief for GL.deep, made here from numbers: red and green which way each point leans, blue how high it
+  // stands (dark in the cracks), alpha its stain. kind: "flags" (worn paving, no two stones alike), "rock" (broken faces
+  // and ledges), "earth" (trodden soil with pebbles in it), "turf" (tussocks)
+  relief(kind, n, seed) {
+    n = n || 512; const rnd = U.rand(seed || { flags: 3, rock: 11, earth: 23, turf: 41 }[kind] || 5), H = new Float32Array(n * n), S = new Float32Array(n * n), px = new Uint8Array(n * n * 4), TB = {};
+    const noise = (k, u, v) => {                      // soft noise of k by k, tiling
+      const a = TB[k] || (TB[k] = new Float32Array(k * k).map(() => rnd())), x = u * k, y = v * k, i = x | 0, j = y | 0, tx = x - i, ty = y - j, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty), i0 = i % k, j0 = j % k, i1 = (i + 1) % k, j1 = (j + 1) % k;
+      const p = a[j0 * k + i0], q = a[j0 * k + i1], r = a[j1 * k + i0], t = a[j1 * k + i1]; return p + (q - p) * sx + (r - p) * sy + (p - q - r + t) * sx * sy;
+    };
+    const fbm = (k, u, v, oct) => { let s = 0, w = 0.5, t = 0; for (let o = 0; o < oct; o++, k *= 2, w *= 0.5) { s += noise(k, u, v) * w; t += w; } return s / t; };
+    const cells = C => { const P = new Float32Array(C * C * 3); for (let i = 0; i < P.length; i++) P[i] = rnd(); return { C, P }; }, out = [0, 0, 0];
+    const cell = (K, u, v, loose) => {                // the nearest stone: how far its middle, how far its edge, its own number
+      const C = K.C, x = u * C, y = v * C, ci = Math.floor(x), cj = Math.floor(y); let f1 = 9, f2 = 9, id = 0;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const q = (((cj + dj) % C + C) % C * C + ((ci + di) % C + C) % C) * 3, a = ci + di + 0.5 + (K.P[q] - 0.5) * loose - x, b = cj + dj + 0.5 + (K.P[q + 1] - 0.5) * loose - y, d = Math.sqrt(a * a + b * b); if (d < f1) { f2 = f1; f1 = d; id = K.P[q + 2]; } else if (d < f2) f2 = d; }
+      out[0] = f1; out[1] = f2 - f1; out[2] = id; return out;
+    };
+    const A = cells(5), B = cells(9), C_ = cells(17), step = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const i = y * n + x, u0 = x / n, v0 = y / n, u = (u0 + (noise(6, u0, v0) - 0.5) * 0.05 + 1) % 1, v = (v0 + (noise(7, u0, v0) - 0.5) * 0.05 + 1) % 1, fine = fbm(24, u0, v0, 4); let h, s;
+      if (kind === "flags") { const c = cell(A, u, v, 0.72), e = step(0.02, 0.13, c[1]), id = c[2]; const chip = step(0.62, 0.8, fbm(10, u0, v0, 3)); h = e * (0.62 + id * 0.24 + ((u0 * 5 % 1) * (id - 0.5) + (v0 * 5 % 1) * (0.5 - id)) * 0.1) + fine * 0.16 - chip * 0.14 * e; s = 0.3 + id * 0.4 + (fine - 0.5) * 0.5 - (1 - e) * 0.22; }
+      else if (kind === "rock") { const c = cell(B, u, v, 1), f = c[1], id = c[2], ledge = Math.abs(fbm(5, u0, v0, 4) * 6 % 1 - 0.5) * 2; h = 0.25 + id * 0.3 + Math.min(1, f * 1.6) * 0.2 + ledge * 0.16 + fine * 0.3; s = 0.32 + id * 0.24 + ledge * 0.14 + (fine - 0.5) * 0.5; }
+      else if (kind === "turf") { const c = cell(C_, u, v, 1), t = 1 - Math.min(1, c[0] * 1.25), bl = noise(96, u0, v0); h = 0.22 + t * 0.34 + bl * 0.3 + fine * 0.2; s = 0.34 + t * 0.2 + (bl - 0.5) * 0.32 + (fbm(4, u0, v0, 3) - 0.5) * 0.5; }
+      else { const c = cell(C_, u, v, 1), peb = c[2] > 0.66 ? 1 - Math.min(1, c[0] / (0.18 + c[2] * 0.2)) : 0, d = Math.sqrt(Math.max(0, peb)); h = 0.3 + fbm(8, u0, v0, 5) * 0.42 + d * 0.26; s = 0.4 + (fbm(5, u0, v0, 4) - 0.5) * 0.8 + d * 0.16; }
+      H[i] = h; S[i] = s;
+    }
+    let hm = 0; for (let i = 0; i < H.length; i++) hm += H[i]; hm /= H.length;   // (every kind as light as the next, on the whole: its middle height is drawn at 0.6)
+    const K = n / 34, b8 = v => v < 0 ? 0 : v > 255 ? 255 : v | 0; let lo = 9, hi = -9, sm = 0; for (let i = 0; i < H.length; i++) { if (H[i] < lo) lo = H[i]; if (H[i] > hi) hi = H[i]; sm += S[i]; } sm /= S.length; const lift = Math.log(0.6) / Math.log(Math.max(0.05, Math.min(0.95, (hm - lo) / (hi - lo))));
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const i = y * n + x, o = i * 4, gx = H[y * n + (x + 1) % n] - H[y * n + (x + n - 1) % n], gy = H[(y + 1) % n * n + x] - H[(y + n - 1) % n * n + x];
+      px[o] = b8(128 + gx * K * 127 * 0.5); px[o + 1] = b8(128 + gy * K * 127 * 0.5); px[o + 2] = b8(Math.pow((H[i] - lo) / (hi - lo), lift) * 255); px[o + 3] = b8((S[i] - sm + 0.5) * 255);
+    }
+    return px;
+  },
   ripples(n, seed) {
     n = n || 128; const rnd = U.rand(seed || 5), px = new Uint8Array(n * n * 4);
     const cells = (C) => { const p = new Float32Array(C * C * 2); for (let i = 0; i < p.length; i++) p[i] = rnd(); return { C, p }; };
@@ -5670,7 +5918,7 @@ Car.prototype = {
   }
 };
 
-window.Low3D = { probe, family, NAMES, bench, plan, rows, line, LADDER, Governor, PRESETS, GL, Mesh, Flat, bake, M4, px, hexRGB, Rig, Skin, Moves,
+window.Low3D = { probe, family, NAMES, bench, plan, rows, line, LADDER, Governor, PRESETS, GL, Mesh, Flat, bake, M4, px, hexRGB, Rig, Skin, Moves, Model, Lamps,
   Roads, Car,
   U, Kit, Path, Pick, Route, Pointer, Popup, Chunks, Land, Trail, Particles, camera, chase, orbit, Follow, viewOf, begin, Input, Menu, Synth, game,
   Palette, Tex, RayMap, Ray, Marks, Screen, planRay, heldRay, helpersFor, wholeSteps, ladderSig, fortyOn, withForty, UI, Letters, GLYPHS, SPECIAL, wholeSize, Confetti, Banners, Emblem, Stream, Slots, touchPaint, tiltOption, version: 5 };
