@@ -3506,7 +3506,7 @@ function lushColour(w, base) {
     add(w.region(jx + 2.4, jz), v2, 0.25); add(w.region(jx - 2.4, jz), v2, 0.25); add(w.region(jx, jz + 2.4), v2, 0.25); add(w.region(jx, jz - 2.4), v2, 0.25);
     const dry = smooth(0.1, 0.7, n2(x * 0.045 + 9, z * 0.045)) * 0.16, fine = 1 + n3(x * 1.7, z * 1.7) * 0.1; let c = rgb3(G3[0] * fine * (1 + dry), G3[1] * fine * (1 + dry * 0.25), G3[2] * fine * (1 - dry)); c = marksAt(w, c, x, z, n3(x * 0.9 + 17, z * 0.9) * 0.7);
     const sq = Math.sqrt(x * x + (z - 4) * (z - 4)) + n3(x * 0.6, z * 0.6) * 0.8; if (sq < 14.6) c = mix(c, [0x55524c, 0x5e5a54, 0x66625a][v > 0.25 ? 2 : v > -0.2 ? 1 : 0], 1 - smooth(11.6, 14.6, sq));
-    const rd = roadAt(w, x, z, n3); if (rd < 3.1) { const mid = 1 - smooth(1.1, 1.9, rd), edge = 1 - smooth(1.9, 3.1, rd), rut = Math.exp(-(rd - 0.75) * (rd - 0.75) * 14); c = mix(c, 0x55452f, edge * 0.55); c = mix(c, mix(0x9a835e, 0x6e5a3e, rut * 0.8), mid * 0.9); }
+    const rd = sq < 12 ? 9 : roadAt(w, x, z, n3); if (rd < 3.1) { const off = smooth(12, 14.6, sq), mid = off * (1 - smooth(1.1, 1.9, rd)), edge = off * (1 - smooth(1.9, 3.1, rd)), rut = Math.exp(-(rd - 0.75) * (rd - 0.75) * 14); c = mix(c, 0x55452f, edge * 0.55); c = mix(c, mix(0x9a835e, 0x6e5a3e, rut * 0.8), mid * 0.9); }
     return c;
   };
 }
