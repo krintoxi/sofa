@@ -3341,7 +3341,7 @@ function UI(o) {
   if (!LETTERS) LETTERS = new Letters();
   this.look = o && o.face ? o : null; this.soft = null; this.sw = this.look ? SOFT_W : UI_W; this.tall = !!(this.look && o.marks); this.sh = this.look ? this.tall ? SOFT_H * 2 : SOFT_H : UI_H;
   this.L = LETTERS; this.cap = 512; this.q = new Float32Array(this.cap * 16); this.n = 0; this.w = 320; this.h = 180;
-  this.mesh = null; this.handle = null; this.tex = null; this.dirty = false; this.g3 = null; this.tints = new Map(); this.atlas = null;
+  this.mesh = null; this.handle = null; this.tex = null; this.dirty = false; this.g3 = null; this.tints = new Map(); this.shot = 0; this.atlas = null;
   this.pics = null; this.shown = 0; this.ptex = null; this.pg3 = null; this.pver = -1;   // (the pictures' sheet; whether the list has any; the sheet on the graphics chip, and which of its changes it has)
 }
 UI.prototype = {
@@ -3530,7 +3530,7 @@ UI.prototype = {
     }
     if (!ctx) return;
     if (this.gl) { this.gl = false; this.atlas = null; this.tints.clear(); }
-    const q = this.q, sx = ctx.canvas.width / this.w, sy = ctx.canvas.height / this.h;
+    this.shot++; const q = this.q, sx = ctx.canvas.width / this.w, sy = ctx.canvas.height / this.h;
     ctx.save(); ctx.setTransform(sx, 0, 0, sy, 0, 0); ctx.imageSmoothingEnabled = !!this.fine;
     for (let i = 0; i < this.n; i++) {
       const o = i * 16, col = q[o + 12], a = q[o + 13];
@@ -3554,15 +3554,19 @@ UI.prototype = {
     }
     ctx.restore();
   },
-  tinted(col) {                                      // (2D) the sheet in a colour, kept
-    let c = this.tints.get(col);
-    if (!c) {
-      if (this.tints.size > (this.look ? 14 : 24)) this.tints.clear();
-      c = document.createElement("canvas"); c.width = this.sw; c.height = this.sh;
-      const g = c.getContext("2d"); g.drawImage(this.sheet(), 0, 0); g.globalCompositeOperation = "source-in"; g.fillStyle = U.hex(col); g.fillRect(0, 0, this.sw, this.sh);
-      this.tints.set(col, c);
+  // (2D) the sheet in a colour, kept: as many as 20 MB holds, 40 at most. When that's full the one unused the
+  // longest goes, never one this picture or the last has used: with more colours than were kept, all were made again each frame
+  tinted(col) {
+    const T = this.tints; let t = T.get(col), c = null;
+    if (!t) {
+      const most = Math.min(40, 20e6 / (this.sw * this.sh * 4) | 0);
+      while (T.size >= most) { let old = null, at = this.shot - 1; for (const [k, v] of T) if (v.at < at) { at = v.at; old = k; } if (old === null) break; c = T.get(old).c; T.delete(old); }
+      if (T.size >= most * 3) T.clear();
+      if (!c) { c = document.createElement("canvas"); c.width = this.sw; c.height = this.sh; }   // (one that's gone is painted over)
+      const g = c.getContext("2d"); g.globalCompositeOperation = "copy"; g.drawImage(this.sheet(), 0, 0); g.globalCompositeOperation = "source-in"; g.fillStyle = U.hex(col); g.fillRect(0, 0, this.sw, this.sh);
+      T.set(col, t = { c, at: 0 });
     }
-    return c;
+    t.at = this.shot; return t.c;
   }
 };
 UI.ORD = [0, 1, 2, 0, 2, 3];

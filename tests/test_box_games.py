@@ -3749,6 +3749,21 @@ M.reset(); out.reset = x(M.to(P.a, "new", 9, 0.1));
         self.assertEqual(out["reset"], 0)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_lettering_in_many_colours_without_a_gpu(self):
+        """UI's 2D way keeps the lettering in each colour it's asked for: a frame of thirty colours makes them once, not every
+        frame, a colour that changes all the time doesn't pile up, and what's kept fits the sheet's size, twice as high once
+        there are accents."""
+        out = self.node(r"""
+let made = 0; const ctx = () => new Proxy({ canvas: { width: 640, height: 360 } }, { get: (o, k) => k in o ? o[k] : () => ({ addColorStop() {} }), set: (o, k, v) => { o[k] = v; return true; } });
+document.createElement = () => { made++; const g = ctx(); return { width: 0, height: 0, getContext: () => g }; }; const C = ctx(), frame = (u, cols) => { u.begin(640, 360); for (const c of cols) u.quad(0, 0, 8, 0, 8, 8, 0, 8, 0, 0, 6, 8, c, 1); u.show(null, C); };
+const some = (n, from) => Array.from({ length: n }, (_, i) => (from || 0) + i * 0x010203 + 1);
+for (const [name, sh] of [["plain", 0], ["face", 256], ["accents", 512]]) { const u = new L3.UI(); u.gl = false; if (sh) { u.sw = 512; u.sh = sh; } frame(u, [1]); const o = out[name] = [], at = made;
+  for (let f = 0; f < 50; f++) frame(u, some(30)); o.push(made - at - 29, u.tints.size); const m2 = made; for (let f = 0; f < 400; f++) frame(u, some(12).concat(0x800000 + f)); o.push(made - m2 <= 45, u.tints.size <= 41); frame(u, some(100, 0x400000)); frame(u, some(100, 0x400000)); o.push(u.tints.size <= 113);   // (a hundred at once, and the thirteen of the picture before)
+  for (let f = 0; f < 6; f++) frame(u, some(3, 0x900000 + f * 9)); o.push(u.tints.size <= 41); }
+""")
+        self.assertEqual(out, {k: [0, 30, True, True, True, True] for k in ("plain", "face", "accents")})
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_a_model_with_shapes(self):
         """Low3D's Model and the packer together: a lopsided box from the Blender side's data comes back where it was, facing
         out, shaded round where it's gentle and sharp where it isn't; finer, it still has no gap in it; and a body goes from
