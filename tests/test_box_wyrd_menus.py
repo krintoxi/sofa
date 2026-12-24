@@ -18,7 +18,7 @@ import unittest
 
 from tests.test_box_speed import BOX, Page, chrome, free_port
 
-SIZES = {"tv": (960, 540, 2, False), "phone": (667, 375, 2, True)}
+SIZES = {"tv": (960, 540, 2, False), "phone": (667, 375, 2, True), "small": (240, 135, 1, False)}
 BAG = """(() => { const W = window.WY, D = W.D, kinds = ["weapon", "helm", "chest", "gloves", "boots", "ring", "charm"]; D.bag.length = 0;
   for (let i = 0; i < 24; i++) { const s = kinds[i % 7], it = W.makeItem(s, i % 6, 20 + i, i % 5, s === "weapon" ? "blade" : null); D.bag.push(i % 5 === 3 ? W.makeSetPiece(it) || it : it); }
   for (const s of kinds) D.gear[s] = W.makeItem(s, 3, 30, 2, s === "weapon" ? "blade" : null);
@@ -66,12 +66,16 @@ class WyrdMenus(unittest.TestCase):
             time.sleep(0.2)
         self.fail("never: " + what)
 
-    def open(self, size):
+    def open(self, size, full=False):
+        """full: the 3D way on its fuller look, asked for outright. Where there's no graphics card (GitHub's machines) the game draws
+        flat by itself, and has no such bodies; it can still be made to draw them, on a picture small enough for a processor."""
         w, h, scale, touch = SIZES[size]
         self.p.call("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": scale, "mobile": touch})
         self.p.call("Emulation.setTouchEmulationEnabled", {"enabled": touch, "maxTouchPoints": 5 if touch else 1})
-        self.p.call("Page.navigate", {"url": "http://127.0.0.1:%d/games/wyrd/index.html?%s#test" % (self.server.server_port, time.time())})
+        self.p.call("Page.navigate", {"url": "http://127.0.0.1:%d/games/wyrd/index.html?%s#test%s" % (self.server.server_port, time.time(), "&gl&rung=6" if full else "")})
         self.until("!!(window.WY && WY.E.ready && WY.W)")
+        if full:
+            self.assertEqual(self.p.value("[WY.E.mode, WY.E.rung.look, !!WY.E.g3]"), ["gl", 1, True])
         self.p.value("WY.begin()")
         self.until("WY.W.kind === 'town' && !document.querySelector('#view > .screen:not(.hidden)')")
         self.p.value("WY.level(34); 1")
@@ -189,14 +193,16 @@ class WyrdMenus(unittest.TestCase):
         # what's hit hangs on the blow a moment, and so does the delver
         self.p.value("WY.go(1); 1")
         self.until("WY.W.kind !== 'town' && WY.G.foes.length > 0")
-        hit = self.p.value("""(() => { const H = WY.H, f = WY.G.foes.find(f => f.st !== "dead" && !f.boss && !f.fly); f.hp = f.hpMax = 9999; H.x = f.x; H.z = f.z + 1.5; H.act = null; WY.startAttack();
+        hit = self.p.value("""(() => { const H = WY.H, f = WY.G.foes.find(f => f.st !== "dead" && !f.boss && !f.fly); WY.G.foes.length = 0; WY.G.foes.push(f); f.hp = f.hpMax = 9999; H.x = f.x; H.z = f.z + 1.5; H.act = null; WY.startAttack();
           let held = 0, both = 0; for (let i = 0; i < 40; i++) { WY.sim(1 / 60); if (H.stop > 0) held++; if (H.stop > 0 && f.stop > 0) both++; } return [f.hp < 9999, held, both]; })()""")
         self.assertTrue(hit[0])
         self.assertTrue(1 <= hit[2] and hit[1] <= 8, hit)
 
     # a fight set out by hand: `n` foes that strike, `r` paces off all round, the rest of the floor's gone
     FIGHT = """window.fight = (n, r) => { const W = window.WY, H = W.H, G = W.G, fs = G.foes.filter(f => !f.boss && !f.elite && f.def.act === "melee").slice(0, n); G.foes.length = 0; G.slow = 0; H.act = null; H.hp = W.S.hpMax; H.cdB = H.inv = H.edge = H.fresh = 0; H.want = "";
-      fs.forEach((f, i) => { const a = i / n * 6.283; f.x = H.x + Math.sin(a) * r; f.z = H.z + Math.cos(a) * r; f.st = "chase"; f.cd = 0; f.hp = f.hpMax = 9999; f.poise = f.poiseMax = 99; f.reel = f.stun = f.more = 0; f.home = [f.x, f.z]; G.foes.push(f); }); return fs.length; }; 1"""
+      fs.forEach((f, i) => { const a = i / n * 6.283; f.x = H.x + Math.sin(a) * r; f.z = H.z + Math.cos(a) * r; f.st = "chase"; f.cd = 0; f.hp = f.hpMax = 9999; f.poise = f.poiseMax = 99; f.reel = f.stun = f.more = 0; f.home = [f.x, f.z]; G.foes.push(f); }); return fs.length; };
+      window.openFloor = () => { const W = window.WY.W, H = window.WY.H, o = [0, 0], free = (x, z) => W.inside(x, z) && (W.blocks.push(x, z, 0.6, o), Math.hypot(o[0] - x, o[1] - z) < 0.01);
+        for (let r = 0; r < 40; r += 2) for (let k = 0; k < 12; k++) { const x = H.x + Math.cos(k / 12 * 6.283) * r, z = H.z + Math.sin(k / 12 * 6.283) * r; let ok = free(x, z); for (let q = 0; ok && q < 16; q++) ok = free(x + Math.cos(q / 8 * 6.283) * (q < 8 ? 2.2 : 4.4), z + Math.sin(q / 8 * 6.283) * (q < 8 ? 2.2 : 4.4)); if (ok) { H.x = H.ox = x; H.z = H.oz = z; return true; } } return false; }; 1"""
 
     def floor(self, n):
         self.p.value("WY.go(%d); 1" % n)
@@ -212,6 +218,8 @@ class WyrdMenus(unittest.TestCase):
         self.assertEqual(most, 2)
         self.assertEqual(struck, 6)
         # one alone: stood in, its blow lands; walked round behind it as it comes, it doesn't
+        # (on open floor: put past the hall's wall, the delver would be slid back in front of it)
+        self.assertTrue(self.p.value("openFloor()"))
         blow = """(() => { fight(1, 2); const f = WY.G.foes[0], H = WY.H; for (let i = 0; i < 300 && !(f.st === "wind" && f.t < 0.12); i++) WY.sim(1 / 60); H.hp = WY.S.hpMax; H.inv = 0; if (%s) { H.x = f.x - Math.sin(f.yaw) * 1.6; H.z = f.z - Math.cos(f.yaw) * 1.6; }
           for (let i = 0; i < 60 && f.st !== "chase"; i++) WY.sim(1 / 60); return H.hp < WY.S.hpMax; })()"""
         self.assertEqual([self.p.value(blow % "false"), self.p.value(blow % "true")], [True, False])
@@ -233,6 +241,53 @@ class WyrdMenus(unittest.TestCase):
           for (let i = 0; i < 60 && H.act; i++) WY.sim(1 / 60); WY.startAttack(); const act = H.act; WY.sim(0.5); return [reel, act, f.reel > 0, (before - f.hp) / WY.S.dmg]; })()""")
         self.assertEqual(out[:3], [True, "finish", False])
         self.assertGreater(out[3], 2.4)                                      # (three blows' worth, less what a swing varies by)
+
+    def test_a_powers_body_comes_down_when_its_warning_does(self):
+        """Every lair's power, on the fuller look, through a move it warns of: drawn back until it lands, then down (or off at a run, for the
+        Devourer, whose one blow is a charge); it falls when
+        it's beaten; and no error in the graphics all the while."""
+        self.open("small", full=True)
+        for fi in (2, 5, 8, 11, 14, 17):
+            out = self.p.value("""(async () => { const W = WY, frame = () => new Promise(r => requestAnimationFrame(r)); W.go(%d); for (let i = 0; i < 600 && !(W.W.fi === %d && W.G && W.G.foes.some(f => f.boss)); i++) await frame();
+              const b = W.G.foes.find(f => f.boss), H = W.H, says = () => b.shows ? b.shows.fam : b.moves ? b.moves.fam : null; H.x = b.x; H.z = b.z + 5; W.S.hpMax = H.hp = 1e7; H.inv = 1e9; let back = 0, late = 0, down = 0, seen = "", moves = new Set();
+              for (let i = 0; i < 1500 && !(back > 5 && down > 2); i++) { await frame(); H.hp = 1e7; if (b.st !== "move" || !(b.blow > 0.3) || b.move === "dive" || b.move === "charge" && !b.shows) continue; moves.add(b.move); const s = String(says()); seen = s; if (b.t < b.blow - 0.05) { if (/^back/.test(s)) back++; } else if (b.t > b.blow + 0.05) { if (/^down/.test(s) || b.move === "charge" && /^walk/.test(s)) down++; else if (/^back/.test(s)) late++; } }
+              W.kill(b); for (let i = 0; i < 40; i++) await frame(); return { key: b.key, back, down, late, seen, dead: String(says()), moves: [...moves], gl: W.E.g3 ? W.E.g3.gl.getError() : -1 }; })()""" % (fi, fi))
+            self.assertGreater(out["back"], 5, out)
+            self.assertGreater(out["down"], 2, out)
+            self.assertEqual([out["late"], out["dead"], out["gl"]], [0, "dead", 0], out)
+
+    def test_a_power_thats_hit_goes_on_fighting(self):
+        """A blow between a power's moves doesn't stop it: it starts move after move, struck all the while; its body keeps the
+        warning's time though blows hold it; and a body made for one look isn't kept for the other."""
+        self.open("small", full=True)
+        for fi in (2, 5, 14):
+            out = self.p.value("""(async () => { const W = WY, frame = () => new Promise(r => requestAnimationFrame(r)); W.go(%d); for (let i = 0; i < 600 && !(W.W.fi === %d && W.G && W.G.foes.some(f => f.boss)); i++) await frame();
+              const b = W.G.foes.find(f => f.boss), H = W.H, begun = []; H.x = b.x; H.z = b.z + 3; W.S.hpMax = H.hp = 1e7; b.hp = b.hpMax = 1e8; W.sim(0.1); let was = b.step, hits = 0, off = 0, mine = null;
+              for (let i = 0; i < 1500; i++) { H.hp = 1e7; if (i %% 24 === 0) { H.x = b.x; H.z = b.z + 2.6; H.act = null; const hp = b.hp; W.startAttack(); } const hp = b.hp; W.sim(1 / 60); if (b.hp < hp) hits++; if (b.step !== was) { was = b.step; begun.push(b.move); mine = W.G.tele.find(t => t.owner === b && t.kind !== "wave" && !(t.kind === "cone" && t.r < 5) && t.t < 0.03); }   // (not a swipe begun the same moment)
+                const te = b.st === "move" && b.move !== "charge" && b.move !== "dive" && b.blow > 0 && mine; if (te && !te.done) off = Math.max(off, Math.abs(te.t - (b.t + b.lag) - (te.dur - b.blow))); }
+              const heavy = b.bodyRef; await frame(); await frame(); const had = !!b.bodyRef, g = W.E.gov, at = g.rung, light = g.ladder.map(r => r.look || 0).lastIndexOf(0), full = g.ladder.map(r => r.look || 0).lastIndexOf(1), look = () => b.bodyRef.style ? !!b.bodyRef.style.fine : b.bodyRef.fine, looks = [];
+              g.lock = true; for (const k of [full, light, full]) { g.set(k); for (let i = 0; i < 6; i++) await frame(); looks.push(look()); }
+              return { key: b.key, st: b.st, hits, begun, off: +off.toFixed(3), had, looks }; })()""" % (fi, fi))
+            self.assertGreater(out["hits"], 15, out)
+            self.assertGreater(len(out["begun"]), 4, out)
+            self.assertLess(out["off"], 0.05, out)
+            self.assertEqual([out["had"], out["looks"]], [True, [True, False, True]], out)
+
+    def test_a_charges_warning_lies_on_the_ground(self):
+        """The strip a charge warns with follows the floor's rises and dips, all its length and width, in every lair that has one;
+        and a power that's beaten while it's under the floor comes up to fall."""
+        self.open("tv")
+        for fi in (2, 11, 17):
+            out = self.p.value("""(async () => { const W = WY, frame = () => new Promise(r => requestAnimationFrame(r)); W.go(%d); for (let i = 0; i < 600 && !(W.W.fi === %d && W.G && W.G.foes.some(f => f.boss)); i++) await frame();
+              const b = W.G.foes.find(f => f.boss), on = W.W.on || W.W.h, at = [], m = { s: [0, 0, 0], n: 0, cap: 6000, v() { at.push([...m.s]); m.n++; } }; W.fxStrip(m, b.x, b.z, 0.7, 2.6, 0, 12, 255, 58, 74, 90, 0);
+              const over = at.map(p => p[1] - on(p[0], p[2])), rise = at.map(p => p[1]), fx = Math.sin(0.7), fz = Math.cos(0.7), along = at.map(p => (p[0] - b.x) * fx + (p[2] - b.z) * fz), side = at.map(p => Math.abs((p[0] - b.x) * fz - (p[2] - b.z) * fx));
+              let up = 0; for (let i = 0; i < at.length; i += 3) { const [p, q, r] = at.slice(i, i + 3); if ((q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]) > 0) up++; }
+              W.H.inv = 1e9; b.st = "move"; b.move = "dive"; b.sink = 0.9; W.kill(b); W.sim(1); return { n: m.n, up, least: Math.min(...over), most: Math.max(...over), from: Math.min(...along), to: Math.max(...along), side: Math.max(...side), sink: b.sink, st: b.st }; })()""" % (fi, fi))
+            self.assertGreater(out["n"], 100, out)
+            self.assertEqual(out["up"] * 3, out["n"], out)     # every triangle faces up: one that doesn't isn't drawn
+            self.assertAlmostEqual(out["least"], 0.09, 3, out)
+            self.assertAlmostEqual(out["most"], 0.09, 3, out)
+            self.assertEqual([round(out["from"], 3), round(out["to"], 3), round(out["side"], 3), out["sink"], out["st"]], [0, 12, 1.3, 0, "dead"], out)
 
     def test_the_dock_opens_beside_the_play(self):
         self.open("tv")

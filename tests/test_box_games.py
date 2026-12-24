@@ -3,6 +3,7 @@ helper), opens over the home screen and ends with Home held; and the controller 
 controller the same in each game: keys and a mouse by the buttons' places)."""
 import importlib.util
 import json
+import math
 import re
 import os
 import shutil
@@ -3465,6 +3466,159 @@ M.reset(); out.reset = x(M.to(P.a, "new", 9, 0.1));
         self.assertEqual(out["reset"], 0)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_model_with_shapes(self):
+        """Low3D's Model and the packer together: a lopsided box from the Blender side's data comes back where it was, facing
+        out, shaded round where it's gentle and sharp where it isn't; finer, it still has no gap in it; and a body goes from
+        shape to shape. Models packed the older way, flat, still read."""
+        tool = os.path.join(os.path.dirname(os.path.dirname(BOX)), "tools", "low3d-models.py")
+        spec = importlib.util.spec_from_file_location("low3d_models", tool); packer = importlib.util.module_from_spec(spec); spec.loader.exec_module(packer)
+        n, ring = 12, []                                                       # a drum: gentle round its side, sharp at its two ends
+        for y in (0.0, 1.0):
+            ring += [[math.cos(k / n * 2 * math.pi), y, 0.6 * math.sin(k / n * 2 * math.pi)] for k in range(n)]
+        tris = []
+        for k in range(n):
+            q = (k + 1) % n
+            tris += [[k, k + n, q, 0], [q, k + n, q + n, 0]]
+        for k in range(1, n - 1):
+            tris += [[0, k, k + 1, 1], [n, n + k + 1, n + k, 1]]
+        up = [[x, y * 1.5, z + 0.25] for x, y, z in ring]
+        drum = packer.pack_shapes("drum", {"first": "idle0", "crease": 50, "colours": [[200, 100, 50, 0], [10, 20, 30, 127]], "points": ring, "shade": [1.0] * n + [0.5] * n, "tris": tris, "shapes": {"up": up}})
+        flat = packer.pack("flat", [[0, 0, 0], [1, 0, 0], [0, 1, 0]], [[0, 1, 2, 0]], [[9, 8, 7, 0]], "keep")
+        out = self.node(r"""
+const D = new L3.Model(B.drum), corners = m => { const o = []; for (let i = 0; i < m.n; i++) o.push([m.f[i * 5], m.f[i * 5 + 1], m.f[i * 5 + 2]]); return o; };
+const key = v => v.map(x => Math.round(x * 2000)).join(), gaps = m => { const C = corners(m), e = new Map(); for (let t = 0; t < C.length; t += 3) for (let k = 0; k < 3; k++) { const a = key(C[t + k]), b = key(C[t + (k + 1) % 3]); e.set(a + ">" + b, (e.get(a + ">" + b) || 0) + 1); } let bad = 0; for (const k of e.keys()) { const [a, b] = k.split(">"); if (e.get(b + ">" + a) !== e.get(k)) bad++; } return bad; };
+const facing = m => { const C = corners(m); let into = 0, off = 0; for (let t = 0; t < C.length; t += 3) { const [a, b, c] = [C[t], C[t + 1], C[t + 2]], u = b.map((x, i) => x - a[i]), v = c.map((x, i) => x - a[i]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], g = [0, 1, 2].map(i => (a[i] + b[i] + c[i]) / 3 - (i === 1 ? 0.5 : 0)); if (n[0] * g[0] + n[1] * g[1] + n[2] * g[2] <= 0) into++;
+  for (let k = 0; k < 3; k++) { const o = (t + k) * 20 + 12; if ((m.i8[o] * n[0] + m.i8[o + 1] * n[1] + m.i8[o + 2] * n[2]) <= 0) off++; } } return [into, off]; };
+const m = new L3.Mesh(4); m.at(0, 0, 0); D.into(m, {}); const f = new L3.Mesh(4); f.at(0, 0, 0); D.into(f, { fine: true });
+out.n = [m.n / 3, f.n / 3]; out.gaps = [gaps(m), gaps(f)]; out.facing = [facing(m), facing(f)];
+const wide = q => Math.max(...corners(q).map(v => Math.hypot(v[0], v[2] / 0.6))), inner = q => { let lo = 9; const C = corners(q); for (let t = 0; t < C.length; t += 3) for (let k = 0; k < 3; k++) { const a = C[t + k], b = C[t + (k + 1) % 3]; if (Math.abs(a[1] - b[1]) < 1e-3 && Math.hypot(a[0], a[2] / 0.6) > 0.97 && Math.hypot(b[0], b[2] / 0.6) > 0.97) lo = Math.min(lo, Math.hypot((a[0] + b[0]) / 2, (a[2] + b[2]) / 1.2)); } return +lo.toFixed(4); };
+out.wide = +wide(f).toFixed(3); out.shared = D.top(false).nu; out.cols = [Array.from(m.u8.slice(16, 19)), Array.from(m.i8.slice((m.n - 1) * 20 + 15, (m.n - 1) * 20 + 16))]; let dark = 255; for (let i = 0; i < 72; i++) if (m.f[i * 5 + 1] > 0.9) dark = Math.min(dark, m.u8[i * 20 + 16]); out.dark = dark;
+const V = D.moving({}), top = q => +Math.max(...corners(q).map(v => v[1])).toFixed(2); out.tall = [0, 0.5, 1].map(k => top(V.show("idle0", "up", k))); out.eased = [1, 0.5, 0].map(e => top(V.show("idle0", "idle0", 0, "up", "up", 0, e))); out.same = V.mesh.n === m.n; out.none = D.has("walk0");
+const F = new L3.Model(B.flat), g = new L3.Mesh(4); g.at(2, 0, 0); F.into(g, { tint: c => c + 1 }); out.flat = [corners(g), Array.from(g.u8.slice(16, 19)), Array.from(g.i8.slice(12, 15)), F.w, F.h];
+""", {"drum": drum, "flat": flat})
+        tri = 2 * n + 2 * (n - 2)
+        self.assertEqual(out["n"], [tri, tri * 4])
+        self.assertEqual(out["gaps"], [0, 0])
+        self.assertEqual(out["facing"], [[0, 0], [0, 0]])
+        self.assertEqual(out["shared"], n * 4)                                 # a point at the rim is two: one for the side, one for the end
+        self.assertLess(out["wide"], 1.02)                                     # (rounder, never fatter)
+        self.assertEqual(out["cols"], [[200, 100, 50], [127]])
+        self.assertEqual(out["dark"], 100)                                     # a shade of a half
+        self.assertEqual(out["tall"], [1, 1.25, 1.5])
+        self.assertEqual(out["eased"], [1.5, 1.25, 1])
+        self.assertEqual([out["same"], out["none"]], [True, False])
+        self.assertEqual(out["flat"][0], [[2, 0, 0], [3, 0, 0], [2, 1, 0]])
+        self.assertEqual(out["flat"][1:], [[9, 8, 8], [0, 0, 127], 1, 1])
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_the_deep_looks_reliefs_and_lamps(self):
+        """What GL.deep draws with: a relief is the same every time, tiles without a seam, is as light as the next and leans
+        no way on the whole; of a room's lamps the eight that matter most are kept, whatever order they come in."""
+        out = self.node(r"""
+out.r = {}; for (const k of ["flags", "rock", "earth", "turf"]) { const n = 128, A = L3.Kit.relief(k, n), A2 = L3.Kit.relief(k, n), mean = c => { let s = 0; for (let i = c; i < A.length; i += 4) s += A[i]; return s / (n * n); };
+  const jump = d => { let s = 0; for (let j = 0; j < n; j++) s += Math.abs(A[(j * n + d) * 4 + 2] - A[(j * n + (d + 1) % n) * 4 + 2]); return s / n; }; let most = 0; for (let d = 0; d < n - 1; d++) most = Math.max(most, jump(d));
+  out.r[k] = { size: A.length, same: A.every((v, i) => v === A2[i]), mean: [0, 1, 2].map(mean), seam: jump(n - 1) <= most * 1.05 }; }
+const lamps = order => { const l = new L3.Lamps().from(0, 0, 0); for (const i of order) l.add(i, 0, 0, 5, 0xff8040, 1); return [l.n, Array.from(l.at).filter((v, i) => i % 4 === 0).sort((a, b) => a - b)]; };
+const up = Array.from({ length: 20 }, (_, i) => i + 1); out.near = lamps(up); out.far = lamps(up.slice().reverse());
+const z = new L3.Lamps().from(0, 0, 0); z.add(1, 2, 3, 2, 0xff0080, 0.5); z.add(0, 0, 0, 5, 0xffffff, 0); out.one = [z.n, Array.from(z.at.slice(0, 4)), Array.from(z.col.slice(0, 3)).map(v => +v.toFixed(3))];
+""")
+        for k, r in out["r"].items():
+            self.assertEqual([r["size"], r["same"], r["seam"]], [128 * 128 * 4, True, True], k)
+            self.assertLess(max(abs(v - 127.5) for v in r["mean"][:2]), 4, k)
+            self.assertLess(abs(r["mean"][2] - 153), 14, k)
+        self.assertEqual(out["near"], [8, [1, 2, 3, 4, 5, 6, 7, 8]])
+        self.assertEqual(out["far"], out["near"])
+        self.assertEqual(out["one"], [1, [1, 2, 3, 0.25], [0.5, 0, 0.251]])
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_wyrds_people_on_the_fuller_look(self):
+        """The bodies shaped in Blender (st.fine): every one of them, worn and at work, is the same count in every pose (so
+        it's built once and moved) and stands where it stands baked, within what the fuller look can carry; the plain
+        look's bodies don't change by a triangle."""
+        b = self.blocks("wyrd")
+        out = self.node(r"""
+const a = B.bodies.attrs, f = new Function("L3", B.models.text + B.poses.text + B.bodies.text +
+  "\nreturn { POSES, build: " + a.build + ", rig: " + a.rig + ", folk: FOLK, dress: DRESS, styles: typeof STYLES === 'undefined' ? {} : STYLES };"), G = f(L3), rig = G.rig;
+const all = Object.assign({}, G.folk, G.dress, G.styles); out.n = {}; out.off = []; let far = 0;
+for (const who of Object.keys(all)) { const n = []; for (const fine of [0, 1, 2]) { const st = Object.assign({}, all[who], { fine }), skin = rig.bind(m => G.build(m, st, "idle0", 1), 16384); n.push(skin.n / 3);
+    for (const p of ["idle0", "walk1", "swing1", "roll", "fall1"]) { const m = new L3.Mesh(16384); G.build(m, st, p, 1); if (m.n !== skin.n) { out.off.push([who, fine, p, m.n, skin.n]); continue; }
+      if (st.weapon === "bow") continue; rig.pose(G.POSES[p], 1, st.bulk); skin.pose(); for (let v = 0; v < m.n * 5; v += 5) for (let i = 0; i < 3; i++) far = Math.max(far, Math.abs(m.f[v + i] - skin.mesh.f[v + i])); } }
+  out.n[who] = n; }
+out.far = far; out.wearers = Object.keys(G.dress);
+""", b)
+        self.assertEqual(out["off"], [])
+        self.assertLess(out["far"], 1e-3)
+        for who, (plain, near, finest) in out["n"].items():
+            self.assertLessEqual(plain, 1100, who)                              # (a keeper of a lair is the heaviest)
+            self.assertLessEqual(near, 3700 if who in ("warden", "sovereign", "tyrant", "thornking", "colossus") else 3100, who)
+            if who in out["wearers"]:                                       # (only the delver is made finest)
+                self.assertLessEqual(finest, 8000, who)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_wyrds_creatures_from_blender(self):
+        """The creatures made by tools/blender: every shape the game asks for, light enough for a Pi, standing where the game puts
+        them, and each on the list that packs them."""
+        with open(os.path.join(BOX, "games", "wyrd", "index.html"), encoding="utf-8") as f:
+            page = f.read()
+        models = json.loads(re.search(r"\nconst MODELS = (\{.*?\});\s*/\* maker: end \*/", page, re.S).group(1))
+        with open(os.path.join(os.path.dirname(os.path.dirname(BOX)), "tools", "blender", "wyrd_creatures.json"), encoding="utf-8") as f:
+            made = json.load(f)
+        with open(os.path.join(os.path.dirname(os.path.dirname(BOX)), "tools", "blender", "wyrd_people.json"), encoding="utf-8") as f:
+            parts = json.load(f)
+        for more in ("halls", "keepers", "heads", "country"):
+            with open(os.path.join(os.path.dirname(os.path.dirname(BOX)), "tools", "blender", "wyrd_%s.json" % more), encoding="utf-8") as f:
+                parts.update(json.load(f))
+        self.assertEqual({k for k, m in models.items() if m.get("v") == 2}, set(made) | set(parts))
+        want = ["idle0", "idle1", "walk0", "walk1", "walk2", "walk3", "wind", "strike", "hurt", "dead"]
+        out = self.node(r"""
+for (const k in B) { const M = new L3.Model(B[k]), m = new L3.Mesh(8), f = new L3.Mesh(8); m.at(0, 0, 0); M.into(m, {}); f.at(0, 0, 0); M.into(f, { fine: true }); let far = 0, low = 9; for (const s of M.names) { const P = M.shapes[s]; for (let i = 0; i < P.length; i += 3) { far = Math.max(far, Math.hypot(P[i], P[i + 2])); if (s === "idle0") low = Math.min(low, P[i + 1]); } } let odd = 0; for (let i = 0; i < f.n * 5; i++) if (i % 5 < 3 && !isFinite(f.f[i])) odd++; out[k] = { names: M.names, tris: m.n / 3, fine: f.n / 3, far, low, odd }; }
+""", {k: models[k] for k in made})
+        for k, m in out.items():
+            self.assertEqual(m["names"], want, k)
+            self.assertLessEqual(m["tris"], 460, k)
+            self.assertEqual([m["fine"], m["odd"]], [m["tris"] * 4, 0], k)
+            self.assertLess(m["far"], 3.0, k)
+            self.assertGreaterEqual(m["low"], -0.2 if k in ("worm", "eye", "orb") else -0.05, k)   # (one comes up out of the ground; two hang in the air, trailing)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_wyrds_powers_and_country_from_blender(self):
+        """The Wyrm and the Devourer have every shape their moves ask for, one high (the game sizes them) and never under the
+        floor; the six trees stay within the crowns and heights they had, a house within its walls, so nobody's hidden and
+        nothing's walked through; and the light in each is its own."""
+        with open(os.path.join(BOX, "games", "wyrd", "index.html"), encoding="utf-8") as f:
+            page = f.read()
+        models = json.loads(re.search(r"\nconst MODELS = (\{.*?\});\s*/\* maker: end \*/", page, re.S).group(1))
+        names = [k for k in models if k in ("beetle", "wyrm") or re.match(r"w(fir|birch|rowan|black|iron|wyrd)\d$|h(cot\d|logs|stilts|stone\d|kiln)$", k)]
+        self.assertEqual(len(names), 2 + 12 + 8)
+        out = self.node(r"""
+for (const k in B) { const M = new L3.Model(B[k]), m = new L3.Mesh(8); m.at(0, 0, 0); M.into(m, {}); let low = 9, wide = 0, x = 0;
+  for (const s of M.names) { const P = M.shapes[s]; for (let i = 0; i < P.length; i += 3) low = Math.min(low, P[i + 1]); }
+  const P = M.shapes.idle0; for (let i = 0; i < P.length; i += 3) wide = Math.max(wide, Math.hypot(P[i], P[i + 2])), x = Math.max(x, Math.abs(P[i]));
+  let lit = 0; for (let i = 0; i < m.n; i++) if (m.i8[i * 20 + 15] > 0) lit++;
+  out[k] = { names: M.names, tris: m.n / 3, low, wide, top: M.y0 + M.h, lit, x }; }
+""", {k: models[k] for k in names})
+        for k, more in (("beetle", ["open"]), ("wyrm", ["spit", "sweep0", "sweep1", "dive"])):
+            m = out[k]
+            for s in ["idle0", "idle1", "walk0", "walk1", "walk2", "walk3", "wind", "strike", "hurt", "dead"] + more:
+                self.assertIn(s, m["names"], k)
+            self.assertAlmostEqual(m["top"], 1.0, 1, k)
+            self.assertLessEqual(m["tris"], 1500, k)
+            self.assertGreaterEqual(m["low"], -0.16, k)
+            self.assertGreater(m["lit"], 0, k)
+        for k, wide, top in (("wfir", 2.1, 7.4), ("wbirch", 1.7, 5.8), ("wrowan", 2.0, 5.3), ("wblack", 2.4, 4.4), ("wiron", 2.6, 7.1), ("wwyrd", 2.1, 6.1)):
+            for n in "12":
+                m = out[k + n]
+                self.assertLessEqual(m["wide"], wide, k)
+                self.assertLessEqual(m["top"], top, k)
+                self.assertLessEqual(m["tris"], 1300, k)
+                self.assertEqual(m["lit"] > 0, k in ("wrowan", "wwyrd"), k)
+        for k in [n for n in names if n[0] == "h"]:
+            m = out[k]
+            self.assertLessEqual(m["x"], 3.2, k)
+            self.assertLessEqual(m["tris"], 3000, k)
+            self.assertGreater(m["lit"], 0, k)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_wyrds_rings_on_the_ground_face_the_eye(self):
         """A flat ring or arc (a warning, a target) is wound to face up: the other way it's culled, and WYRD's were, unseen, to 1.1.125."""
         with open(os.path.join(BOX, "games", "wyrd", "index.html"), encoding="utf-8") as f:
@@ -3674,7 +3828,7 @@ const w1 = g3.made; for (let i = 0; i < 3; i++) { D.tool = null; frame(); W.hero
 out.work.push(g3.made - w1, W.heroBody(false).style.tool); D.tool = null; out.work.push(W.heroBody(false).style.tool || null);
 // let go: a body nobody's been drawn with for a while is given back whole at the next frame, and made again when it's
 // met again; not the look worn, nor the townsfolk while they're about
-{ const foe = {}; W.bodyOf("folk:smith0", base, ["idle0"]); W.bodyOf("rig:old", base, ["idle0", "walk0"]); foe.bodyRef = W.bodyOf("rig:test2", base, ["idle0"]);
+{ const foe = {}; W.bodyOf("folk:smith0", base, ["idle0"]); W.bodyOf("rig:old", base, ["idle0", "walk0"]); foe.bodyRef = W.bodyOf("rig:test2", Object.assign({}, base, { fine: 1 }), ["idle0"]);
   const has = () => ["folk:smith0", "rig:old", "rig:test2"].map(k => W.BODIES.has(k));
   W.near([1]); W.played(W.keep - 1); W.now(foe); W.put(); out.put = [has()]; const live = g3.live; W.played(W.keep + 1); W.put(); out.put.push(has(), g3.live === live); frame(); out.put.push(g3.live < live);
   const gone = W.bodyOf("rig:x", base, ["idle0"]); gone.gone = true; out.put.push(W.poseOf(gone, "idle0"), heroes() >= 1 && W.BODIES.has(W.key())); W.near(null); W.put(); out.put.push(has()); frame(); }

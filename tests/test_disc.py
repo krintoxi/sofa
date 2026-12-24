@@ -13,6 +13,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import unittest
@@ -1155,6 +1156,8 @@ class PlayInVlc(Discs):
     """Play in VLC: a disc Sofa can't read, opened in VLC on the Sofa computer (Sofa reads nothing of it for that)."""
 
     def test_opens_vlc_or_points_to_it(self):
+        def opened(popen):                    # (Sofa may start something else just then: ffmpeg, looking for TV sticks)
+            return [c[0][0] for c in popen.call_args_list if any("vlc" in str(a).lower() or "dvd:" in str(a) for a in c[0][0])]
         image = disc_images.iso(os.path.join(self.work, "film.iso"), {"VIDEO_TS/VIDEO_TS.IFO": b"x"}, label="A_FILM")
         (d,) = self.put_in(image)
         with mock.patch.object(disc, "vlc", return_value=None):
@@ -1162,11 +1165,11 @@ class PlayInVlc(Discs):
         with mock.patch.object(disc, "vlc", return_value="/usr/bin/vlc"), mock.patch.object(disc.sys, "platform", "linux"), \
                 mock.patch.object(subprocess, "Popen") as popen:
             self.assertEqual(disc.play_external(d["id"]), {"installed": True, "ok": True})
-        self.assertEqual(popen.call_args[0][0], ["/usr/bin/vlc", "dvd://" + image])          # (a disc image: its own path, on any computer)
+        self.assertEqual(opened(popen), [["/usr/bin/vlc", "dvd://" + image]])          # (a disc image: its own path, on any computer)
         with mock.patch.object(disc, "vlc", return_value="/Applications/VLC.app"), mock.patch.object(disc.sys, "platform", "darwin"), \
                 mock.patch.object(subprocess, "Popen") as popen:
             disc.play_external(d["id"])
-        self.assertEqual(popen.call_args[0][0], ["open", "-a", "/Applications/VLC.app", "dvd://" + image])
+        self.assertEqual(opened(popen), [["open", "-a", "/Applications/VLC.app", "dvd://" + image]])
         with self.assertRaisesRegex(ValueError, "no disc"):
             disc.play_external("nowhere")
 
@@ -1198,18 +1201,29 @@ class PickingACopy(Discs):
             p = os.path.join(home, rel)
             os.makedirs(os.path.dirname(p), exist_ok=True)
             open(p, "wb").close()
-        with mock.patch.object(os.path, "expanduser", lambda p: home + p[1:] if p.startswith("~") else p), mock.patch.object(disc.os, "name", "posix"):
+        real, asked, me = os.listdir, [], threading.get_ident()
+
+        def listdir(path="."):
+            """The test's own folders only: this computer's drives (/Volumes, /media, /mnt) may hold real disc images."""
+            if threading.get_ident() != me or os.path.abspath(path).startswith(os.path.abspath(self.work) + os.sep):
+                return real(path)
+            asked.append(path)
+            raise FileNotFoundError(path)
+
+        with mock.patch.object(os.path, "expanduser", lambda p: home + p[1:] if p.startswith("~") else p), mock.patch.object(disc.os, "name", "posix"), \
+                mock.patch.object(os, "listdir", listdir):
             found = disc.find_copies()
+            self.assertEqual(asked, ["/Volumes", "/media/home", "/media", "/mnt"])          # (it does ask for the drives)
             top = disc.browse()
             movies = disc.browse(os.path.join(home, "Movies"))
             downloads = disc.browse(os.path.join(home, "Downloads"))
+            with self.assertRaisesRegex(ValueError, "isn't there"):
+                disc.browse(os.path.join(home, "Nowhere"))
         self.assertEqual(sorted((f["name"], f["copy"]) for f in found), [("Album", "cd"), ("Arrival", "image"), ("Summer at the Lake", "dvd")])
         self.assertTrue({"Home", "Movies", "Downloads", "Inbox"} <= {p["name"] for p in top["places"]})
         self.assertEqual([(i["name"], i["copy"]) for i in movies["items"]], [("Deep", None), ("Summer at the Lake", "dvd")])
         self.assertEqual(movies["up"], home)
         self.assertEqual([(i["name"], i["copy"]) for i in downloads["items"]], [("Arrival.iso", "image")])         # (no other files)
-        with self.assertRaisesRegex(ValueError, "isn't there"):
-            disc.browse(os.path.join(home, "Nowhere"))
 
     def test_the_page(self):
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
