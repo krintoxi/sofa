@@ -4374,10 +4374,13 @@ function hudAct(ui, x, y, r, em, key, k, ready, col, flash, u) {
 // one end and the dodge at the other. Told by shape as well as colour: ready, a whole rim; cooling, the rim filling and the
 // seconds; too little focus, a grey picture and the rim filled from its foot as far as the focus goes
 const BRZ = { dark: 0x170f08, low: 0x4a2f18, mid: 0x7d532b, hi: 0xd9a860, pale: 0xf0dcb0 }, SECS = Array.from({ length: 100 }, (_, i) => String(i)), BARX = new Float32Array(6), BARR = new Float32Array(6), BARW = { on: false, y: 0, x0: 0, x1: 0, life: 0, right: 0 };   // (where it is now)
-function hudSocket(ui, x, y, r, u) {
-  ui.disc(x, y + 1.2 * u, r + 3 * u, 0x000000, 0.4); ui.disc(x, y, r + 2.8 * u, BRZ.dark, 1); ui.disc(x, y, r + 2 * u, BRZ.mid, 1); ui.dial(x, y, r + 0.5 * u, r + 1.9 * u, -2.3, 0.5, BRZ.hi, 0.9); ui.dial(x, y, r + 0.5 * u, r + 1.9 * u, 0.9, 3.4, BRZ.low, 0.9); ui.disc(x, y, r + 0.4 * u, 0x0b0910, 1);
+// (whole circles are discs laid one on another, a corner's work each: a dial is thirty pieces, and only for what isn't whole.
+// rim: the colour round the inside)
+function hudSocket(ui, x, y, r, u, rim) {
+  ui.disc(x, y + 1.2 * u, r + 3 * u, 0x000000, 0.4); ui.disc(x, y, r + 2.8 * u, BRZ.dark, 1); ui.disc(x - 0.3 * u, y - 0.4 * u, r + 1.7 * u, BRZ.hi, 1); ui.disc(x + 0.35 * u, y + 0.45 * u, r + 1.6 * u, BRZ.low, 1); ui.disc(x, y, r + 1.2 * u, BRZ.mid, 1); ui.disc(x, y, r + 0.3 * u, 0x0b0910, 1);
+  if (rim != null) { ui.disc(x, y, r - 0.1 * u, rim, 1); ui.disc(x, y, r - 1.9 * u, 0x0b0910, 1); }
 }
-function hudKeyPlate(ui, key, x, y, u) { const k = 0.6 * u, kw = Math.max(ui.width(key, k) + 5 * u, 8.5 * u); ui.panel(x - kw / 2 - 0.7 * u, y - 0.7 * u, kw + 1.4 * u, 8.6 * u, 3 * u, BRZ.dark, 1); ui.panel(x - kw / 2, y, kw, 7.2 * u, 2.4 * u, BRZ.pale, 1); ui.text(key, x, y + 1.5 * u, k, INK, 1, 0.5); }
+function hudKeyPlate(ui, key, x, y, u) { const k = 0.6 * u, kw = Math.max(ui.width(key, k) + 5 * u, 8.5 * u); ui.panel(x - kw / 2, y, kw, 7.4 * u, 2.4 * u, BRZ.pale, 1); ui.text(key, x, y + 1.6 * u, k, INK, 1, 0.5); }
 function drawBar(ui, u0, w, h, M, left, right, t) {
   const K = KINDS[S.kind], col = KINDCOL[S.kind], room = right - left; if (h < 480) u0 *= 0.86; let u = u0, ends = true, n = 0;
   for (;;) {                                         // (as big as there's room for: smaller beside an open bag, then without its two ends)
@@ -4388,8 +4391,8 @@ function drawBar(ui, u0, w, h, M, left, right, t) {
   BARW.on = true; BARW.y = y; BARW.x0 = x0; BARW.x1 = x0 + W1; BARW.life = left; BARW.right = right;
   // the beam: its shadow, its two edges, the light along its top, and notches cut in it
   const bx = x0 - 9 * u, bw = W1 + 18 * u; ui.panel(bx - u, y - 5.4 * u, bw + 2 * u, 12.4 * u, 5 * u, 0x000000, 0.35); ui.panel(bx - u, y - 5.6 * u, bw + 2 * u, 11.2 * u, 5 * u, BRZ.dark, 1); ui.panel(bx, y - 4.6 * u, bw, 9.2 * u, 4.2 * u, BRZ.low, 1); ui.panel(bx + u, y - 4 * u, bw - 2 * u, 5 * u, 2.4 * u, BRZ.mid, 1); ui.rect(bx + 5 * u, y - 3.8 * u, bw - 10 * u, 0.9 * u, BRZ.hi, 0.85);
-  for (let q = bx + 7 * u; q < bx + bw - 6 * u; q += 5 * u) ui.rect(q, y - 1.4 * u, 0.9 * u, 4 * u, BRZ.dark, 0.55);
-  for (let e = 0; e < 2; e++) { const ex = e ? bx + bw : bx; ui.disc(ex, y, 6 * u, BRZ.dark, 1); ui.disc(ex, y, 5 * u, BRZ.mid, 1); ui.dial(ex, y, 3.6 * u, 4.8 * u, -2.3, 0.5, BRZ.hi, 0.9); ui.disc(ex, y, 2.6 * u, BRZ.dark, 1); ui.disc(ex, y, 1.7 * u, col, 0.95); }
+  for (let q = bx + 7 * u; q < bx + bw - 6 * u; q += 8 * u) ui.rect(q, y - 1.4 * u, 1.1 * u, 4 * u, BRZ.dark, 0.55);
+  for (let e = 0; e < 2; e++) { const ex = e ? bx + bw : bx; ui.disc(ex, y, 6 * u, BRZ.dark, 1); ui.disc(ex, y, 5 * u, BRZ.hi, 1); ui.disc(ex + 0.3 * u, y + 0.4 * u, 4.6 * u, BRZ.mid, 1); ui.disc(ex, y, 2.6 * u, BRZ.dark, 1); ui.disc(ex, y, 1.7 * u, col, 0.95); }
   // attacking that goes on by itself: a loop at the left end, turning while it does
   if (save.opts.auto) { const on = H.auto, ex = bx, a = on ? t * 5 : 0; ui.dial(ex, y, 6.6 * u, 8 * u, a, a + 2.4, on ? BRZ.pale : BRZ.hi, on ? 1 : 0.5); ui.dial(ex, y, 6.6 * u, 8 * u, a + PI, a + PI + 2.4, on ? BRZ.pale : BRZ.hi, on ? 1 : 0.5); }
   if (BARR[0]) { const x = x0 + BARX[0], r = BARR[0], ok = D.draughts > 0; hudSocket(ui, x, y, r, u); HICON.flask.draw(ui, x, y, r * 0.6, ok ? 0xff8a9a : 0x6a6470, ok ? 1 : 0.6, ok ? 0xffd0d6 : 0x8a8490); if (H.cdD > 0) ui.dial(x, y, 0, r * 0.95, TAU * (1 - H.cdD / 1.2), TAU, 0x0b0910, 0.7);
@@ -4398,18 +4401,17 @@ function drawBar(ui, u0, w, h, M, left, right, t) {
   for (let i = 0; i < 4; i++) { const r = BARR[i + 1]; if (!r) continue; const A = K.arts[i], cd = H.cds[i], cooling = cd > 0, short = H.focus < A.cost, ready = !cooling && !short, casting = H.act === A.id && !H.hit, kept = H.want && SLOT[H.want] === i, no = HS.no[i], pop = Math.max(0, HS.rd[i]) / 0.4;
     const x = x0 + BARX[i + 1] + (no > 0 ? Math.sin(no * 60) * 1.6 * u : 0), yy = y + (casting ? 1.6 * u : 0);
     if (ready || casting) ui.halo(x, yy, r * (casting ? 2.3 : 1.75), col, casting ? 0.8 : i === 3 ? 0.42 + 0.14 * Math.sin(t * 3) : 0.26); if (pop > 0) ui.halo(x, yy, r * 2.6, col, pop);
-    hudSocket(ui, x, yy, r, u); if (ready) ui.halo(x, yy, r * 1.15, col, 0.5);
+    hudSocket(ui, x, yy, r, u, !ready ? 0x2a2420 : kept ? mix(col, 0xffffff, 0.35 + 0.35 * Math.sin(t * 24)) : col); if (ready) ui.halo(x, yy, r * 1.15, col, 0.5);
     A.pic.draw(ui, x, yy, r * 0.62 * (1 + 0.28 * pop), ready || casting ? BRZ.pale : short && !cooling ? 0x7a7680 : 0x9a8c74, ready || casting ? 1 : cooling ? 0.26 : 0.7, ready || casting ? col : 0x8a8490);
-    ui.dial(x, yy, r - 1.9 * u, r - 0.1 * u, 0, TAU, 0x2a2420, 1);
     if (cooling) { ui.dial(x, yy, r - 1.9 * u, r - 0.1 * u, 0, TAU * (1 - cd / A.cd), col, 0.95); if (cd > 1 && !casting) { const k = (i === 3 ? 1.75 : 1.4) * u; ui.text(SECS[Math.min(99, Math.ceil(cd))], x, yy - 3.4 * k, k, BRZ.pale, 1, 0.5, INK); } }
     else if (short) { const f = PI * clamp(H.focus / A.cost, 0, 1); ui.dial(x, yy, r - 1.9 * u, r - 0.1 * u, PI - f, PI + f, CALMCOL, 0.75); }
-    else { ui.dial(x, yy, r - 1.9 * u, r - 0.1 * u, 0, TAU, col, kept ? 0.6 + 0.4 * Math.sin(t * 24) : 1); if (i === 3) { const a = t * 1.6; ui.dial(x, yy, r - 2.6 * u, r + 1.4 * u, a, a + 0.7, 0xffffff, 0.95); ui.dial(x, yy, r - 2.2 * u, r + 0.6 * u, a - 0.8, a, BRZ.pale, 0.7); } }
+    else if (i === 3) { const a = t * 1.6; ui.dial(x, yy, r - 2.6 * u, r + 1.4 * u, a, a + 0.7, 0xffffff, 0.95); ui.dial(x, yy, r - 2.2 * u, r + 0.6 * u, a - 0.8, a, BRZ.pale, 0.7); }
     hudKeyPlate(ui, HS.sk[i], x, yy + r - 1.5 * u, u); }
 }
 function drawFan(ui, u, w, h, t) {
   if (!(HAND.open > 0) || !project(H.x, H.y + 1, H.z, w, h, PRJ)) return; const a = clamp((2.2 - HAND.open) * 9, 0, 1) * clamp(HAND.open * 5, 0, 1), cx = PRJ[0], cy = clamp(PRJ[1], 72 * u, h - 66 * u), D_ = 38 * u * (0.6 + 0.4 * a), col = KINDCOL[S.kind];
   for (let i = 0; i < 5; i++) { const x = cx + (i === 0 ? -D_ : i === 1 ? D_ : 0), y = cy + (i === 2 ? D_ : i === 3 ? -D_ : 0), r = (i === 3 ? 15 : i === 4 ? 9 : 13) * u; if (i === 4) { hudSocket(ui, x, y, r, u); HICON.dodge.draw(ui, x, y, r * 0.62, 0x9fdcff, a); hudKeyPlate(ui, "OK", x, y + r - 1.5 * u, u); continue; }
-    const A = artIn(i); if (!A) continue; const ok = H.cds[i] <= 0 && H.focus >= A.cost; hudSocket(ui, x, y, r, u); A.pic.draw(ui, x, y, r * 0.62, ok ? BRZ.pale : 0x8a8074, ok ? a : 0.4 * a, ok ? col : 0x8a8490); ui.dial(x, y, r - 1.9 * u, r - 0.1 * u, 0, TAU * (H.cds[i] > 0 ? 1 - H.cds[i] / A.cd : 1), ok ? col : 0x6a5f50, a);
+    const A = artIn(i); if (!A) continue; const ok = H.cds[i] <= 0 && H.focus >= A.cost; hudSocket(ui, x, y, r, u, ok ? col : 0x2a2420); A.pic.draw(ui, x, y, r * 0.62, ok ? BRZ.pale : 0x8a8074, ok ? a : 0.4 * a, ok ? col : 0x8a8490); if (H.cds[i] > 0) ui.dial(x, y, r - 1.9 * u, r - 0.1 * u, 0, TAU * (1 - H.cds[i] / A.cd), 0x6a5f50, a);
     ui.arrow(x + (i === 0 ? -r - 7 * u : i === 1 ? r + 7 * u : 0), y + (i === 2 ? r + 8 * u : i === 3 ? -r - 8 * u : 0), 4 * u, i === 0 ? -PI / 2 : i === 1 ? PI / 2 : i === 2 ? PI : 0, BRZ.pale, a); }
 }
 // on a touch screen each of the thumb's buttons shows what it does: the ability's own picture, its rim filling as it
