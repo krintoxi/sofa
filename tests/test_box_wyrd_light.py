@@ -23,7 +23,7 @@ class WyrdLight(unittest.TestCase):
     tearDownClass = classmethod(menus.WyrdMenus.tearDownClass.__func__)
     until = menus.WyrdMenus.until
 
-    def open(self, rung=8, family="desktop", more="", at=(-2, -157)):
+    def open(self, rung=8, family="desktop", more="", at=(-2, -157), plain=False):
         """the look belongs to a desktop's own graphics: the test says it is one, on a picture small enough for a processor"""
         self.p.call("Emulation.setDeviceMetricsOverride", {"width": 240, "height": 135, "deviceScaleFactor": 1, "mobile": False})
         self.p.call("Page.navigate", {"url": "http://127.0.0.1:%d/games/wyrd/index.html?%s#test&gl&rung=%d%s" % (self.server.server_port, time.time(), rung, more)})
@@ -32,7 +32,7 @@ class WyrdLight(unittest.TestCase):
         self.until("WY.W.kind === 'town'")
         self.p.value("WY.hold(true); WY.goto(%d, %d); 1" % at)
         self.p.value(TOOLS)
-        self.assertEqual(self.p.value("[WY.E.mode, WY.lush()]"), ["gl", rung >= 7 and family == "desktop" and not more])
+        self.assertEqual(self.p.value("[WY.E.mode, WY.lush()]"), ["gl", rung >= 7 and family == "desktop" and not more and not plain])
 
     def test_the_land_is_the_same_however_it_was_cut(self):
         self.open()
@@ -58,6 +58,37 @@ class WyrdLight(unittest.TestCase):
           return [was, again(S, c, false)[0], c.data.it]; })()""")
         self.assertEqual(r[0], r[1])
         self.assertIsNone(r[2])                                               # (nothing of the making is kept)
+
+    def test_the_box_changing_its_picture_halfway_leaves_no_holes(self):
+        """the governor steps down, then up, while a piece of the land is being made: it's finished as it was begun, then made again"""
+        self.open(7)
+        r = self.p.value("""(() => { calm(); const c = S.at(WY.H.x, WY.H.z), lushWas = again(S, c, true)[0], to = k => { WY.E.gov.set(k); return [WY.E.rung.h, WY.lush()]; };
+          const half = k => { S.remake(WY.H.x, WY.H.z); for (let i = 0; i < 6; i++) S.update(g3, WY.H.x, WY.H.z); if (S.job !== c) throw new Error("not the one being made"); return to(k); };
+          const looks = () => [...new Set(S.list.filter(q => !q.blank).map(q => q.data.lush))], out = { down: half(6) };
+          calm(); out.plain = looks(); out.grass = WY.grass().list.length; out.plainIs = again(S, c, true)[0]; out.up = half(7); calm(); out.lush = looks(); out.again = WY.grass().list.length; out.shades = S.list.every(q => q.blank || q.data.shades); out.same = again(S, c, true)[0] === lushWas; out.verts = S.o.verts; return out; })()""")
+        self.assertEqual(r["down"], [540, False])
+        self.assertEqual((r["plain"], r["grass"]), ([False], 0))
+        self.assertEqual(r["up"], [720, True])
+        self.assertEqual((r["lush"], r["again"], r["shades"], r["same"], r["verts"]), ([True], 25, True, True, 5000))
+        self.open(6)                                                          # (and the plain one is the plain one)
+        self.assertEqual(self.p.value("(() => { calm(); return again(S, S.at(WY.H.x, WY.H.z), true)[0]; })()"), r["plainIs"])
+
+    def test_a_piece_waiting_as_the_options_change_isnt_forgotten(self):
+        self.open()
+        r = self.p.value("""(() => { calm(); S.remake(WY.H.x, WY.H.z); const c = S.at(WY.H.x, WY.H.z), was = c.again; WY.optionTo("grass", 1); const now = c.again; return [was, now, WY.grass().list.length > 0, calm()]; })()""")
+        self.assertEqual(r, [True, False, True, 25])
+
+    def test_a_phone_or_a_tablet_keeps_its_picture(self):
+        """their chips can call themselves a computer's"""
+        try:
+            for agent, platform in (("Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)", "iPhone"), ("Mozilla/5.0 (Linux; Android 16; SM-S931B)", "Linux armv8l"), ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", "MacIntel")):
+                self.p.call("Emulation.setUserAgentOverride", {"userAgent": agent, "platform": platform})
+                self.p.call("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
+                self.open(plain=True)
+                self.assertEqual(self.p.value("(() => { calm(); return [S.at(WY.H.x, WY.H.z).data.shades, !!WY.grass()]; })()"), [None, False], agent)
+        finally:
+            self.p.call("Emulation.setTouchEmulationEnabled", {"enabled": False})
+            self.p.call("Emulation.setUserAgentOverride", {"userAgent": ""})
 
     def test_grass_follows_a_tree_that_falls_and_grows_again(self):
         self.open()

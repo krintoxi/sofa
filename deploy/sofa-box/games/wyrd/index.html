@@ -3341,9 +3341,10 @@ function featureMesh(w, nd, m, g) {
 const SOFT = { soft: { steep: 0.5, jit: 0.05 } };   // (the ground shaded smooth, its cliffs cut: Land.soft)
 function buildChunk(c, base, glow, step) {
   const w = OVER, d = c.data; if (E.mode !== "gl" || !d) return true;
-  if (lushOn()) return sliced(c, step, () => lushChunk(w, c, base, glow), Math.abs((c.x0 + c.x1) / 2 - H.x) < 45 && Math.abs((c.z0 + c.z1) / 2 - H.z) < 45 ? 4 : 2.2);
+  if (!step) d.lush = lushOn();                       // (as it's begun: the box may change its picture halfway)
+  if (d.lush) return sliced(c, step, () => lushChunk(w, c, base, glow), Math.abs((c.x0 + c.x1) / 2 - H.x) < 45 && Math.abs((c.z0 + c.z1) / 2 - H.z) < 45 ? 4 : 2.2);
   if (step === 0) { const L = w.land; L.part(base, L.cellOf(c.x0 + 0.01), L.cellOf(c.z0 + 0.01), L.cellOf(c.x1 - 0.01) + 1, L.cellOf(c.z1 - 0.01) + 1, overColour(w, base), SOFT); base.glow = 0; return false; }
-  d.shades = null; for (const q of d.deco) stampDeco(w, q, base, glow);
+  d.shades = d.it = null; for (const q of d.deco) stampDeco(w, q, base, glow);
   for (const p of d.props) stampProp(p, base, glow);
   for (const nd of d.nodes) stampNode(w, nd, base, glow);
   if (w.gcolOf) { w.gcolOf = false; w.gcol = null; }
@@ -3352,10 +3353,10 @@ function buildChunk(c, base, glow, step) {
   base.at(0, 0, 0); glow.at(0, 0, 0);
   return true;
 }
-function stampDeco(w, q, base, glow) {
+function stampDeco(w, q, base, glow, lush) {
   if (q.kind === "house" || q.kind === "lamp" || q.wall || q.fixed) { decoMesh(w, q, base, glow); return; }
   const reg = w.region(q.x, q.z), v = q.seed % 3;
-  stampThing(base, glow, tpl("d" + q.kind + reg + v, (m, g) => { decoMesh(regWorld(reg), { kind: q.kind, x: 0, z: 0, s: 1, seed: v + 3 }, m, g); if (GIVES[q.kind]) m.sway(0.04, GIVES[q.kind], 1).facing(0.25, 1, 0.3); }), q.x, w.h(q.x, q.z), q.z, (q.seed % 628) / 100, q.s, GIVES[q.kind] && lushOn() ? 1 - 0.42 * shadeAt(w, q.x, q.z) : 1);
+  stampThing(base, glow, tpl("d" + q.kind + reg + v, (m, g) => { decoMesh(regWorld(reg), { kind: q.kind, x: 0, z: 0, s: 1, seed: v + 3 }, m, g); if (GIVES[q.kind]) m.sway(0.04, GIVES[q.kind], 1).facing(0.25, 1, 0.3); }), q.x, w.h(q.x, q.z), q.z, (q.seed % 628) / 100, q.s, GIVES[q.kind] && lush ? 1 - 0.42 * shadeAt(w, q.x, q.z) : 1);
 }
 function stampProp(p, base, glow) { const lit = p.name === "crystal"; stampThing(lit ? glow : base, glow, tpl("p" + p.name + p.tint, (m, g) => putModel(m, p.name, 0, 0, 0, 0, 1, p.tint ? tintTo(p.tint, lit ? 0.75 : 0.5) : null)), p.x, p.y, p.z, p.yaw || 0, p.s || 1, 1); }
 // The Cinderreach's lava: where its crack runs (a line through the ground's noise), a pool of it laid over the dark
@@ -3410,7 +3411,7 @@ const CROWN = [[1.55, 2.5, 0.55, 4.6, 7.3], [1.3, 3.3, 0.8, 5.0, 5.7], [1.65, 3.
 const CLUMPS = { wbirch: [[[0.55,3.2,0.3,0.62],[-0.55,3.55,-0.2,0.64],[0.35,4.1,-0.45,0.6],[-0.35,4.25,0.45,0.6],[0.2,4.95,0.0,0.62]], [[-0.55,3.2,0.3,0.62],[0.55,3.55,-0.2,0.64],[-0.35,4.1,-0.45,0.6],[0.35,4.25,0.45,0.6],[-0.2,4.95,0.0,0.62]]], wrowan: [[[0.76,3.15,0.4,0.86],[-0.32,3.45,0.85,0.84],[-0.86,3.2,-0.02,0.88],[-0.45,3.6,-0.81,0.82],[0.4,3.3,-0.72,0.86],[0.06,4.3,0.26,0.95]], [[0.06,3.15,0.86,0.86],[-0.82,3.45,0.38,0.84],[-0.58,3.2,-0.63,0.88],[0.49,3.6,-0.79,0.82],[0.81,3.3,0.15,0.86],[-0.1,4.3,0.25,0.95]]], wblack: [[[1.15,2.75,0.1,0.95],[-0.65,2.6,0.3,0.95],[0.2,3.35,-0.5,1.0],[0.35,3.0,0.85,0.8]], [[-1.15,2.75,0.1,0.95],[0.65,2.6,0.3,0.95],[-0.2,3.35,-0.5,1.0],[-0.35,3.0,0.85,0.8]]], wiron: [[[1.08,4.3,0.1,1.08],[0.5,4.8,1.0,1.04],[-0.9,4.4,0.6,1.1],[-0.91,5.0,-0.65,1.02],[0.21,4.6,-1.06,1.06],[0.29,5.9,0.27,1.16],[-0.45,5.7,-0.16,1.05]], [[0.59,4.3,0.91,1.08],[-0.45,4.8,1.02,1.04],[-1.0,4.4,-0.42,1.1],[0.09,5.0,-1.12,1.02],[1.0,4.6,-0.41,1.06],[0.03,5.9,0.4,1.16],[-0.16,5.7,-0.45,1.05]]], wwyrd: [[[0.95,3.35,0.1,0.86],[0.13,3.8,0.99,0.82],[-0.87,3.3,0.38,0.88],[-0.73,3.75,-0.69,0.84],[0.4,3.5,-0.81,0.82],[0.18,4.75,0.3,0.95],[-0.16,5.05,-0.37,0.8]], [[0.92,3.35,0.24,0.86],[0.12,3.8,0.99,0.82],[-0.91,3.3,0.27,0.88],[-0.48,3.75,-0.88,0.84],[0.59,3.5,-0.68,0.82],[0.13,4.75,0.33,0.95],[-0.18,5.05,-0.36,0.8]]] };   // (where each tree's leaves are, x y z and how wide: as tools/blender/wyrd_country.py prints them)
 const PROPH = { menhir: [0.5, 2.6], stele: [0.5, 2.0], obelisk: [0.55, 3.6], shrine: [0.8, 1.8], urn: [0.4, 0.9], brazier: [0.45, 1.1], anvil: [0.5, 0.8], archway: [0.6, 3.2], monolith: [0.7, 3.4], oracle: [0.6, 2.2] };   // a cave's prop where it stands in the open: how wide at its foot, how tall (for its shadow)
 function castShadows(w, d, base, c) {
-  const gc = w.gcol || (w.gcol = overColour(w, {})), lush = lushOn(), col = (x, z) => U.shade(gc(w.h(x, z), 0, x, z), 0.58), dx = w.cast[0], dz = w.cast[1], P = [];
+  const gc = w.gcol || (w.gcol = overColour(w, {})), lush = c.data.lush, col = (x, z) => U.shade(gc(w.h(x, z), 0, x, z), 0.58), dx = w.cast[0], dz = w.cast[1], P = [];
   const ring = (x, z, r, h, n, a0) => { if (lush && n > 6) n = Math.round(n * 1.6); for (let i = 0; i < n; i++) { const a = (a0 || 0) + i / n * TAU; P.push(x + Math.cos(a) * r, z + Math.sin(a) * r, h); } };
   const lay = fan => { if (GATHER) addShade(GATHER, P, dx, dz); else L3.Kit.cast(base, P, dx, dz, w.on, col, 0.09, fan, w.norm); P.length = 0; };   // (fan: a small shadow, in a third of the triangles)
   const treeShade = nd => { if (nd.hidden || nd.dyn || !rich()) return; const s = nd.s || 1, k = CROWN[nd.tree] || CROWN[0], f = (nd.tree === 4 ? 1.15 : nd.tree === 5 ? 1.1 : 1) * s;
@@ -3461,7 +3462,9 @@ function castShadows(w, d, base, c) {
 // each other; a carpet of grass grows round the delver, dark at the root and light at the tip; and shade is the sky's
 // colour, not grey, soft at its edge. #lush=0: without it, to compare. Nothing here blocks the way or takes a number from
 // a chunk's own chance: the world is the same one on every box.
-const LUSHOFF = /[#&]lush=0/.test(location.hash), lushOn = () => !LUSHOFF && deepOn(), lushNow = () => !!(W && W.over) && lushOn();   // (lushNow: and out in the open, where the delver is)
+// (a phone or a tablet keeps its picture and its battery: some of them call their chip a computer's, and an iPad calls itself a Mac)
+const HANDHELD = /iphone|ipad|ipod|android/i.test(navigator.userAgent || "") || /mac/i.test(navigator.platform || "") && navigator.maxTouchPoints > 1;
+const LUSHOFF = /[#&]lush=0/.test(location.hash), lushOn = () => !LUSHOFF && !HANDHELD && deepOn(), lushNow = () => !!(W && W.over) && lushOn();   // (lushNow: and out in the open, where the delver is)
 
 let GATHER = null, GRASS = null; const MOWN = [];
 // A chunk of it is a lot of work, so it's made in slices: maker() is a generator that stops wherever it may, and each
@@ -3476,7 +3479,7 @@ function* lushChunk(w, c, base, glow) {
   yield* lushGround(w, c, base); base.glow = 0;
   G_(d.deco, d.props, []); yield; for (let i = 0; i < d.nodes.length; i += 4) { G_([], [], d.nodes.slice(i, i + 4)); yield; }
   d.shades = shades;                                 // (whole, or as it was: the grass asks it)
-  for (let i = 0; i < d.deco.length; i++) { stampDeco(w, d.deco[i], base, glow); if (i % 4 === 3) yield; }
+  for (let i = 0; i < d.deco.length; i++) { stampDeco(w, d.deco[i], base, glow, true); if (i % 4 === 3) yield; }
   for (const p of d.props) stampProp(p, base, glow);
   for (const nd of d.nodes) { yield; stampNode(w, nd, base, glow); }
   yield; if (!w.gcolOf) { w.gcolOf = true; w.gcol = null; } const gc = w.gcol || (w.gcol = lushColour(w, {}));
@@ -3583,7 +3586,7 @@ function* layShades(w, list, m, gc) {
 }
 // a cell of the carpet: clumps of blades where the region has grass, thick and thin by a slow noise, short beside a path, none on it
 const BLOOMS = [[0xf2ead8, 0xe8c84a, 0xd86a8a], [0xe8e0f4, 0x9a7ae0, 0xf0d070], [0xe8f0d0, 0xf0c860, 0xb0d8e0], [0xe8c070, 0xd87a4a, 0xf0e8c8], [0xff8a3a, 0xe85a2a, 0xffc060], [0xd0a0ff, 0x8ad0ff, 0xf4c0f0]];
-function buildGrass(c, m, glow, step) { const w = OVER; return !w || E.mode !== "gl" || sliced(c, step, () => grassCell(w, c, m), STREAM.job ? 1.2 : 2.5); }
+function buildGrass(c, m, glow, step) { const w = OVER; if (!w || E.mode !== "gl") return true; if (!step) c.data.it = null; return (c.data.it || GRASS.whole || landed(c)) && sliced(c, step, () => grassCell(w, c, m), STREAM.job ? 1.2 : 2.5); }
 function* grassCell(w, c, m) {
   const r = rng((w.seed ^ Math.imul(c.ix + 1009, 83492791) ^ Math.imul(c.iz + 2003, 19349663)) | 0), n1 = w.gn1 || (w.gn1 = vnoise(w.seed + 71)), n3 = w.gn3 || (w.gn3 = vnoise(w.seed + 53)), gc = w.gcolG || (w.gcolG = lushColour(w, {})), S = GRASS.cell;
   for (let k = 0, n = Math.round(S * S * 7.5 * GRASSK[save.opts.grass]); k < n; k++) {
@@ -3605,14 +3608,29 @@ function* grassCell(w, c, m) {
   }
 }
 // (the carpet is laid once the ground it grows on is made; kept to 24 to 36 m round the delver)
+// when the box takes a step up or down that brings this look or ends it, the land about is made again, nearest first, each
+// piece drawn as it was until its new one is ready
+function followLook() {
+  const on = lushOn(); if (STREAM.lush === on) return; STREAM.lush = on; STREAM.o.verts = on ? 5000 : 900; MOWN.length = 0;
+  const far = c => Math.hypot((c.x0 + c.x1) / 2 - H.x, (c.z0 + c.z1) / 2 - H.z);
+  for (const c of STREAM.list.filter(c => c.data && c.data.lush != null && c.data.lush !== on).sort((a, b) => far(a) - far(b))) STREAM.remake((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2);
+}
+// a cell of it can be made once the land it asks for shade is: every chunk within 9 m, as it is now
+function landed(c) {
+  const S = STREAM; for (let j = Math.floor((c.z0 - 9) / S.cell); j * S.cell < c.z1 + 9; j++) for (let i = Math.floor((c.x0 - 9) / S.cell); i * S.cell < c.x1 + 9; i++) { const q = S.at((i + 0.5) * S.cell, (j + 0.5) * S.cell); if (!q || q.state !== 4 || q.again || !q.blank && !q.data.lush) return false; }
+  return true;
+}
 function noGrass() { MOWN.length = 0; if (GRASS && GRASS.list.length) GRASS.free(); }
 function growGrass(g3, all) {
   if (!lushOn() || !W || !W.over || !g3) return noGrass();
   if (!GRASS) GRASS = new L3.Stream({ cell: 12, near: 2, open: c => { c.data = {}; }, build: buildGrass, verts: 6000, has: () => true });
   if (GRASS.litBy !== W.st) { GRASS.litBy = W.st; GRASS.o.light = stLight(W.st); }
-  for (const c of STREAM.list) if ((c.state !== 4 || c.again) && Math.abs((c.x0 + c.x1) / 2 - H.x) < 45 && Math.abs((c.z0 + c.z1) / 2 - H.z) < 45) return;
   // where a tree fell or grew again, its shade is another shape now: the cells it lies over are made again
-  while (MOWN.length) { const z = MOWN.pop(), x = MOWN.pop(), X = x + W.cast[0] * 9, Z = z + W.cast[1] * 9, C = GRASS.cell; for (let j = Math.floor((Math.min(z, Z) - 3) / C); j * C < Math.max(z, Z) + 3; j++) for (let i = Math.floor((Math.min(x, X) - 3) / C); i * C < Math.max(x, X) + 3; i++) GRASS.remake((i + 0.5) * C, (j + 0.5) * C); }
+  for (let k = MOWN.length - 2; k >= 0; k -= 2) {
+    const x = MOWN[k], z = MOWN[k + 1], q = STREAM.at(x, z); if (q && (q.state !== 4 || q.again)) continue; MOWN.splice(k, 2);   // (once the ground it stood on has been)
+    const X = x + W.cast[0] * 9, Z = z + W.cast[1] * 9, C = GRASS.cell; for (let j = Math.floor((Math.min(z, Z) - 3) / C); j * C < Math.max(z, Z) + 3; j++) for (let i = Math.floor((Math.min(x, X) - 3) / C); i * C < Math.max(x, X) + 3; i++) GRASS.remake((i + 0.5) * C, (j + 0.5) * C);
+  }
+  GRASS.whole = !!all;
   if (all === 1) { GRASS.near = 1; GRASS.fill(g3, H.x, H.z); GRASS.near = 2; GRASS.more = true; }
   else if (all) GRASS.fill(g3, H.x, H.z); else GRASS.update(g3, H.x, H.z);
 }
@@ -3637,8 +3655,8 @@ function prepareOver(g3) {
     has: (ix, iz) => ix >= -13 && ix <= 12 && iz >= -13 && iz <= 12 });
   const o = STREAM.o; o.light = gl ? stLight(st) : null; o.shade = w.shade; o.sky = w.sky;
   o.verts = lushOn() ? 5000 : 900;
-  noGrass(); w.lcol = null;
-  STREAM.unload(); STREAM.fill(gl ? g3 : NOGPU, H.x, H.z); growGrass(gl ? g3 : null, 1);   // (and the grass nearest the delver, behind the same fade)
+  noGrass(); w.lcol = null; STREAM.lush = lushOn();
+  STREAM.unload(); for (const c of STREAM.list) c.again = false; STREAM.fill(gl ? g3 : NOGPU, H.x, H.z); growGrass(gl ? g3 : null, 1);   // (and the grass nearest the delver, behind the same fade)
 }
 // A hall's ground, shaded smooth as the open country's is (its cliffs cut): a chunk's own cells into its own mesh
 function hallGround(w, chunks) {
@@ -4178,7 +4196,7 @@ function drawGL(now) {
   fxWorld(m, t);
   if (m.n > fxTop) fxTop = m.n;
   g3.fx(GPU.fx, m);
-  const d = GPU.dotM; d.n = 0; dotsWorld(d, t);
+  const d = GPU.dotM, room = d.cap; d.n = 0; d.cap = PN + MN + 190; dotsWorld(d, t); d.cap = room;   // (the other half is for their glow)
   const cores = d.n; if (lushNow()) halos(d, cores);
   if (d.n) g3.fx(GPU.dot, d, 0.11, 0, cores); if (d.n > cores) g3.fx(GPU.dot, null, 0.62, cores, d.n - cores);
   if (glowOn) g3.bloom(BLOOM);
@@ -6125,7 +6143,7 @@ function update(dt) {
   if (E.demo || AI.on) aiThink(dt);
   D.time += dt; PLAYED += dt;
   stepArts(dt); stepMoths(dt); updateHero(dt); updateNodes(dt); updatePet(dt); const fd = dt * (G.slow > 0 ? 0.28 : 1); G.slow = Math.max(0, (G.slow || 0) - dt); updateFoes(fd);
-  if (W.over && STREAM) { W.clock += dt; STREAM.update(E.mode === "gl" && E.g3 ? E.g3 : NOGPU, H.x, H.z); growGrass(E.mode === "gl" ? E.g3 : null); } else noGrass();
+  if (W.over && STREAM) { W.clock += dt; if (E.mode === "gl") followLook(); STREAM.update(E.mode === "gl" && E.g3 ? E.g3 : NOGPU, H.x, H.z); growGrass(E.mode === "gl" ? E.g3 : null); } else noGrass();
   if (BAKES.length) bakeStep(); updateShots(dt, fd); updateTele(fd); pickUp(dt); updateFallen(dt);
   if (G.endT > 0) { G.endT -= dt; if (G.endT <= 0) startEnding(); }
   if (G.boss && H.dead) { G.boss.st = G.boss.st === "dead" ? "dead" : "idle"; }
@@ -6151,7 +6169,7 @@ const E = L3.game({
 });
 if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() { return D; }, get W() { return W; }, get S() { return S; }, E, menu, opts: save.opts,
   hold: on => { heldStill = !!on; }, bar: () => BARW, fxN: () => { const n = fxTop; fxTop = 0; return n; }, fxCut: () => { const n = fxCut; fxCut = 0; return n; }, sim: (sec) => { const was = heldStill; heldStill = false; for (let i = 0, n = Math.round(sec * 60); i < n; i++) update(1 / 60); heldStill = was; return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
-  growGrass: () => { const s = STREAM; for (let i = 0; i < 20000 && s; i++) { s.update(E.g3, H.x, H.z); if (!s.job && !s.more && !s.dirty.length) break; } growGrass(E.g3, true); return [s && s.list.length, GRASS && GRASS.list.length]; }, castWord, openWay, WELLS, ENDING, tie, openDock, closeDock, DOCK, press: b => onButton(b, "press"), go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
+  growGrass: () => { const s = STREAM; if (s) followLook(); for (let i = 0; i < 20000 && s; i++) { s.update(E.g3, H.x, H.z); if (!s.job && !s.more && !s.dirty.length) break; } growGrass(E.g3, true); return [s && s.list.length, GRASS && GRASS.list.length]; }, castWord, openWay, WELLS, ENDING, tie, openDock, closeDock, DOCK, press: b => onButton(b, "press"), go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
   killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI, ABIL, FXA, MOTHS, HAND, artIn, lairUp, fighting,
   begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, lush: () => lushOn(), optionTo: (k, v) => { save.opts[k] = v; optionChanged(k); }, grass: () => GRASS, nodeGone, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
   gainSkill, lightFire, toggleRide, bind, kinOf, lv, WR, EMBLEMS, packCount, packMax, openShop, shopDo: i => shopDo({ dataset: { i } }), SHOP: () => SHOP, master,
