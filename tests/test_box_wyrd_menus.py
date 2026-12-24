@@ -189,14 +189,16 @@ class WyrdMenus(unittest.TestCase):
         # what's hit hangs on the blow a moment, and so does the delver
         self.p.value("WY.go(1); 1")
         self.until("WY.W.kind !== 'town' && WY.G.foes.length > 0")
-        hit = self.p.value("""(() => { const H = WY.H, f = WY.G.foes.find(f => f.st !== "dead" && !f.boss && !f.fly); f.hp = f.hpMax = 9999; H.x = f.x; H.z = f.z + 1.5; H.act = null; WY.startAttack();
+        hit = self.p.value("""(() => { const H = WY.H, f = WY.G.foes.find(f => f.st !== "dead" && !f.boss && !f.fly); WY.G.foes.length = 0; WY.G.foes.push(f); f.hp = f.hpMax = 9999; H.x = f.x; H.z = f.z + 1.5; H.act = null; WY.startAttack();
           let held = 0, both = 0; for (let i = 0; i < 40; i++) { WY.sim(1 / 60); if (H.stop > 0) held++; if (H.stop > 0 && f.stop > 0) both++; } return [f.hp < 9999, held, both]; })()""")
         self.assertTrue(hit[0])
         self.assertTrue(1 <= hit[2] and hit[1] <= 8, hit)
 
     # a fight set out by hand: `n` foes that strike, `r` paces off all round, the rest of the floor's gone
     FIGHT = """window.fight = (n, r) => { const W = window.WY, H = W.H, G = W.G, fs = G.foes.filter(f => !f.boss && !f.elite && f.def.act === "melee").slice(0, n); G.foes.length = 0; G.slow = 0; H.act = null; H.hp = W.S.hpMax; H.cdB = H.inv = H.edge = H.fresh = 0; H.want = "";
-      fs.forEach((f, i) => { const a = i / n * 6.283; f.x = H.x + Math.sin(a) * r; f.z = H.z + Math.cos(a) * r; f.st = "chase"; f.cd = 0; f.hp = f.hpMax = 9999; f.poise = f.poiseMax = 99; f.reel = f.stun = f.more = 0; f.home = [f.x, f.z]; G.foes.push(f); }); return fs.length; }; 1"""
+      fs.forEach((f, i) => { const a = i / n * 6.283; f.x = H.x + Math.sin(a) * r; f.z = H.z + Math.cos(a) * r; f.st = "chase"; f.cd = 0; f.hp = f.hpMax = 9999; f.poise = f.poiseMax = 99; f.reel = f.stun = f.more = 0; f.home = [f.x, f.z]; G.foes.push(f); }); return fs.length; };
+      window.openFloor = () => { const W = window.WY.W, H = window.WY.H, o = [0, 0], free = (x, z) => W.inside(x, z) && (W.blocks.push(x, z, 0.6, o), Math.hypot(o[0] - x, o[1] - z) < 0.01);
+        for (let r = 0; r < 40; r += 2) for (let k = 0; k < 12; k++) { const x = H.x + Math.cos(k / 12 * 6.283) * r, z = H.z + Math.sin(k / 12 * 6.283) * r; let ok = free(x, z); for (let q = 0; ok && q < 16; q++) ok = free(x + Math.cos(q / 8 * 6.283) * (q < 8 ? 2.2 : 4.4), z + Math.sin(q / 8 * 6.283) * (q < 8 ? 2.2 : 4.4)); if (ok) { H.x = H.ox = x; H.z = H.oz = z; return true; } } return false; }; 1"""
 
     def floor(self, n):
         self.p.value("WY.go(%d); 1" % n)
@@ -212,6 +214,8 @@ class WyrdMenus(unittest.TestCase):
         self.assertEqual(most, 2)
         self.assertEqual(struck, 6)
         # one alone: stood in, its blow lands; walked round behind it as it comes, it doesn't
+        # (on open floor: put past the hall's wall, the delver would be slid back in front of it)
+        self.assertTrue(self.p.value("openFloor()"))
         blow = """(() => { fight(1, 2); const f = WY.G.foes[0], H = WY.H; for (let i = 0; i < 300 && !(f.st === "wind" && f.t < 0.12); i++) WY.sim(1 / 60); H.hp = WY.S.hpMax; H.inv = 0; if (%s) { H.x = f.x - Math.sin(f.yaw) * 1.6; H.z = f.z - Math.cos(f.yaw) * 1.6; }
           for (let i = 0; i < 60 && f.st !== "chase"; i++) WY.sim(1 / 60); return H.hp < WY.S.hpMax; })()"""
         self.assertEqual([self.p.value(blow % "false"), self.p.value(blow % "true")], [True, False])
