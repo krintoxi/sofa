@@ -213,7 +213,7 @@ out.iron = step("ironmaw", s => { s.reached = 4; });
 out.halogen = step("halogen", s => { s.best["ring-zero"] = { place: 2, time: 61.4 }; s.best["hill-drop"] = { place: 1, time: 74.0 }; });
 put("gloamwell-slot-0", { v: 2, cls: 0, lvl: 3, deepest: 2 }); put("gloamwell-slot-2", { v: 2, cls: 1, lvl: 9, deepest: 6 });
 out.gloam = say("gloamwell");
-delete store["pair-up"]; put("neonDodgeHi", "412"); put("skyHopHi", "88"); put("pairBest", "11");   // (Pair Up before its boards: its best alone)
+delete store["pair-up"]; put("neonDodgeHi", "412"); put("skyHopHi", "884"); put("pairBest", "11");   // (Pair Up before its boards: its best alone)
 out.small = [say("neon-dodge"), say("sky-hop"), say("pair-up")];
 put("wyrd", "{not json"); put("tidewing", "[1,2]"); put("ironmaw", JSON.stringify({ reached: "far" }));
 out.broken = [say("wyrd"), say("tidewing"), say("ironmaw"), say("no-such-game"), say("constructor")];

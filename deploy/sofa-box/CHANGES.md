@@ -31,6 +31,26 @@ GitHub builds the card and makes the release by itself.
   between its light and full looks in a lair changes the bodies in it too.
 - A Pi, and anything as slow, keeps its own plain trees, houses, faces and bodies. It has the new Wyrm and Devourer.
 
+## 1.1.135
+
+**Sky Hop, made again.** The fifth game of the round, and the one that needed it most. Still a frog that can't stop
+bouncing, and your best height is still there.
+
+- **Five skies to climb through**: the meadow with its hills and flowers, the treetops, the clouds at sundown, a storm, and
+  the stars, each with its own light and its own ground to land on. The land falls away under you as you go.
+- **Something to do in the air.** Stars fill up to three hops: press A in the air to spend one, which saves many a fall.
+  Down or B dives, for a harder landing and a higher bounce.
+- **The sky is alive.** Clouds and cracked stones hold once and come back a moment later, mushrooms throw you, some platforms slide, a balloon carries
+  you a while. Birds are shown at the edge before they come: land on one and you're thrown up, fly into one and you're
+  dizzy. In the storm, lightning shows where it will strike a second before.
+- **It gets harder as you climb**, and there's always a way up. The frog answers the stick in a tenth of a
+  second, and a toe on the edge counts.
+- **Your best is a flag in the sky**, with your climb down the right side. A menu, how to play, records, options and a
+  pause, as the other games have.
+- The Arcade's page shows the best height as the game does (it showed ten times as much).
+- **New card pictures** for Sky Hop, Shadow Heist, Micro Drifters and Ironmaw, as they look now.
+
+
 ## 1.1.134
 
 **Micro Drifters: a drift you can hear, and light on the road.** The fourth game of the round.

@@ -1730,6 +1730,60 @@ class BoxBrowser(unittest.TestCase):
         self.assertTrue(until("NB.score[0] > %d" % s0, 40))              # it fights by itself
         self.assertIsNone(js("localStorage.getItem('neon-brawler')"))    # and keeps nothing
 
+    def test_sky_hop_plays(self):
+        """Sky Hop in the box's browser: a run by itself climbs through skies with no error, and the next platform is never
+        further up than a plain bounce reaches; a cloud holds once and comes back; a star is a hop in the air, spent when it's used; a
+        dive bounces higher; a bird landed on falls, one flown into dizzies; the fall ends it, and the best height is
+        kept where it always was and shown again; the demo keeps nothing."""
+        self.post("/box/api/open", {"url": self.base + "/box/games/sky-hop/#test"})
+        js = lambda e: self.page_value("/box/games/sky-hop", e)
+
+        def until(expr, secs=30):
+            end = time.time() + secs
+            while time.time() < end:
+                try:
+                    if js(expr):
+                        return True
+                except (StopIteration, OSError, KeyError):
+                    pass
+                time.sleep(0.3)
+            return False
+        self.assertTrue(until("typeof HOP === 'object' && HOP.mode === 'title'"))
+        js("window.errs = []; addEventListener('error', e => errs.push(String(e.message))); 1")
+        climb = json.loads(js("""(() => { HOP.menu.hide(); const out = []; for (let s = 1; s <= 12; s++) { HOP.newRun(s); HOP.R.auto = 1; let gap = 0, zones = new Set();
+               for (let k = 0; k < 120 && HOP.mode === 'play'; k++) { HOP.sim(1); zones.add(HOP.R.zone); const M = HOP.R.P.filter(p => p.main && !p.vy).map(p => p.y).sort((a, b) => a - b); for (let i = 1; i < M.length; i++) if (!HOP.R.P.some(p => p.vy)) gap = Math.max(gap, M[i] - M[i - 1]); }
+               out.push([Math.round(HOP.R.h), Math.round(gap), zones.size]); } return JSON.stringify(out); })()"""))
+        self.assertTrue(all(g <= 100 for _, g, _ in climb), climb)        # (a bounce is 111)
+        self.assertGreater(max(h for h, _, _ in climb), 2500, climb)
+        feel = json.loads(js("""(() => { const out = {}, dt = 1 / 60; HOP.newRun(3); const R = HOP.R, st = { a: 0, down: 0 }; const only = (kind, more) => { R.P.length = R.S.length = R.B.length = 0; R.cam = 0; R.x = 200; R.y = 150; R.vy = 50; R.vx = 0; R.dive = false; R.dizzy = 0; const p = Object.assign({ x: 160, y: 170, w: 80, kind, z: 0, main: true, k: 0, t: 0, vx: 0, x0: 160 }, more); R.P.push(p); return p; };
+               let p = only('cloud'); HOP.landOn(p); out.cloud = !!p.gone; p = only('grass'); HOP.landOn(p); out.plain = R.vy; R.dive = true; HOP.landOn(p); out.dive = R.vy; HOP.landOn(only('shroom')); out.shroom = R.vy;
+               only('grass'); R.hops = 1; R.S.push({ balloon: false, x: 200, y: 142, t: 0 }); R.vy = -100; HOP.step(dt); out.star = [R.hops, R.starN];
+               only('grass'); R.B.push({ x: 200, y: 165, s: 1, v: 0, t: 0, wait: 0, k: 0 }); R.y = 160; R.vy = 200; HOP.birds(dt); out.stomp = [!!R.B[0].down, R.vy < 0, R.birdN];
+               only('grass'); R.B.push({ x: 206, y: 140, s: -1, v: 0, t: 0, wait: 0, k: 0 }); R.y = 146; R.vy = -200; HOP.birds(dt); out.hit = R.dizzy > 0; return JSON.stringify(out); })()"""))
+        self.assertTrue(feel["cloud"] and feel["hit"], feel)
+        self.assertTrue(feel["shroom"] < feel["dive"] < feel["plain"] == -380, feel)
+        self.assertEqual((feel["star"], feel["stomp"]), ([2, 1], [True, True, 1]), feel)
+        # a stone that gave way comes back where it was, and its star stays in the sky; a stick that steers neither hops nor
+        # dives; the B that closes the pause isn't a dive; a climb left from the pause is kept, once
+        more = json.loads(js("""(() => { const out = {}, dt = 1 / 60; HOP.newRun(3); const R = HOP.R, c = HOP.ctl; R.P.length = R.S.length = 0;
+               const p = { x: 160, y: 170, w: 80, kind: 'crack', z: 0, main: true, k: 0, t: 0, vx: 0, x0: 160 }, top = { x: 20, y: -900, w: 60, kind: 'grass', z: 0, main: true, k: 0, t: 0, vx: 0, x0: 20 }, s = { p, x: 0, y: -22, t: 0 }; R.P.push(p, top); R.S.push(s);
+               HOP.landOn(p); const still = () => { R.x = 400; R.y = 100; R.vy = 0; R.birdT = 9; HOP.step(dt); HOP.G.steps++; }; for (let i = 0; i < 60; i++) still(); out.fell = p.y > 200; out.star = Math.round(s.Y); for (let i = 0; i < 120; i++) still(); out.back = [p.gone, p.y];
+               let held = {}, way = { x: 0, y: 0 }; c.stick = () => way; c.held = b => !!held[b]; c.take = b => b === 'up' && !!held.up; c.x = () => way.x; const ask = (h, x, y) => { held = h; way = { x, y }; const q = HOP.hands(); return [q.hop, q.dive]; };
+               out.drift = [ask({ up: 1 }, 0.8, -0.6), ask({ down: 1 }, 0.8, 0.6)]; out.meant = [ask({ up: 1 }, 0.1, -0.9), ask({ down: 1 }, 0, 0)];
+               HOP.pause(); HOP.resume(); out.closed = [ask({ b: 1 }, 0, 0)[1], ask({}, 0, 0)[1], ask({ b: 1 }, 0, 0)[1]]; for (const k of ['stick', 'held', 'take', 'x']) delete c[k];
+               R.h = HOP.hi + 5000; const want = Math.floor(R.h), runs = HOP.SAVE.runs; HOP.pause(); HOP.menu.o.choose({ act: 'quit' }); out.left = [+localStorage.getItem('skyHopHi') === want, HOP.SAVE.runs - runs, HOP.mode]; HOP.menu.hide(); return JSON.stringify(out); })()"""))
+        self.assertEqual(more, {"fell": True, "star": 148, "back": [0, 170], "drift": [[False, False], [False, False]], "meant": [[True, False], [False, True]],
+                                "closed": [False, False, True], "left": [True, 1, "title"]})
+        kept = json.loads(js("(() => { HOP.newRun(4); HOP.R.h = 98765; HOP.die(); return JSON.stringify([localStorage.getItem('skyHopHi'), HOP.hi, HOP.R.best]); })()"))
+        self.assertEqual(kept, ["98765", 98765, True])
+        self.assertTrue(until("HOP.menu.at === 'over'", 8))
+        self.assertEqual(js("errs.length"), 0)
+        saved = js("localStorage.getItem('sky-hop')")
+        js("setTimeout(() => { location.hash = '#demo&test'; location.reload(); }, 50); 1")
+        self.assertTrue(until("HOP.G.demo && HOP.mode === 'play'"))
+        js("HOP.R.h = 123456; HOP.die(); 1")
+        self.assertEqual(js("[localStorage.getItem('skyHopHi'), localStorage.getItem('sky-hop')]"), ["98765", saved])
+
     def test_micro_drifters_plays(self):
         """Micro Drifters in the box's browser: twelve tracks in four settings, four cars, five cups. The bots get round
         every track (and over every gap); a held drift lets go as a boost; a wall keeps a car on the road; skid marks stay

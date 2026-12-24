@@ -1,7 +1,7 @@
 {
   "name": "Sky Hop",
   "short_name": "Sky Hop",
-  "description": "Bounce up from platform to platform.",
+  "description": "A frog that can't stop bouncing: up through the meadow, the treetops, the clouds, the storm and the stars. Catch stars to hop in the air, dive to bounce higher, and land on the birds.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

@@ -273,7 +273,7 @@ setTimeout(() => console.log(JSON.stringify(out)), 5);
             if "AudioContext" in html:
                 own.append(g["id"])
                 self.assertRegex(html, r'"visibilitychange".*document\.hidden \? AC\.suspend\(\) : AC\.resume\(\)', g["id"])
-        self.assertEqual(sorted(own), ["gloamwell", "neon-dodge", "sky-hop"])
+        self.assertEqual(sorted(own), ["gloamwell", "neon-dodge"])
 
 
 # a phone or a tablet for pad.js's touch controls: the page's size, its media queries, saved settings, a tilt sensor,
@@ -1392,7 +1392,7 @@ console.log(JSON.stringify(out));
         with open(play, encoding="utf-8") as f:
             src = f.read()
         enter = src[src.index("const ENTER = {"):src.index("};", src.index("const ENTER = {"))]
-        small = {"neon-dodge", "sky-hop"}                                   # (played from their titles: Enter starts them)
+        small = {"neon-dodge"}                                              # (played from its title: Enter starts it)
         for g in CATALOG["games"]:
             if g["id"] not in small:
                 self.assertTrue(('"%s":' % g["id"]) in enter or ("%s:" % g["id"]) in enter, g["id"])
