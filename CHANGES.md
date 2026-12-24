@@ -8,9 +8,10 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
 ## 1.5.70 (2026-12-24)
 
-- **The remote keeps to its row in the player.** In TV mode, in a wide and short window, Right from the button at the top left
-  jumped down to "Back 10 seconds" instead of going along the top, so the Watch together button couldn't be reached that way.
-  Left and right now stay on the row they're on while there's something there.
+- **The remote keeps to its row in the player.** In TV mode, Right from the sound button jumped up to the seek bar instead of going
+  on to the speed and the options, on any TV. And in a wide, short window, Right from the button at the top left dropped to
+  "Back 10 seconds" instead of going along to Watch together. Left and right now stay on the row they're on while there's
+  something there.
 - **Games can have files of their own.** Sofa now serves the data files (`.bin`) a bigger game keeps beside its page, as a Sofa
   Box already does: only what's in the games' own folder, and only to somebody signed in (or a visitor, where games are shared).
 
