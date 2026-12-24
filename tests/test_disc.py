@@ -13,6 +13,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import unittest
@@ -1200,18 +1201,29 @@ class PickingACopy(Discs):
             p = os.path.join(home, rel)
             os.makedirs(os.path.dirname(p), exist_ok=True)
             open(p, "wb").close()
-        with mock.patch.object(os.path, "expanduser", lambda p: home + p[1:] if p.startswith("~") else p), mock.patch.object(disc.os, "name", "posix"):
+        real, asked, me = os.listdir, [], threading.get_ident()
+
+        def listdir(path="."):
+            """The test's own folders only: this computer's drives (/Volumes, /media, /mnt) may hold real disc images."""
+            if threading.get_ident() != me or os.path.abspath(path).startswith(os.path.abspath(self.work) + os.sep):
+                return real(path)
+            asked.append(path)
+            raise FileNotFoundError(path)
+
+        with mock.patch.object(os.path, "expanduser", lambda p: home + p[1:] if p.startswith("~") else p), mock.patch.object(disc.os, "name", "posix"), \
+                mock.patch.object(os, "listdir", listdir):
             found = disc.find_copies()
+            self.assertEqual(asked, ["/Volumes", "/media/home", "/media", "/mnt"])          # (it does ask for the drives)
             top = disc.browse()
             movies = disc.browse(os.path.join(home, "Movies"))
             downloads = disc.browse(os.path.join(home, "Downloads"))
+            with self.assertRaisesRegex(ValueError, "isn't there"):
+                disc.browse(os.path.join(home, "Nowhere"))
         self.assertEqual(sorted((f["name"], f["copy"]) for f in found), [("Album", "cd"), ("Arrival", "image"), ("Summer at the Lake", "dvd")])
         self.assertTrue({"Home", "Movies", "Downloads", "Inbox"} <= {p["name"] for p in top["places"]})
         self.assertEqual([(i["name"], i["copy"]) for i in movies["items"]], [("Deep", None), ("Summer at the Lake", "dvd")])
         self.assertEqual(movies["up"], home)
         self.assertEqual([(i["name"], i["copy"]) for i in downloads["items"]], [("Arrival.iso", "image")])         # (no other files)
-        with self.assertRaisesRegex(ValueError, "isn't there"):
-            disc.browse(os.path.join(home, "Nowhere"))
 
     def test_the_page(self):
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

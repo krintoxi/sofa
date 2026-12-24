@@ -375,8 +375,8 @@ const menu = new L2.Menu(G, {
     else if (a === "resume") resume();
     else if (a === "restart") { menu.hide(); pausedFrom = null; const o = GAME.o; G.fade(() => startGame(o), 5); }
     else if (a === "quit" || a === "title") { menu.hide(); pausedFrom = null; toTitle(); }
-    else if (a === "next") { menu.hide(); G.fade(() => startGame({ kind: "ladder", board: GAME.o.board + 1 }), 4); }
-    else if (a === "again") { menu.hide(); const o = GAME.o; G.fade(() => startGame(o), 4); }
+    else if (a === "next") { menu.hide(); const n = GAME.o.board + 1; GAME.endT = -99; G.fade(() => startGame({ kind: "ladder", board: n }), 4); }   // (chosen: the results stay down while it fades)
+    else if (a === "again") { menu.hide(); const o = GAME.o; GAME.endT = -99; G.fade(() => startGame(o), 4); }
   },
   changed() { G.options(SAVE.opts); store.save(); }
 });

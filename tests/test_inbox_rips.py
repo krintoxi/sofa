@@ -7,6 +7,7 @@ import shutil
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 from tests import LIBRARY, disc_images
 from sofa import config, disc, media, organizer
@@ -103,6 +104,23 @@ class Rips(unittest.TestCase):
         review = self.tree("review")
         self.assertIn("From Inbox/Friends Season 1 Disc 1/VIDEO_TS/VIDEO_TS.IFO", review)
         self.assertIn("From Inbox/Copied Straight Off/VIDEO_TS/VIDEO_TS.IFO", review)
+
+    def test_a_dvd_is_busy_until_its_files_are_put_away(self):
+        """The Inbox is looked at every little while: a DVD that's saved but not yet moved out of it is left alone."""
+        self.drop("A Film/VIDEO_TS/VIDEO_TS.IFO")
+        entry = os.path.join(config.path("inbox"), "A Film")
+        seen = []
+        title = {"n": 1, "cant": None, "seconds": 60}
+        with mock.patch.object(disc, "_open_video"), mock.patch.object(disc.dvd, "titles", return_value={"titles": [title]}), \
+                mock.patch.object(disc.dvd, "sample", return_value=False), mock.patch.object(disc, "main_title", return_value=title), \
+                mock.patch.object(disc, "_plan", return_value=[{"what": "A Film", "size": 1}]), \
+                mock.patch.object(disc, "_work", side_effect=lambda job, *a: job.update(state="done")):
+            disc.inbox_rip(entry, "A Film", done=lambda job: seen.append(disc.inbox_busy(entry)))
+            end = time.time() + 10
+            while time.time() < end and disc.inbox_busy(entry):
+                time.sleep(0.01)
+        self.assertEqual(seen, [True])
+        self.assertFalse(disc.inbox_busy(entry))
 
     def test_what_counts_as_a_ripped_dvd(self):
         inbox = config.path("inbox")
