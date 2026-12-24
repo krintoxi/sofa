@@ -9,6 +9,30 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.129
+
+**The Arcade's 2D games do what the hand did.** Faults in the engine under eight of the games (Cinder Knight, Cosmic
+Cascade, Micro Drifters, Neon Brawler, Pair Up, Rune Tactics, Shadow Heist and Void Drifter), and in how they seat players:
+
+- **A stick leans.** Pushed half way it used to jump to full speed; now a car steers, a thief creeps and a ship drifts
+  as far as the stick is pushed, and it's all the way from three quarters. The knight looks the way he creeps.
+- **The press that chooses in a menu stays there.** The game behind it used to feel it too, so a choosing screen could
+  flash past. The press that joins a second player is only a joining now: it used to choose both players' ships, cars or
+  fighters as well.
+- **A press made in the middle of a hit counts.** It used to grow old while the blow held the picture.
+- **Each player has their own.** With one at the keyboard and one on a controller, the controller no longer moves them
+  both, and a player who's down or finished doesn't steer the other. Player 1's keys count with a controller joined, and W,
+  A, S and D move as well (the arrows go quiet while a controller's in use).
+- **One person stays one player.** Opening Void Drifter, Shadow Heist, Micro Drifters or Neon Brawler with the remote and then
+  picking up the controller used to add a second player, and leave the first standing.
+- **Any controller plays a game for one**, not just the first to connect. In Rune Tactics a second controller that goes flat
+  no longer locks the game: the one that's left is passed round.
+- **Cosmic Cascade**: A carries on after a win (it dropped another gem), Escape and a remote's Back leave the puzzles, and
+  two can play with one controller and the keyboard.
+- **A small knock shows** where a game shakes its picture (Cinder Knight and Neon Brawler so far): shakes under about a
+  quarter of the full one were rounded away to nothing.
+
+
 ## 1.1.128
 
 **Smooth letters in the Arcade's 2D games.** Cinder Knight, Cosmic Cascade, Micro Drifters, Neon Brawler, Pair Up, Rune

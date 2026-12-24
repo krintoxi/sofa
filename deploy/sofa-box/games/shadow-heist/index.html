@@ -342,6 +342,7 @@ function startHeist(hi, players) {
   L = layout(hi); paintLevel(L); SMOKE = []; RINGS = []; PROJ = []; relight(L); dirtyLight = false;
   INV = { picks: L.picks, smoke: L.gadgets.smoke * Math.max(1, players.length), noise: L.gadgets.noise * Math.max(1, players.length), jam: L.gadgets.jam };
   const [ex, ey] = L.exit;
+  G.sit(players.map(p => p.pad || 0));
   PL = players.map((p, k) => ({ n: k, pad: p.pad, bot: !!p.bot, ctl: p.bot ? null : ctlOf(p.pad), kind: k ? "t2" : "t1", x: (ex + (k ? 1 : 0)) * TS + 8 - (k ? 0 : 0), y: (ey - 1) * TS + 8 - k * 4,
     a: -Math.PI / 2, moving: false, pace: "walk", stepT: 0, caught: false, hold: null, sel: "smoke", prize: false, msg: "", msgT: 0, freeT: 0, vis: 0, path: null }));
   GU = L.guards.map((q, k) => newGuard(q.route[0][0] * TS + 8, q.route[0][1] * TS + 8, q.route, k));
@@ -439,7 +440,7 @@ function stepPlayer(p, dt) {
     if (c.take("x", 150)) useGadget(p);
     if (c.take("lb", 200) || c.take("y", 200)) { p.sel = GADGETS[(GADGETS.indexOf(p.sel) + 2) % 3]; play("move"); }
     if (c.take("rb", 200) && !run) { p.sel = GADGETS[(GADGETS.indexOf(p.sel) + 1) % 3]; play("move"); }
-    if (m > 0.2 && m < 0.6) sneak = true;
+    if (m > 0 && m < 0.6) sneak = true;
   }
   p.pace = sneak ? "sneak" : run ? "run" : "walk";
   if (p.hold) { mx = 0; my = 0; }
@@ -773,7 +774,7 @@ function hud(g) {
 }
 // ---------------------------------------------------------------- choosing a heist (a second thief joins here)
 let sel = null;
-function openSelect() { menu.hide(); const pads = G.input.players(); sel = { i: Math.min(SAVE.reached, HEISTS.length - 1), pad: pads[0] || 0, two: sel && sel.two != null && pads.includes(sel.two) ? sel.two : null }; mode = "select"; modeT = 0; L = null; synth.song({ seed: 5, root: 45, tempo: 90, calm: true }); }
+function openSelect() { menu.hide(); const two = sel && sel.two != null && G.here(sel.two); sel = { i: Math.min(SAVE.reached, HEISTS.length - 1), pad: two ? sel.pad : G.lead, two: two ? sel.two : null }; G.sit(two ? [sel.pad, sel.two] : [sel.pad]); mode = "select"; modeT = 0; L = null; synth.song({ seed: 5, root: 45, tempo: 90, calm: true }); }
 function selectUpdate() {
   const c = ctlOf(sel.pad);
   if (c.take("left", 200)) { sel.i = (sel.i + 8) % 12; play("move"); }
@@ -782,7 +783,7 @@ function selectUpdate() {
   if (c.take("down", 200)) { sel.i = (sel.i & ~3) + ((sel.i + 1) & 3); play("move"); }
   if (modeT > 0.3 && (c.take("a", 200) || c.take("start", 200))) { if (sel.i > SAVE.reached) { play("no"); return; } play("ok"); const ps = [{ pad: sel.pad }].concat(sel.two != null ? [{ pad: sel.two }] : []); const hi = sel.i; G.fade(() => { mode = "play"; modeT = 0; startHeist(hi, ps); }, 4); mode = "fading"; }
   if (c.take("b", 200) || c.take("back", 200)) { toTitle(); }
-  if (sel.two != null && ctlOf(sel.two).take("b", 200)) { sel.two = null; play("move"); }
+  if (sel.two != null && ctlOf(sel.two).take("b", 200)) { sel.two = null; G.sit([sel.pad]); play("move"); }
 }
 function drawSelect(g) {
   g.fillStyle = "rgba(6,4,12,0.72)"; g.fillRect(0, 0, VW, VH);
@@ -839,10 +840,11 @@ function resume() { menu.hide(); mode = pausedFrom || "play"; pausedFrom = null;
 function toTitle() { mode = "title"; sel = null; L = null; synth.song({ seed: 5, root: 45, tempo: 90, calm: true }); menu.show("title"); }
 function onButton(b, how, who) {
   if (how !== "press") return;
-  if (mode === "select" && sel && (b === "a" || b === "start") && who && who !== sel.pad && sel.two == null) { sel.two = who; play("ok"); return; }
-  if (mode === "play" && b === "start" && who && PL.length === 1 && who !== PL[0].pad && !PL[0].bot) {   // a second thief, mid-heist
-    const p0 = PL[0]; PL.push({ n: 1, pad: who, ctl: ctlOf(who), kind: "t2", x: p0.x, y: p0.y, a: p0.a, moving: false, pace: "walk", stepT: 0, caught: false, hold: null, sel: "noise", prize: false, msg: "", msgT: 0, vis: 0, flash: 1.5 });
-    INV.smoke += L.gadgets.smoke; INV.noise += L.gadgets.noise; banner("A SECOND THIEF JOINS", 2); play("ok"); return; }
+  if (mode === "select" && sel && (b === "a" || b === "start") && who && sel.two == null) { const first = G.joins(who); if (first == null) return; sel.pad = first; sel.two = who; play("ok"); return true; }
+  const first = mode === "play" && b === "start" && who && PL.length === 1 && !PL[0].bot ? G.joins(who, 20000) : null;
+  if (first != null) {                               // a second thief, mid-heist
+    const p0 = PL[0]; p0.pad = first; p0.ctl = ctlOf(first); if (sel) { sel.pad = first; sel.two = who; } PL.push({ n: 1, pad: who, ctl: ctlOf(who), kind: "t2", x: p0.x, y: p0.y, a: p0.a, moving: false, pace: "walk", stepT: 0, caught: false, hold: null, sel: "noise", prize: false, msg: "", msgT: 0, vis: 0, flash: 1.5 });
+    INV.smoke += L.gadgets.smoke; INV.noise += L.gadgets.noise; banner("A SECOND THIEF JOINS", 2); play("ok"); return true; }
   if (mode === "play" && (b === "start" || b === "back")) pause();
 }
 let demoI = 0;

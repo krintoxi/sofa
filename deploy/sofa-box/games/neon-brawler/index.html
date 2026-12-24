@@ -497,7 +497,7 @@ function start(stage, keep) {
   particles.clear(); if (light) light.clear();
   const pads = P.length ? P.map(p => p.padN) : [joinedPads[0] || 0];
   const lives = P.map(p => p.lives);
-  P = pads.map((n, k) => newFighter(k, picks[k], n));
+  P = pads.map((n, k) => newFighter(k, picks[k], n)); G.sit(pads);
   if (keep) P.forEach((p, k) => { p.lives = Math.max(1, lives[k] || 3); });
   setMode("intro"); synth.song(Object.assign({}, st.music, { calm: false })); synth.play("bell");
   G.fade(null, 3);
@@ -1154,8 +1154,8 @@ const menu = new L2.Menu(G, {
 G.menu = menu;
 let pausedFrom = null;
 function openSelect() {
-  const pads = G.input.players(), first = pads[0] || 0;
-  sel = [{ pad: first, fi: picks[0] || 0, done: false }];
+  G.sit([G.lead]);
+  sel = [{ pad: G.lead, fi: picks[0] || 0, done: false }];
   setMode("select");
 }
 function toTitle() { setMode("title"); P = []; FO = []; boss = null; sel = null; synth.song({ seed: 1, root: 45, tempo: 110, calm: true }); menu.show("title"); }
@@ -1164,11 +1164,12 @@ function resume() { menu.hide(); setMode(pausedFrom || "play"); pausedFrom = nul
 function onButton(b, how, who) {
   if (how !== "press") return;
   if (mode === "select" && sel) {                  // a second controller joins the choosing
-    if ((b === "start" || b === "a") && who && !sel.some(s => s.pad === who) && sel.length < 2 && who !== sel[0].pad) { sel.push({ pad: who, fi: (sel[0].fi + 1) % 3, done: false }); synth.play("ok"); }
+    if ((b === "start" || b === "a") && who && sel.length < 2) { const first = G.joins(who); if (first == null) return; if (sel[0].pad !== first) { sel[0].pad = first; sel[0].ctl = null; } sel.push({ pad: who, fi: (sel[0].fi + 1) % 3, done: false }); synth.play("ok"); return true; }
     return;
   }
   if ((mode === "play" || mode === "intro") && b === "start") {
-    if (who && P.length < 2 && !P.some(p => p.padN === who)) { const fi = [0, 1, 2].find(i => !P.some(p => p.fi === i)); picks[1] = fi; const np = newFighter(1, fi, who); np.x = camX + 40; P.push(np); score[1] = 0; banner(np.F.name + " JOINS", 1.4); synth.play("ok"); return; }
+    const first = who && P.length === 1 && !DEMO ? G.joins(who, 20000) : null;
+    if (first != null) { P[0].padN = first; P[0].pad = G.control(first); joinedPads = [first, who]; const fi = [0, 1, 2].find(i => !P.some(p => p.fi === i)); picks[1] = fi; const np = newFighter(1, fi, who); np.x = camX + 40; P.push(np); score[1] = 0; banner(np.F.name + " JOINS", 1.4); synth.play("ok"); return true; }
     pause();
   }
   if ((mode === "play" || mode === "intro") && b === "back") pause();

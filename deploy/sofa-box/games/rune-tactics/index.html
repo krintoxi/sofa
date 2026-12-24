@@ -509,6 +509,7 @@ function sounds() {
 // ---------------------------------------------------------------- a battle starting
 // o: { mode: campaign | skirmish | versus | demo, node, theme, seed, heroes: [{id, lvl}], foes: [kinds], foeLvl, hold, boss }
 function startBattle(o) {
+  G.sit((o.pads || [0]).filter(p => p != null));
   const f = makeField(o.theme, o.seed);
   BT = { f, units: [], side: 0, round: 1, mode: o.mode, node: o.node == null ? null : o.node, hold: o.hold || 0, boss: !!o.boss, winner: null, fallen: [], rng: U.rand(o.seed + 7),
     dirty: true, scorch: new Uint8Array(MW * MH), ai: o.mode === "demo" ? [true, true] : o.mode === "versus" ? [false, false] : [false, true], pads: o.pads || [0, 0], name: o.name, o };
@@ -545,7 +546,7 @@ function finishBattle() {
 }
 
 // ---------------------------------------------------------------- your turn: the cursor, the choices
-const padOf = s => BT.pads[s] != null ? BT.pads[s] : BT.pads[0];
+const padOf = s => { const p = BT.pads, on = q => q === 0 || (q != null && G.here(q)); return on(p[s]) ? p[s] : on(p[1 - s]) ? p[1 - s] : p[0]; };   // (their controller's gone, or there's one: it's passed round)
 function dirPress(c, b) {                            // a press, then held: again every 0.08 s after a moment
   if (c.take(b, 200)) { rep[b] = performance.now() + 260; return true; }
   if (c.held(b) && rep[b] && performance.now() > rep[b]) { rep[b] = performance.now() + 80; return true; }
@@ -753,7 +754,7 @@ function drawResult(g) {
 }
 function resultInput() {
   if (modeT < 1) return;
-  const c = ctlOf(BT.pads[0] || 0);
+  const c = ctlOf(padOf(0) || 0);
   if (DEMO) { if (modeT > 3) demoNext(); return; }
   const B = BT, won = B.winner === 0;
   if (c.take("a", 300) || c.take("start", 300)) {
@@ -775,7 +776,7 @@ function campBattle(id) {
   C.at = id; store.save();
   G.fade(() => startBattle({ mode: "campaign", node: id, name: n.name, theme: n.theme, seed: n.seed, heroes, foes: n.foes.concat(extra), foeLvl, hold: n.hold, boss: n.boss, pads: [ctlPad()] }), 4);
 }
-const ctlPad = () => G.input.players()[0] || 0;
+const ctlPad = () => 0;                               // (one player: whatever's in their hand)
 function mapInput() {
   const c = ctlOf(ctlPad());
   const pickDir = (dx, dy) => { const a = NODES[mapI]; let best = null, bd = 1e9; for (const n of NODES) { if (n.id === mapI || !nodeOpen(n)) continue; const vx = n.x - a.x, vy = n.y - a.y; if (vx * dx + vy * dy <= 0) continue; const d = Math.hypot(vx, vy) * (1 + Math.abs(vx * dy - vy * dx) / (Math.hypot(vx, vy) + 1)); if (d < bd) { bd = d; best = n; } } if (best) { mapI = best.id; play("move"); } };
@@ -855,9 +856,9 @@ function skirmish(seed) {
   G.fade(() => startBattle({ mode: "skirmish", name: "SKIRMISH · " + THEMES[th].name, theme: th, seed: s, heroes: HERO_IDS.map(id => ({ id, lvl: SAVE.opts.hlvl })), foes, foeLvl: Math.round(SAVE.opts.hlvl * 0.6), pads: [ctlPad()] }), 4);
 }
 function versus(demo) {
-  const s = (Math.random() * 1e6) | 0, themes = Object.keys(THEMES), th = themes[s % themes.length], pads = G.input.players();
+  const s = (Math.random() * 1e6) | 0, themes = Object.keys(THEMES), th = themes[s % themes.length], two = G.pads().length > 1 ? G.pair() : [G.lead, null];
   G.fade(() => startBattle({ mode: demo ? "demo" : "versus", name: demo ? "DEMO · " + THEMES[th].name : "HEROES AGAINST THE WARBAND", theme: th, seed: s, heroes: ["kael", "lyra", "orin", "sefa", "vesk"].map(id => ({ id, lvl: 4 })),
-    foes: ["brute", "wolf", "wolf", "archer", "archer", "shaman", "imp", "golem", "bomber"], foeLvl: 2, pads: [pads[0] || 0, pads[1] != null ? pads[1] : null] }), 4);
+    foes: ["brute", "wolf", "wolf", "archer", "archer", "shaman", "imp", "golem", "bomber"], foeLvl: 2, pads: two }), 4);
 }
 function toTitle() { mode = "title"; BT = null; synth.song({ seed: 9, root: 50, tempo: 88, calm: true }); menu.show("title"); }
 function onButton(b, how, who) {}

@@ -172,7 +172,7 @@ let RUN = null, PL = [], FO = [], RO = [], ORE = [], B = [], EB = [], MINES = []
 function newRun(shipId, players) {
   const S = SHIPS[shipId], seed = (rnd() * 1e6) | 0;
   RUN = { ship: shipId, seed, zone: 0, col: -1, row: -1, map: zoneMap(0, seed), ore: 0, score: 0, kills: 0, weapons: [{ id: S.weapon, lvl: 1 }], mods: S.module ? [S.module] : [], bombs: 2, t: 0, won: false };
-  PL = players.map((p, k) => newPilot(k, p.pad, p.bot, p.ship || shipId));
+  PL = players.map((p, k) => newPilot(k, p.pad, p.bot, p.ship || shipId)); G.sit(players.map(p => p.pad || 0));
 }
 function newPilot(n, pad, bot, shipId) {
   const S = SHIPS[shipId];
@@ -230,7 +230,7 @@ function spawnBoss(z) {
 // ---------------------------------------------------------------- flying, shooting
 function input(p) {
   if (p.bot) return botPilot(p);
-  const c = p.ctl, pad = c.pad() || window.SofaPad, s2 = pad && pad.stick2 ? pad.stick2() : { x: 0, y: 0 };
+  const c = p.ctl, s2 = c.stick2();
   let mx = c.x(), my = c.y(); const m = Math.hypot(mx, my); if (m > 1) { mx /= m; my /= m; }
   const aiming = Math.hypot(s2.x, s2.y) > 0.35;
   return { mx, my, ax: s2.x, ay: s2.y, aiming, fire: aiming || c.held("a") || c.held("rt"), dash: c.take("b", 150) || c.take("lt", 150), swap: c.take("y", 200), bomb: c.take("x", 200) };
@@ -677,7 +677,7 @@ function hud(g) {
 }
 // the hangar: a ship each (a second controller joins with A)
 let HG = null;
-function openHangar() { menu.hide(); mode = "hangar"; modeT = 0; const pads = G.input.players(); HG = { p: [{ pad: pads[0] || 0, i: SHIP_IDS.indexOf(SAVE.lastShip || "vagrant"), done: false }] }; }
+function openHangar() { menu.hide(); mode = "hangar"; modeT = 0; G.sit([G.lead]); HG = { p: [{ pad: G.lead, i: SHIP_IDS.indexOf(SAVE.lastShip || "vagrant"), done: false }] }; }
 function hangarInput() {
   for (const s of HG.p) {
     const c = ctlOf(s.pad);
@@ -819,9 +819,10 @@ function resume() { menu.hide(); mode = pausedFrom || "play"; pausedFrom = null;
 function toTitle() { mode = "title"; RUN = null; SEC = null; synth.song({ seed: 7, root: 47, tempo: 96, calm: true }); menu.show("title"); }
 function onButton(b, how, who) {
   if (how !== "press") return;
-  if (mode === "hangar" && HG && who && !HG.p.some(s => s.pad === who) && HG.p.length < 2 && (b === "a" || b === "start")) { HG.p.push({ pad: who, i: SHIP_IDS.findIndex((k, i) => SAVE.ships[k] && i !== HG.p[0].i) >= 0 ? SHIP_IDS.findIndex((k, i) => SAVE.ships[k] && i !== HG.p[0].i) : 0, done: false }); play("ok"); return; }
-  if ((mode === "play" || mode === "map") && b === "start" && who && PL.length === 1 && who !== PL[0].pad && !PL[0].bot) {   // a second ship joins mid-run
-    const q = newPilot(1, who, false, RUN.ship); PL.push(q); fitStats(); q.hull = q.max; q.x = PL[0].x; q.y = PL[0].y; banner("A SECOND SHIP JOINS", 2); play("ok"); return; }
+  if (mode === "hangar" && HG && who && HG.p.length < 2 && (b === "a" || b === "start")) { const first = G.joins(who); if (first == null) return; HG.p[0].pad = first; HG.p.push({ pad: who, i: SHIP_IDS.findIndex((k, i) => SAVE.ships[k] && i !== HG.p[0].i) >= 0 ? SHIP_IDS.findIndex((k, i) => SAVE.ships[k] && i !== HG.p[0].i) : 0, done: false }); play("ok"); return true; }
+  const first = (mode === "play" || mode === "map") && b === "start" && who && PL.length === 1 && !PL[0].bot ? G.joins(who, 20000) : null;
+  if (first != null) {                               // a second ship joins mid-run
+    PL[0].pad = first; PL[0].ctl = ctlOf(first); const q = newPilot(1, who, false, RUN.ship); PL.push(q); fitStats(); q.hull = q.max; q.x = PL[0].x; q.y = PL[0].y; banner("A SECOND SHIP JOINS", 2); play("ok"); return true; }
   if (mode === "play" && (b === "start" || b === "back")) pause();
 }
 function demoRun() { newRun("vagrant", [{ pad: 0, bot: true }]); RUN.weapons.push({ id: "spread", lvl: 2 }); fitStats(); for (const p of PL) p.hull = p.max; openMap(); }

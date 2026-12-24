@@ -119,8 +119,10 @@ Governor.prototype.judge = function (now, iv) {
 // Low2D.game({ id, canvas, w, h, keys: {key: button}, on(b, how, who), update(dt), draw(g, G), paused(), tier(G, t),
 //   ready(G), hidden(), joined(n), left(n), menu: {...Menu's options} }) → G. Keys and the controller's buttons share
 // names: a b x y lb rb lt rt start select up down left right, and back (a remote's Back, Escape, Backspace).
+const KB = 9;                                        // (where the keys' presses are kept, after the controllers')
 const BASEKEYS = { Enter: "a", NumpadEnter: "a", Escape: "back", Backspace: "back", BrowserBack: "back", GoBack: "back",
-  ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
+  ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
+  w: "up", W: "up", s: "down", S: "down", a: "left", A: "left", d: "right", D: "right" };   // (letters too: the arrows go quiet while a controller's in use, the box sends its own)
 // (a device set to show less motion: a game nobody has set up yet starts with the shake off; Options turns it on)
 const CALM = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 const DEFAULTS = { music: 6, sound: 8, rumble: 1, shake: CALM ? 0 : 2, fx: "auto", pace: "auto" };
@@ -242,23 +244,81 @@ function game(o) {
 
   // input: Low3D's (the controller first, every controller a player, the box's echo keys dropped), with each press
   // kept a moment so a game reading the controller in its fixed steps never misses one (and can buffer a jump)
-  const presses = [{}, {}, {}, {}, {}];               // [who][button] = when (who 0: a key, the remote, the phone)
-  G.pressAt = presses;
+  // (when is the game's own clock: it stands still while a hit holds the world, so a press made in the middle of a blow is
+  // as fresh when play goes on as when it was made)
+  const presses = Array.from({ length: KB + 1 }, () => ({}));   // [who][button] = when (0: anyone; 1 to 8: that controller; KB: a key, the remote, the phone)
+  const KEYMAP = Object.assign({}, BASEKEYS, o.keys || {});
+  G.pressAt = presses; G.still = 0; G.clock = () => performance.now() - G.still;
   G.input = new L3.Input({
-    keys: Object.assign({}, BASEKEYS, o.keys || {}), top: () => G.menu ? G.menu.top() : 0,
+    keys: KEYMAP, top: () => G.menu ? G.menu.top() : 0,
     on(b, how, who) {
       G.synth.start();
       if (G.demo) return;                              // (the demo takes no controller: the games check is using it)
-      if (how === "press") { const at = performance.now(); presses[0][b] = at; if (who > 0 && who < 5) presses[who][b] = at; }
-      if (G.menu && G.menu.at && G.menu.button(b, how, who)) return;
-      if (o.on) o.on(b, how, who);
+      const src = who > 0 && who < KB ? who : KB, press = how === "press";
+      if (src < KB && how !== "release") made[b === "b" ? "back" : b] = performance.now();
+      if (press) { before[src] = used[src]; used[src] = performance.now(); G.lead = src % KB; }
+      if (G.menu && G.menu.at && G.menu.button(b, how, who)) return;   // (the menu's: the game behind it never hears of it)
+      if (press) presses[0][b] = presses[src][b] = G.clock();
+      if (o.on && o.on(b, how, who) === true && press) presses[0][b] = presses[src][b] = null;
     },
     joined: n => { if (o.joined) o.joined(n); }, left: n => { if (o.left) o.left(n); }
   });
   G.control = n => new Control(G, n || 0);
+  // who's playing. G.sit([pads]): these have sat down (a controller's number, or 0 for the keys, the remote and the phone);
+  // the title clears it. G.lead: who pressed (or tapped) last: who chose to play sits first. G.pair(): two to play at once
+  // from a menu: [first, second or null]. G.joins(who, ms): A or Start from a controller that hasn't sat down: a new
+  // player, or the one already playing with another thing in hand (they opened the game with the remote, then picked up the
+  // controller)? They're new if someone else's hands have been on the game since they sat down. In play a wrong yes leaves a
+  // player nobody moves, so there (ms given) it's also no if theirs were the last hands on it, or if the first plays by the
+  // keys or a touch screen and hasn't for ms. It sits them down and gives the first player's own number; null: it's no one new. A game's on() that gives
+  // true has used the press up: nobody's take() hears of it.
+  const used = new Float64Array(KB + 1), before = new Float64Array(KB + 1);   // (when each last pressed since they sat down, and the time before that)
+  const touching = n => G.here(n) && G.input.player(n).kind() === "touch";
+  let took = false;                                   // (took: the seat went to a controller picked up along the way)
+  G.seats = []; G.lead = 0;
+  G.sit = pads => { if (!pads.length || !G.seats.length) { used.fill(0); before.fill(0); } G.seats = pads.slice(); took = false; for (const q of presses) for (const b in q) q[b] = null; };   // (a press made before they sat down is nobody's)
+  G.lastOn = n => used[n || KB];                     // (when player n's hands were last on it; 0: never)
+  G.here = n => n > 0 && G.input.player(n).connected();
+  G.pads = () => { const out = []; for (let n = 1; n < KB; n++) if (G.here(n) && !touching(n)) out.push(n); return out; };   // (the controllers there are, a touch screen's own not counted)
+  G.pair = () => {
+    const P = G.pads(), a = G.lead > 0 ? G.lead : P.length > 1 ? P[0] : 0, b = P.find(n => n !== a);
+    if (b != null) return [a, b];
+    if (!(a > 0) || touching(a)) return [a, null];
+    for (let n = 1; n < KB; n++) if (touching(n)) return [a, n];
+    return [a, 0];
+  };
+  // hands on it now: a key, a button or a stick held
+  const busy = k => { if (k === KB) { for (const b in G.input.k) if (G.input.k[b]) return true; return false; } const p = G.input.player(k), out = q => Math.abs(q.x) + Math.abs(q.y) > 0.2; for (const b in p.prev) if (p.prev[b]) return true; return out(p.stick()) || out(p.stick2()); };
+  G.joins = (who, ms) => {
+    const s = G.seats, now = performance.now(); if (!(who > 0 && who < KB) || (s.includes(who) && !took)) return null;
+    if (s.length > 1) { s.push(who); return s[0]; }
+    const seat = s[0] || 0, own = !took && G.here(seat) && !touching(seat);   // (own: a real controller sits there, and it's on)
+    const there = k => !(ms && !busy(k) && (before[who] > used[k] || (now - used[k] > ms && !(own && k === seat))));
+    let first = null;
+    if (own && there(seat)) first = seat;
+    else for (let k = 1, at = 0; k <= KB; k++) if (k !== who && (k === KB || G.here(k)) && used[k] > at && there(k)) { at = used[k]; first = k % KB; }
+    if (first == null) { G.seats = [who]; took = true; return null; }
+    G.seats = [first, who]; took = false; used[who] = before[who] = 0; return first;   // (a joining press isn't a hand on the game)
+  };
+  // the box sends its own arrows and Enter for whatever a controller does, so Low3D's Input drops those while one's in use.
+  // With a player at the remote beside one on a controller that would leave the first unheard: then only the ones a
+  // controller really made are dropped
+  const tick = G.input.tick, made = {};
+  G.input.tick = function (now) {
+    if (G.seats.length < 2 || !G.seats.includes(0)) return tick.call(this, now);
+    while (this.q.length && now - this.q[0].t > 60) {
+      const e = this.q.shift(); let echo = made[e.act] > e.t - 300;
+      for (let n = 1; n < KB && !echo; n++) if (G.here(n)) echo = G.input.player(n).held(e.act === "back" ? "b" : e.act);
+      if (e.down && echo) continue;
+      this.k[e.act] = e.down; this.o.on(e.act, e.down ? "press" : "release", 0);
+    }
+  };
+  // an arrow let go while a controller's in use: the box's echo of the controller is dropped, but a key that's really
+  // down comes up
+  addEventListener("keyup", e => { const b = KEYMAP[e.key] || KEYMAP[e.code]; if (b && G.input.k[b]) G.input.k[b] = false; });
   // a press as if a button were pressed, for a fixed step's take() (a game's tap or swipe on a touch screen): for anyone,
-  // or player who's
-  G.press = (b, who) => { const at = performance.now(); presses[0][b] = at; for (let k = 1; k < 5; k++) if (!who || k === who) presses[k][b] = at; };
+  // or for who sits at that seat (0: the keys')
+  G.press = (b, who) => { const at = G.clock(); presses[0][b] = at; for (let k = 1; k <= KB; k++) if (who == null || k === (who || KB)) presses[k][b] = at; };
   G.label = b => G.input.label(b, Object.assign({ a: "ENTER", b: "ESC", start: "P", back: "ESC" }, o.keyNames || {}));
 
   // the loop: fixed steps of 1/60 s (snapped to the frame when it's a whole number of them: no judder at 60 or 30
@@ -273,7 +333,7 @@ function game(o) {
     let dt = (now - last) / 1000; last = now; if (!(dt > 0)) dt = 0; if (dt > 0.1) dt = 0.1;
     G.frame++;
     if (!(o.paused && o.paused())) {
-      if (G.stopT > 0) G.stopT -= dt;
+      if (G.stopT > 0) { G.stopT -= dt; G.still += dt * 1000; }
       else {
         // (Low3D's wholeSteps: one step a frame on a screen that's 60 Hz or nearly, real time on the rest. This loop
         // used to drop up to 2.5 ms a frame to land on a whole step, which ran a game fast or slow on a screen
@@ -284,8 +344,9 @@ function game(o) {
     }
     if (G.trauma > 0) {
       G.trauma = Math.max(0, G.trauma - dt * 1.8);
-      const t = G.trauma * G.trauma * 6, f = G.frame;
-      G.ox = Math.round(t * Math.sin(f * 1.7 + 0.3) * Math.cos(f * 0.61)); G.oy = Math.round(t * Math.sin(f * 1.31 + 1.1) * Math.cos(f * 0.47 + 0.5));
+      // (a small knock used to round away to nothing: now it's a pixel, for as long as it lasts)
+      const t = G.trauma * G.trauma * 6, f = G.frame, px = w => Math.round(t * w) || (G.trauma > 0.03 && Math.abs(w) > 0.35 ? Math.sign(w) : 0);
+      G.ox = px(Math.sin(f * 1.7 + 0.3) * Math.cos(f * 0.61)); G.oy = px(Math.sin(f * 1.31 + 1.1) * Math.cos(f * 0.47 + 0.5));
     } else { G.ox = 0; G.oy = 0; }
     if (G.zoom !== G.zoomTo) { G.zoom += (G.zoomTo - G.zoom) * Math.min(1, dt * G.zoomK); if (Math.abs(G.zoom - G.zoomTo) < 0.002) G.zoom = G.zoomTo; }
     if (G.tilt || G.tiltV) { G.tiltV -= G.tilt * 90 * dt; G.tiltV *= Math.max(0, 1 - 9 * dt); G.tilt += G.tiltV * dt; if (Math.abs(G.tilt) < 0.0005 && Math.abs(G.tiltV) < 0.002) { G.tilt = 0; G.tiltV = 0; } }
@@ -356,6 +417,7 @@ function game(o) {
   G.tapped = t => {
     if (!G.ready || G.demo) return false;
     const r = cv.getBoundingClientRect(), kx = W / r.width, ky = HH / r.height, x = (t.x - r.left) * kx, y = (t.y - r.top) * ky;
+    if (t.mouse) G.lead = 0; else for (let n = 1; n < KB; n++) if (touching(n)) { G.lead = n; break; }
     if (G.menu && G.menu.at) return t.kind === "tap" ? G.menu.tap(x, y) : false;
     if (t.kind === "tap" && o.tap) return o.tap(x, y, G) !== false;
     if (t.kind === "swipe" && o.swipe) return o.swipe(t.dx * kx, t.dy * ky, x, y, G) !== false;
@@ -405,31 +467,42 @@ function whole(g, k) {
   };
 }
 
-// one player's controller and (for player 1 and "anyone", 0) the keys: what a game reads in its fixed steps.
-// x() and y(): the stick, the D-pad or the arrows, -1..1. take(b, ms): b was pressed in the last ms (120: a buffered
-// jump) and not taken yet.
+// one player's controls: what a game reads in its fixed steps. n: a controller's number, or 0. Who hears what goes by who
+// has sat down (G.sit): with one player, whatever's in their hand; with more, each their own controller, and the keys (and
+// the remote and the phone) are 0's, or the first player's when nobody sits at 0. In a game that says nothing of who
+// plays, 0 is anyone, and controller 1 hears the keys as well.
+// x() and y(): the D-pad or the arrows, or the stick as far as it's pushed (all the way from three quarters), -1..1.
+// stick2(): the right stick. take(b, ms): b was pressed in the last ms (120: a buffered jump) and not taken yet.
+const REST = { x: 0, y: 0 };
 function Control(G, n) { this.G = G; this.n = n; this.taken = {}; }
+const lean = (v, from, full) => { const a = (Math.abs(v) - from) / (full - from); return a <= 0 ? 0 : Math.min(1, a) * Math.sign(v); };
 Control.prototype = {
+  any() { const s = this.G.seats; return s.length ? s.length === 1 : !this.n; },
+  keys() { const s = this.G.seats; return this.any() || !this.n || (s.length ? s[0] === this.n && !s.includes(0) : this.n === 1); },
   pad() { return this.n ? this.G.input.player(this.n) : null; },
-  held(b) { const p = this.pad(); return p ? p.held(b) || (this.n === 1 && this.G.input.key(b)) : this.G.input.held(b); },
-  x() {
-    const p = this.pad(), s = p ? p.stick() : this.G.input.stick();
-    let x = Math.abs(s.x) > 0.25 ? s.x : 0;
-    if (this.held("left")) x = -1; else if (this.held("right")) x = 1;
-    return clamp(x, -1, 1);
+  hand() { return this.any() ? window.SofaPad : this.pad(); },                    // (the controller heard: whichever was used last, or theirs)
+  held(b) { const p = this.hand(); return !!(p && p.held(b)) || (this.keys() && this.G.input.key(b)); },
+  // the way between two buttons: the keys, or the D-pad itself (held() counts a stick pushed past half way as well)
+  way(a, b) {
+    const p = this.hand(), k = this.keys(), I = this.G.input;
+    return (k && I.key(a)) || (p && p.button(a)) ? -1 : (k && I.key(b)) || (p && p.button(b)) ? 1 : 0;
   },
-  y() {
-    const p = this.pad(), s = p ? p.stick() : this.G.input.stick();
-    let y = Math.abs(s.y) > 0.4 ? s.y : 0;
-    if (this.held("up")) y = -1; else if (this.held("down")) y = 1;
-    return clamp(y, -1, 1);
-  },
+  stick() { const p = this.hand(); return p ? p.stick() : REST; },
+  stick2() { const p = this.hand(); return p && p.stick2 ? p.stick2() : REST; },
+  // (a phone steered by tilting it is all the way at 11 degrees, as it always was)
+  full() { const p = this.hand(), T = p && p.kind && p.kind() === "touch" && window.SofaPad.touch; return T && T.tilting && T.tilting() && !T.stick ? 0.41 : 0.75; },
+  x() { return this.way("left", "right") || lean(this.stick().x, 0.2, this.full()); },
+  y() { return this.way("up", "down") || lean(this.stick().y, 0.3, this.full()); },
   take(b, ms) {
-    const t = this.G.pressAt[this.n > 0 && this.n < 5 ? this.n : 0][b];
-    if (t == null || this.taken[b] === t || performance.now() - t > (ms || 120)) return false;
+    const P = this.G.pressAt, n = this.n;
+    let t = this.any() ? P[0][b] : n > 0 && n < KB ? P[n][b] : null;
+    if (this.keys() && P[KB][b] != null && !(t > P[KB][b])) t = P[KB][b];
+    if (t == null || this.taken[b] >= t || this.G.clock() - t > (ms || 120)) return false;
     this.taken[b] = t; return true;
   },
-  rumble(s, w, ms) { this.G.rumble(s, w, ms, this.n); }
+  // a tap on this player's own part of the picture, as their press
+  press(b) { this.G.press(b, this.any() ? null : this.n); },
+  rumble(s, w, ms) { if (this.any()) this.G.rumble(s, w, ms, 0); else if (this.n) this.G.rumble(s, w, ms, this.n); }
 };
 
 // ---------------------------------------------------------------- tile maps: drawn into chunks once, copied after
@@ -1027,6 +1100,7 @@ Menu.prototype = {
   show(name, i) {
     const S = this.o.screens[name]; if (!S) return;
     if (name === this.o.top && this.at !== name) this.topAt = performance.now();
+    if (name === this.o.top && this.G.sit) this.G.sit([]);                   // (the title: nobody's sat down)
     this.at = name; this.list = typeof S.items === "function" ? S.items(S) : S.items || [];
     const T = TOUCH();
     if (T && T.can() && Array.isArray(S.items) && !this.list.some(it => it.k === "tilt")) {   // (a first touch after the menus were made)

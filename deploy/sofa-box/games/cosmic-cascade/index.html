@@ -233,7 +233,7 @@ function stepBoard(b, dt) {
     }
     return;
   }
-  const p = b.piece; if (!p) return;
+  const p = b.piece; if (!p || GAME.ended === true) return;         // (it's over: A carries on, and drops nothing)
   let left = false, right = false, soft = false, hard = false, hold = false, fire = false;
   if (b.ai) { const a = aiStep(b, dt); left = a.left; right = a.right; hard = a.hard; soft = a.soft; }
   else if (b.ctl) { const c = b.ctl; left = dirPress(b, c, "left"); right = dirPress(b, c, "right"); soft = c.held("down"); hard = c.take("up", 200) || c.take("a", 200); hold = c.take("y", 200) || c.take("lb", 200); fire = c.take("x", 200) || c.take("rb", 200); }
@@ -312,7 +312,11 @@ function decodePuzzle(i) {
 }
 function startGame(o) {
   menu.hide(); BOARDS = []; parts.clear();
-  const pads = G.input.players(), p1 = pads[0] || 0;
+  // two playing: who chose it and another controller, or the keys (with neither, one pair of hands for both)
+  if (!o.pads) o.pads = o.kind === "duel" ? G.pair().filter(p => p != null) : [G.lead];
+  const late = o.kind === "duel" && !G.here(o.pads[1]) && G.pads().find(n => !o.pads.includes(n) && G.lastOn(n) > G.lastOn(0));
+  if (late) o.pads = [o.pads[0], late];                // (played again, and the second has a controller now)
+  const p1 = o.pads[0], p2 = o.pads.length > 1 ? o.pads[1] : p1; G.sit(o.pads);
   GAME = { o, t: 0, round: 1, ended: false };
   if (o.kind === "endless") BOARDS.push(newBoard({ x: 184, mode: "endless", ctl: ctlOf(p1) }));
   else if (o.kind === "daily") { GAME.date = today(); GAME.limit = 180; BOARDS.push(newBoard({ x: 184, mode: "daily", ctl: ctlOf(p1), seed: GAME.date })); }
@@ -320,7 +324,7 @@ function startGame(o) {
   else {
     const seed = (rnd() * 1e6) | 0;
     const left = o.kind === "demo" ? { ai: { lvl: 2 }, name: "CPU" } : { ctl: ctlOf(p1), name: "P1" };
-    const right = o.kind === "duel" ? { ctl: ctlOf(pads[1] != null ? pads[1] : p1), name: "P2" } : { ai: { lvl: o.kind === "demo" ? 1 : o.cpu }, name: "CPU " + AIL[o.kind === "demo" ? 1 : o.cpu].name };
+    const right = o.kind === "duel" ? { ctl: ctlOf(p2), name: "P2" } : { ai: { lvl: o.kind === "demo" ? 1 : o.cpu }, name: "CPU " + AIL[o.kind === "demo" ? 1 : o.cpu].name };
     const a = newBoard(Object.assign({ x: 48, mode: "versus", seed }, left)), b = newBoard(Object.assign({ x: 320, mode: "versus", seed }, right));
     a.opp = b; b.opp = a; BOARDS.push(a, b);
   }
@@ -356,8 +360,7 @@ function update(dt) {
     if (GAME.ended === "round") { GAME.endT += dt; if (GAME.endT > 2.2) nextRound(); }
   }
   if (GAME.ended === true && modeT > 1.5) {
-    const c = ctlOf(G.input.players()[0] || 0);
-    if (DEMO ? modeT > 4 : c.take("a", 300) || c.take("start", 300)) { if (DEMO) startGame({ kind: "demo" }); else if (K === "puzzle") puzzleAfter(); else toTitle(); }
+    if (DEMO ? modeT > 4 : BOARDS.some(b => b.ctl && (b.ctl.take("a", 300) || b.ctl.take("start", 300)))) { if (DEMO) startGame({ kind: "demo" }); else if (K === "puzzle") puzzleAfter(); else toTitle(); }
   }
 }
 function nextRound() {
@@ -463,16 +466,16 @@ let pickI = 0;
 const puzzleOpen = i => i < 3 || [1, 2, 3].some(k => SAVE.solved[i - k]);
 function openPicker() { menu.hide(); mode = "puzzles"; modeT = 0; pickI = 0; for (let i = 0; i < 60; i++) if (puzzleOpen(i) && !SAVE.solved[i]) { pickI = i; break; } }
 function puzzlePick() {
-  const c = ctlOf(G.input.players()[0] || 0);
+  const c = ctlOf(0);
   if (c.take("left", 180)) { pickI = (pickI + 59) % 60; play("move"); } if (c.take("right", 180)) { pickI = (pickI + 1) % 60; play("move"); }
   if (c.take("up", 180)) { pickI = (pickI + 50) % 60; play("move"); } if (c.take("down", 180)) { pickI = (pickI + 10) % 60; play("move"); }
   if (modeT > 0.3 && c.take("a", 200)) { if (!puzzleOpen(pickI)) { play("no"); return; } play("ok"); const i = pickI; G.fade(() => startGame({ kind: "puzzle", puzzle: i }), 4); mode = "fading"; }
-  if (c.take("b", 200)) toTitle();
+  if (c.take("b", 200) || c.take("back", 200)) toTitle();
 }
 // a touch screen: tap a column to send the gem there (tapped again: slam); swipe sideways to move it, down to slam, up to
 // hold; tap a puzzle to choose it (again: play it; no controls over the puzzles, a tap to the side of them goes back); at
 // the end, a tap carries on
-function myBoard() { for (const b of BOARDS) if (b.ctl && !b.ai) return b; return null; }
+function myBoard() { if (BOARDS.length > 1) for (const b of BOARDS) if (b.ctl && !b.ai && b.ctl.n === G.lead) return b; for (const b of BOARDS) if (b.ctl && !b.ai) return b; return null; }
 function slide(b, to) { const p = b.piece; if (!p || to === p.c) return; const d = to > p.c ? 1 : -1; while (p.c !== to && canAt(b, p.c + d, p.y)) p.c += d; play("move"); }
 function tapAt(x, y) {
   if (mode === "puzzles") {
@@ -485,13 +488,13 @@ function tapAt(x, y) {
   if (GAME.ended) { G.press("a"); return true; }
   const b = myBoard(); if (!b || !b.piece || x < b.x || x >= b.x + COLS * CELL) return false;
   const col = Math.floor((x - b.x) / CELL);
-  if (col === b.piece.c) G.press("a"); else slide(b, col);
+  if (col === b.piece.c) b.ctl.press("a"); else slide(b, col);
   return true;
 }
 function swipeBy(dx, dy) {
   if (mode !== "play" || !GAME || GAME.ended) return false;
   const b = myBoard(); if (!b || !b.piece) return false;
-  if (Math.abs(dy) > Math.abs(dx)) { G.press(dy > 0 ? "a" : "y"); return true; }
+  if (Math.abs(dy) > Math.abs(dx)) { b.ctl.press(dy > 0 ? "a" : "y"); return true; }
   slide(b, Math.max(0, Math.min(COLS - 1, b.piece.c + Math.round(dx / CELL))));
   return true;
 }

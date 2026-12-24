@@ -1857,7 +1857,7 @@ class BoxBrowser(unittest.TestCase):
                SH.interact(p, true, true, 1 / 60); p.x = L.exit[0] * 16 + 8; p.y = L.exit[1] * 16 + 4; SH.sim(0.1); const b = JSON.parse(localStorage.getItem('shadow-heist'));
                return JSON.stringify([SH.mode, SH.RESULT.stars >= 2, SH.RESULT.ghost, SH.RESULT.silent, b.best['0'].stars >= 2, b.reached]); })()"""))
         self.assertEqual(fin, ["done", True, True, True, True, 1])
-        two = json.loads(js("SH.startHeist(2); SH.onButton('start', 'press', 2); JSON.stringify([SH.PL.length, SH.PL[1].pad])"))
+        two = json.loads(js("SH.startHeist(2); for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { key: 'c' })); SH.onButton('start', 'press', 2); JSON.stringify([SH.PL.length, SH.PL[1].pad])"))
         self.assertEqual(two, [2, 2])
         self.assertEqual(js("JSON.stringify(errs)"), "[]")
         js("localStorage.removeItem('shadow-heist'); location.hash = '#demo-test'; location.reload(); 1")
@@ -1972,7 +1972,7 @@ class BoxBrowser(unittest.TestCase):
             self.assertTrue(dead, name)
             self.assertEqual((mode, zone), ("over", 3) if z == 3 else ("fading", z + 1), name)
         guns = json.loads(js("""(() => { const out = {}; for (const id of Object.keys(VD.WEAPONS)) { VD.start('vagrant', [{ pad: 0 }]); VD.RUN.weapons = [{ id, lvl: 1 }]; VD.fly('fight');
-               const p = VD.PL[0]; p.ctl = { x: () => 0, y: () => 0, held: b => b === 'a', take: () => false, pad: () => null, rumble() {} }; VD.sim(0.5); out[id] = VD.B.length > 0 || !!p.beam; } return JSON.stringify(out); })()"""))
+               const p = VD.PL[0]; p.ctl = { x: () => 0, y: () => 0, held: b => b === 'a', take: () => false, stick2: () => ({ x: 0, y: 0 }), pad: () => null, rumble() {} }; VD.sim(0.5); out[id] = VD.B.length > 0 || !!p.beam; } return JSON.stringify(out); })()"""))
         self.assertTrue(all(guns.values()), guns)
         mods = json.loads(js("""(() => { VD.start('vagrant', [{ pad: 0 }]); const max0 = VD.PL[0].max; VD.RUN.mods.push('armor', 'shield'); VD.fitStats(); const p = VD.PL[0]; p.shield = p.smax; p.inv = 0;
                const h = p.hull; VD.hurtPilot(p, 10); const a = [p.max > max0, p.hull === h, p.shield < p.smax];
@@ -1980,8 +1980,8 @@ class BoxBrowser(unittest.TestCase):
                VD.openShop(); const it = VD.SHOP.find(i => i.t === 'SPREAD GUN' || i.t === 'LASER' || i.t === 'MISSILES' || i.t === 'RAILGUN' || i.t === 'FLAK'); VD.RUN.ore = 500; it.buy(); a.push(VD.RUN.weapons.length === 2);
                return JSON.stringify(a); })()"""))
         self.assertEqual(mods, [True, True, True, True, True, True])
-        two = json.loads(js("""(() => { VD.start('vagrant', [{ pad: 0 }]); VD.fly('mine'); VD.onButton('start', 'press', 2); const [a, b] = VD.PL; b.inv = 0; b.dashT = 0; VD.hurtPilot(b, 9999);
-               const down = b.down; a.x = b.x + 10; a.y = b.y; a.vx = a.vy = 0; VD.RO.length = 0; a.ctl = { x: () => 0, y: () => 0, held: () => false, take: () => false, pad: () => null, rumble() {} }; b.ctl = a.ctl; VD.sim(2.5); return JSON.stringify([VD.PL.length, down, b.down]); })()"""))
+        two = json.loads(js("""(() => { VD.start('vagrant', [{ pad: 0 }]); VD.fly('mine'); for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { key: 'z' })); VD.onButton('start', 'press', 2); const [a, b] = VD.PL; b.inv = 0; b.dashT = 0; VD.hurtPilot(b, 9999);
+               const down = b.down; a.x = b.x + 10; a.y = b.y; a.vx = a.vy = 0; VD.RO.length = 0; a.ctl = { x: () => 0, y: () => 0, held: () => false, take: () => false, stick2: () => ({ x: 0, y: 0 }), pad: () => null, rumble() {} }; b.ctl = a.ctl; VD.sim(2.5); return JSON.stringify([VD.PL.length, down, b.down]); })()"""))
         self.assertEqual(two, [2, True, False])
         won = json.loads(js("""(() => { VD.start('vagrant', [{ pad: 0 }]); VD.RUN.zone = 3; VD.RUN.won = true; VD.runOver(true); const s = JSON.parse(localStorage.getItem('void-drifter'));
                return JSON.stringify([s.ships.spectre, s.ships.wasp, s.ships.bulwark, s.wins]); })()"""))

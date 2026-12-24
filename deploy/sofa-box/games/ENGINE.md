@@ -1026,7 +1026,8 @@ all have the same menus, pause, options and saves, the same controller handling,
   comes back (twice at most), and what they settled at is kept with the box's tuning.
 - **A fixed-step loop**: the game's rules run 60 steps a second whatever is drawn. A frame that comes a whole
   number of steps after the last takes exactly that many (no judder at 60 or at 30). `G.stop(ms)` holds the world
-  still for a moment (hit-stop) while the picture goes on; `G.shake(k)` shakes it (Options: off, gentle, full; off to
+  still for a moment (hit-stop) while the picture goes on (a press made meanwhile is as fresh when play goes on: `take`
+  goes by `G.clock()`, which stands still too); `G.shake(k)` shakes it, a pixel at the least, where `draw()` adds `G.ox` and `G.oy` to its camera (Options: off, gentle, full; off to
   start with on a device set to reduce motion, and a game with its own shake asks the same).
 - **Three looks and two paces, held steady.** A game reads `G.tier` and decides what each means for it:
   - *light*: the light map at a quarter of the screen's size, smoothed; a few coloured glows; fewer particles; two
@@ -1086,7 +1087,16 @@ the game's, so the tests can play every stage in node with the game's own physic
   box's report: the engine does it every five minutes of play and when the game is left, so a game needn't).
 - `Control`: one player's controller and, for player 1 and "anyone", the keys: `x()`, `y()`, `held(b)`, and
   `take(b, ms)`: a press kept a moment, so a fixed step never misses one (and a jump pressed just before landing
-  still jumps).
+  still jumps). `x()` and `y()` lean as far as the stick is pushed, all the way from three quarters. A press the menu
+  took is never the game's, and neither is one `on()` answers with `true`. `stick2()` is the right stick.
+- `G.sit([pads])`: who's playing (a controller's number, or 0 for the keys, the remote and the phone); the title
+  clears it. One player is heard on whatever's in their hand; with more, each has their own, and stays with it while
+  another is down or finished. `G.lead`: who pressed or tapped last (who chose to play sits first); `G.pair()`: two to
+  play at once from a menu, `[first, second or null]`. `G.joins(who, ms)`, for A on a choosing screen or Start in
+  play: the first player's own number when a new player has sat down (give it to them: they may have changed hands),
+  or `null` when it's the one already playing, with another thing in hand; give `ms` in play, where someone who goes
+  over to a controller and presses Start means to pause. `control.press(b)`: a tap on that player's own part.
+  `G.here(n)`: controller n is connected.
 - `TileMap(w, h, ts)`: tiles drawn once into 256-pixel chunks and copied after. `paint(g, x, y, kind, map, px, py)`
   draws a tile (it can look at its neighbours); `flags[kind]` says `SOLID`, `ONEWAY` (a ledge you jump up through)
   or `HURT`. A changed tile (a wall broken, a ledge crumbling) is drawn again where it is, not its whole chunk.
