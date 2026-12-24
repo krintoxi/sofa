@@ -20,7 +20,7 @@ from sofa import auth, config, live, net, store, updater, web
 class Air(BaseHTTPRequestHandler):
     """Two channel lists and their channels, as a server at home gives them; one list and one channel can be slow."""
     base = ""
-    slow = {}                   # path -> seconds it waits before it answers
+    slow = {}                   # path -> seconds it waits before it answers, or an Event: it's held till that's set
     seen = []
 
     def log_message(self, *args):
@@ -28,7 +28,11 @@ class Air(BaseHTTPRequestHandler):
 
     def do_GET(self):
         Air.seen.append(self.path)
-        time.sleep(Air.slow.get(self.path, 0))
+        wait = Air.slow.get(self.path, 0)
+        if isinstance(wait, threading.Event):
+            wait.wait(20)
+        else:
+            time.sleep(wait)
         hls = "application/vnd.apple.mpegurl"
         if self.path in ("/news.m3u", "/films.m3u"):
             kind = self.path[1:-4]
@@ -122,17 +126,27 @@ class Lists(unittest.TestCase):
 
     # ------------------------------------------------------------ no request waits on a list's own server
 
+    @contextlib.contextmanager
+    def held(self, path):
+        """The list at `path` doesn't come until this is over: what's answered meanwhile didn't wait for it. (No clock:
+        a request saves the settings, and a busy computer's disk can take seconds over that.)"""
+        gate = threading.Event()
+        Air.slow = {path: gate}
+        try:
+            yield
+            self.assertTrue(live.reading(), "the list had come: this shows nothing")
+        finally:
+            gate.set()
+
     def test_adding_a_list_answers_before_a_slow_list_has_come(self):
-        Air.slow = {"/films.m3u": 1.5}
         live.ADD_WAIT = 0.2
-        began = time.time()
-        status, out = self.admin.call("/api/admin/live", {"add": {"name": "Films", "url": self.films}})
-        self.assertEqual(status, 200)
-        self.assertLess(time.time() - began, 1.2)                   # (the list itself takes 1.5 s)
-        self.assertTrue(out["reading"])
-        self.assertEqual(out["channels"], 3)                        # what was there is still there meanwhile
-        status, server = self.admin.call("/api/live?for=server")
-        self.assertTrue(server["reading"])
+        with self.held("/films.m3u"):
+            status, out = self.admin.call("/api/admin/live", {"add": {"name": "Films", "url": self.films}})
+            self.assertEqual(status, 200)
+            self.assertTrue(out["reading"])
+            self.assertEqual(out["channels"], 3)                    # what was there is still there meanwhile
+            status, server = self.admin.call("/api/live?for=server")
+            self.assertTrue(server["reading"])
         self.settle()
         self.assertEqual(len(self.names()[0]), 6)                   # ...and the new list's channels arrive by themselves
         self.assertEqual(Air.seen.count("/news.m3u"), 0)            # only the new list was fetched, not every list again
@@ -159,13 +173,14 @@ class Lists(unittest.TestCase):
         self.assertEqual([p["name"] for p in server["playlists"] if not p.get("builtin")], ["News"])
 
     def test_a_request_doesnt_wait_on_a_download_going_on(self):
-        Air.slow = {"/news.m3u": 1.5}
-        live.refresh_soon(force=True)                               # (the hourly reading, say, on a slow list)
-        time.sleep(0.1)
-        began = time.time()
-        status, done = self.admin.call("/api/admin/live", {"switch": {"url": self.news, "on": False}})
-        self.assertEqual((status, done["channels"]), (200, 0))
-        self.assertLess(time.time() - began, 1.0)
+        with self.held("/news.m3u"):
+            live.refresh_soon(force=True)                           # (the hourly reading, say, on a slow list)
+            until = time.time() + 10
+            while "/news.m3u" not in Air.seen and time.time() < until:
+                time.sleep(0.02)
+            self.assertIn("/news.m3u", Air.seen)                    # it's being fetched
+            status, done = self.admin.call("/api/admin/live", {"switch": {"url": self.news, "on": False}})
+            self.assertEqual((status, done["channels"], done["reading"]), (200, 0, True))
         self.settle()
         self.assertEqual(self.names()[0], [])                       # ...and the download ending doesn't switch it back on
 
