@@ -9,6 +9,28 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.137
+
+**WYRD: the powers in the lairs, faces you'd know, and a country worth walking.**
+
+- **The seven powers made anew**, each shaped by us in Blender: the Warden in a whole suit of green bronze, the Drowned Wyrm rising out
+  of its own coils, the Bone Tyrant and the Thorn King crowned and cloaked, the Devourer with wing cases that open on a back full
+  of spores, the Rust Colossus with a furnace behind its ribs, the Sovereign of Ash with wings that burn at their ends. Rust
+  Golems, Ash Knights, Imps, Wraiths and the Drowned are made the same way, and so is the Ironback you ride.
+- **They move with their blows.** Each draws back for as long as the ground warns you and comes down when the blow lands, lowers its
+  head before it charges, and falls when it's beaten. Their moves, their timing and how hard they hit are as they were.
+- **Faces, hair and helms.** The delver and the folk of Hearthrim have a brow, a nose, eyes and ears, the four cuts of hair as real
+  hair (a tail and a braid that hang), beards, hoods, and a helm of its own shape for each tier.
+- **Six kinds of tree and eight houses.** Firs in ragged skirts, scarred birches, rowans with lit berries, bent blackthorn,
+  ironbark and the wound pale wyrdwood; cottages with tiled roofs and flower boxes, log houses under turf, reed roofs on stilts over
+  the marsh, slate, charred board and iron, and the violet roofs of the Greywyrd. Windows are lit.
+- **Fixed: the powers fight back.** Since 1.1.82, a power struck between two of its moves stopped for good: it stood there until it was
+  beaten. It goes on fighting now, so the lairs are harder than they have been.
+- **Fixed.** A charge's red strip now follows the ground: a rise in the floor could hide part of it. And the Drowned Wyrm, beaten just as
+  it surfaced, comes up to fall instead of staying under the floor. Changing the picture
+  between its light and full looks in a lair changes the bodies in it too.
+- A Pi, and anything as slow, keeps its own plain trees, houses, faces and bodies. It has the new Wyrm and Devourer.
+
 ## 1.1.133
 
 **Shadow Heist: quicker hands, and moments that matter.** The third game of the round.

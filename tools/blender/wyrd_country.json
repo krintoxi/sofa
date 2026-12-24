@@ -1,0 +1,22 @@
+{
+  "wfir1": {"src": "wfir1.json"},
+  "wfir2": {"src": "wfir2.json"},
+  "wbirch1": {"src": "wbirch1.json"},
+  "wbirch2": {"src": "wbirch2.json"},
+  "wrowan1": {"src": "wrowan1.json"},
+  "wrowan2": {"src": "wrowan2.json"},
+  "wblack1": {"src": "wblack1.json"},
+  "wblack2": {"src": "wblack2.json"},
+  "wiron1": {"src": "wiron1.json"},
+  "wiron2": {"src": "wiron2.json"},
+  "wwyrd1": {"src": "wwyrd1.json"},
+  "wwyrd2": {"src": "wwyrd2.json"},
+  "hcot0": {"src": "hcot0.json"},
+  "hcot1": {"src": "hcot1.json"},
+  "hcot2": {"src": "hcot2.json"},
+  "hlogs": {"src": "hlogs.json"},
+  "hstilts": {"src": "hstilts.json"},
+  "hstone0": {"src": "hstone0.json"},
+  "hstone1": {"src": "hstone1.json"},
+  "hkiln": {"src": "hkiln.json"}
+}

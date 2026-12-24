@@ -565,8 +565,9 @@ car.step(dt, { steer, gas, brake, hand, nitro }, { ground: (x, z) => land.on(x, 
   where asked (edges collapsed where that changes the shape least: quadric error, the edges between colours and open
   edges held). Lit flat. WYRD's props and weapons come in this way.
 - *From our Blender scripts* (`tools/blender`: `model_kit.py` is what they share, `wyrd_creatures.py` makes WYRD's
-  creatures, `wyrd_people.py` the parts its people are put together from, a part a joint, `wyrd_halls.py` the rocks and
-  growth its halls are furnished with; the last two carry roles for colours, which the page's `tint` fills in): bodies made of tubes and plates on joints, at their final size, with three things worked out while they
+  creatures, `wyrd_people.py` the parts its people are put together from, a part a joint, `wyrd_heads.py` their faces, hair and
+  helms, `wyrd_keepers.py` the powers in its lairs, `wyrd_country.py` its trees and houses, `wyrd_halls.py` the rocks and
+  growth its halls are furnished with; all but the creatures and the two powers with shapes carry roles for colours, which the page's `tint` fills in): bodies made of tubes and plates on joints, at their final size, with three things worked out while they
   are made so that they cost nothing to draw. A **shade** for each point (how much of the sky it sees past the rest of
   the body), an **angle** past which an edge stays sharp (gentler than that, the faces shade as one round surface), and
   **shapes**: the same points stood otherwise, by name (`idle0`, `walk0` … `walk3`, `wind`, `strike`, `hurt`, `dead`).

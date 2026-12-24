@@ -3498,14 +3498,15 @@ for (const who of Object.keys(all)) { const n = []; for (const fine of [0, 1, 2]
     for (const p of ["idle0", "walk1", "swing1", "roll", "fall1"]) { const m = new L3.Mesh(16384); G.build(m, st, p, 1); if (m.n !== skin.n) { out.off.push([who, fine, p, m.n, skin.n]); continue; }
       if (st.weapon === "bow") continue; rig.pose(G.POSES[p], 1, st.bulk); skin.pose(); for (let v = 0; v < m.n * 5; v += 5) for (let i = 0; i < 3; i++) far = Math.max(far, Math.abs(m.f[v + i] - skin.mesh.f[v + i])); } }
   out.n[who] = n; }
-out.far = far;
+out.far = far; out.wearers = Object.keys(G.dress);
 """, b)
         self.assertEqual(out["off"], [])
         self.assertLess(out["far"], 1e-3)
         for who, (plain, near, finest) in out["n"].items():
             self.assertLessEqual(plain, 1100, who)                              # (a keeper of a lair is the heaviest)
-            self.assertLessEqual(near, 2600, who)
-            self.assertLessEqual(finest, 8000, who)
+            self.assertLessEqual(near, 3700 if who in ("warden", "sovereign", "tyrant", "thornking", "colossus") else 3100, who)
+            if who in out["wearers"]:                                       # (only the delver is made finest)
+                self.assertLessEqual(finest, 8000, who)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_wyrds_creatures_from_blender(self):
@@ -3518,8 +3519,9 @@ out.far = far;
             made = json.load(f)
         with open(os.path.join(os.path.dirname(os.path.dirname(BOX)), "tools", "blender", "wyrd_people.json"), encoding="utf-8") as f:
             parts = json.load(f)
-        with open(os.path.join(os.path.dirname(os.path.dirname(BOX)), "tools", "blender", "wyrd_halls.json"), encoding="utf-8") as f:
-            parts.update(json.load(f))
+        for more in ("halls", "keepers", "heads", "country"):
+            with open(os.path.join(os.path.dirname(os.path.dirname(BOX)), "tools", "blender", "wyrd_%s.json" % more), encoding="utf-8") as f:
+                parts.update(json.load(f))
         self.assertEqual({k for k, m in models.items() if m.get("v") == 2}, set(made) | set(parts))
         want = ["idle0", "idle1", "walk0", "walk1", "walk2", "walk3", "wind", "strike", "hurt", "dead"]
         out = self.node(r"""
@@ -3531,6 +3533,44 @@ for (const k in B) { const M = new L3.Model(B[k]), m = new L3.Mesh(8), f = new L
             self.assertEqual([m["fine"], m["odd"]], [m["tris"] * 4, 0], k)
             self.assertLess(m["far"], 3.0, k)
             self.assertGreaterEqual(m["low"], -0.2 if k in ("worm", "eye", "orb") else -0.05, k)   # (one comes up out of the ground; two hang in the air, trailing)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_wyrds_powers_and_country_from_blender(self):
+        """The Wyrm and the Devourer have every shape their moves ask for, one high (the game sizes them) and never under the
+        floor; the six trees stay within the crowns and heights they had, a house within its walls, so nobody's hidden and
+        nothing's walked through; and the light in each is its own."""
+        with open(os.path.join(BOX, "games", "wyrd", "index.html"), encoding="utf-8") as f:
+            page = f.read()
+        models = json.loads(re.search(r"\nconst MODELS = (\{.*?\});\s*/\* maker: end \*/", page, re.S).group(1))
+        names = [k for k in models if k in ("beetle", "wyrm") or re.match(r"w(fir|birch|rowan|black|iron|wyrd)\d$|h(cot\d|logs|stilts|stone\d|kiln)$", k)]
+        self.assertEqual(len(names), 2 + 12 + 8)
+        out = self.node(r"""
+for (const k in B) { const M = new L3.Model(B[k]), m = new L3.Mesh(8); m.at(0, 0, 0); M.into(m, {}); let low = 9, wide = 0, x = 0;
+  for (const s of M.names) { const P = M.shapes[s]; for (let i = 0; i < P.length; i += 3) low = Math.min(low, P[i + 1]); }
+  const P = M.shapes.idle0; for (let i = 0; i < P.length; i += 3) wide = Math.max(wide, Math.hypot(P[i], P[i + 2])), x = Math.max(x, Math.abs(P[i]));
+  let lit = 0; for (let i = 0; i < m.n; i++) if (m.i8[i * 20 + 15] > 0) lit++;
+  out[k] = { names: M.names, tris: m.n / 3, low, wide, top: M.y0 + M.h, lit, x }; }
+""", {k: models[k] for k in names})
+        for k, more in (("beetle", ["open"]), ("wyrm", ["spit", "sweep0", "sweep1", "dive"])):
+            m = out[k]
+            for s in ["idle0", "idle1", "walk0", "walk1", "walk2", "walk3", "wind", "strike", "hurt", "dead"] + more:
+                self.assertIn(s, m["names"], k)
+            self.assertAlmostEqual(m["top"], 1.0, 1, k)
+            self.assertLessEqual(m["tris"], 1500, k)
+            self.assertGreaterEqual(m["low"], -0.16, k)
+            self.assertGreater(m["lit"], 0, k)
+        for k, wide, top in (("wfir", 2.1, 7.4), ("wbirch", 1.7, 5.8), ("wrowan", 2.0, 5.3), ("wblack", 2.4, 4.4), ("wiron", 2.6, 7.1), ("wwyrd", 2.1, 6.1)):
+            for n in "12":
+                m = out[k + n]
+                self.assertLessEqual(m["wide"], wide, k)
+                self.assertLessEqual(m["top"], top, k)
+                self.assertLessEqual(m["tris"], 1300, k)
+                self.assertEqual(m["lit"] > 0, k in ("wrowan", "wwyrd"), k)
+        for k in [n for n in names if n[0] == "h"]:
+            m = out[k]
+            self.assertLessEqual(m["x"], 3.2, k)
+            self.assertLessEqual(m["tris"], 3000, k)
+            self.assertGreater(m["lit"], 0, k)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_wyrds_rings_on_the_ground_face_the_eye(self):
@@ -3742,7 +3782,7 @@ const w1 = g3.made; for (let i = 0; i < 3; i++) { D.tool = null; frame(); W.hero
 out.work.push(g3.made - w1, W.heroBody(false).style.tool); D.tool = null; out.work.push(W.heroBody(false).style.tool || null);
 // let go: a body nobody's been drawn with for a while is given back whole at the next frame, and made again when it's
 // met again; not the look worn, nor the townsfolk while they're about
-{ const foe = {}; W.bodyOf("folk:smith0", base, ["idle0"]); W.bodyOf("rig:old", base, ["idle0", "walk0"]); foe.bodyRef = W.bodyOf("rig:test2", base, ["idle0"]);
+{ const foe = {}; W.bodyOf("folk:smith0", base, ["idle0"]); W.bodyOf("rig:old", base, ["idle0", "walk0"]); foe.bodyRef = W.bodyOf("rig:test2", Object.assign({}, base, { fine: 1 }), ["idle0"]);
   const has = () => ["folk:smith0", "rig:old", "rig:test2"].map(k => W.BODIES.has(k));
   W.near([1]); W.played(W.keep - 1); W.now(foe); W.put(); out.put = [has()]; const live = g3.live; W.played(W.keep + 1); W.put(); out.put.push(has(), g3.live === live); frame(); out.put.push(g3.live < live);
   const gone = W.bodyOf("rig:x", base, ["idle0"]); gone.gone = true; out.put.push(W.poseOf(gone, "idle0"), heroes() >= 1 && W.BODIES.has(W.key())); W.near(null); W.put(); out.put.push(has()); frame(); }
