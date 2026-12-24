@@ -3793,6 +3793,124 @@ const F = new L3.Model(B.flat), g = new L3.Mesh(4); g.at(2, 0, 0); F.into(g, { t
         self.assertEqual(out["flat"][0], [[2, 0, 0], [3, 0, 0], [2, 1, 0]])
         self.assertEqual(out["flat"][1:], [[9, 8, 8], [0, 0, 127], 1, 1])
 
+    # A stand-in for the GPU that keeps what it's given: its buffers' bytes, where each place of a corner is read from (with
+    # vertex arrays or without) and each program's numbers; and every draw as it finds things then.
+    GPU = r"""
+function gpu(vaos, refuse) {
+  const R = { sent: 0, draws: [], at: { a: {}, buf: null }, prog: null, frees: 0 }, base = R.at; let buf = null;
+  const gl = new Proxy({
+    getContext: 0, getExtension: n => n === "OES_vertex_array_object" && vaos ? { createVertexArrayOES: () => ({ a: {} }), bindVertexArrayOES: v => { R.at = v || base; }, deleteVertexArrayOES: v => { v.dead = true; if (R.at === v) R.at = base; } } : n === "OES_standard_derivatives" ? {} : null,
+    createShader: t => ({ t }), shaderSource: (o, x) => { o.x = x; }, createProgram: () => ({ s: [], loc: {}, u: {} }), attachShader: (o, x) => o.s.push(x), bindAttribLocation: (o, i, n) => { o.loc[n] = i; },
+    getProgramParameter: (o, k) => k === "LINK_STATUS" ? !(refuse && refuse(o.s[0].x)) : [...new Set((o.s[0].x + o.s[1].x).match(/uniform \w+ \w+/g))].length,
+    getActiveUniform: (o, i) => ({ name: [...new Set((o.s[0].x + o.s[1].x).match(/uniform \w+ \w+/g))][i].split(" ")[2] }), getUniformLocation: (o, n) => ({ o, n }), getAttribLocation: () => -1, isContextLost: () => false, getShaderInfoLog: () => "refused",
+    useProgram: o => { R.prog = o; }, uniform1f: (l, v) => { if (l) { if (l.o !== R.prog) throw new Error("not the program in use"); l.o.u[l.n] = v; } }, uniformMatrix4fv: (l, t, v) => { if (l) { if (l.o !== R.prog) throw new Error("not the program in use"); l.o.u[l.n] = Array.from(v); } },
+    createBuffer: () => ({ d: null }), bindBuffer: (t, b) => { if (b && b.dead) throw new Error("a buffer let go of"); buf = b; }, deleteBuffer: b => { if (b) { b.dead = true; R.frees++; } },
+    bufferData: (t, d) => { buf.d = typeof d === "number" ? new Uint8Array(d) : new Uint8Array(d.buffer, d.byteOffset, d.byteLength).slice(); R.sent += typeof d === "number" ? 0 : d.byteLength; },
+    bufferSubData: (t, at, d) => { buf.d.set(new Uint8Array(d.buffer, d.byteOffset, d.byteLength), at); R.sent += d.byteLength; },
+    enableVertexAttribArray: i => { (R.at.a[i] || (R.at.a[i] = {})).on = true; }, disableVertexAttribArray: i => { (R.at.a[i] || (R.at.a[i] = {})).on = false; },
+    vertexAttribPointer: (i, n, t, norm, stride, at) => { Object.assign(R.at.a[i] || (R.at.a[i] = {}), { b: buf, n, t, norm, stride, at }); },
+    drawArrays: (t, from, n) => { for (const i in R.at.a) if (R.at.a[i].on && (!R.at.a[i].b || R.at.a[i].b.dead)) throw new Error("place " + i + " is on with no buffer"); R.draws.push({ n, a: JSON.parse(JSON.stringify(R.at.a, (k, v) => k === "b" ? undefined : v)), b: Object.fromEntries(Object.entries(R.at.a).map(([k, v]) => [k, v.b])), p: R.prog, u: Object.assign({}, R.prog.u) }); },
+    checkFramebufferStatus: () => "FRAMEBUFFER_COMPLETE", getParameter: () => 8, createTexture: () => ({}), createFramebuffer: () => ({}), createRenderbuffer: () => ({})
+  }, { get: (o, k) => k in o ? o[k] : /^[A-Z0-9_]+$/.test(k) ? k : () => {} });
+  const g3 = new L3.GL({ width: 640, height: 360, getContext: () => gl }, {}); g3.begin(0, 1, -5, 0, 1, 0, 1, 0.1, 100); R.g3 = g3; R.sent = 0; return R;
+}
+// what a draw gives the shader for corner c: its place and facing, mixed as the shader mixes them, and its colour and own light
+function corner(d, c) {
+  const rd = i => { const p = d.a[i], v = new DataView(d.b[i].d.buffer), o = p.at + c * p.stride, q = []; for (let k = 0; k < p.n; k++) q.push(p.t === "FLOAT" ? v.getFloat32(o + k * 4, true) : p.t === "BYTE" ? v.getInt8(o + k) : v.getUint8(o + k)); return q; };
+  const L = d.p.loc, k = d.u.uMix, P = rd(L.aPos), Q = rd(L.aPos2), N = rd(L.aNor), M = rd(L.aNor2), C = rd(L.aCol), f = [0, 1, 2].map(i => (N[i] + (M[i] - N[i]) * k) / 127), l = Math.hypot(...f);
+  return { p: P.map((v, i) => v + (Q[i] - v) * k), f: f.map((v, i) => l < 0.01 ? N[i] / 127 : v / l), l, c: C, own: N[3] };
+}
+"""
+
+    def bodies(self):
+        """Models for the tests of GL.body, as the packer makes them: a round one with four shapes, and two lit flat."""
+        tool = os.path.join(os.path.dirname(os.path.dirname(BOX)), "tools", "low3d-models.py")
+        spec = importlib.util.spec_from_file_location("low3d_models", tool); packer = importlib.util.module_from_spec(spec); spec.loader.exec_module(packer)
+        n = 10
+        pts = [[0, 0, 0]] + [[math.cos(k / n * 2 * math.pi), 0.5, math.sin(k / n * 2 * math.pi)] for k in range(n)] + [[0, 1.2, 0]]
+        tris = [[0, 1 + k, 1 + (k + 1) % n, 0] for k in range(n)] + [[n + 1, 1 + (k + 1) % n, 1 + k, 1 + (k == 0)] for k in range(n)]
+        shapes = {"walk0": [[x * 1.2, y, z] for x, y, z in pts], "walk1": [[x, y * 1.4, z + 0.3] for x, y, z in pts], "far": [[x + 3, y, z] for x, y, z in pts]}
+        top = packer.pack_shapes("top", {"first": "idle0", "crease": 60, "colours": [[200, 100, 50, 0], [60, 90, 30, 0], [10, 20, 30, 127]], "points": pts, "shade": [1.0] * 6 + [0.5] * 6, "tris": tris, "shapes": shapes})
+        flat = packer.pack("flat", [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], [[0, 1, 1, 0], [0, 1, 2, 1], [0, 2, 3, 0]], [[9, 8, 7, 0], [70, 80, 90, 0]], "keep")
+        edged = packer.pack_shapes("edged", {"first": "idle0", "crease": 0, "colours": [[200, 100, 50, 0]], "points": [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], "shade": [0.5] * 4, "tris": [[0, 1, 2, 0], [0, 2, 3, 0]], "shapes": {}})
+        return {"top": top, "flat": flat, "edged": edged}
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_body_blended_by_the_gpu(self):
+        """GL.body: a model with shapes is sent once, a shape at a time; after that standing it anyhow and drawing it sends
+        nothing, and what the shader is given, mixed as it mixes, is what Model.moving() works out: with vertex arrays and
+        without, plain and finer, drawn, deep and thrown as a shadow."""
+        out = self.node(self.GPU + r"""
+const near = (a, b, e) => a.every((v, i) => Math.abs(v - b[i]) <= e), M4 = new Float32Array(16); M4[0] = M4[5] = M4[10] = M4[15] = 1; out.bad = []; out.sent = []; out.long = 0;
+for (const vaos of [true, false]) for (const fine of [false, true]) {
+  const R = gpu(vaos), g = R.g3, M = new L3.Model(B.top), V = new L3.Model(B.top).moving({ fine }), h = g.body(M, { fine }), n = V.mesh.n, tag = [vaos, fine].join();
+  const once = R.sent; let calls = 0; while (g.sendShape(h)) calls++; out.sent.push([once === n * 20, calls, R.sent === n * (4 + 16 * 4), g.sendShape(h), Object.keys(M.sets).length]);
+  const all = R.sent; let seen = 0; for (const [a, b] of [["idle0", "idle0"], ["walk0", "walk1"], ["walk1", "walk1"], ["walk1", "idle0"], ["far", "walk0"]]) for (const k of [0, 0.3, 1]) for (const how of ["moved", "deep", "caster"]) {
+    if (how === "caster") g.shadows({}); else g.deep(how === "deep" ? { top: {}, side: {} } : null);
+    g.stand(h, a, b, k); const was = R.draws.length; if (how !== "caster") g.moved(h, M4); else { g.caster(h, M4); g.shadowsDone(); } if (R.draws.length !== was + 1) { out.bad.push([tag, how, "not drawn"]); continue; }
+    const d = R.draws[was], w = V.show(a, b, k); if (d.n !== n) out.bad.push([tag, "count"]); if ((d.p.loc.aPos2 !== 3) || d.p.loc.aNor2 !== 4 || !d.a[3].on || !d.a[4].on) out.bad.push([tag, "places"]);
+    const vs = d.p.s[0].x; if (!vs.includes("uM * vec4(mix(aPos, aPos2, uMix), 1.0)") || how !== "caster" && !vs.includes("uM * vec4(facing(), 0.0)") || vs.startsWith("#define DEEP") !== (how === "deep")) out.bad.push([tag, how, "shader"]);
+    for (let c = 0; c < n; c++) { const q = corner(d, c), f = w.f, i8 = w.i8, u8 = w.u8; seen++; if (!near(q.p, [f[c * 5], f[c * 5 + 1], f[c * 5 + 2]], 2e-6)) { out.bad.push([tag, a, b, k, c, "place"]); break; }
+      if (q.l > 0.25 && !near(q.f.map(v => v * 127), [i8[c * 20 + 12], i8[c * 20 + 13], i8[c * 20 + 14]], 3) || !q.f.every(isFinite)) { out.bad.push([tag, a, b, k, c, "facing"]); break; }
+      if (!near(q.c, Array.from(u8.slice(c * 20 + 16, c * 20 + 20)), 0) || q.own !== i8[c * 20 + 15]) { out.bad.push([tag, a, b, k, c, "colour"]); break; } } }
+  g.deep(null); for (let i = 0; i < 600; i++) { g.stand(h, "walk" + (i & 1), "walk" + (i + 1 & 1), i / 600); g.moved(h, M4); } out.sent.push(R.sent === all); out.long += seen;
+}
+""", self.bodies())
+        self.assertEqual(out["bad"], [])
+        self.assertEqual(out["sent"], [[True, 2, True, False, 0], True] * 4)       # the first with the colours; then three, and "more" said twice
+        self.assertGreater(out["long"], 5000)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_bodies_among_everything_else(self):
+        """Bodies and plain meshes drawn in turn, one body standing two ways in a frame, one of a pair let go of twice, names it
+        hasn't got: each draw reads what's its own, a shadow is thrown by all of them, and with no vertex arrays the second
+        shape's places are off again for whatever is drawn next."""
+        out = self.node(self.GPU + r"""
+const I = new Float32Array(16); I[0] = I[5] = I[10] = I[15] = 1; out.v = {};
+for (const vaos of [true, false]) {
+  const R = gpu(vaos), g = R.g3, o = out.v[vaos] = {}, box = () => { const m = new L3.Mesh(64); m.box(0, 0, 0, 1, 1, 1, 0xff0000); return m; }, plain = g.upload(box()), dyn = box(), moves = g.upload(dyn, true), D = R.draws;
+  const M = new L3.Model(B.top), h = g.body(M, {}), h2 = g.body(h), x = (d, c) => +corner(d, c).p[0].toFixed(3); g.sendShape(h);
+  g.stand(h, "idle0", "idle0", 0); g.stand(h2, "far", "far", 0); D.length = 0; g.moved(h, I); g.moved(h2, I); g.moved(h, I); g.stand(h, "far", "idle0", 0); g.moved(h, I); g.moved(plain, I); g.stand(h, "idle0", "far", 1); g.moved(plain, I); g.update(moves, dyn); g.moved(h, I);
+  o.x = [0, 1, 2, 3, 6].map(i => x(D[i], 0)); o.plain = [4, 5].map(i => [D[i].b[0] === plain.buf, D[i].a[0].stride, !!(D[i].a[3] && D[i].a[3].on), D[i].n === plain.n]);
+  const pass = sun => { D.length = 0; g.shadows({ sun }); for (const q of [plain, h, plain, h2, null]) g.caster(q, I); const n = g.sh.n, S = Array.from(g.sh.lvp); g.shadowsDone(); g.caster(plain, I); return [n, D.length, D.every(d => d.u.uLVP.every((v, i) => v === S[i])), D.map(d => "aPos2" in d.p.loc)]; };
+  o.cast = [pass([0.4, 0.8, 0.3]), pass([-0.6, 0.5, 0.1])];
+  o.off = []; for (const next of [() => g.sky(), () => g.grade({}), () => g.bloom({}), () => g.moved(plain, I)]) { g.moved(h, I); const at = D.length; next(); o.off.push(D.slice(at).every(d => !(d.a[3] && d.a[3].on) && !(d.a[4] && d.a[4].on))); }
+  D.length = 0; g.still(h); g.glow(h, I, 1, 1, 1, 1); g.fx(h); o.not = D.length; g.lit(g.stand(h, "far", "idle0", 0.5), I); o.lit = D[0].a[0].at === h.n * (4 + 16 * 3);
+  const s = h.two; g.free(h2); g.free(h2); const f0 = R.frees; D.length = 0; g.moved(h2, I); g.stand(h2, "far", "far", 1); g.shadows({}); g.caster(h2, I); g.shadowsDone(); o.dead = [D.length, g.body(h2), g.sendShape(h2), f0]; g.stand(h, "walk0", "walk1", 0.5); g.moved(h, I); o.lives = [D.length, s.count]; g.free(h); o.freed = [R.frees, s.buf, s.model]; g.free(h); g.moved(plain, I); o.null = [g.body(null), g.stand(null, "a", "b", 1), g.sendShape(null), g.free(null)];
+  const p = g.body(M, { only: ["walk1", "nothing", "far", "walk1"], tint: c => c === 0x3c5a1e ? 0x010203 : c, paint: m => { m.u8[16] = 77; m.i8[15] = 5; } }); D.length = 0; g.moved(p, I); g.stand(p, "walk0", "far", 0.5); g.moved(p, I); const c0 = corner(D[0], 0), c1 = corner(D[1], 0);
+  o.only = [p.two.names, p.a, p.b, c0.c[0], c0.own, c1.own, corner(D[0], 33).c.slice(0, 3)]; o.none = g.body(M, { only: ["nothing"] }).two.names;
+  D.length = 0; g.moved(plain, I); const q = g.body(M, {}); g.moved(plain, I); o.between = D.every(d => d.b[0] === plain.buf); o.held = [-1, 2, NaN].map(k => g.stand(q, "idle0", "far", k).k); while (g.sendShape(q)) {} o.gone = [q.two.model, q.two.room]; g.shadows({}); g.begin(0, 1, -5, 0, 1, 0, 1, 0.1, 100); D.length = 0; g.caster(q, I); o.shut = D.length;
+  const E = new L3.Model(B.edged), e = new L3.Mesh(16); E.into(e, {}); D.length = 0; g.moved(g.body(E, {}), I); o.edged = [corner(D[0], 0).c.slice(0, 3), Array.from(e.u8.slice(16, 19))];
+  const F = g.body(new L3.Model(B.flat), { fine: true }); D.length = 0; g.moved(F, I); o.flat = [F.n, [0, 3, 6].map(c => corner(D[0], c).c[0]), corner(D[0], 4).p, corner(D[0], 4).f.map(Math.round)];
+}
+// facings that turn right over: half way there it's the first one's, never nowhere
+const T = new L3.Model(B.top), R = gpu(true), h = R.g3.body(T, {}), b = new Int8Array(h.two.buf.d.buffer), at = h.n * 4 + 12; const up = T.set("walk0"); R.g3.stand(h, "idle0", "walk0", 0.5); R.g3.moved(h, I); const w = h.n * 20 + 12; for (let k = 0; k < 3; k++) b[w + k] = -b[at + k]; R.g3.moved(h, I); const c = corner(R.draws[R.draws.length - 1], 0); out.over = [c.l < 0.01, c.f.every((v, k) => v === b[at + k] / 127)]; out.kept = Object.keys(T.sets);
+out.shader = R.prog.s[0].x.includes("dot(n, n) < 0.0001 ? aNor.xyz : n");
+// a GPU that won't have one of the three
+out.refused = [/aNor2/, /aNor2[^]*DEEP|DEEP[^]*aNor2/, /^(?![^]*aNor)[^]*aPos2/].map((r, i) => { const R = gpu(true, x => i === 1 ? x.startsWith("#define DEEP") && r.test(x) : r.test(x)), g = R.g3, h = g.body(T, {}); if (!h) return null; const D = R.draws; D.length = 0; if (i === 1) g.deep({ top: {}, side: {} }); g.shadows({}); g.caster(h, I); g.shadowsDone(); const n = D.length; g.moved(h, I); return [n, D.length - n]; });
+// the sphere holds every shape
+out.round = [false, true].map(fine => { const g = gpu(true).g3, M = new L3.Model(B.top), h = g.body(M, { fine }); let far = 0; for (const s of M.names) { const p = M.set(s, fine).p; for (let i = 0; i < p.length; i += 3) far = Math.max(far, Math.hypot(p[i] - h.x, p[i + 1] - h.y, p[i + 2] - h.z)); } return far <= h.r + 1e-6 && h.r < far * 1.06; });
+""", self.bodies())
+        for way, o in out["v"].items():
+            self.assertEqual(o["x"], [0, 3, 0, 3, 3], way)                          # (its first corner is the point at its foot)
+            self.assertEqual(o["plain"], [[True, 20, False, True]] * 2, way)
+            self.assertEqual(o["cast"], [[4, 4, True, [False, True, False, True]]] * 2, way)
+            self.assertEqual(o["off"], [True] * 4, way)
+            self.assertEqual([o["not"], o["lit"]], [0, True], way)
+            self.assertEqual(o["dead"], [0, None, False, 0], way)
+            self.assertEqual([o["lives"], o["freed"]], [[1, 1], [1, None, None]], way)
+            self.assertEqual(o["null"][:3], [None, None, False], way)
+            self.assertEqual(o["only"], [["walk1", "far"], 0, 1, 77, 5, 5, [0, 1, 1]], way)      # (a shape it wasn't given: its first)
+            self.assertEqual(o["none"], ["idle0"], way)
+            self.assertEqual([o["between"], o["held"], o["gone"], o["shut"]], [True, [0, 1, 0], [None, None], 0], way)
+            self.assertEqual(o["edged"], [[200, 100, 50]] * 2, way)                 # (lit flat: its shades are not used)
+            self.assertEqual(o["flat"], [9, [9, 70, 9], [1, 0, 0], [0, 0, 1]], way)    # (a triangle closed up is still a triangle: nothing moves along)
+        self.assertEqual(out["over"], [True, True])
+        self.assertTrue(out["shader"])
+        self.assertEqual(out["kept"], ["walk0"])                                   # (what was worked out for something else stays)
+        self.assertEqual(out["refused"], [None, [1, 1], [0, 1]])
+        self.assertEqual(out["round"], [True, True])
+
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_the_deep_looks_reliefs_and_lamps(self):
         """What GL.deep draws with: a relief is the same every time, tiles without a seam, is as light as the next and leans
