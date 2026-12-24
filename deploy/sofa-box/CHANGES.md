@@ -9,6 +9,22 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.155
+
+**Kharrow: a country worth stopping in.** On a computer with a graphics chip of its own, at 720 lines and up, the open country is drawn
+anew. A Sofa Box, a phone and a tablet keep the picture and the speed they had.
+
+- **Grass grows round you,** thick in the meadows and thin on the heath, short beside a path, with flowers in drifts. It bends in the
+  wind and lies darker under a tree. Fell the tree and the grass is in the sun again.
+- **The ground is four times as fine.** Paths are worn to earth with ruts in them, earth shows at the foot of trees and walls, and one
+  region runs into the next.
+- **Shade is soft and the colour of the sky,** and shadows that cross lie together as one.
+- **Spells light what they strike:** sparks with a glow round them, a tail behind what flies, dust where a blow lands. Fell the Sun no
+  longer burns the picture white. In the caves it's all as it was.
+- **No waiting for the land.** It's made a little in each picture as you walk.
+- Options, Graphics, "Stone, lamps and shine" turns it off, and "Grass" sets how much grows. It's the same world either way: every tree
+  and every wall is where it was, and your delvers are as you left them.
+
 ## 1.1.150
 
 **Kharrow: menus made of the world they're in.** Old bronze and dark stone, letters cut for it, and a violet thread let down to what

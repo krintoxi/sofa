@@ -3341,22 +3341,23 @@ function featureMesh(w, nd, m, g) {
 const SOFT = { soft: { steep: 0.5, jit: 0.05 } };   // (the ground shaded smooth, its cliffs cut: Land.soft)
 function buildChunk(c, base, glow, step) {
   const w = OVER, d = c.data; if (E.mode !== "gl" || !d) return true;
-  if (lushOn()) { if (step < 4) { lushGround(w, c, base, step); base.glow = 0; return false; } }
-  else if (step === 0) { const L = w.land; L.part(base, L.cellOf(c.x0 + 0.01), L.cellOf(c.z0 + 0.01), L.cellOf(c.x1 - 0.01) + 1, L.cellOf(c.z1 - 0.01) + 1, overColour(w, base), SOFT); base.glow = 0; return false; }
-  if (lushOn()) { d.shades = []; GATHER = d.shades; castShadows(w, d, base, c); GATHER = null; } else d.shades = null;
-  for (const q of d.deco) {
-    if (q.kind === "house" || q.kind === "lamp" || q.wall || q.fixed) { decoMesh(w, q, base, glow); continue; }
-    const reg = w.region(q.x, q.z), v = q.seed % 3;
-    stampThing(base, glow, tpl("d" + q.kind + reg + v, (m, g) => { decoMesh(regWorld(reg), { kind: q.kind, x: 0, z: 0, s: 1, seed: v + 3 }, m, g); if (GIVES[q.kind]) m.sway(0.04, GIVES[q.kind], 1).facing(0.25, 1, 0.3); }), q.x, w.h(q.x, q.z), q.z, (q.seed % 628) / 100, q.s, GIVES[q.kind] && lushOn() ? 1 - 0.42 * shadeAt(w, q.x, q.z) : 1);
-  }
-  for (const p of d.props) { const lit = p.name === "crystal"; stampThing(lit ? glow : base, glow, tpl("p" + p.name + p.tint, (m, g) => putModel(m, p.name, 0, 0, 0, 0, 1, p.tint ? tintTo(p.tint, lit ? 0.75 : 0.5) : null)), p.x, p.y, p.z, p.yaw || 0, p.s || 1, 1); }
+  if (lushOn()) return sliced(c, step, () => lushChunk(w, c, base, glow), Math.abs((c.x0 + c.x1) / 2 - H.x) < 45 && Math.abs((c.z0 + c.z1) / 2 - H.z) < 45 ? 4 : 2.2);
+  if (step === 0) { const L = w.land; L.part(base, L.cellOf(c.x0 + 0.01), L.cellOf(c.z0 + 0.01), L.cellOf(c.x1 - 0.01) + 1, L.cellOf(c.z1 - 0.01) + 1, overColour(w, base), SOFT); base.glow = 0; return false; }
+  d.shades = null; for (const q of d.deco) stampDeco(w, q, base, glow);
+  for (const p of d.props) stampProp(p, base, glow);
   for (const nd of d.nodes) stampNode(w, nd, base, glow);
-  const lush = lushOn(); if (w.gcolOf !== lush) { w.gcolOf = lush; w.gcol = null; }
-  patches(w, c, base, w.gcol || (w.gcol = lush ? lushColour(w, {}) : overColour(w, {}))); lava(w, c, glow);
+  if (w.gcolOf) { w.gcolOf = false; w.gcol = null; }
+  patches(w, c, base, w.gcol || (w.gcol = overColour(w, {}))); lava(w, c, glow);
   castShadows(w, d, base, c);
   base.at(0, 0, 0); glow.at(0, 0, 0);
   return true;
 }
+function stampDeco(w, q, base, glow) {
+  if (q.kind === "house" || q.kind === "lamp" || q.wall || q.fixed) { decoMesh(w, q, base, glow); return; }
+  const reg = w.region(q.x, q.z), v = q.seed % 3;
+  stampThing(base, glow, tpl("d" + q.kind + reg + v, (m, g) => { decoMesh(regWorld(reg), { kind: q.kind, x: 0, z: 0, s: 1, seed: v + 3 }, m, g); if (GIVES[q.kind]) m.sway(0.04, GIVES[q.kind], 1).facing(0.25, 1, 0.3); }), q.x, w.h(q.x, q.z), q.z, (q.seed % 628) / 100, q.s, GIVES[q.kind] && lushOn() ? 1 - 0.42 * shadeAt(w, q.x, q.z) : 1);
+}
+function stampProp(p, base, glow) { const lit = p.name === "crystal"; stampThing(lit ? glow : base, glow, tpl("p" + p.name + p.tint, (m, g) => putModel(m, p.name, 0, 0, 0, 0, 1, p.tint ? tintTo(p.tint, lit ? 0.75 : 0.5) : null)), p.x, p.y, p.z, p.yaw || 0, p.s || 1, 1); }
 // The Cinderreach's lava: where its crack runs (a line through the ground's noise), a pool of it laid over the dark
 // crust at each corner of the ground's cells, rounded and overlapping into a river; hotter down its middle. In the glow
 // mesh: a light of its own.
@@ -3376,14 +3377,13 @@ function lava(w, c, glow) {
 // the square, the fen's pools, the lava, or steep ground.
 const PATCH = [[0x7a9a4c, 0x6a5a3e, 0x4a7a36], [0x1e2c18, 0x5a4428, 0x3e6a2c], [0x4a6a52, 0x22302e, 0x5a7a52], [0x8a8070, 0x4e463a, 0x9a9282], [0x1c1614, 0x6a5e56, 0x502a1e], [0x5a4e74, 0x2a2238, 0x6a5e84]];
 function patches(w, c, base, gc) {
-  if (lushOn()) return;                              // (in the ground's own colour there: marksAt)
   const r = rng((w.seed ^ Math.imul(c.ix + 97, 2654435761) ^ Math.imul(c.iz + 13, 40503)) | 0), n = rich() ? 20 : 6, P = [];
   for (let k = 0; k < n; k++) {
     const x = c.x0 + r() * OW.chunk, z = c.z0 + r() * OW.chunk, reg = w.region(x, z), rad = 0.9 + r() * 2.0, tint = PATCH[reg][(r() * 3) | 0], k2 = 0.5 + r() * 0.35, h0 = w.h(x, z);
     if (x * x + (z - 4) * (z - 4) < 200 || !w.inside(x, z, 1) || REGIONS[reg].pool && h0 < -0.1 || gc(h0, 0, x, z) === CRUST) continue;
     if (Math.abs(w.h(x + 2, z) - w.h(x - 2, z)) + Math.abs(w.h(x, z + 2) - w.h(x, z - 2)) > 1.6) continue;
     for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + r() * 0.5, rr = rad * (0.6 + r() * 0.5); P.push(x + Math.cos(a) * rr, z + Math.sin(a) * rr * (0.7 + r() * 0.3)); }
-    L3.Kit.lay(base, P, w.on, (px, pz) => mix(gc(w.h(px, pz), 0, px, pz), tint, k2 * (1 - smooth(0.3 * rad, lushOn() ? 0.42 * rad : rad, Math.hypot(px - x, pz - z)))), 0.03, 0, w.norm); P.length = 0;   // (fading into the ground at its edge)
+    L3.Kit.lay(base, P, w.on, (px, pz) => mix(gc(w.h(px, pz), 0, px, pz), tint, k2 * (1 - smooth(0.3 * rad, rad, Math.hypot(px - x, pz - z)))), 0.03, 0, w.norm); P.length = 0;   // (fading into the ground at its edge)
   }
 }
 // The square's flagstones: rings of them round the fount, each a flat piece just over the ground and no two the same
@@ -3438,7 +3438,6 @@ function castShadows(w, d, base, c) {
       else if (q.kind === "stones") for (let k = 0; k < 3; k++) { const b = k * 2.1 + ts, sk = s * (0.8 + (k % 2) * 0.3), x = q.x + Math.cos(b - a) * s, z = q.z + Math.sin(b - a) * s; ring(x, z, 0.32 * sk, 0, 5); P.push(x, z, 1.68 * sk); lay(1); } }
   }
   if (GATHER || !lush) for (const p of d.props) { const k = p.s || 1, t = PROPH[p.name] || [0.42, 0.75]; if (p.name === "crystal" || p.name === "fount") continue; ring(p.x, p.z, t[0] * k, 0, 6); ring(p.x, p.z, t[0] * 0.8 * k, t[1] * k, 6); lay(1); }
-  if (lush && !GATHER) { P.length = 0; layShades(w, d.shades, base, gc); }
   // light on the ground, laid the same way: a pool under each lamp, and what a house's windows spill before it
   const warm = (x, z, k) => mix(gc(w.h(x, z), 0, x, z), 0xffc27a, k);
   if (!GATHER) for (const q of d.deco) {
@@ -3464,7 +3463,27 @@ function castShadows(w, d, base, c) {
 // a chunk's own chance: the world is the same one on every box.
 const LUSHOFF = /[#&]lush=0/.test(location.hash), lushOn = () => !LUSHOFF && deepOn(), lushNow = () => !!(W && W.over) && lushOn();   // (lushNow: and out in the open, where the delver is)
 
-let GATHER = null, GRASS = null;
+let GATHER = null, GRASS = null; const MOWN = [];
+// A chunk of it is a lot of work, so it's made in slices: maker() is a generator that stops wherever it may, and each
+// frame's step takes it as far as ms allows. What comes out is the same however it was cut. True when it's done; step 0
+// begins it afresh (a chunk being made again).
+function sliced(c, step, maker, ms) {
+  if (!step || !c.data.it) c.data.it = maker(); const t = performance.now(), it = c.data.it;
+  for (;;) { if (it.next().done) { c.data.it = null; return true; } if (performance.now() - t > ms) return false; }
+}
+function* lushChunk(w, c, base, glow) {
+  const d = c.data, shades = [], G_ = (deco, props, nodes) => { GATHER = shades; try { castShadows(w, { deco, props, nodes }, base, c); } finally { GATHER = null; } };
+  yield* lushGround(w, c, base); base.glow = 0;
+  G_(d.deco, d.props, []); yield; for (let i = 0; i < d.nodes.length; i += 4) { G_([], [], d.nodes.slice(i, i + 4)); yield; }
+  d.shades = shades;                                 // (whole, or as it was: the grass asks it)
+  for (let i = 0; i < d.deco.length; i++) { stampDeco(w, d.deco[i], base, glow); if (i % 4 === 3) yield; }
+  for (const p of d.props) stampProp(p, base, glow);
+  for (const nd of d.nodes) { yield; stampNode(w, nd, base, glow); }
+  yield; if (!w.gcolOf) { w.gcolOf = true; w.gcol = null; } const gc = w.gcol || (w.gcol = lushColour(w, {}));
+  lava(w, c, glow); base.at(0, 0, 0); yield;
+  yield* layShades(w, shades, base, gc);
+  castShadows(w, d, base, c); base.at(0, 0, 0); glow.at(0, 0, 0);
+}
 const rgb3 = (r, g, b) => (clamp(r, 0, 255) << 16) | (clamp(g, 0, 255) << 8) | clamp(b, 0, 255);
 // a colour in shade: what's left is the sky's light, so it goes blue as it goes dark (k: how deep in it)
 const cool = (c, k) => rgb3((c >> 16 & 255) * (1 - 0.5 * k), (c >> 8 & 255) * (1 - 0.47 * k), (c & 255) * (1 - 0.36 * k));
@@ -3510,13 +3529,13 @@ function lushColour(w, base) {
     return c;
   };
 }
-// a quarter of a chunk's ground: each of its cells in 4 × 4, on the very surface the plain ground has (cliffs, pools and
+// a chunk's ground: each of its cells in 4 × 4, on the very surface the plain ground has (cliffs, pools and
 // the lava's crust stay as they are)
-function lushGround(w, c, base, part) {
+function* lushGround(w, c, base) {
   const L = w.land, col = w.lcol && w.lcolOf === base ? w.lcol : (w.lcolOf = base, w.lcol = lushColour(w, base)), N = L.N, h = L.h, C = L.cell, K = 4, nv = [0, 1, 0], P = new Float64Array((K + 1) * (K + 1) * 9);
-  const i0 = L.cellOf(c.x0 + 0.01), i1 = L.cellOf(c.x1 - 0.01) + 1, ja = L.cellOf(c.z0 + 0.01), jb = L.cellOf(c.z1 - 0.01) + 1, j0 = ja + Math.floor((jb - ja) * part / 4), j1 = ja + Math.floor((jb - ja) * (part + 1) / 4);
+  const i0 = L.cellOf(c.x0 + 0.01), i1 = L.cellOf(c.x1 - 0.01) + 1, j0 = L.cellOf(c.z0 + 0.01), j1 = L.cellOf(c.z1 - 0.01) + 1;
   for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
-    const k = j * N + i, a = h[k], b = h[k + 1], d = h[k + N], e = h[k + N + 1], hi = Math.max(a, b, d, e), lo = Math.min(a, b, d, e), x0 = -L.half + i * C, z0 = -L.half + j * C, reg = REGIONS[w.region(x0 + C / 2, z0 + C / 2)];
+    yield; const k = j * N + i, a = h[k], b = h[k + 1], d = h[k + N], e = h[k + N + 1], hi = Math.max(a, b, d, e), lo = Math.min(a, b, d, e), x0 = -L.half + i * C, z0 = -L.half + j * C, reg = REGIONS[w.region(x0 + C / 2, z0 + C / 2)];
     if (hi - lo > 1.7 || hi > 8.6 || reg.pool && lo < -0.12 || reg.lava && Math.abs((w.n2 || (w.n2 = vnoise(w.seed + 37)))(x0 * 0.05, z0 * 0.05)) < 0.09) { L.part(base, i, j, i + 1, j + 1, col, SOFT); base.glow = 0; continue; }
     for (let q = 0, v = 0; v <= K; v++) for (let u = 0; u <= K; u++, q += 9) {
       const x = x0 + u / K * C, z = z0 + v / K * C, y = L.on(x, z); L.norm(x, z, nv); const cc = footed(w, col(y, 1 - nv[1], x, z), x, z);
@@ -3548,8 +3567,8 @@ function shadeAt(w, x, z) {                           // (a chunk's shadows reac
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = S.at((i + 0.5) * S.cell, (j + 0.5) * S.cell), l = c && c.data && c.data.shades; if (l && l.length) s = Math.max(s, shadeOf(l, x, z)); }
   return s;
 }
-function layShades(w, list, m, gc) {
-  const nv = [0, 1, 0], V = [], g0 = m.glow; m.at(0, 0, 0); m.glow = 0;
+function* layShades(w, list, m, gc) {
+  const nv = [0, 1, 0], V = []; m.at(0, 0, 0); m.glow = 0;
   const put = (x, z) => { const s = shadeOf(list, x, z), c = cool(footed(w, gc(w.h(x, z), 0, x, z), x, z, 1 - 0.75 * s), s); w.norm(x, z, nv); V.push(x, w.on(x, z) + 0.09, z, nv[0], nv[1], nv[2], c >> 16 & 255, c >> 8 & 255, c & 255); };
   const pt = (q, a) => { q *= 9; m.put(V[q], V[q + 1], V[q + 2], V[q + 3], V[q + 4], V[q + 5], V[q + 6], V[q + 7], V[q + 8], a, 0); };
   const tri = (a, b, c, al) => { const A = a * 9, B = b * 9, C = c * 9; pt(a, al); if ((V[B + 2] - V[A + 2]) * (V[C] - V[A]) - (V[B] - V[A]) * (V[C + 2] - V[A + 2]) > 0) { pt(b, al); pt(c, al); } else { pt(c, al); pt(b, al); } };
@@ -3559,15 +3578,16 @@ function layShades(w, list, m, gc) {
     for (let i = 0; i < n; i++) { const j = (i + 1) % n;
       if (big) { tri(0, 1 + i, 1 + j, 252); tri(1 + i, r1 + i, r1 + j, 252); tri(1 + i, r1 + j, 1 + j, 252); } else tri(0, r1 + i, r1 + j, 252);
       for (let k = 0; k < 2; k++) { const a = r1 + k * n, b = a + n, al = k ? 255 : 252; tri(a + i, b + i, b + j, al); tri(a + i, b + j, a + j, al); } }   // (252: Mesh.LAID, in shade already; its soft outside takes a passer-by's shadow as the ground does)
+    yield;
   }
-  m.glow = g0;
 }
 // a cell of the carpet: clumps of blades where the region has grass, thick and thin by a slow noise, short beside a path, none on it
 const BLOOMS = [[0xf2ead8, 0xe8c84a, 0xd86a8a], [0xe8e0f4, 0x9a7ae0, 0xf0d070], [0xe8f0d0, 0xf0c860, 0xb0d8e0], [0xe8c070, 0xd87a4a, 0xf0e8c8], [0xff8a3a, 0xe85a2a, 0xffc060], [0xd0a0ff, 0x8ad0ff, 0xf4c0f0]];
-function buildGrass(c, m) {
-  const w = OVER; if (!w || E.mode !== "gl") return true;
+function buildGrass(c, m, glow, step) { const w = OVER; return !w || E.mode !== "gl" || sliced(c, step, () => grassCell(w, c, m), STREAM.job ? 1.2 : 2.5); }
+function* grassCell(w, c, m) {
   const r = rng((w.seed ^ Math.imul(c.ix + 1009, 83492791) ^ Math.imul(c.iz + 2003, 19349663)) | 0), n1 = w.gn1 || (w.gn1 = vnoise(w.seed + 71)), n3 = w.gn3 || (w.gn3 = vnoise(w.seed + 53)), gc = w.gcolG || (w.gcolG = lushColour(w, {})), S = GRASS.cell;
   for (let k = 0, n = Math.round(S * S * 7.5 * GRASSK[save.opts.grass]); k < n; k++) {
+    if (k % 6 === 5) yield;
     const x = c.x0 + r() * S, z = c.z0 + r() * S, e1 = r(), e2 = r(), e3 = r(); if (!w.inside(x, z, 1) || x * x + (z - 4) * (z - 4) < 196) continue;
     const reg = w.region(x, z), thick = LANDS[reg].grass * (0.5 + 0.8 * smooth(-0.5, 0.3, n1(x * 0.2, z * 0.2))), rd = roadAt(w, x, z, n3), y = w.on(x, z);
     if (e1 > thick || rd < 1.9 || REGIONS[reg].pool && y < -0.1 || y > 8.6 || Math.abs(w.h(x + 0.6, z) - w.h(x - 0.6, z)) + Math.abs(w.h(x, z + 0.6) - w.h(x, z - 0.6)) > 0.9 || !w.blocks.free(x, z, 0.02)) continue;
@@ -3583,15 +3603,18 @@ function buildGrass(c, m) {
     if (e2 < 0.16 * smooth(0.1, 0.55, n1(x * 0.16 + 70, z * 0.16))) { const f = cool(BLOOMS[reg][(k + reg) % 3], sh * 0.7), hh = y + 0.3 * tall, s = 0.055 + e3 * 0.02, R1 = f >> 16 & 255, G1 = f >> 8 & 255, B1 = f & 255;
       const pt = (ax, az) => m.put(x + ax, hh, z + az, 0, 1, 0, R1, G1, B1, 90, 0); for (let i = 0; i < 4; i++) { const a = e3 * 9 + i * 1.571, c0 = Math.cos(a), s0 = Math.sin(a), g0 = 0.42 * s; pt(-c0 * 0.012, -s0 * 0.012); pt(c0 * s + s0 * g0, s0 * s - c0 * g0); pt(c0 * s - s0 * g0, s0 * s + c0 * g0); pt(-c0 * 0.012, -s0 * 0.012); pt(c0 * s - s0 * g0, s0 * s + c0 * g0); pt(c0 * s + s0 * g0, s0 * s - c0 * g0); } }
   }
-  return true;
 }
 // (the carpet is laid once the ground it grows on is made; kept to 24 to 36 m round the delver)
+function noGrass() { MOWN.length = 0; if (GRASS && GRASS.list.length) GRASS.free(); }
 function growGrass(g3, all) {
-  if (!lushOn() || !W || !W.over || !g3) { if (GRASS && GRASS.list.length) GRASS.free(); return; }
+  if (!lushOn() || !W || !W.over || !g3) return noGrass();
   if (!GRASS) GRASS = new L3.Stream({ cell: 12, near: 2, open: c => { c.data = {}; }, build: buildGrass, verts: 6000, has: () => true });
-  GRASS.o.light = stLight(W.st);
-  for (const c of STREAM.list) if (c.state !== 4 && Math.abs((c.x0 + c.x1) / 2 - H.x) < 45 && Math.abs((c.z0 + c.z1) / 2 - H.z) < 45) return;
-  if (all) GRASS.fill(g3, H.x, H.z); else GRASS.update(g3, H.x, H.z);
+  if (GRASS.litBy !== W.st) { GRASS.litBy = W.st; GRASS.o.light = stLight(W.st); }
+  for (const c of STREAM.list) if ((c.state !== 4 || c.again) && Math.abs((c.x0 + c.x1) / 2 - H.x) < 45 && Math.abs((c.z0 + c.z1) / 2 - H.z) < 45) return;
+  // where a tree fell or grew again, its shade is another shape now: the cells it lies over are made again
+  while (MOWN.length) { const z = MOWN.pop(), x = MOWN.pop(), X = x + W.cast[0] * 9, Z = z + W.cast[1] * 9, C = GRASS.cell; for (let j = Math.floor((Math.min(z, Z) - 3) / C); j * C < Math.max(z, Z) + 3; j++) for (let i = Math.floor((Math.min(x, X) - 3) / C); i * C < Math.max(x, X) + 3; i++) GRASS.remake((i + 0.5) * C, (j + 0.5) * C); }
+  if (all === 1) { GRASS.near = 1; GRASS.fill(g3, H.x, H.z); GRASS.near = 2; GRASS.more = true; }
+  else if (all) GRASS.fill(g3, H.x, H.z); else GRASS.update(g3, H.x, H.z);
 }
 // the ground's colour: its region's (the borders ragged), rock where it's steep or high, the fen's pools, the Cinderreach's
 // cracks alight, Brinkstead's square, and the roads out to each region's gate
@@ -3614,8 +3637,8 @@ function prepareOver(g3) {
     has: (ix, iz) => ix >= -13 && ix <= 12 && iz >= -13 && iz <= 12 });
   const o = STREAM.o; o.light = gl ? stLight(st) : null; o.shade = w.shade; o.sky = w.sky;
   o.verts = lushOn() ? 5000 : 900;
-  if (GRASS) GRASS.free(); w.lcol = null;
-  STREAM.unload(); STREAM.fill(gl ? g3 : NOGPU, H.x, H.z);
+  noGrass(); w.lcol = null;
+  STREAM.unload(); STREAM.fill(gl ? g3 : NOGPU, H.x, H.z); growGrass(gl ? g3 : null, 1);   // (and the grass nearest the delver, behind the same fade)
 }
 // A hall's ground, shaded smooth as the open country's is (its cliffs cut): a chunk's own cells into its own mesh
 function hallGround(w, chunks) {
@@ -3667,7 +3690,7 @@ function buildNodeCells() {
     const all = L3.Mesh.join([m, gm]); c.h = g3.upload(all);
   }
 }
-function nodeGone(nd) { if (W.over) { if (STREAM) STREAM.remake(nd.x, nd.z); } else if (GPU && GPU.nodeCells.length && nd.cell >= 0) { GPU.nodeCells[nd.cell].dirty = true; buildNodeCells(); } if (F2) F2.dirty = true; }
+function nodeGone(nd) { if (W.over) { if (STREAM) STREAM.remake(nd.x, nd.z); if (nd.kind === "tree" && GRASS && GRASS.list.length) MOWN.push(nd.x, nd.z); } else if (GPU && GPU.nodeCells.length && nd.cell >= 0) { GPU.nodeCells[nd.cell].dirty = true; buildNodeCells(); } if (F2) F2.dirty = true; }
 function openChestMesh(nd) { nodeGone(nd); }
 function exitShown() { if (W.exit) nodeGone(W.exit); }
 // a body: its poses baked (GL) or drawn from eight sides (2D), each the first time it's wanted (poseOf), so a pose
@@ -5458,7 +5481,7 @@ $("view").addEventListener("scroll", tie, { capture: true, passive: true }); add
 function closeMenu() { menu.hide(); state = D && D !== GHOST ? "play" : state; pausedFrom = null; hudKey = ""; }
 function optionChanged(k) {
   store(); if (k === "music" || k === "sound") volumes(); if (k === "picture") E.setPicture(); if (k === "pixels") E.resize(); if (k === "cam") CAM.to(save.opts.cam / 2); if (k === "view" || k === "play") hints();
-  if (k === "grass" && rich()) prepare();                // (the grass is grown as the ground is built)
+  if (k === "grass" && rich() || k === "deep" && !LUSHOFF && rich() && E.rung.h >= 720 && E.probe.family === "desktop") prepare();   // (the grass is grown as the ground is built, and the ground is finer with the deep look)
   if (k === "sight") applyRung();
   if (menu.at === "graphics") gfxNow();
 }
@@ -6102,7 +6125,7 @@ function update(dt) {
   if (E.demo || AI.on) aiThink(dt);
   D.time += dt; PLAYED += dt;
   stepArts(dt); stepMoths(dt); updateHero(dt); updateNodes(dt); updatePet(dt); const fd = dt * (G.slow > 0 ? 0.28 : 1); G.slow = Math.max(0, (G.slow || 0) - dt); updateFoes(fd);
-  if (W.over && STREAM) { W.clock += dt; STREAM.update(E.mode === "gl" && E.g3 ? E.g3 : NOGPU, H.x, H.z); growGrass(E.mode === "gl" ? E.g3 : null); } else if (GRASS && GRASS.list.length) GRASS.free();
+  if (W.over && STREAM) { W.clock += dt; STREAM.update(E.mode === "gl" && E.g3 ? E.g3 : NOGPU, H.x, H.z); growGrass(E.mode === "gl" ? E.g3 : null); } else noGrass();
   if (BAKES.length) bakeStep(); updateShots(dt, fd); updateTele(fd); pickUp(dt); updateFallen(dt);
   if (G.endT > 0) { G.endT -= dt; if (G.endT <= 0) startEnding(); }
   if (G.boss && H.dead) { G.boss.st = G.boss.st === "dead" ? "dead" : "idle"; }
@@ -6130,7 +6153,7 @@ if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() 
   hold: on => { heldStill = !!on; }, bar: () => BARW, fxN: () => { const n = fxTop; fxTop = 0; return n; }, fxCut: () => { const n = fxCut; fxCut = 0; return n; }, sim: (sec) => { const was = heldStill; heldStill = false; for (let i = 0, n = Math.round(sec * 60); i < n; i++) update(1 / 60); heldStill = was; return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
   growGrass: () => { const s = STREAM; for (let i = 0; i < 20000 && s; i++) { s.update(E.g3, H.x, H.z); if (!s.job && !s.more && !s.dirty.length) break; } growGrass(E.g3, true); return [s && s.list.length, GRASS && GRASS.list.length]; }, castWord, openWay, WELLS, ENDING, tie, openDock, closeDock, DOCK, press: b => onButton(b, "press"), go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
   killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI, ABIL, FXA, MOTHS, HAND, artIn, lairUp, fighting,
-  begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
+  begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, lush: () => lushOn(), optionTo: (k, v) => { save.opts[k] = v; optionChanged(k); }, grass: () => GRASS, nodeGone, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
   gainSkill, lightFire, toggleRide, bind, kinOf, lv, WR, EMBLEMS, packCount, packMax, openShop, shopDo: i => shopDo({ dataset: { i } }), SHOP: () => SHOP, master,
   moves: on => { MOVE.off = !on; return !MOVE.off; },
   bodies: () => { const o = { bodies: BODIES.size, gl: 0, sprites: 0, heroes: 0, heroGl: 0, moved: 0, queued: BAKES.length };   // (what's baked: GL meshes, 2D sets of eight pictures)
