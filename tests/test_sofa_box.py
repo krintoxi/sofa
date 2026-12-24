@@ -1912,14 +1912,70 @@ class BoxBrowser(unittest.TestCase):
                 time.sleep(0.2)
             return False
         self.assertTrue(until("typeof PU === 'object' && PU.mode === 'title'", 30))
-        js("window.errs = []; addEventListener('error', e => errs.push(String(e.message))); 1")
+        js("window.errs = []; PU.SAVE.seen.turn = 1; addEventListener('error', e => errs.push(String(e.message))); 1")
         for act, board in (("next", 1), ("again", 1)):
-            js("(() => { PU.menu.hide(); if (!PU.GAME) PU.startGame({ kind: 'ladder', board: 0 }); window.was = PU.GAME; was.ended = true; was.endT = 2; return 1; })()")
-            self.assertTrue(until("PU.menu.at === 'done'"), act)
-            up = js("(() => { PU.menu.o.choose({ act: '%s' }); PU.sim(0.1); return PU.menu.at || ''; })()" % act)
-            self.assertEqual(up, "", act)
+            js("(() => { if (!PU.GAME) PU.startGame({ kind: 'ladder', board: 0 }); window.was = PU.GAME; was.ended = true; was.endT = 2.05; return 1; })()")
+            self.assertTrue(until("PU.over"), act)
+            up = js("(() => { PU.choose('%s'); PU.sim(0.1); PU.onButton('a', 'press', 0); PU.tapAt(240, 238); return !!PU.over; })()" % act)
+            self.assertFalse(up, act)
             self.assertTrue(until("PU.GAME && PU.GAME !== was && PU.mode === 'play'"), act)
-            self.assertEqual(js("[PU.GAME.o.board, PU.menu.at || '', errs.length]"), [board, "", 0], act)
+            self.assertEqual(js("[PU.GAME.o.board, !!PU.over, errs.length]"), [board, False, 0], act)
+
+    def test_pair_up_plays(self):
+        """Pair Up in the box's browser: every board can be played to its end with all three stars and uncovers its picture; a
+        press while two cards show is kept, and turns its card as soon as the miss has been seen; with two playing the miss
+        stays for both, and a press made then isn't the next player's; a swap drops what was asked for; a pair leaves the
+        table; the paw finishes a game against each of the three; the boards and the choosing screens answer the arrows, OK
+        and Back, a tap, and nothing in a fade; what's new on a board is shown once."""
+        self.post("/box/api/open", {"url": self.base + "/box/games/pair-up/#test"})
+        js = lambda e: self.page_value("/box/games/pair-up", e)
+
+        def until(expr, secs=15):
+            end = time.time() + secs
+            while time.time() < end:
+                try:
+                    if js(expr):
+                        return True
+                except (StopIteration, OSError, KeyError):
+                    pass
+                time.sleep(0.2)
+            return False
+        self.assertTrue(until("typeof PU === 'object' && PU.mode === 'title'", 30))
+        js("""window.errs = []; addEventListener('error', e => errs.push(String(e.message))); PU.G.opts.shake = 0;
+              window.st = o => { PU.startGame(o); PU.sim(1.3); }; window.C = () => PU.GAME.cards;
+              window.some = () => { const a = C().find(c => !c.up && !c.done); return [a, C().find(c => c.f === a.f && c !== a), ...C().filter(c => c.f !== a.f && !c.done && !c.up)]; }; 1""")
+        kept = js("""(() => { st({ kind: 'ladder', board: 1 }); const [a, b, n, m, o] = some(), out = []; PU.ask(a.i); PU.ask(n.i); PU.sim(0.1); PU.ask(o.i); out.push(o.up);
+              PU.sim(0.45); out.push(o.up, a.up, n.up, PU.GAME.turns); st({ kind: 'ladder', board: 1 }); const [c, d, e] = some(); PU.ask(c.i); PU.ask(d.i); PU.sim(0.05); PU.ask(e.i); PU.sim(0.3);
+              out.push(c.done, e.up); PU.sim(1); out.push(c.gone && d.gone, PU.GAME.found[1].length); return out; })()""")
+        self.assertEqual(kept, [False, True, False, False, 1, True, True, True, 1])
+        duel = js("""(() => { st({ kind: 'duel' }); const [a, b, n, m, o] = some(), out = []; PU.ask(a.i); PU.ask(n.i); PU.sim(0.6); PU.ask(o.i); out.push(a.up, n.up); PU.sim(0.6);
+              out.push(o.up, PU.GAME.who); st({ kind: 'ladder', board: 7 }); PU.GAME.misses = 2; const [c, d, e, f, g] = some(); PU.ask(c.i); PU.ask(e.i); PU.sim(0.1); PU.ask(g.i); PU.sim(0.6);
+              out.push(C().some(c => c.up), C().filter(c => c.st > 0).length); return out; })()""")
+        self.assertEqual(duel, [True, True, False, 2, False, 2])
+        ends = json.loads(js("""(() => { const out = []; for (let k = 0; k < 12; k++) { st({ kind: 'ladder', board: k }); const N = PU.GAME.faces.length;
+              for (let f = 0; f < N; f++) { const p = C().filter(c => c.f === f); PU.ask(p[0].i); PU.ask(p[1].i); PU.sim(0.5); } PU.sim(3); const g = PU.GAME; out.push([g.ended, g.stars, g.pairs === N, g.whole, !!PU.over]); }
+              return JSON.stringify([out, Object.keys(PU.SAVE.boards).length, PU.SAVE.open, errs]); })()"""))
+        self.assertEqual(ends, [[[True, 3, True, 1, True]] * 12, 12, 12, []])
+        # the picture's really there: many colours where the cards lay, none of them the cards' back
+        js("""setTimeout(() => { const L = PU.GAME.L, g = (PU.G.offG && PU.G.offG.canvas.width === 480 ? PU.G.offG : PU.G.g), k = g.canvas.width / 480, d = g.getImageData(L.x0 * k, L.y0 * k, L.W * k, L.H * k).data, s = new Set();
+              for (let i = 0; i < d.length; i += 4 * 97) s.add(d[i] >> 4 << 8 | d[i + 1] >> 4 << 4 | d[i + 2] >> 4); window.shown = s.size; }, 300); 1""")
+        self.assertTrue(until("window.shown"))
+        self.assertGreater(js("shown"), 12)
+        games = json.loads(js("""(() => { const out = []; for (let k = 0; k < 3; k++) { PU.SAVE.opts.cpu = k; st({ kind: 'cpu' }); let i = 0;
+              while (!PU.GAME.ended && i++ < 4000) { if (PU.GAME.who === 1 && !PU.GAME.lock) { const f = C().filter(c => !c.up && !c.done); PU.ask(f[(Math.random() * f.length) | 0].i); } PU.sim(0.1); }
+              out.push(PU.GAME.ended && PU.GAME.score[1] + PU.GAME.score[2] === PU.GAME.faces.length); } return JSON.stringify([out, errs]); })()"""))
+        self.assertEqual(games, [[True, True, True], []])
+        # the screens
+        js("PU.toTitle(); PU.menu.o.choose({ act: 'boards' }); PU.onButton('left', 'press', 0); PU.onButton('up', 'press', 0); 1")
+        self.assertEqual(js("[PU.mode, PU.boardAt]"), ["boards", 4])
+        js("PU.onButton('back', 'press', 0); 1")
+        self.assertEqual(js("[PU.mode, PU.menu.at]"), ["title", "title"])
+        js("PU.SAVE.seen = { turn: 1 }; PU.toBoards(); PU.onButton('up', 'press', 0); PU.onButton('left', 'press', 0); PU.onButton('a', 'press', 0); PU.onButton('back', 'press', 0); 1")
+        self.assertTrue(until("PU.mode === 'play' && PU.learn && PU.learn.t > 0.3 && !PU.G.fadeFn"))
+        self.assertEqual(js("[PU.GAME.o.board, PU.learn.what]"), [4, "twins"])
+        self.assertEqual(js("(() => { PU.tapAt(240, 130); return [!!PU.learn, PU.SAVE.seen.twins, C().some(c => c.up)]; })()"), [False, 1, False])
+        js("PU.toTitle(); PU.menu.o.choose({ act: 'cpu' }); PU.onButton('up', 'press', 0); PU.onButton('up', 'press', 0); PU.onButton('left', 'press', 0); 1")
+        self.assertEqual(js("[PU.mode, PU.pick.row, PU.SAVE.opts.cpu, errs.length]"), ["pick", 0, 1, 0])
 
     def test_micro_drifters_plays(self):
         """Micro Drifters in the box's browser: twelve tracks in four settings, four cars, five cups. The bots get round
