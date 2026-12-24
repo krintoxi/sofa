@@ -5719,8 +5719,9 @@ function railTarget() {
 }
 /* Move focus to the nearest focusable thing in direction `dir` inside `scope`. True if it moved. Every candidate's place
    is read (one layout), but only the nearest few are checked for being shown: on a Pi 3, asking every card on a page
-   for its style made each press slow. */
-function spatialMove(dir, scope, first) {
+   for its style made each press slow. `row`: left and right keep to what's level with you while there's anything there
+   (the player's: in a wide, short window what's just below can be nearer than the far end of the row you're on). */
+function spatialMove(dir, scope, first, row) {
   const els = [...scope.querySelectorAll(FOCUSABLE)], active = document.activeElement;
   if (!els.length) return false;
   const boxed = document.documentElement.classList.contains("box");
@@ -5751,7 +5752,8 @@ function spatialMove(dir, scope, first) {
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
     const dx = x - ax, dy = y - ay, along = dx * dir[0] + dy * dir[1];
     if (along <= 4) return;
-    scored.push([along + Math.abs(dir[0] ? dy : dx) * 2.5, el]);
+    const off = row && dir[0] && !(r.bottom > a.top && r.top < a.bottom) ? 1e6 : 0;
+    scored.push([off + along + Math.abs(dir[0] ? dy : dx) * 2.5, el]);
   });
   scored.sort((p, q) => p[0] - q[0]);
   const best = (scored.find(([, el]) => shown(el)) || [])[1];
@@ -6774,7 +6776,7 @@ const Player = (function () {
       wake(); (isLive ? toggleBtn : scrub).focus({ preventScroll: true }); return;
     }
     if (document.activeElement === scrub && horiz) { seekBy(k === "ArrowLeft" ? -10 : 10); wake(); return; }
-    if (!spatialMove(ARROWS[k], el, isLive ? '[data-act="toggle"]' : ".scrub") && k === "ArrowUp" && document.activeElement !== skipBtn && !skipBtn.hidden) skipBtn.focus();
+    if (!spatialMove(ARROWS[k], el, isLive ? '[data-act="toggle"]' : ".scrub", true) && k === "ArrowUp" && document.activeElement !== skipBtn && !skipBtn.hidden) skipBtn.focus();
     wake();
   }
   scrub.addEventListener("keydown", e => {

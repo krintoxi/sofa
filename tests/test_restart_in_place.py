@@ -203,7 +203,10 @@ class RestartPressed(unittest.TestCase):
         self.assertEqual(status, 200, got)
 
         def again():
-            status, s = self.admin.call("/api/admin/status") if self.answers() else (0, None)
+            try:
+                status, s = self.admin.call("/api/admin/status") if self.answers() else (0, None)
+            except OSError:                                                                 # (the one before, asked as it went)
+                return False
             return status == 200 and s["server"]["started"] > started
         self.wait_for(again, "Sofa didn't start again")
         self.assertIsNone(self.sofa.poll())                                                 # the same process, new code
