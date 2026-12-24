@@ -68,13 +68,14 @@ class WyrdMenus(unittest.TestCase):
 
     def open(self, size, full=False):
         """full: the 3D way on its fuller look, asked for outright. Where there's no graphics card (GitHub's machines) the game draws
-        flat by itself, and has no such bodies; it can still be made to draw them, on a picture small enough for a processor."""
+        flat by itself, and has no such bodies; it can still be made to draw them, on a picture small enough for a processor.
+        A number: that rung, whatever its look."""
         w, h, scale, touch = SIZES[size]
         self.p.call("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": scale, "mobile": touch})
         self.p.call("Emulation.setTouchEmulationEnabled", {"enabled": touch, "maxTouchPoints": 5 if touch else 1})
-        self.p.call("Page.navigate", {"url": "http://127.0.0.1:%d/games/wyrd/index.html?%s#test%s" % (self.server.server_port, time.time(), "&gl&rung=6" if full else "")})
+        self.p.call("Page.navigate", {"url": "http://127.0.0.1:%d/games/wyrd/index.html?%s#test%s" % (self.server.server_port, time.time(), "&gl&rung=%d" % (6 if full is True else full) if full else "")})
         self.until("!!(window.WY && WY.E.ready && WY.W)")
-        if full:
+        if full is True:
             self.assertEqual(self.p.value("[WY.E.mode, WY.E.rung.look, !!WY.E.g3]"), ["gl", 1, True])
         self.p.value("WY.begin()")
         self.until("WY.W.kind === 'town' && !document.querySelector('#view > .screen:not(.hidden)')")
@@ -227,10 +228,13 @@ class WyrdMenus(unittest.TestCase):
     def test_a_dodge_at_the_moment_and_what_comes_of_it(self):
         self.open("tv")
         self.floor(7)
-        # gone as the blow would have landed: a breath of slow time, a sure next blow; and a strike straight out of the dodge
-        slip = self.p.value("""(() => { fight(1, 2); const f = WY.G.foes[0], H = WY.H, G = WY.G; H.cdB = 0; for (let i = 0; i < 300 && !(f.st === "wind" && f.t < 0.03); i++) WY.sim(1 / 60); H.inv = 0; WY.dodge(); for (let i = 0; i < 16 && !(G.slow > 0); i++) WY.sim(1 / 60);
+        # facing it (so it's a hop back, not one past it), gone as the blow would have landed: a breath of slow time, a sure next blow; and a strike straight out of the dodge
+        slip = self.p.value("""(() => { fight(1, 2); const f = WY.G.foes[0], H = WY.H, G = WY.G; H.cdB = 0; for (let i = 0; i < 300 && !(f.st === "wind" && f.t < 0.03); i++) WY.sim(1 / 60); H.inv = 0; H.yaw = Math.atan2(f.x - H.x, f.z - H.z); WY.dodge(); for (let i = 0; i < 16 && !(G.slow > 0); i++) WY.sim(1 / 60);
           const slow = G.slow, sure = H.edge > 0, whole = H.hp === WY.S.hpMax; WY.sim(0.12); WY.press("a"); WY.sim(1 / 60); return [slow > 0, sure, whole, H.act, H.combo, H.sure]; })()""")
         self.assertEqual(slip, [True, True, True, "atk", 3, True])
+        # whichever way it goes: back out of reach before the blow comes down, to a side, or past it
+        ways = self.p.value("""[0, 1, 2, 3, 4, 5, 6, 7].map(k => { fight(1, 2); const f = WY.G.foes[0], H = WY.H, G = WY.G; H.cdB = 0; for (let i = 0; i < 300 && !(f.st === "wind" && f.t < 0.03); i++) WY.sim(1 / 60); H.inv = 0; H.yaw = Math.atan2(f.x - H.x, f.z - H.z) + k * Math.PI / 4; WY.dodge(); for (let i = 0; i < 16 && !(G.slow > 0); i++) WY.sim(1 / 60); return G.slow > 0; })""")
+        self.assertEqual(ways, [True] * 8)
         # too soon, it's only a dodge
         self.assertFalse(self.p.value("(() => { fight(1, 6); WY.dodge(); WY.sim(0.5); return WY.G.slow > 0; })()"))
 

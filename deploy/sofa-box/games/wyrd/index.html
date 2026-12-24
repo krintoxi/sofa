@@ -674,16 +674,24 @@ const KIND_LIST = ["blade", "axe", "bow", "staff"];
 // The skill bar: up to four abilities to a weapon, in the order of the bar (1 to 4). The first two are the weapon's own X
 // and Y above, as they always were; the third opens at level 3 and the great one at level 8. What each of the newer ones
 // does is all here: how long it takes and when in that it strikes (hit, a share of dur), whom it finds (shape: a line
-// ahead len by w; a round place r across its middle, `ahead` of the delver), how hard (mult, of a blow; side: for those
-// off the middle of a great one), and what it leaves (poise, knock, stagger). A great one is never a sure blow, never
-// counts double on a foe that's reeling, and holds no power still.
+// ahead len by w; a round place r across its middle, `ahead` of the delver, or up to `far` off where the most of them are;
+// a cone r out and arc wide), how hard (mult, of a blow; side: for those off the middle of a great one, which is the foe
+// nearest it, or with w all within that line), and what it leaves (poise, knock, stagger, root, slow; pull: metres in
+// towards its middle). late: it strikes by itself where it was left, the delver gone. A great one is never a sure blow,
+// never counts double on a foe that's reeling, and holds no power still.
 const ABIL = {
   "Whirl": { kind: "blade", slot: 0, lvl: 1 }, "Lunge": { kind: "blade", slot: 1, lvl: 1 },
+  "Strings": { kind: "blade", slot: 2, lvl: 3, name: "Nine Strings", cost: 35, cd: 8, dur: 0.8, hit: 0.45, shape: "cone", r: 5.5, arc: 1.75, mult: 2.2, poise: 1.5, knock: 0.01, root: 1.2, linger: 0.7, snd: ["harpup", "harp"], says: "those before you are cut, and held" },
+  "Shear": { kind: "blade", slot: 3, lvl: 8, name: "The Last Shear", cost: 60, cd: 40, dur: 1.3, hit: 0.62, shape: "cone", r: 11, arc: 1.22, len: 11, w: 3.2, mult: 5, side: 3, poise: 2, knock: 3, great: true, linger: 1.5, snd: ["shearup", "shear"], says: "shears as long as a street, and they close" },
   "Cleave": { kind: "axe", slot: 0, lvl: 1 }, "Warcry": { kind: "axe", slot: 1, lvl: 1 },
   "Teeth": { kind: "axe", slot: 2, lvl: 3, name: "Barrow Teeth", cost: 35, cd: 8, dur: 0.7, hit: 0.45, shape: "line", len: 10, w: 2, mult: 2, poise: 2, knock: 5, stagger: 0.5, linger: 1.3, snd: ["grind", "teeth"], says: "stones burst up in a line" },
   "Sun": { kind: "axe", slot: 3, lvl: 8, name: "Fell the Sun", cost: 60, cd: 40, dur: 1.3, hit: 0.62, shape: "round", r: 5.5, ahead: 2.5, mult: 5, side: 3, poise: 2, knock: 6, great: true, linger: 1.7, snd: ["sunrise", "sunfall"], says: "hook a low sun and drag it down" },
   "Volley": { kind: "bow", slot: 0, lvl: 1 }, "Snare": { kind: "bow", slot: 1, lvl: 1 },
-  "Frost Ring": { kind: "staff", slot: 0, lvl: 1 }, "Blink": { kind: "staff", slot: 1, lvl: 1 }
+  "Thistle": { kind: "bow", slot: 2, lvl: 3, name: "Thistledown", cost: 30, cd: 9, dur: 0.5, hit: 0.44, shape: "round", r: 3, mult: 1.2, poise: 1, knock: 1.5, slow: 3, late: true, linger: 1.7, snd: ["leap", "puff"], says: "leap back, and what chased you is slowed" },
+  "Loomfall": { kind: "bow", slot: 3, lvl: 8, name: "Loomfall", cost: 60, cd: 40, dur: 1.2, hit: 0.62, shape: "round", r: 6, ahead: 8, far: 14, mult: 5, side: 3, poise: 2, knock: 1.5, great: true, linger: 1.6, snd: ["loomup", "loomfall"], says: "threads hang from the sky: pull" },
+  "Frost Ring": { kind: "staff", slot: 0, lvl: 1 }, "Blink": { kind: "staff", slot: 1, lvl: 1 },
+  "Moths": { kind: "staff", slot: 2, lvl: 3, name: "Kindling Moths", cost: 40, cd: 10, dur: 0.5, hit: 0.5, shape: "moths", r: 9, mult: 0.6, poise: 0.3, knock: 0.5, life: 8, linger: 0.4, snd: ["mothup", "moths"], says: "five burning moths fly at those who come near" },
+  "Sea": { kind: "staff", slot: 3, lvl: 8, name: "The Sea Remembers", cost: 60, cd: 40, dur: 1.4, hit: 0.62, shape: "round", r: 8, mult: 5, side: 3, poise: 2, pull: 2.5, slow: 3, great: true, linger: 1.7, snd: ["seaup", "seafall"], says: "a ring of standing water, and it falls" }
 };
 for (const id in ABIL) { const A = ABIL[id], K = KINDS[A.kind], old = A.slot === 0 ? K.x : A.slot === 1 ? K.y : null; A.id = id; if (old) { A.name = id; A.cost = old.cost; A.cd = old.cd; } (K.arts || (K.arts = [null, null, null, null]))[A.slot] = A; }
 const SLOT = { x: 0, y: 1, s1: 0, s2: 1, s3: 2, s4: 3 }, KINDCOL = { blade: 0x9a5cff, axe: 0xffa61a, bow: 0x2ee0c8, staff: 0x2aa8ff };
@@ -2086,7 +2094,7 @@ function hero() {
   return { x: 0, z: 0, y: 0, yaw: PI, r: 0.45, hp: S.hpMax, focus: 60, act: null, at: 0, dur: 0, cds: [0, 0, 0, 0], get cdX() { return this.cds[0]; }, set cdX(v) { this.cds[0] = v; }, get cdY() { return this.cds[1]; }, set cdY(v) { this.cds[1] = v; }, cdB: 0, cdD: 0, inv: 0, hurtT: 0, heal: 0,
     buff: { might: 0, haste: 0, guard: 0, focus: 0, cry: 0 }, swing: 0, walkT: 0, moving: 0, aimX: 0, aimZ: 0, target: null, hit: false, dead: false, gather: null, vx: 0, vz: 0, flash: 0,
     want: "", wantT: 0, combo: 0, comboT: 0, stop: 0, pace: 0, dir: 0, back: false, lunge: 0, slip: false, edge: 0, sure: false, fresh: 0, step: 0,
-    auto: false, keep: null, still: 0, moved: 0, castF: 0, castL: 0 };   // (auto: a round of blows that goes on by itself; keep: whom it's at. castF and castL: what one ability has given back)
+    auto: false, keep: null, still: 0, moved: 0, castF: 0, castL: 0, last: null, lastT: 0, rx: 0, rz: 0 };   // (last, lastT: the foe last struck by hand, and when. auto: a round of blows that goes on by itself; keep: whom it's at. castF and castL: what one ability has given back)
 }
 function spawnFoe(key, x, z, lvl, elite, boss) {
   const B = boss ? BOSSES[key] : null, def = B || FOES[key], k = elite ? 2.8 : 1, L = lvl;
@@ -2107,7 +2115,7 @@ function enterWorld(kind, fi, place) {
   R = rng((Date.now() ^ (fi * 131)) | 0);
   G = { foes: [], shots: [], drops: [], tele: [], nums: [], traps: [], rings: [], gemFx: [], t: 0, boss: null, shake: 0, say: "", sayT: 0, toasts: [], openT: 0, done: false, endT: 0, hud: 0 };
   if (!H) H = hero();
-  for (const q of FXA) q.on = false;
+  for (const q of FXA) q.on = false; mothsOff(); H.last = null;
   H.x = W.start.x; H.z = W.start.z; H.yaw = W.start.yaw; H.ox = H.oz = null; H.act = null; H.auto = false; H.keep = null;
   if (kind === "town" && place && W.inside(place.x, place.z)) { H.x = place.x; H.z = place.z; } H.dead = false; H.inv = 1.2; H.gather = H.deed = null; H.target = null; H.vx = H.vz = 0;
   H.y = W.h(H.x, H.z);
@@ -2252,19 +2260,20 @@ function reel(f) {
 function hitFoe(f, mult, kx, kz, o) {
   if (f.st === "dead") return;
   const open = f.reel > 0, sure = o && o.sure != null ? o.sure : H.sure; if (open && !(o && o.end)) mult *= 1.4;
-  const [d, c] = heroDamage(mult, sure ? true : undefined), quiet = !!(o && o.quiet);   // (quiet: one of many struck by one ability, which makes one sound and one knock of its own: artStep)
-  if (!open) { f.poise -= (o && o.poise || mult) * (c ? 1.3 : 1); f.poiseT = 2.5; }
+  const [d, c] = heroDamage(mult, sure ? true : undefined), quiet = !!(o && o.quiet), alone = !!(o && o.alone);   // (quiet: one of many struck by one ability, which makes one sound and one knock of its own. alone: struck by a thing that flies by itself: it gives nothing back and holds no one)
+  if (!alone) { H.last = f; H.lastT = G.t; }
+  if (!open && !(alone && f.boss)) { f.poise -= (o && o.poise || mult) * (c ? 1.3 : 1); f.poiseT = 2.5; }   // (nothing that flies by itself breaks a power)
   f.hp -= d; f.flash = 0.14;
   if (kx || kz) { const l = Math.sqrt(kx * kx + kz * kz) || 1, k = (o && o.knock) || 2.2; if (!f.boss) { f.kx += kx / l * k; f.kz += kz / l * k; } }
   if (o && o.slow) f.slow = Math.max(f.slow, o.slow);
   if (o && o.root) f.root = Math.max(f.root, o.root);
   if (o && o.stun && !f.boss) f.stun = Math.max(f.stun, o.stun);
   num(f.x, f.y + 1.6 * f.size + (f.fly || 0), f.z, d, c ? PINK : BONE);
-  { const q = c ? 7 : 5; if (!quiet) H.focus = Math.min(100, H.focus + q); else if (H.castF < 15) { H.focus = Math.min(100, H.focus + q); H.castF += q; } }
-  const lch = stat("leech"); if (lch) { const k = quiet ? Math.min(d, Math.max(0, S.dmg * 2 - H.castL)) : d; if (quiet) H.castL += k; H.hp = Math.min(S.hpMax, H.hp + k * lch / 100); }
+  { const q = c ? 7 : 5; if (!quiet) H.focus = Math.min(100, H.focus + q); else if (!alone && H.castF < 15) { H.focus = Math.min(100, H.focus + q); H.castF += q; } }
+  const lch = alone ? 0 : stat("leech"); if (lch) { const k = quiet ? Math.min(d, Math.max(0, S.dmg * 2 - H.castL)) : d; if (quiet) H.castL += k; H.hp = Math.min(S.hpMax, H.hp + k * lch / 100); }
   if (!f.boss && (f.st === "idle" || f.st === "home")) { f.st = "chase"; f.t = 0; }   // (a power has its own round of moves: a blow doesn't put it off)
   // it lands: the blow and what it hits hang a moment, the eye is knocked along with it, and a heavy one breaks a stride
-  const melee = H.act === "atk" || H.act === "finish" ? S.kind === "blade" || S.kind === "axe" : H.act !== null && H.act !== "roll" && H.act !== "walk", hang = !melee ? 0 : c || o && o.stagger ? 0.085 : 0.045;
+  const melee = H.act === "atk" || H.act === "finish" ? S.kind === "blade" || S.kind === "axe" : H.act !== null && H.act !== "roll" && H.act !== "walk", hang = !melee || alone ? 0 : c || o && o.stagger ? 0.085 : 0.045;
   if (hang && quiet) f.stop = 0.1; else if (hang) { H.stop = Math.max(H.stop, hang); f.stop = hang; kick(f.x - H.x, f.z - H.z, c ? 0.16 : 0.08); }
   f.jolt = 0.16; if (o && o.stagger && !f.boss && !f.elite) f.stun = Math.max(f.stun, o.stagger);
   if (!quiet) { sfx(c ? "crit" : "hit"); G.shake = Math.max(G.shake, c ? 0.14 : 0.04); }
@@ -2308,9 +2317,11 @@ function skill(which) {                              // which: "x" and "y", or a
   H.focus -= sk.cost; H.cds[i] = sk.cd; H.castF = H.castL = 0; H.stop = 0;
   const t = nearestFoe(H.x, H.z, 12, H.yaw, 1.2) || nearestFoe(H.x, H.z, 8);
   if (t && sk.name !== "Blink" && sk.name !== "Snare") H.yaw = Math.atan2(t.x - H.x, t.z - H.z);
-  if (sk.shape === "line") H.yaw = bestLine(sk, H.yaw);
+  if (sk.len) H.yaw = bestLine(sk, H.yaw);
   H.act = sk.id; H.at = 0; H.hit = false; H.autoSwing = false;
-  if (sk.shape) { H.dur = sk.dur; sfx(sk.snd[0]); artFx(sk); return; }
+  if (sk.shape) { H.dur = sk.dur; sfx(sk.snd[0]); const q = artFx(sk); if (sk.far) bestPlace(sk, q);
+    if (sk.late) { const mv = moveInput(), go = mv[0] || mv[1]; H.hit = true; H.inv = Math.max(H.inv, 0.3); H.dir = go ? Math.atan2(mv[0], mv[1]) : H.yaw + PI; }   // (off at once: there's nothing here for a dodge to give up)
+    return; }
   switch (sk.name) {
     case "Whirl": H.dur = 0.62; sfx("whirl"); break;
     case "Lunge": H.dur = 0.36; H.inv = 0.3; sfx("dash"); break;
@@ -2326,24 +2337,69 @@ function skill(which) {                              // which: "x" and "y", or a
       burst(H.x, H.y + 1, H.z, 16, 0x9ad8ff, 5); H.x = x; H.z = z; H.yaw = yaw; burst(H.x, H.y + 1, H.z, 16, 0x9ad8ff, 5); sfx("blink"); break; }
   }
 }
+// where to bring down what falls from far off: on the foe with the most about it (a power before all), else `ahead`
+function bestPlace(A, q) {
+  let best = null, most = 0; for (const f of G.foes) { if (f.st === "dead" || f.st === "sleep") continue; const d = dist2(f.x, f.z, H.x, H.z); if (d > A.far * A.far || Math.abs(wrap(Math.atan2(f.x - H.x, f.z - H.z) - H.yaw)) > 1.4) continue;
+    let n = f.boss ? 20 : 1 - Math.sqrt(d) * 0.02; for (const g of G.foes) if (g !== f && g.st !== "dead" && g.st !== "sleep" && dist2(g.x, g.z, f.x, f.z) < A.r * A.r) n++;
+    if (n > most) { most = n; best = f; } }
+  if (best) { q.cx = best.x; q.cz = best.z; H.yaw = q.yaw = Math.atan2(best.x - H.x, best.z - H.z); }
+}
 // one of the newer abilities strikes: each foe it finds once, and for all of them one hang, one knock of the eye, one sound
 const LAND = { quiet: true, sure: false, end: false, poise: 0, knock: 0, stagger: 0, slow: 0, root: 0 };
-function artLands(A) {
-  const fx = Math.sin(H.yaw), fz = Math.cos(H.yaw), cx = H.x + fx * (A.ahead || 0), cz = H.z + fz * (A.ahead || 0), O = LAND; let best = null, bd = 1e9, n = 0;
-  const finds = f => { if (f.st === "dead" || f.st === "sleep") return false; const dx = f.x - H.x, dz = f.z - H.z;
-    if (A.shape === "line") { const l = dx * fx + dz * fz, sd = Math.abs(dx * fz - dz * fx); return l > -0.5 && l < A.len + f.r && sd < A.w / 2 + f.r; }
-    return dist2(f.x, f.z, cx, cz) < (A.r + f.r) * (A.r + f.r); };
-  if (A.great) for (const f of G.foes) if (finds(f)) { const d = dist2(f.x, f.z, cx, cz); if (d < bd) { bd = d; best = f; } }
-  O.poise = A.poise; O.knock = A.knock; O.end = !!A.great;
-  for (let i = 0; i < G.foes.length; i++) { const f = G.foes[i]; if (!finds(f)) continue; n++;
+function artFinds(A, q, f, pad) {                    // (does it reach f, from where it was thrown?)
+  if (f.st === "dead" || f.st === "sleep") return false; const dx = f.x - q.x, dz = f.z - q.z;
+  if (A.shape === "line") { const fx = Math.sin(q.yaw), fz = Math.cos(q.yaw), l = dx * fx + dz * fz, sd = Math.abs(dx * fz - dz * fx); return l > -0.5 && l < A.len + f.r && sd < A.w / 2 + f.r; }
+  if (A.shape === "cone") { const d = Math.sqrt(dx * dx + dz * dz); return d < A.r + f.r && (d < f.r + 0.6 || Math.abs(wrap(Math.atan2(dx, dz) - q.yaw)) < A.arc / 2 + Math.min(0.5, f.r / d)); }
+  return dist2(f.x, f.z, q.cx, q.cz) < (A.r + f.r * pad) * (A.r + f.r * pad);
+}
+const URN = { st: "", x: 0, z: 0, r: 0.4 };
+function artLands(A, q) {
+  q = q || artStruck(A); if (!q) return; if (A.shape === "moths") { mothsWake(A); sfx(A.snd[1]); return; }
+  const fx = Math.sin(q.yaw), fz = Math.cos(q.yaw), cx = q.cx, cz = q.cz, round = A.shape === "round", O = LAND; let best = null, bd = 1e9, n = 0;
+  if (A.great && !A.w) for (const f of G.foes) if (artFinds(A, q, f, 1)) { const d = dist2(f.x, f.z, cx, cz); if (d < bd) { bd = d; best = f; } }
+  O.poise = A.poise; O.end = !!A.great;
+  for (let i = 0; i < G.foes.length; i++) { const f = G.foes[i]; if (!artFinds(A, q, f, 1)) continue; n++;
+    const mid = !A.great || (A.w ? Math.abs((f.x - q.x) * fz - (f.z - q.z) * fx) < A.w / 2 + f.r * 0.5 : f === best); let kx = round ? f.x - cx : fx, kz = round ? f.z - cz : fz; O.knock = A.knock || 0.01;
+    if (A.pull) { O.knock = Math.max(0.01, Math.min(A.pull, Math.sqrt(kx * kx + kz * kz) - 1.5) / 0.75); kx = -kx; kz = -kz; }   // (drawn in, and never past the middle: what's thrown at k goes three quarters of k metres)
     O.stagger = f.boss ? 0 : A.stagger || 0; O.slow = f.boss ? 0 : A.slow || 0; O.root = f.boss ? 0 : A.root || 0;
-    hitFoe(f, A.great && f !== best ? A.side : A.mult, A.shape === "line" ? fx : f.x - cx, A.shape === "line" ? fz : f.z - cz, O); }
-  for (const nd of W.nodes) if (nd.kind === "urn" && nd.on && (A.shape === "line" ? finds({ st: "", x: nd.x, z: nd.z, r: 0.4 }) : dist2(nd.x, nd.z, cx, cz) < A.r * A.r)) breakUrn(nd);
-  const q = artStruck(A), gy = W.h(cx, cz);
-  if (A.id === "Sun") { burst(cx, gy + 0.5, cz, 46, 0xffb52e, 9); burst(cx, gy + 0.4, cz, 24, 0xfff0c0, 5); }
-  else if (A.id === "Teeth" && q) for (let i = 0; i < 7; i++) { const [x, z] = toothAt(q, i); burst(x, W.h(x, z) + 0.25, z, 7, i & 1 ? 0xffc050 : 0xb8a888, 3.4); }
-  sfx(A.snd[1]); if (n || A.great) H.stop = A.great ? 0.13 : 0.07;
-  kick(fx, fz, A.great ? 0.4 : 0.2); if (!CALM) G.shake = Math.max(G.shake, A.great ? 0.34 : 0.16);
+    hitFoe(f, mid ? A.mult : A.side, kx, kz, O); }
+  for (const nd of W.nodes) if (nd.kind === "urn" && nd.on) { URN.x = nd.x; URN.z = nd.z; if (artFinds(A, q, URN, 0)) breakUrn(nd); }
+  artSparks(A, q); sfx(A.snd[1]); if (!A.late && (n || A.great)) H.stop = A.great ? 0.13 : 0.07;
+  if (!A.late || n) { kick(fx, fz, A.great ? 0.4 : A.late ? 0.08 : 0.2); if (!CALM) G.shake = Math.max(G.shake, A.great ? 0.34 : A.late ? 0.05 : 0.16); }
+}
+function artSparks(A, q) {
+  const gy = W.h(q.cx, q.cz), fx = Math.sin(q.yaw), fz = Math.cos(q.yaw);
+  if (A.id === "Sun") { burst(q.cx, gy + 0.5, q.cz, 46, 0xffb52e, 9); burst(q.cx, gy + 0.4, q.cz, 24, 0xfff0c0, 5); }
+  else if (A.id === "Teeth") for (let i = 0; i < 7; i++) { const [x, z] = toothAt(q, i); burst(x, W.h(x, z) + 0.25, z, 7, i & 1 ? 0xffc050 : 0xb8a888, 3.4); }
+  else if (A.id === "Strings") for (let i = 0; i < 5; i++) { const an = q.yaw + (i - 2) * 0.4; burst(q.x + Math.sin(an) * 3.4, q.y + 1.4, q.z + Math.cos(an) * 3.4, 6, i & 1 ? 0xb48cff : 0xffffff, 3.4); }
+  else if (A.id === "Shear") for (let i = 0; i < 9; i++) { const l = 1.2 + i * 1.15; burst(q.x + fx * l, W.h(q.x + fx * l, q.z + fz * l) + 0.4, q.z + fz * l, 7, i & 1 ? 0xb48cff : 0xffffff, 5); }
+  else if (A.id === "Loomfall") { burst(q.cx, gy + 0.4, q.cz, 44, 0x6af0dc, 8); burst(q.cx, gy + 0.6, q.cz, 20, 0xffffff, 5); }
+  else if (A.id === "Sea") { burst(q.cx, gy + 0.4, q.cz, 40, 0x9adcff, 7); burst(q.cx, gy + 0.8, q.cz, 24, 0xffffff, 9); }
+  else if (A.id === "Thistle") burst(q.cx, gy + 1.6, q.cz, 14, 0xf0fff6, 3);
+}
+// ---- Kindling Moths: five of them round the delver, each off in its turn at a foe that comes near. In a lair, while its
+// power stands, only at whoever the delver struck last, and not long since: they fight beside a hand, not in place of it. Fixed, like FXA.
+const MOTHS = []; for (let i = 0; i < 5; i++) MOTHS.push({ on: false, st: 0, x: 0, y: 0, z: 0, yaw: 0, a: 0, age: 0, t: 0, f: null, i });   // (st: 0 round the delver, 1 off at f, 2 landed)
+const MOTH = { quiet: true, alone: true, sure: false, poise: 0.3, knock: 0.5 };
+let mothGap = 0, mothPop = 0;
+function mothsOff() { for (const m of MOTHS) { m.on = false; m.f = null; } }
+function mothsWake(A) { const x = H.x + Math.sin(H.yaw) * 0.7, z = H.z + Math.cos(H.yaw) * 0.7; mothGap = 0.45; for (const m of MOTHS) { m.on = true; m.st = 0; m.x = x; m.y = H.y + 1.9; m.z = z; m.yaw = H.yaw; m.a = m.i * TAU / 5; m.age = -m.i * 0.03; m.t = 0; m.f = null; } }
+function mothFor(A) {
+  if (lairUp()) { const f = H.last; return f && G.t - H.lastT < 8 && f.st !== "dead" && f.st !== "sleep" && G.foes.includes(f) && dist2(f.x, f.z, H.x, H.z) < (A.r + f.r) * (A.r + f.r) ? f : null; }
+  let best = null, bd = A.r * A.r; for (const f of G.foes) if (AFTER[f.st]) { const d = dist2(f.x, f.z, H.x, H.z); if (d < bd) { bd = d; best = f; } } return best;
+}
+function stepMoths(dt) {
+  const A = ABIL.Moths; let any = false; for (const m of MOTHS) any = any || m.on; if (!any) return; if (H.dead || S.kind !== "staff") { mothsOff(); return; }
+  mothGap -= dt; mothPop -= dt;
+  for (const m of MOTHS) { if (!m.on) continue; m.age += dt; m.t += dt; m.a += dt * 1.9;
+    if (m.st === 2) { if (m.t > 0.45) { m.on = false; m.f = null; } continue; }
+    if (m.st === 1) { const f = m.f; if (f.st === "dead" || f.st === "sleep" || m.t > 2) { m.st = 0; m.t = 0; m.f = null; continue; }
+      const dx = f.x - m.x, dz = f.z - m.z, d = Math.sqrt(dx * dx + dz * dz), v = Math.min(d, (7 + m.t * 26) * dt); if (d > 1e-3) { m.x += dx / d * v; m.z += dz / d * v; m.yaw = Math.atan2(dx, dz); } m.y += (f.y + (f.fly || 0) + 0.9 * f.size - m.y) * Math.min(1, dt * 7);
+      if (d - v < f.r + 0.35) { hitFoe(f, A.mult, dx, dz, MOTH); burst(m.x, m.y, m.z, 7, 0xff8a2a, 3.5); if (mothPop <= 0) { sfx("mothpop"); mothPop = 0.3; } m.st = 2; m.t = 0; }
+      continue; }
+    if (m.age > A.life + 0.5) { m.on = false; continue; }
+    const k = Math.min(1, dt * 7), tx = H.x + Math.sin(m.a) * 1.5, tz = H.z + Math.cos(m.a) * 1.5, ty = H.y + 1.55 + Math.sin(m.a + 0.8) * 0.4 + Math.sin(m.age * 3.1 + m.i * 2) * 0.12; m.x += (tx - m.x) * k; m.y += (ty - m.y) * k; m.z += (tz - m.z) * k; m.yaw = m.a + 1.57;
+    if (mothGap <= 0 && m.age > 0.35 && m.age < A.life) { const f = mothFor(A); mothGap = f ? 0.35 : 0.1; if (f) { m.st = 1; m.t = 0; m.f = f; } } }
 }
 function dodge() {
   if (H.dead || H.cdB > 0 || H.act === "roll") return false;
@@ -2353,7 +2409,7 @@ function dodge() {
   if (lairUp()) { H.auto = false; H.keep = null; }
   // the way the stick or the keys say: a roll. Standing still, a quick hop back from what's faced, eyes on it
   const mv = moveInput(), go = mv[0] || mv[1]; H.back = !go; H.dir = go ? Math.atan2(mv[0], mv[1]) : H.yaw + PI; if (go) H.yaw = H.dir;
-  H.act = "roll"; H.at = 0; H.dur = go ? 0.42 : 0.3; H.inv = 0.42; H.cdB = 0.55; H.stop = 0; H.combo = 0; H.comboT = 0; H.gather = null; H.ride = false; H.slip = false; sfx("roll"); puff(H.x, H.z);
+  H.act = "roll"; H.at = 0; H.rx = H.x; H.rz = H.z; H.dur = go ? 0.42 : 0.3; H.inv = 0.42; H.cdB = 0.55; H.stop = 0; H.combo = 0; H.comboT = 0; H.gather = null; H.ride = false; H.slip = false; sfx("roll"); puff(H.x, H.z);
   return true;
 }
 // a dodge at the very moment a blow would have landed: what's about slows to a crawl for a breath, and the next blow is sure
@@ -2380,7 +2436,7 @@ function heroHurt(dmg, from) {
   if (H.hp <= 0) heroFalls();
 }
 function heroFalls() {
-  H.hp = 0; H.dead = true; H.act = "fall"; H.at = 0; H.dur = 1.2; H.auto = false; H.keep = null; artOff(); sfx("fall");
+  H.hp = 0; H.dead = true; H.act = "fall"; H.at = 0; H.dur = 1.2; H.stop = 0; H.auto = false; H.keep = null; artOff(); sfx("fall");
   D.falls++;
   const lost = Math.floor(D.coin * 0.15); D.coin -= lost;
   G.fallen = { t: 0, lost };
@@ -2451,7 +2507,8 @@ function updateHero(dt) {
     else if (a === "Volley") { if (!H.hit && p > 0.5) { H.hit = true; for (let k = -3; k <= 3; k++) shoot(H.x, H.z, H.yaw + k * 0.13, { speed: 28, from: "hero", kind: "arrow", mult: K.k * 0.85, life: 0.6, pierce: 1 }); sfx("loose"); } }
     else if (a === "Frost Ring") { if (!H.hit && p > 0.4) { H.hit = true; G.rings.push({ x: H.x, z: H.z, r: 0.6, grow: 13, life: 0.4, col: 0x9ad8ff });
       for (const f of G.foes) if (f.st !== "dead" && f.st !== "sleep" && dist2(f.x, f.z, H.x, H.z) < 30) hitFoe(f, 1.4, f.x - H.x, f.z - H.z, { slow: 3.5, knock: 1 }); } }
-    else if (ABIL[a] && ABIL[a].shape) { if (!H.hit && p >= ABIL[a].hit) { H.hit = true; artLands(ABIL[a]); } }
+    else if (ABIL[a] && ABIL[a].shape) { if (!H.hit && p >= ABIL[a].hit) { H.hit = true; artLands(ABIL[a]); }
+      if (ABIL[a].late) { const v = 20 * Math.max(0, 1 - p); H.x += Math.sin(H.dir) * v * dt; H.z += Math.cos(H.dir) * v * dt; } }
     if (H.at >= H.dur) {
       H.act = null; if (a !== "roll") H.sure = false; if (a === "atk") H.comboT = 0.45; else if (a === "roll") { puff(H.x, H.z); H.fresh = 0.14; if (!(mv[0] || mv[1])) H.pace = 0; }
       if ((a === "atk" || a === "finish") && (E.demo || AI.on ? AI.attack : input.held("a") || input.key("enter") && !DOCK.on) && !nearNode()) startAttack();   // (held: it goes on swinging)
@@ -2847,7 +2904,13 @@ function updateFoes(dt) {
         if (f.dash > 0) { f.dash -= dt; f.x += Math.sin(f.yaw) * 13 * dt; f.z += Math.cos(f.yaw) * 13 * dt; if (!f.hitH && dist2(f.x, f.z, hx, hz) < 1.4) { f.hitH = 1; heroHurt(f.dmg, f); } }
         if (def.act === "melee" && !f.struck) {
           if (d > def.reach * 0.6 + H.r) { f.x += Math.sin(f.yaw) * 6 * dt; f.z += Math.cos(f.yaw) * 6 * dt; }
-          if (f.t <= SWINGT - 0.09) { f.struck = 1; if (d < swung(f) && Math.abs(wrap(Math.atan2(dx, dz) - f.yaw)) < 0.95) heroHurt(f.more ? Math.round(f.dmg * 0.6) : f.dmg, f); }
+          if (f.t <= SWINGT - 0.09) {
+            f.struck = 1; const R_ = swung(f);
+            if (d < R_ && Math.abs(wrap(Math.atan2(dx, dz) - f.yaw)) < 0.95) heroHurt(f.more ? Math.round(f.dmg * 0.6) : f.dmg, f);
+            else if (H.act === "roll" && !H.slip && H.at < 0.27 && !H.dead) {   // (it met no one: but it would have, where the dodge began. That's a dodge at the moment too)
+              const ox = H.rx - f.x, oz = H.rz - f.z; if (ox * ox + oz * oz < R_ * R_ && Math.abs(wrap(Math.atan2(ox, oz) - f.yaw)) < 0.95) slip();
+            }
+          }
         }
         if (f.t <= 0) {
           if (def.act === "melee" && f.elite && !f.more && !H.dead && d < swung(f) + 1.5) { f.more = 1; f.st = "wind"; f.t = f.windT = 0.34; break; }   // (a keeper swings twice)
@@ -3004,9 +3067,9 @@ function artFx(A) {
   const q = FXA[fxaNext = (fxaNext + 1) % FXN], fx = Math.sin(H.yaw), fz = Math.cos(H.yaw);
   q.on = true; q.A = A; q.x = H.x; q.z = H.z; q.y = H.y; q.yaw = H.yaw; q.cx = H.x + fx * (A.ahead || 0); q.cz = H.z + fz * (A.ahead || 0); q.t = 0; q.at = A.dur * A.hit; q.end = A.dur + A.linger; q.struck = false; q.seed = (q.seed * 7 + 13 + (H.x * 31 | 0)) & 1023; return q;
 }
-function artOff() { for (const q of FXA) if (q.on && !q.struck) q.on = false; }
+function artOff() { for (const q of FXA) if (q.on && !q.struck && !q.A.late) q.on = false; }
 function artStruck(A) { for (const q of FXA) if (q.on && q.A === A && !q.struck) { q.struck = true; q.t = Math.max(q.t, q.at); return q; } return null; }
-function stepArts(dt) { if (H && H.stop > 0) return; for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; q.t += dt; if (!q.struck && q.t > q.at) q.t = q.at; if (q.t > q.end) q.on = false; } }
+function stepArts(dt) { if (H && H.stop > 0) return; for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; q.t += dt; if (!q.struck && q.t > q.at) { q.t = q.at; if (q.A.late) { q.struck = true; artLands(q.A, q); } } if (q.t > q.end) q.on = false; } }
 const hash1 = n => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 // ---------------------------------------------------------------- sparks: a fixed pool (no garbage), drawn as dots
 const PN = 400, PX = new Float32Array(PN), PY = new Float32Array(PN), PZ = new Float32Array(PN), PVX = new Float32Array(PN), PVY = new Float32Array(PN), PVZ = new Float32Array(PN), PL = new Float32Array(PN), PC = new Uint32Array(PN);
@@ -3539,6 +3602,7 @@ function heroMoves(hb, hp) {
 }
 // Every blow and skill as a movement: gathered, thrown (the third number 1: fast, then slowing), carried through. The
 // blow lands where the rules say it does (updateHero): 0.45 of the way, a bow's at 0.6, a finishing blow's at 0.47
+const ARTPOSE = { "Teeth": ["chop0", "chop1"], "Sun": ["chop0", "chop1"], "Strings": ["swing0", "swing2"], "Shear": ["roar", "cast1"], "Thistle": ["draw0", "draw0"], "Loomfall": ["cheer", "chop1"], "Moths": ["cast0", "roar"], "Sea": ["cheer", "kneel1"] };   // (the newer abilities' two poses, where a body is baked and not moved: gathering, and thrown)
 const CLIPS = {
   blade0: [[0, "swing0"], [0.3, "swing0"], [0.47, "swing1", 1], [0.7, "swing2"], [1, "swing2"]],
   blade1: [[0, "swing2"], [0.3, "swing2"], [0.47, "swing1", 1], [0.7, "swing0"], [1, "swing0"]],
@@ -3560,7 +3624,13 @@ const CLIPS = {
   "Frost Ring": [[0, "cast0"], [0.34, "cast0"], [0.46, "chop1", 1], [0.75, "chop1"], [1, "idle0"]],
   "Blink": [[0, "cast0"], [1, "cast1"]],
   "Teeth": [[0, "chop0"], [0.36, "chop0"], [0.46, "chop1", 1], [0.7, "hew0"], [1, "idle0"]],
-  "Sun": [[0, "hew0"], [0.25, "chop0"], [0.57, "chop0"], [0.63, "chop1", 1], [0.88, "chop1"], [1, "chop2"]]
+  "Sun": [[0, "hew0"], [0.25, "chop0"], [0.57, "chop0"], [0.63, "chop1", 1], [0.88, "chop1"], [1, "chop2"]],
+  "Strings": [[0, "swing0"], [0.36, "swing0"], [0.47, "swing1", 1], [0.7, "swing2"], [1, "swing2"]],
+  "Shear": [[0, "swing0"], [0.18, "roar", 1], [0.56, "roar"], [0.63, "cast1", 1], [0.85, "cast1"], [1, "idle0"]],
+  "Thistle": [[0, "cast1"], [0.3, "draw0", 1], [0.8, "draw0"], [1, "idle0"]],
+  "Loomfall": [[0, "draw1"], [0.12, "draw0"], [0.3, "cheer", 1], [0.57, "cheer"], [0.63, "chop1", 1], [0.88, "chop1"], [1, "idle0"]],
+  "Moths": [[0, "cast0"], [0.42, "cast0"], [0.54, "roar", 1], [0.8, "roar"], [1, "idle0"]],
+  "Sea": [[0, "cast0"], [0.25, "cheer", 1], [0.57, "cheer"], [0.63, "kneel1", 1], [0.88, "kneel1"], [1, "idle0"]]
 };
 CLIPS.bow1 = CLIPS.bow2 = CLIPS.bow3 = CLIPS.bow0; CLIPS.staff1 = CLIPS.staff2 = CLIPS.staff3 = CLIPS.staff0;
 // a pose's legs from the stride under it, k of the way: feet that keep walking while the arms fight
@@ -3667,7 +3737,7 @@ function heroPose() {
   if (a === "Warcry") return "roar";
   if (a === "Volley" || a === "Snare") return p < 0.5 ? "draw0" : "draw1";
   if (a === "Frost Ring" || a === "Blink") return p < 0.4 ? "cast0" : "cast1";
-  if (a === "Teeth" || a === "Sun") return p < ABIL[a].hit ? "chop0" : "chop1";
+  if (ARTPOSE[a]) return ARTPOSE[a][p < ABIL[a].hit ? 0 : 1];
   if (H.hurtT > 0) return "hit";
   if (G.cheerT > 0) return "cheer";
   if (H.ride) return "ride";
@@ -3811,7 +3881,7 @@ function deepLook(g3, w, t) {
   for (let i = 0; i < G.drops.length; i++) { const q = G.drops[i]; if (q.kind === "item" && q.item.r >= 2) L.add(q.x, w.h(q.x, q.z) + 0.6, q.z, 3.6, itemCol(q.item), 0.9); }
   return g3.deep(o);
 }
-let fxTop = 0;                                       // (the most see-through corners in one picture so far: the mesh holds 12,000, and what's past that isn't drawn)
+let fxTop = 0, fxCut = 0;                                       // (the most see-through corners in one picture so far: the mesh holds 12,000, and what's past that isn't drawn)
 function drawGL(now) {
   const g3 = E.g3, w = W, R_ = E.rung, sk = SIGHTK[save.opts.sight], far = (w.kind === "town" ? (rich() ? 86 : 60) : 52) * sk, t = G.t, glowOn = save.opts.glow && R_.look === 1 && R_.h >= 720;
   g3.hold(glowOn ? BLOOM.hold : 0); g3.wind(t, rich() && w.over && save.opts.wind ? 0.09 : 0);
@@ -4128,10 +4198,167 @@ function teethStones(fn) {
       M4.model(MAT, p[0], y, p[1], q.yaw + (hash1(q.seed + k * 3) - 0.5) * 1.6, 0.2 + hash1(q.seed + k) * 0.16, k & 1 ? -0.24 : 0.24, s); if (up > 1) { MAT[4] *= up; MAT[5] *= up; MAT[6] *= up; } fn(toothMesh(E.g3), MAT, 1, 1, 1, 0, 0.5); } }
 }
 // the shapes. k: how strongly (held back while a power's warning lies on the ground, so red is always plain to see)
+// Each one's look: what draws it, its colour (col, for its motes and its lamp), its lamp (how high, then reach and strength
+// as it gathers and as it strikes), fl: what a great one adds to the whole light at its blow, shade (how far the delver goes dark before it), and up: motes that rise off it after
+const LOOKS = {
+  "Teeth": { draw: fxTeeth, col: 0xffb040, hi: 1.4, r0: 5, p0: 0.9, r1: 8, p1: 1.8, in: 2.2, shade: 0, up: false },
+  "Sun": { draw: fxSun, col: 0xffb040, hi: 3, r0: 13, p0: 2.2, r1: 15, p1: 4, in: 3.6, shade: 0.8, up: true, fl: [0.34, 0.17, 0] },
+  "Strings": { draw: fxStrings, col: 0xb48cff, hi: 1.8, r0: 6, p0: 0.5, r1: 8, p1: 0.9, in: 1.6, shade: 0, up: false },
+  "Shear": { draw: fxShear, col: 0xb08aff, hi: 2.6, r0: 10, p0: 0.7, r1: 12, p1: 1, in: 3, shade: 0.35, up: true, fl: [0.1, 0.04, 0.26] },
+  "Thistle": { draw: fxThistle, col: 0xd8fff0, hi: 1.4, r0: 6, p0: 0.3, r1: 8, p1: 0.5, in: 0, shade: 0, up: false },
+  "Loomfall": { draw: fxLoom, col: 0x6af0dc, hi: 3, r0: 6, p0: 0.4, r1: 13, p1: 1, in: 2.4, shade: 0, up: true, fl: [0, 0.2, 0.18] },
+  "Moths": { draw: fxMothWake, col: 0xff8a30, hi: 1.9, r0: 5, p0: 0.6, r1: 6, p1: 0.4, in: 1.6, shade: 0, up: false },
+  "Sea": { draw: fxSea, col: 0x7ad4ff, hi: 2.4, r0: 12, p0: 0.5, r1: 13, p1: 0.9, in: 0, shade: 0.35, up: false, fl: [0, 0.12, 0.26] }
+};
 function artsFx(m, t) {
   eyeOn(); const R_ = rich(), warn = G.tele.length ? 0.45 : 1; LIT = R_ && save.opts.glow && E.rung.h >= 720 ? 0.52 : 1;   // (where the picture spreads what's bright, less is enough: or it all goes white)
-  for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const cap = m.cap; m.cap = Math.min(cap, m.n + (R_ ? 3000 : 1000)); if (q.A.id === "Sun") fxSun(m, q, t, R_, warn); else if (q.A.id === "Teeth") fxTeeth(m, q, t, R_, warn); m.cap = cap; }
+  for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const cap = m.cap; m.cap = Math.min(cap, m.n + (R_ ? 3300 : 1000)); LOOKS[q.A.id].draw(m, q, t, R_, warn); if (m.n + 12 > m.cap) fxCut++; m.cap = cap; }
+  fxMoths(m, t, R_, warn);
 }
+// one three-cornered piece, each corner its own colour and strength, turned so whoever is looking sees its face
+function fxTri(m, ax, ay, az, ca, aa, bx, by, bz, cb, ab, cx, cy, cz, cc, ac, add) {
+  if (m.n + 3 > m.cap) return; const S_ = m.s, k = add ? LIT : 1, ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+  const back = (uy * vz - uz * vy) * (cam.x - ax) + (uz * vx - ux * vz) * (cam.y - ay) + (ux * vy - uy * vx) * (cam.z - az) < 0;
+  S_[0] = ax; S_[1] = ay; S_[2] = az; m.v(ca >> 16, ca >> 8 & 255, ca & 255, clamp(aa * k, 0, 255) | 0, add);
+  for (let n = 0; n < 2; n++) if ((n === 0) === back) { S_[0] = cx; S_[1] = cy; S_[2] = cz; m.v(cc >> 16, cc >> 8 & 255, cc & 255, clamp(ac * k, 0, 255) | 0, add); } else { S_[0] = bx; S_[1] = by; S_[2] = bz; m.v(cb >> 16, cb >> 8 & 255, cb & 255, clamp(ab * k, 0, 255) | 0, add); }
+}
+// a soft stroke of light (or paint) from a to b, turned to the eye: bright down its middle, gone at its sides
+function fxLine(m, ax, ay, az, bx, by, bz, wa, wb, c, a0, a1, add) {
+  if (m.n + 12 > m.cap || a0 < 2 && a1 < 2) return; const dx = bx - ax, dy = by - ay, dz = bz - az, ex = cam.x - (ax + bx) / 2, ey = cam.y - (ay + by) / 2, ez = cam.z - (az + bz) / 2;
+  let sx = dy * ez - dz * ey, sy = dz * ex - dx * ez, sz = dx * ey - dy * ex; const l = Math.sqrt(sx * sx + sy * sy + sz * sz); if (l < 1e-6) return; sx /= l; sy /= l; sz /= l;
+  const S_ = m.s, r = c >> 16, g = c >> 8 & 255, b = c & 255, k = add ? LIT : 1, A0 = clamp(a0 * k, 0, 255) | 0, A1 = clamp(a1 * k, 0, 255) | 0;
+  const at = (e, o, al) => { const w = o * (e ? wb : wa); S_[0] = (e ? bx : ax) + sx * w; S_[1] = (e ? by : ay) + sy * w; S_[2] = (e ? bz : az) + sz * w; m.v(r, g, b, al, add); };
+  at(0, -1, 0); at(0, 0, A0); at(1, 0, A1); at(0, -1, 0); at(1, 0, A1); at(1, -1, 0);
+  at(0, 0, A0); at(0, 1, 0); at(1, 1, 0); at(0, 0, A0); at(1, 1, 0); at(1, 0, A1);
+}
+// the same along the ground, in n pieces that go up and down with it
+function fxSeam(m, x0, z0, x1, z1, wa, wb, c, a0, a1, add, n) {
+  const S_ = m.s, on = W.on || W.h, dx = x1 - x0, dz = z1 - z0, l = Math.sqrt(dx * dx + dz * dz) || 1, sx = dz / l, sz = -dx / l, r = c >> 16, g = c >> 8 & 255, b = c & 255, k = add ? LIT : 1; if (a0 < 2 && a1 < 2) return;
+  const at = (u, o, al) => { const w = (wa + (wb - wa) * u) * o; S_[0] = x0 + dx * u + sx * w; S_[2] = z0 + dz * u + sz * w; S_[1] = on(S_[0], S_[2]) + (add ? 0.125 : 0.11); m.v(r, g, b, al, add); };
+  for (let i = 0; i < n && m.n + 12 <= m.cap; i++) { const u = i / n, v = (i + 1) / n, p = clamp((a0 + (a1 - a0) * u) * k, 0, 255) | 0, q = clamp((a0 + (a1 - a0) * v) * k, 0, 255) | 0;
+    at(u, 1, 0); at(u, 0, p); at(v, 0, q); at(u, 1, 0); at(v, 0, q); at(v, 1, 0); at(u, 0, p); at(u, -1, 0); at(v, -1, 0); at(u, 0, p); at(v, -1, 0); at(v, 0, q); }
+}
+// ground gone dark under a thing of light, so its colour is its colour on a sunlit field too
+// (a wide one in steps on the fuller look, so a rise in the ground doesn't come up through it)
+function fxDim(m, x, z, r0, r1, a0, a1, c, segs, from, to) { const l = LIT, n = rich() ? Math.max(1, Math.round((r1 - r0) / 2.4)) : 1, d = 1 / n; LIT = 1; for (let i = 0; i < n; i++) fxBand(m, x, z, r0 + (r1 - r0) * i * d, r0 + (r1 - r0) * (i + 1) * d, a0 + (a1 - a0) * i * d, a0 + (a1 - a0) * (i + 1) * d, c >> 16, c >> 8 & 255, c & 255, 0, segs, from, to); LIT = l; }
+// the ground there, but no higher than a hill's worth above y: a wall of rock is ground too, and nothing of light climbs it
+const lowAt = (x, z, y) => Math.min(W.h(x, z), y + 2.5);
+// Nine Strings: a harp of light stood in a curve before the delver, its strings struck one after another
+function fxStrings(m, q, t, R_, k) {
+  const A = q.A, go = clamp(q.t / q.at, 0, 1), a = q.struck ? q.t - q.at : -1, R0 = 3.1, half = A.arc / 2 - 0.05, g = q.struck ? clamp(1 - a / 0.95, 0, 1) : smooth(0, 0.45, go), y0 = q.y, sg = R_ ? 15 : 6, l = q.yaw - half, r = q.yaw + half;
+  fxDim(m, q.x, q.z, 0.8, A.r, 0, 130 * g * k, 0x1a0c38, sg, l, r); fxBand(m, q.x, q.z, A.r - 1.1, A.r, 0, 150 * g * k, 140, 86, 255, 127, sg, l, r); fxBand(m, q.x, q.z, A.r, A.r + 0.2, 150 * g * k, 0, 190, 150, 255, 127, sg, l, r);
+  if (a >= 0) for (let j = 0; j < (R_ ? 3 : 1); j++) { const d = a - j * 0.07; if (d <= 0 || d > 0.32) continue; const rr = R0 + (A.r - R0) * (d / 0.32), e = (1 - d / 0.32) * 235 * k; fxBand(m, q.x, q.z, rr - 0.8, rr, 0, e, 170, 120, 255, 127, sg, l, r); fxBand(m, q.x, q.z, rr, rr + 0.1, e, 0, 240, 228, 255, 127, sg, l, r); }
+  const frame = a < 0 ? smooth(0.1, 0.6, go) : 1 - smooth(0.04, 0.3, a); let px = 0, py = 0, pz = 0;
+  for (let i = 0; i < 9; i++) {
+    const an = q.yaw + half * (1 - i / 4) * 0.96, sx = Math.sin(an), sz = Math.cos(an), x = q.x + sx * R0, z = q.z + sz * R0, gy = lowAt(x, z, q.y) + 0.08, H_ = 6 - 3.3 * Math.pow(i / 8, 0.7) + 0.35 * Math.sin(i / 8 * PI * 2), d = a - i * 0.015;
+    const u = a < 0 ? smooth(i * 0.05, i * 0.05 + 0.42, go) : 1 - 0.9 * smooth(0.18, 0.42, d), amp = a < 0 ? -0.16 * smooth(0.8, 1, go) : d > 0 ? 0.62 * Math.exp(-d * 8) * Math.cos(d * 66) : -0.16, b = (a < 0 ? 170 + 85 * go : (d > 0 ? 210 + 290 * Math.exp(-d * 7) : 255) * (1 - smooth(0.45 + i * 0.03, 0.85 + i * 0.04, a))) * k, hh = H_ * u, n = R_ ? 5 : 2;
+    if (u > 0.02) for (let j = 0; j < n; j++) { const v0 = j / n, v1 = (j + 1) / n, o0 = amp * Math.sin(PI * v0), o1 = amp * Math.sin(PI * v1), ax = x + sx * o0, az = z + sz * o0, bx = x + sx * o1, bz = z + sz * o1;
+      if (R_) fxLine(m, ax, gy + hh * v0, az, bx, gy + hh * v1, bz, 0.13, 0.13, 0x1c0a40, 150 * u * k, 150 * u * k, 0); fxLine(m, ax, gy + hh * v0, az, bx, gy + hh * v1, bz, d > 0 ? 0.3 + 0.4 * Math.exp(-d * 9) : 0.28, d > 0 ? 0.3 + 0.4 * Math.exp(-d * 9) : 0.28, 0x8f52ff, b, b, 127); fxLine(m, ax, gy + hh * v0, az, bx, gy + hh * v1, bz, 0.075, 0.075, 0xf6efff, b * 1.4, b * 1.4, 127); }
+    // its frame: the pillar at one end, the neck over the tops, the bar at the foot
+    const f = frame * 235 * k; if (f > 3) { if (i === 0) { fxLine(m, x, gy - 0.1, z, x, gy + hh + 0.15, z, 0.34, 0.24, 0x5a3408, f, f, 0); fxLine(m, x, gy, z, x, gy + hh, z, 0.14, 0.1, 0xffc460, f, f, 127); } else { fxLine(m, px, py, pz, x, gy + hh, z, 0.3, 0.28, 0x5a3408, f, f, 0); fxLine(m, px, py + 0.02, pz, x, gy + hh + 0.02, z, 0.12, 0.12, 0xffc460, f, f, 127); } }
+    px = x; py = gy + hh; pz = z;
+  }
+  fxBand(m, q.x, q.z, R0 - 0.26, R0, 0, 235 * g * k, 255, 176, 70, 127, sg, l, r); fxBand(m, q.x, q.z, R0, R0 + 0.26, 235 * g * k, 0, 255, 176, 70, 127, sg, l, r);
+  // the blade drawn across them, from one end to the other
+  if (a >= 0 && a < 0.26) { const to = clamp(a / 0.13, 0, 1), e = (1 - a / 0.26) * 240 * k, n = R_ ? 16 : 8, y = y0 + 1.15, r1 = R0 + 0.55, r0_ = R0 - 0.9; for (let j = 0; j < n; j++) { const v0 = j / n * to, v1 = (j + 1) / n * to, A0 = q.yaw + half * (1 - 2 * v0), A1 = q.yaw + half * (1 - 2 * v1), e0 = e * (j / n) * (j / n), e1 = e * ((j + 1) / n) * ((j + 1) / n);
+    fxTri(m, q.x + Math.sin(A0) * r0_, y, q.z + Math.cos(A0) * r0_, 0xb48cff, 0, q.x + Math.sin(A0) * r1, y, q.z + Math.cos(A0) * r1, 0xffffff, e0, q.x + Math.sin(A1) * r1, y, q.z + Math.cos(A1) * r1, 0xffffff, e1, 127); fxTri(m, q.x + Math.sin(A0) * r0_, y, q.z + Math.cos(A0) * r0_, 0xb48cff, 0, q.x + Math.sin(A1) * r1, y, q.z + Math.cos(A1) * r1, 0xffffff, e1, q.x + Math.sin(A1) * r0_, y, q.z + Math.cos(A1) * r0_, 0xb48cff, 0, 127); } }
+}
+// The Last Shear: a pair of shears lying open over the field, their two rings behind the delver. They close, and leave a
+// dark slit that draws shut from its far end
+function fxShear(m, q, t, R_, k) {
+  const A = q.A, go = clamp(q.t / q.at, 0, 1), a = q.struck ? q.t - q.at : -1, fx = Math.sin(q.yaw), fz = Math.cos(q.yaw), LN = A.r, half = A.arc / 2, X = l => q.x + fx * l, Z = l => q.z + fz * l;
+  const g = a < 0 ? smooth(0.05, 0.4, go) : clamp(1 - a / 0.8, 0, 1), sg = R_ ? 20 : 6;
+  fxDim(m, q.x, q.z, 0.6, LN * 0.75, 40 * g * k, 135 * g * k, 0x150a30, sg, q.yaw - half, q.yaw + half); fxDim(m, q.x, q.z, LN * 0.75, LN + 0.5, 135 * g * k, 0, 0x150a30, sg, q.yaw - half, q.yaw + half);
+  for (const sd of [-1, 1]) { const an = q.yaw + sd * half; fxSeam(m, q.x + Math.sin(an), q.z + Math.cos(an), q.x + Math.sin(an) * LN, q.z + Math.cos(an) * LN, 0.16, 0.16, 0x9a5cff, 150 * g * k, 60 * g * k, 127, R_ ? 8 : 4); }
+  if (a < 0) fxSeam(m, X(0.8), Z(0.8), X(0.8 + (LN - 0.8) * smooth(0.1, 0.7, go)), Z(0.8 + (LN - 0.8) * smooth(0.1, 0.7, go)), 0.2, 0.12, 0xd8c4ff, 230 * go * k, 130 * go * k, 127, R_ ? 10 : 5);
+  // the shears themselves
+  const e = a < 0 ? Math.min(1, go * 6) : 1 - smooth(0.1, 0.42, a); if (e > 0.01) {
+    const shut = smooth(0.93, 1, go), th = (0.1 + (half - 0.1) * smooth(0.02, 0.42, go)) * (1 - shut) + 0.005, grow = 0.14 + 0.86 * smooth(0.2, 0.86, go), lift = a > 0 ? a * 1.6 : 0, body = (k < 1 ? 0.6 : 1) * e, px = X(0.5), pz = Z(0.5), py = q.y + 2.55 + lift, ty = lowAt(X(LN), Z(LN), q.y) + 0.7 + lift, N = R_ ? 9 : 3;
+    for (const sd of [-1, 1]) { const an = q.yaw + sd * th, dx = Math.sin(an), dz = Math.cos(an), ox = sd * dz, oz = -sd * dx, wd = l => 1.25 * Math.pow(1 - l, 0.62) * (0.5 + 0.5 * Math.min(1, l * 7)), yy = l => py + (ty - py) * l * grow;
+      for (let j = 0; j < N; j++) { const l0 = j / N, l1 = (j + 1) / N, L0 = l0 * LN * grow, L1 = l1 * LN * grow, w0 = wd(l0), w1 = wd(l1), ax = px + dx * L0, az = pz + dz * L0, ay = yy(l0), bx = px + dx * L1, bz = pz + dz * L1, by = yy(l1), al = 248 * body;
+        const mx = ax + ox * w0 * 0.42, mz = az + oz * w0 * 0.42, nx = bx + ox * w1 * 0.42, nz = bz + oz * w1 * 0.42, rx = ax + ox * w0, rz = az + oz * w0, sx = bx + ox * w1, sz = bz + oz * w1;
+        fxTri(m, ax, ay, az, 0xd4d8f4, al, bx, by, bz, 0xd4d8f4, al, nx, by + 0.1, nz, 0x59609a, al, 0); fxTri(m, ax, ay, az, 0xd4d8f4, al, nx, by + 0.1, nz, 0x59609a, al, mx, ay + 0.1, mz, 0x59609a, al, 0);
+        fxTri(m, mx, ay + 0.1, mz, 0x3a4076, al, nx, by + 0.1, nz, 0x3a4076, al, sx, by + 0.02, sz, 0x12142e, al, 0); fxTri(m, mx, ay + 0.1, mz, 0x3a4076, al, sx, by + 0.02, sz, 0x12142e, al, rx, ay + 0.02, rz, 0x12142e, al, 0);
+        const hot = (150 + 105 * shut) * e * k; fxLine(m, ax, ay + 0.03, az, bx, by + 0.03, bz, 0.34, l1 > 0.99 ? 0.05 : 0.34, 0x8f52ff, hot * 0.8, hot * 0.8, 127); fxLine(m, ax, ay + 0.03, az, bx, by + 0.03, bz, 0.08, l1 > 0.99 ? 0.02 : 0.08, 0xffffff, hot, hot, 127); if (R_) fxLine(m, rx, ay + 0.03, rz, sx, by + 0.03, sz, 0.1, 0.1, 0xa880ff, 120 * e * k, 120 * e * k, 127); }
+      const cx = px - dx * 1.9 - ox * 0.35, cz = pz - dz * 1.9 - oz * 0.35, cy = py + 0.25, n = R_ ? 15 : 8, rg = smooth(0, 0.3, go); fxLine(m, px, py, pz, cx + dx * 0.6, cy, cz + dz * 0.6, 0.28, 0.2, 0x2a2e58, 250 * body, 250 * body, 0);
+      fxFace(m, cx, cy, cz, 0.5 * rg, 0.62 * rg, 0x7a80c0, 245 * body, 0x3a4076, 245 * body, 0, n, 0.85); fxFace(m, cx, cy, cz, 0.62 * rg, 0.8 * rg, 0x3a4076, 245 * body, 0x12142e, 245 * body, 0, n, 0.85); FOOT[0] = -1e9; if (R_) fxFace(m, cx, cy, cz, 0.74 * rg, 1.1 * rg, 0x9a5cff, 130 * e * k, 0x6a30ff, 0, 127, n, 0.85); }
+    FOOT[0] = -1e9; fxFace(m, px, py + 0.12, pz, 0, 0.26, 0xffe0a0, 250 * body, 0xb87a20, 250 * body, 0, R_ ? 12 : 8, 0.8); }
+  if (a < 0) return;
+  if (a < 0.26) { const e2 = 1 - a / 0.26, yh = q.y + 2.5, yt = lowAt(X(LN), Z(LN), q.y) + 0.8; fxLine(m, X(0.6), yh, Z(0.6), X(LN + 1), yt, Z(LN + 1), 1.5 * e2 + 0.2, 0.5 * e2, 0x9a5cff, 255 * e2 * k, 255 * e2 * k, 127); fxLine(m, X(0.6), yh, Z(0.6), X(LN + 1), yt, Z(LN + 1), 0.42 * e2 + 0.05, 0.12 * e2, 0xffffff, 480 * e2 * k, 480 * e2 * k, 127); }
+  if (a < 0.4) { const e2 = 1 - a / 0.4; fxSeam(m, X(0.3), Z(0.3), X(LN + 0.6), Z(LN + 0.6), 2.4 * e2 + 0.2, 1.4 * e2 + 0.1, 0x8a50ff, 235 * e2 * k, 200 * e2 * k, 127, R_ ? 12 : 4); if (R_) fxSeam(m, X(0.3), Z(0.3), X(LN + 0.6), Z(LN + 0.6), 0.5 * e2 + 0.05, 0.3 * e2 + 0.03, 0xffffff, 255 * e2 * k, 255 * e2 * k, 127, R_ ? 12 : 4);
+    const c = R_ ? 8 : 2; for (let i = 0; i < c; i++) { const l = 1 + (i + 0.5) / c * (LN - 1), d = a - i * 0.008; if (d > 0) fxColumn(m, X(l), W.h(X(l), Z(l)), Z(l), (1.6 + 2.2 * hash1(q.seed + i)) * (0.4 + e2 * 0.6), 0.55, 170, 120, 255, 220 * LIT * e2 * k | 0, 127); } }
+  const len = LN * (1 - smooth(0.4, 1.35, a)), wd = 0.42 * Math.min(1, a / 0.05) * (0.35 + 0.65 * (1 - smooth(0.7, 1.4, a))), fd = (1 - smooth(1.2, 1.5, a)) * k; if (len > 0.3) { const mid = len * 0.3, sn = R_ ? 7 : 3;   // (the slit: dark, with bright lips)
+    fxSeam(m, X(0.4), Z(0.4), X(mid + 0.4), Z(mid + 0.4), 0.05, wd * 2.3, 0x9a5cff, 220 * fd, 235 * fd, 127, 3); fxSeam(m, X(mid + 0.4), Z(mid + 0.4), X(len), Z(len), wd * 2.3, 0.05, 0x9a5cff, 235 * fd, 160 * fd, 127, sn);
+    for (let j = R_ ? 0 : 1; j < 2; j++) { fxSeam(m, X(0.4), Z(0.4), X(mid + 0.4), Z(mid + 0.4), 0.02, wd * 1.25, 0x06020f, 255 * fd, 255 * fd, 0, 3); fxSeam(m, X(mid + 0.4), Z(mid + 0.4), X(len), Z(len), wd * 1.25, 0.02, 0x06020f, 255 * fd, 255 * fd, 0, sn); } }
+}
+// Thistledown: a thistle clock as big as a cottage where the delver stood, that lets go of every seed at once
+function fxThistle(m, q, t, R_, k) {
+  const A = q.A, a = q.struck ? q.t - q.at : -1, go = clamp(q.t / q.at, 0, 1), n = R_ ? 46 : 20, gy = W.h(q.x, q.z), cy = gy + 2.1, R1 = 2.5 * (1 - Math.pow(1 - go, 3)), sg = R_ ? 22 : 14;
+  const g = a < 0 ? go : clamp(1 - a / 1.1, 0, 1); fxDim(m, q.x, q.z, 0, A.r, 170 * g * k, 60 * g * k, 0x0a3028, sg); fxBand(m, q.x, q.z, A.r - 0.8, A.r, 0, 190 * g * k, 60, 230, 200, 127, sg); fxBand(m, q.x, q.z, A.r, A.r + 0.18, 190 * g * k, 0, 190, 255, 236, 127, sg);
+  const st = a < 0 ? 1 : 1 - smooth(0.1, 0.5, a); fxLine(m, q.x, gy, q.z, q.x, cy, q.z, 0.07, 0.05, 0x3a5a30, 230 * st, 230 * st, 0); FOOT[0] = -1e9; if (st > 0) fxFace(m, q.x, cy, q.z, 0, 0.3, 0x8a7a50, 240 * st, 0x4a4a28, 240 * st, 0, 8, 1);
+  if (a < 0) fxFace(m, q.x, cy, q.z, 0, R1 * 1.25, 0xc8ffe8, 90 * go * k, 0x3ad0b0, 0, 127, sg, 1);
+  if (a >= 0 && a < 0.3) { const e = 1 - a / 0.3; fxFace(m, q.x, cy, q.z, 0, 2 + a * 8, 0xe8fff4, 170 * e * k, 0x4ae0c0, 0, 127, R_ ? 24 : 12, 1); }
+  const wx = Math.sin(q.seed) * 0.9 + 0.5, wz = Math.cos(q.seed) * 0.6;
+  for (let i = 0; i < n; i++) { const v = 1 - 2 * (i + 0.5) / n, h = Math.sqrt(1 - v * v), an = i * 2.39996 + q.seed, dx = Math.cos(an) * h, dy = v, dz = Math.sin(an) * h; let x, y, z, l, al;
+    if (a < 0) { const sh = go > 0.75 ? Math.sin(t * 90 + i) * 0.04 : 0; x = q.x + dx * (R1 + sh); y = cy + dy * (R1 + sh); z = q.z + dz * (R1 + sh); al = Math.min(1, go * 3); fxLine(m, q.x + dx * 0.25, cy + dy * 0.25, q.z + dz * 0.25, x, y, z, 0.055, 0.045, 0xf6fff8, 160 * al, 245 * al, 0); }
+    else { const o = 2.5 + 3.4 * (1 - Math.exp(-a * 2.6)) * (0.6 + 0.6 * hash1(i + 3)), life = 0.75 + 0.85 * hash1(i * 7 + 1); al = 1 - smooth(life * 0.6, life, a); if (al <= 0) continue; const sw = Math.sin(a * 3 + i) * 0.22; x = q.x + dx * o + wx * a * 1.1 + sw; z = q.z + dz * o + wz * a * 1.1; y = Math.max(W.h(x, z) + 0.15, cy + dy * o * 0.75 + a * (0.7 + hash1(i)) - a * a * 0.12);
+      fxLine(m, x, y - 0.42, z, x, y, z, 0.05, 0.04, 0xe8fae8, 90 * al, 235 * al, 0); }
+    if (y > gy) { fxFace(m, x, y, z, 0, 0.27, 0xffffff, 255 * al, 0xe8fff2, 0, 0, R_ ? 5 : 4, 1); if (R_) for (let j = -1; j <= 1; j += 2) fxLine(m, x, y, z, x + EYE[0] * j * 0.24 + (a < 0 ? dx * 0.2 : 0), y + 0.22 + (a < 0 ? dy * 0.16 : 0), z + EYE[2] * j * 0.24 + (a < 0 ? dz * 0.2 : 0), 0.03, 0.05, 0xffffff, 240 * al, 90 * al, 0); } }
+}
+// Loomfall: threads let down out of nowhere over a round of ground, all drawn tight, and pulled
+function fxLoom(m, q, t, R_, k) {
+  const A = q.A, go = clamp(q.t / q.at, 0, 1), a = q.struck ? q.t - q.at : -1, R1 = A.r, n = R_ ? 32 : 13, sg = R_ ? 24 : 12, g = a < 0 ? smooth(0.1, 0.6, go) : clamp(1 - a / 1.3, 0, 1), tight = smooth(0.9, 0.96, go);
+  fxDim(m, q.cx, q.cz, 0, R1 * 0.8, 110 * g * k, 140 * g * k, 0x04241f, sg); fxDim(m, q.cx, q.cz, R1 * 0.8, R1 + 0.7, 140 * g * k, 0, 0x04241f, sg);
+  fxBand(m, q.cx, q.cz, R1 - 0.7, R1, 0, 200 * g * k, 40, 220, 196, 127, sg); fxBand(m, q.cx, q.cz, R1, R1 + 0.18, 200 * g * k, 0, 200, 255, 244, 127, sg);
+  // what is woven on the ground: threads both ways, over and under
+  const wv = R_ ? 7 : 2; for (let d = 0; d < 2; d++) for (let i = -wv; i <= wv; i++) { const o = i / (wv + 0.5) * R1, h = Math.sqrt(R1 * R1 - o * o), dr = smooth(0.15 + Math.abs(i) / wv * 0.3, 0.55 + Math.abs(i) / wv * 0.3, go), b = (a < 0 ? 60 + 90 * tight : 170 * g) * k, c = Math.cos(q.yaw), s_ = Math.sin(q.yaw), v1 = -h + 2 * h * dr; if (dr <= 0) continue; fxSeam(m, q.cx + (d ? -h : o) * c + (d ? o : -h) * s_, q.cz - (d ? -h : o) * s_ + (d ? o : -h) * c, q.cx + (d ? v1 : o) * c + (d ? o : v1) * s_, q.cz - (d ? v1 : o) * s_ + (d ? o : v1) * c, 0.09, 0.09, d ? 0x2ee0c8 : 0x9affea, b, b, 127, 2); }
+  // the arrow that asks for them
+  if (a < 0 && q.t < 0.3) { const u = q.t / 0.3, y = q.y + 1.8 + u * u * 11, e = 1 - u * 0.6; fxLine(m, q.x, y - 3.4 * u, q.z, q.x, y, q.z, 0.05, 0.22, 0x2ee0c8, 0, 240 * e, 127); fxLine(m, q.x, y - 1.6 * u, q.z, q.x, y + 0.5, q.z, 0.02, 0.07, 0xffffff, 0, 255 * e, 127); }
+  FOOT[0] = -1e9;
+  for (let i = 0; i < n; i++) { const rr = (R1 - 0.25) * Math.sqrt((i + 0.6) / n), an = i * 2.39996 + q.seed, x = q.cx + Math.sin(an) * rr, z = q.cz + Math.cos(an) * rr, y = lowAt(x, z, W.h(q.cx, q.cz)), T = 7.6 + hash1(i) * 1.6;
+    if (a < 0) { const s0 = 0.16 + hash1(i * 3 + q.seed) * 0.34, d = smooth(s0, s0 + 0.34, go), sw = (1 - tight) * 0.09 * Math.sin(t * 2.1 + i * 1.9), yb = y + T - (T - 0.22) * d; if (d <= 0) continue; const b = (120 + 135 * tight) * k; if (R_) fxLine(m, x, y + T, z, x + sw, yb, z, 0.1, 0.12, 0x062c26, 0, 130 * k, 0); fxLine(m, x, y + T, z, x + sw, yb, z, 0.1, 0.17, 0x2ee0c8, 0, b, 127); fxLine(m, x, y + T, z, x + sw, yb, z, 0.025, 0.045, 0xf0fffb, 0, b * 1.3, 127);
+      if (tight < 0.6) fxFace(m, x + sw, yb, z, 0, 0.16, 0xffffff, 240 * k, 0x2ee0c8, 0, 127, R_ ? 6 : 4, 1); }
+    else { const f = smooth(0.2 + hash1(i * 5) * 0.12, 0.95 + hash1(i * 5) * 0.2, a), ln = f * 1.45, da = hash1(i * 11 + q.seed) * TAU, L = 5.2 * (0.75 + 0.4 * hash1(i * 2)), b = 255 * (1 - smooth(0.55, 1.35, a)) * k, tx = x + Math.sin(da) * Math.sin(ln) * L, tz = z + Math.cos(da) * Math.sin(ln) * L, ty = y + 0.1 + Math.cos(ln) * L, w = a < 0.12 ? 0.62 - a * 3.2 : 0.22; if (b < 3) continue;
+      if (R_) fxLine(m, x, y, z, tx, ty, tz, 0.16, 0.08, 0x062c26, b * 0.5, 0, 0); fxLine(m, x, y, z, tx, ty, tz, w, w * 0.4, 0x2ee0c8, b, a < 0.12 ? b : 20, 127); fxLine(m, x, y, z, tx, ty, tz, 0.07, 0.02, 0xffffff, b, a < 0.12 ? b : 10, 127); } }
+  if (a >= 0 && a < 0.5) { const e = 1 - a / 0.5, o = 1 - Math.pow(1 - clamp(a / 0.22, 0, 1), 3), y = W.h(q.cx, q.cz); fxBand(m, q.cx, q.cz, 0, R1 * o, 90 * e * e * k, 235 * e * k, 120, 255, 232, 127, sg); fxBand(m, q.cx, q.cz, R1 * o, R1 * o + 1.2, 235 * e * k, 0, 46, 224, 200, 127, sg); fxFace(m, q.cx, y + 1, q.cz, 0, 3 + o * 3, 0xd8fff6, 200 * e * e * k, 0x20c8b0, 0, 127, R_ ? 26 : 12, 0.55); }
+}
+// The Sea Remembers: a round wall of standing water, the near side of it thin enough to see the fight through. Then it falls in
+function fxSea(m, q, t, R_, k) {
+  const A = q.A, go = clamp(q.t / q.at, 0, 1), a = q.struck ? q.t - q.at : -1, n = R_ ? 40 : 26, y0 = W.h(q.cx, q.cz), body = k < 1 ? 0.45 : 1, sg = R_ ? 24 : 12;
+  const g = a < 0 ? smooth(0, 0.35, go) : 0; if (g > 0) { fxDim(m, q.cx, q.cz, 0, A.r, 50 * g * body, 150 * g * body, 0x06284a, sg); fxBand(m, q.cx, q.cz, A.r - 0.9, A.r, 0, 210 * g * k, 150, 224, 255, 127, sg); fxBand(m, q.cx, q.cz, A.r, A.r + 0.5, 210 * g * k, 0, 220, 250, 255, 127, sg); }
+  const fall = a < 0 ? 0 : clamp(a / 0.34, 0, 1), RR = A.r * (1 - fall * fall), up = a < 0 ? smooth(0.08, 0.9, go) : 1 - 0.62 * fall, lean = a < 0 ? 0.3 + 0.9 * smooth(0.92, 1, go) : 1.2 + 0.5 * fall, show = a < 0 ? Math.min(1, go * 5) : 1 - smooth(0.75, 1, fall);
+  if (show > 0 && up > 0.02) { const top = an => 3.2 * up * (1 + 0.12 * Math.sin(an * 5 + t * 1.6) + 0.09 * Math.sin(an * 11 - t * 2.3) + 0.05 * Math.sin(an * 23 + t * 3)), st = TAU / n; let l = Math.min(lean, RR * 0.6);
+    for (let i = 0; i < n; i++) { const a0 = i * st, a1 = (i + 1) * st, far = Math.sin(a0 + st / 2) * EYE[6] + Math.cos(a0 + st / 2) * EYE[7]; if (!R_ && far < -0.15) continue; const v = (0.16 + 0.84 * smooth(-0.3, 0.4, far)) * show, s0 = Math.sin(a0), c0 = Math.cos(a0), s1 = Math.sin(a1), c1 = Math.cos(a1), h0 = top(a0), h1 = top(i === n - 1 ? 0 : a1), rm = RR - l * 0.25, rt = RR - l;
+      const x0 = q.cx + s0 * RR, z0 = q.cz + c0 * RR, x1 = q.cx + s1 * RR, z1 = q.cz + c1 * RR, g0 = lowAt(x0, z0, y0), g1 = lowAt(x1, z1, y0), mx0 = q.cx + s0 * rm, mz0 = q.cz + c0 * rm, mx1 = q.cx + s1 * rm, mz1 = q.cz + c1 * rm, tx0 = q.cx + s0 * rt, tz0 = q.cz + c0 * rt, tx1 = q.cx + s1 * rt, tz1 = q.cz + c1 * rt, B = body * v;
+      fxTri(m, x0, g0, z0, 0x052a55, 236 * B, x1, g1, z1, 0x052a55, 236 * B, mx1, g1 + h1 * 0.55, mz1, 0x1470b4, 205 * B, 0); fxTri(m, x0, g0, z0, 0x052a55, 236 * B, mx1, g1 + h1 * 0.55, mz1, 0x1470b4, 205 * B, mx0, g0 + h0 * 0.55, mz0, 0x1470b4, 205 * B, 0);
+      fxTri(m, mx0, g0 + h0 * 0.55, mz0, 0x1470b4, 205 * B, mx1, g1 + h1 * 0.55, mz1, 0x1470b4, 205 * B, tx1, g1 + h1, tz1, 0x9ae4f8, 170 * B, 0); fxTri(m, mx0, g0 + h0 * 0.55, mz0, 0x1470b4, 205 * B, tx1, g1 + h1, tz1, 0x9ae4f8, 170 * B, tx0, g0 + h0, tz0, 0x9ae4f8, 170 * B, 0);
+      fxLine(m, tx0, g0 + h0, tz0, tx1, g1 + h1, tz1, 0.3, 0.3, 0xffffff, 240 * v * k, 240 * v * k, R_ ? 127 : 0); if (R_ && far > -0.1) { const b = (70 + 60 * Math.sin(a0 * 7 + t * 2)) * v * k; if (b > 6) fxLine(m, x0 + (tx0 - x0) * 0.1, g0 + h0 * 0.12, z0 + (tz0 - z0) * 0.1, tx0, g0 + h0 * 0.95, tz0, 0.34, 0.2, 0x58c0ff, 0, b, 127); } }
+    // two dark shapes swimming in it
+    if (R_ && a < 0 && up > 0.5) for (let j = 0; j < 2; j++) { const w = Math.atan2(EYE[6], EYE[7]) + Math.sin(t * 0.7 + j * 2.4) * 0.75 + (j - 0.5) * 0.5, dr = Math.cos(t * 0.7 + j * 2.4) > 0 ? 1 : -1, r = RR - 0.3, y = y0 + 1.05 + j * 0.7 + Math.sin(t * 1.6 + j) * 0.14, X = d => q.cx + Math.sin(w + dr * d / RR) * r, Z = d => q.cz + Math.cos(w + dr * d / RR) * r, al = 210 * smooth(0.5, 0.8, up) * body, c = 0x021630, wag = Math.sin(t * 9 + j) * 0.12;
+      fxTri(m, X(1.1), y, Z(1.1), c, al, X(0.1), y + 0.3, Z(0.1), c, al, X(0.1), y - 0.28, Z(0.1), c, al, 0); fxTri(m, X(0.1), y + 0.3, Z(0.1), c, al, X(0.1), y - 0.28, Z(0.1), c, al, X(-1.1), y + wag, Z(-1.1), c, al, 0); fxTri(m, X(-0.95), y + wag, Z(-0.95), c, al, X(-1.55), y + 0.34 + wag, Z(-1.55), c, al, X(-1.5), y - 0.3 + wag, Z(-1.5), c, al, 0); fxTri(m, X(0.35), y + 0.26, Z(0.35), c, al, X(-0.2), y + 0.62, Z(-0.2), c, al, X(-0.25), y + 0.2, Z(-0.25), c, al, 0); } }
+  if (a < 0) return;
+  // it rushes in, leaps in the middle, and drains away outwards
+  if (fall < 1) { fxBand(m, q.cx, q.cz, Math.max(0, RR - 2.2), RR, 0, 235 * k, 150, 220, 255, 127, sg); fxBand(m, q.cx, q.cz, RR, RR + 1.8, 235 * k, 0, 60, 150, 220, 127, sg); }
+  const wet = Math.min(1, a / 0.3) * (1 - smooth(0.7, 1.9, a)); if (wet > 0) { const o = A.r * (0.55 + 0.45 * smooth(0.25, 1, a)); fxDim(m, q.cx, q.cz, 0, o * 0.75, 90 * wet * body, 165 * wet * body, 0x0a3a66, sg); fxDim(m, q.cx, q.cz, o * 0.75, o + 0.5, 165 * wet * body, 0, 0x0a3a66, sg); for (let j = 0; j < (R_ ? 3 : 1); j++) { const u = (a * 0.8 + j / 3) % 1; fxBand(m, q.cx, q.cz, o * u, o * u + 0.35, 0, 110 * wet * (1 - u) * k, 170, 230, 255, 127, sg); fxBand(m, q.cx, q.cz, o * u + 0.35, o * u + 0.5, 110 * wet * (1 - u) * k, 0, 220, 250, 255, 127, sg); } }
+  const s = a - 0.24; if (s > 0 && s < 0.8) { const h = 4.6 * Math.sin(Math.min(1, s / 0.8) * PI) + 0.2, e = 1 - s / 0.8, c = R_ ? 9 : 4; fxColumn(m, q.cx, y0, q.cz, h * 1.15, 1.5, 120, 205, 255, 250 * LIT * e * k | 0, 127); for (let i = 0; i < c; i++) { const an = i / c * TAU + q.seed, r = 0.3 + s * 3.2 * (0.6 + 0.6 * hash1(i)), hh = h * (0.55 + 0.5 * hash1(i * 3)), x = q.cx + Math.sin(an) * r, z = q.cz + Math.cos(an) * r; fxLine(m, q.cx + Math.sin(an) * 0.2, y0 + 0.1, q.cz + Math.cos(an) * 0.2, x, y0 + hh, z, 0.34, 0.12, 0xc8f0ff, 235 * e * body, 40 * e, 0); fxLine(m, q.cx, y0 + 0.1, q.cz, x, y0 + hh, z, 0.2, 0.05, 0xffffff, 230 * e * k, 40 * e * k, 127); } FOOT[0] = -1e9; if (s < 0.3) fxFace(m, q.cx, y0 + 0.9, q.cz, 0, 1.5 + s * 10, 0xffffff, 215 * (1 - s / 0.3) * k, 0x3a9ae0, 0, 127, R_ ? 26 : 12, 0.6); }
+}
+// Kindling Moths: what gathers on the staff's head, and the moths
+function fxMothWake(m, q, t, R_, k) {
+  if (q.struck) return; const go = clamp(q.t / q.at, 0, 1), x = q.x + Math.sin(q.yaw) * 0.7, z = q.z + Math.cos(q.yaw) * 0.7, y = q.y + 1.95; FOOT[0] = -1e9; fxFace(m, x, y, z, 0, 0.35 + go * 0.9, 0xffb060, 235 * go * k, 0xff5a10, 0, 127, R_ ? 18 : 9, 1);
+  for (let i = 0; i < 5; i++) { const an = i / 5 * TAU + q.t * 7, r = 0.75 * (1 - go * 0.55); fxLine(m, x, y, z, x + (EYE[0] * Math.cos(an) + EYE[3] * Math.sin(an)) * r, y + EYE[4] * Math.sin(an) * r, z + (EYE[2] * Math.cos(an) + EYE[5] * Math.sin(an)) * r, 0.05, 0.16, 0x2a120a, 220 * go, 235 * go, 0); }
+}
+function fxMoths(m, t, R_, k) {
+  FOOT[0] = -1e9;
+  for (const q of MOTHS) { if (!q.on || q.age <= 0) continue;
+    if (q.st === 2) { const u = q.t / 0.45, e = 1 - u, L = 0.35 + 1.1 * (1 - e * e), c = R_ ? 9 : 5; fxFace(m, q.x, q.y, q.z, 0, 0.5 + u * 0.9, 0xffe0a0, 230 * e * k, 0xff5a10, 0, 127, R_ ? 14 : 8, 1); for (let i = 0; i < c; i++) { const an = i / c * TAU + q.i, cx = Math.sin(an) * L, cz = Math.cos(an) * L; fxLine(m, q.x, q.y - 0.1, q.z, q.x + cx, q.y + 0.15 + L * 0.55, q.z + cz, 0.05, 0.24, 0xff7a1c, 60 * e * k, 240 * e * k, 127); } continue; }
+    const fly = q.st === 1, al = Math.min(1, q.age * 4) * (fly ? 1 : clamp(1 - (q.age - ABIL.Moths.life) * 2.2, 0, 1)), Z_ = 1.35 * (0.5 + 0.5 * Math.min(1, q.age * 3)), fx = Math.sin(q.yaw), fz = Math.cos(q.yaw), bt = fly ? 0.75 + 0.35 * Math.sin(t * 34 + q.i) : 0.35 + 0.85 * Math.sin(q.age * (11 + q.i) + q.i * 1.7), cs = Math.cos(bt), sn = Math.sin(bt), P = (w, f, sd, h) => { MP[0] = q.x + (fz * sd * w * cs + fx * f) * Z_; MP[1] = q.y + (w * sn + h) * Z_; MP[2] = q.z + (-fx * sd * w * cs + fz * f) * Z_; };
+    fxFace(m, q.x, q.y, q.z, 0, 0.95, 0xff8a30, 105 * al * k, 0xff4a08, 0, 127, R_ ? 14 : 8, 1); if (fly) { fxLine(m, q.x - fx * 2.1, q.y + 0.1, q.z - fz * 2.1, q.x, q.y, q.z, 0.05, 0.34, 0xff6a14, 0, 235 * k, 127); fxLine(m, q.x - fx * 1.2, q.y + 0.06, q.z - fz * 1.2, q.x, q.y, q.z, 0.02, 0.12, 0xfff0c0, 0, 250 * k, 127); }
+    for (let sd = -1; sd <= 1; sd += 2) { const pa = 250 * al, ga = 255 * al * k; let lx = 0, ly = 0, lz = 0;
+      for (let j = 0; j < WING.length; j++) { const w = WING[j]; P(w[0], w[1], sd, 0); const x = MP[0], y = MP[1], z = MP[2]; if (j && w[2] >= 0) { P(0.03, w[2], sd, 0); const x0 = MP[0], y0 = MP[1], z0 = MP[2], c0 = j < 5 ? 0xf07a22 : 0xc24c16; fxTri(m, x0, y0, z0, 0x1a0c08, pa, lx, ly, lz, c0, pa, x, y, z, c0, pa, 0); if (R_ || j === 2 || j === 3) fxLine(m, lx, ly, lz, x, y, z, 0.055, 0.055, 0xffa040, ga, ga, 127); } lx = x; ly = y; lz = z; }
+      if (R_) { P(0.44, 0.2, sd, 0.02); fxFace(m, MP[0], MP[1], MP[2], 0, 0.12 * Z_, 0x120804, 250 * al, 0x120804, 200 * al, 0, 7, 1); fxFace(m, MP[0], MP[1], MP[2], 0, 0.065 * Z_, 0xfff4c8, ga, 0xffb040, ga * 0.6, 127, 6, 1); P(0, 0.26, sd, 0); const hx = MP[0], hy = MP[1], hz = MP[2]; P(0.2, 0.56, sd, 0.1); fxLine(m, hx, hy, hz, MP[0], MP[1], MP[2], 0.02, 0.035, 0xffc070, ga * 0.6, ga, 127); } }
+    fxLine(m, q.x + fx * 0.26 * Z_, q.y, q.z + fz * 0.26 * Z_, q.x - fx * 0.34 * Z_, q.y, q.z - fz * 0.34 * Z_, 0.16, 0.08, 0x1c0e08, 255 * al, 255 * al, 0); }
+}
+const MP = new Float32Array(3), WING = [[0.1, 0.24, -1], [0.42, 0.52, 0.1], [0.76, 0.56, 0.1], [0.84, 0.3, 0.1], [0.52, 0.02, 0.1], [0.12, 0, -1], [0.5, -0.06, 0], [0.54, -0.3, 0], [0.34, -0.5, 0], [0.1, -0.34, 0]];   // (a wing's edge: out, forward, and where its root is; -1 begins another)
 function fxTeeth(m, q, t, R_, k) {
   const go = clamp(q.t / q.at, 0, 1), a = q.t - q.at, n = R_ ? 10 : 6;
   if (!q.struck) { fxCrack(m, q.x, q.z, q.yaw, q.A.len, 0.15, go * go, n, q.seed, 255, 156, 30, 230 * k, 190 * k, false); fxBand(m, q.x, q.z, 0, 1.3, 90 * go * k, 0, 255, 150, 30, 127, 16); return; }
@@ -4145,7 +4372,7 @@ function fxSun(m, q, t, R_, k) {
   FOOT[0] = q.y - 0.1;
   const A = q.A, T = q.at, r = 3.1, bare = k < 1;
   if (!q.struck) {                                   // it climbs behind the delver, hangs on the axe, and comes over the shoulder
-    const rise = smooth(0.02, 0.55, q.t / T), pull = smooth(0.88, 1, q.t / T), sx = q.x + EYE[6] * 2.7, sz = q.z + EYE[7] * 2.7, x = sx + (q.cx - sx) * pull, z = sz + (q.cz - sz) * pull, y = q.y - 2.6 + rise * 4.6 - pull * 1.8, al = Math.min(1, q.t / 0.18), n = R_ ? 40 : 18, sy = 1 - pull * 0.55, S_ = m.s;
+    const rise = smooth(0.02, 0.55, q.t / T), pull = smooth(0.88, 1, q.t / T), sx = q.x + EYE[6] * 2.7, sz = q.z + EYE[7] * 2.7, x = sx + (q.cx - sx) * pull, z = sz + (q.cz - sz) * pull, y = q.y - 2.6 + rise * 4.6 - pull * 1.8, al = Math.min(1, q.t / 0.18), n = R_ ? 34 : 18, sy = 1 - pull * 0.55, S_ = m.s;
     // the glow about it, and long soft rays in two layers that turn against each other
     fxFace(m, x, y, z, r * 0.9, r * (2 + rise * 0.35), 0xff7a10, 150 * al * k, 0xff4a00, 0, 127, n, sy);
     const rays = R_ ? 11 : 6; for (let ly = 0; ly < 2; ly++) for (let i = 0; i < rays && m.n + 6 <= m.cap; i++) { const a0 = (i + hash1(i + ly * 31) * 0.7) / rays * TAU + t * (ly ? -0.16 : 0.12), w = 0.05 + hash1(i * 3 + ly) * 0.09, l = r * (1.7 + 1.3 * hash1(i + 9 + ly * 5)) * (0.45 + 0.55 * rise), b = (110 + 80 * hash1(i * 7 + ly)) * al * k;
@@ -4159,36 +4386,57 @@ function fxSun(m, q, t, R_, k) {
     // where it stands on the ground
     fxBand(m, x, z, 0, 4.2, 190 * al * k * (1 - pull * 0.4), 0, 255, 104, 14, 127, R_ ? 26 : 14); fxBand(m, q.x, q.z, 0, 4.6, 80 * rise * k, 0, 255, 130, 30, 127, R_ ? 22 : 12); return;
   }
-  const a = q.t - T, R1 = A.r, out = 1 - Math.pow(1 - clamp(a / 0.26, 0, 1), 3), y = W.h(q.cx, q.cz), n = R_ ? 40 : 18, cool = clamp(1 - a / 1.9, 0, 1);
+  const a = q.t - T, R1 = A.r, out = 1 - Math.pow(1 - clamp(a / 0.26, 0, 1), 3), y = W.h(q.cx, q.cz), n = R_ ? 32 : 18, cool = clamp(1 - a / 1.9, 0, 1);
   if (a < 0.4) { const e = 1 - a / 0.4; fxFace(m, q.cx, y + 1.1, q.cz, 0, 2.4 + out * 3.4, 0xffe8b0, 255 * e * e * k, 0xff9420, 0, 127, R_ ? 30 : 14, 0.75); fxFace(m, q.cx, y + 1.1, q.cz, 0, 4 + out * 6, 0xff8a1c, 170 * e * e * k, 0xff5000, 0, 127, R_ ? 30 : 14, 0.6); }
   if (a < 1.6 && k === 1) { const l0 = LIT, e = 1 - a / 1.6; LIT = 1; fxBand(m, q.cx, q.cz, 0, R1 * out * 0.9, 165 * e, 150 * e, 74, 26, 6, 0, n); fxBand(m, q.cx, q.cz, R1 * out * 0.9, R1 * out + 0.9, 150 * e, 0, 74, 26, 6, 0, n); LIT = l0; }   // (the ground scorched under it, so gold light on green grass is still gold)
   if (a < 0.85) { const e = 1 - a / 0.85, e2 = e * e; fxBand(m, q.cx, q.cz, 0, R1 * out * 0.6, 30 * e2 * k, 60 * e2 * k, 255, 110, 14, 127, n); fxBand(m, q.cx, q.cz, R1 * out * 0.6, R1 * out, 60 * e2 * k, 230 * e * k, 255, 112, 16, 127, n); fxBand(m, q.cx, q.cz, R1 * out, R1 * out + 1.1, 230 * e * k, 0, 255, 128, 28, 127, n);
-    if (a > 0.08) { const o2 = 1 - Math.pow(1 - clamp((a - 0.08) / 0.45, 0, 1), 2), q2 = R1 * o2 * 0.88; fxBand(m, q.cx, q.cz, Math.max(0, q2 - 0.7), q2, 0, 170 * e * k, 255, 190, 90, 127, n); fxBand(m, q.cx, q.cz, q2, q2 + 0.12, 170 * e * k, 0, 255, 220, 150, 127, n); } }
-  const c = R_ ? 9 : 5; for (let i = 0; i < c; i++) fxCrack(m, q.cx, q.cz, q.yaw + (i + (hash1(q.seed + i) - 0.5) * 0.6) / c * TAU, R1 * (0.66 + 0.36 * hash1(q.seed + i * 3)), 0.17, clamp(a / 0.13, 0, 1), R_ ? 6 : 4, q.seed + i * 11, 255, 70 + 140 * cool | 0, 6 + 120 * cool * cool * cool | 0, 255 * Math.min(1, cool * 1.6) * k, 190 * Math.min(1, cool * 2.2) * k, R_);
-  if (a < 0.6) { const e = 1 - a / 0.6, cr = R_ ? 14 : 5; for (let i = 0; i < cr; i++) { const an = (i + hash1(q.seed + i * 7) * 0.6) / cr * TAU, rr = R1 * out * (0.84 + 0.16 * hash1(i)), x = q.cx + Math.sin(an) * rr, z = q.cz + Math.cos(an) * rr; fxColumn(m, x, W.h(x, z), z, (1.4 + 2.8 * hash1(i * 5 + q.seed)) * (0.35 + e), 0.4, 255, 120, 22, 230 * LIT * e * k | 0, 127); } }
+    if (a > 0.08 && R_) { const o2 = 1 - Math.pow(1 - clamp((a - 0.08) / 0.45, 0, 1), 2), q2 = R1 * o2 * 0.88; fxBand(m, q.cx, q.cz, Math.max(0, q2 - 0.7), q2, 0, 170 * e * k, 255, 190, 90, 127, n); fxBand(m, q.cx, q.cz, q2, q2 + 0.12, 170 * e * k, 0, 255, 220, 150, 127, n); } }
+  const c = R_ ? 7 : 4; for (let i = 0; i < c; i++) fxCrack(m, q.cx, q.cz, q.yaw + (i + (hash1(q.seed + i) - 0.5) * 0.6) / c * TAU, R1 * (0.66 + 0.36 * hash1(q.seed + i * 3)), 0.17, clamp(a / 0.13, 0, 1), R_ ? 5 : 4, q.seed + i * 11, 255, 70 + 140 * cool | 0, 6 + 120 * cool * cool * cool | 0, 255 * Math.min(1, cool * 1.6) * k, 190 * Math.min(1, cool * 2.2) * k, R_);
+  if (a < 0.6) { const e = 1 - a / 0.6, cr = R_ ? 11 : 3; for (let i = 0; i < cr; i++) { const an = (i + hash1(q.seed + i * 7) * 0.6) / cr * TAU, rr = R1 * out * (0.84 + 0.16 * hash1(i)), x = q.cx + Math.sin(an) * rr, z = q.cz + Math.cos(an) * rr; fxColumn(m, x, W.h(x, z), z, (1.4 + 2.8 * hash1(i * 5 + q.seed)) * (0.35 + e), 0.4, 255, 120, 22, 230 * LIT * e * k | 0, 127); } }
 }
 // motes: what is drawn in to it as it gathers, and what rises off it after. Worked out from its age, none of them kept
 function artsDots(m) {
   const S_ = m.s, R_ = rich();
-  for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const n = R_ ? 30 : 10, sun = q.A.id === "Sun";
-    if (!q.struck) { const go = q.t / q.at; for (let k = 0; k < n && m.n < m.cap; k++) { const u = (go * 1.7 + hash1(k + q.seed)) % 1, a = hash1(k * 3) * TAU, r = (1 - u) * (sun ? 3.6 : 2.2); S_[0] = q.x + Math.sin(a + u * 2) * r; S_[1] = q.y + (sun ? 0.4 + u * 2.3 : 0.2 + u * 1.9); S_[2] = q.z + Math.cos(a + u * 2) * r; m.v(255, 196, 90, 255 * u * go | 0, 127); } }
-    else if (sun) { const a = q.t - q.at; for (let k = 0; k < n * 1.5 && m.n < m.cap; k++) { const u = clamp((a - hash1(k) * 0.5) / 1.5, 0, 1); if (u <= 0 || u >= 1) continue; const an = hash1(k * 5 + 1) * TAU, r = Math.sqrt(hash1(k * 9 + 4)) * q.A.r, x = q.cx + Math.sin(an) * r + Math.sin(a * 2 + k) * 0.15, z = q.cz + Math.cos(an) * r; S_[0] = x; S_[1] = W.h(x, z) + 0.1 + u * (1.6 + 2 * hash1(k * 2)); S_[2] = z; m.v(255, 120 + 90 * (1 - u) | 0, 40, 255 * (1 - u) | 0, 127); } } }
+  for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const n = R_ ? 30 : 10, O = LOOKS[q.A.id], sun = q.A.id === "Sun", r_ = O.col >> 16, g_ = O.col >> 8 & 255, b_ = O.col & 255;
+    if (!q.struck) { if (!O.in) continue; const go = q.t / q.at; for (let k = 0; k < n && m.n < m.cap; k++) { const u = (go * 1.7 + hash1(k + q.seed)) % 1, a = hash1(k * 3) * TAU, r = (1 - u) * O.in; S_[0] = q.x + Math.sin(a + u * 2) * r; S_[1] = q.y + (q.A.great ? 0.4 + u * 2.3 : 0.2 + u * 1.9); S_[2] = q.z + Math.cos(a + u * 2) * r; m.v(r_, sun || O.col === 0xffb040 ? 196 : g_, b_, 255 * u * go | 0, 127); } }
+    else if (O.up) { const a = q.t - q.at, cone = q.A.shape === "cone"; for (let k = 0; k < n * 1.5 && m.n < m.cap; k++) { const u = clamp((a - hash1(k) * 0.5) / 1.5, 0, 1); if (u <= 0 || u >= 1) continue; const rt = Math.sqrt(hash1(k * 9 + 4)) * q.A.r, an = cone ? q.yaw + (hash1(k * 5 + 1) - 0.5) * 0.24 : hash1(k * 5 + 1) * TAU, r = cone ? hash1(k * 9 + 4) * q.A.r : rt, x = (cone ? q.x : q.cx) + Math.sin(an) * r + Math.sin(a * 2 + k) * 0.15, z = (cone ? q.z : q.cz) + Math.cos(an) * r; S_[0] = x; S_[1] = W.h(x, z) + 0.1 + u * (1.6 + 2 * hash1(k * 2)); S_[2] = z; if (sun) m.v(255, 120 + 90 * (1 - u) | 0, 40, 255 * (1 - u) | 0, 127); else m.v(r_, g_, b_, 255 * (1 - u) | 0, 127); } }
+    else if (q.A.id === "Sea") { const a = q.t - q.at - 0.24; if (a > 0) for (let k = 0; k < n * 1.6 && m.n < m.cap; k++) { const an = hash1(k * 5) * TAU, v = 1 + 3.4 * hash1(k * 3), y = (4 + 5 * hash1(k * 7)) * a - 8 * a * a; if (y < 0) continue; S_[0] = q.cx + Math.sin(an) * v * a * 1.6; S_[1] = q.y + 0.3 + y; S_[2] = q.cz + Math.cos(an) * v * a * 1.6; m.v(200, 240, 255, 240, 127); } } }
+  if (R_) for (const q of MOTHS) { if (!q.on || q.st === 2 || q.age < 0.2) continue; for (let k = 0; k < 5 && m.n < m.cap; k++) { const u = (q.age * 1.3 + k * 0.2 + q.i * 0.13) % 1; S_[0] = q.x - Math.sin(q.yaw) * u * 1.1 + Math.sin(k * 5 + q.i) * 0.12; S_[1] = q.y - u * 0.7; S_[2] = q.z - Math.cos(q.yaw) * u * 1.1 + Math.cos(k * 3 + q.i) * 0.12; m.v(255, 90 + 130 * (1 - u) | 0, 30, 235 * (1 - u) | 0, 127); } }
 }
 // the light of one, on stone that has lamps; and the breath the world holds while a great one is gathered
-function artsLamps(L) { for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const a = q.t - q.at, sun = q.A.id === "Sun";
-  if (!q.struck) L.add(q.x, q.y + (sun ? 3 : 1.4), q.z, sun ? 13 : 5, 0xffb040, (sun ? 2.2 : 0.9) * q.t / q.at); else if (a < 0.9) L.add(q.cx, W.h(q.cx, q.cz) + 1.6, q.cz, sun ? 15 : 8, 0xffa830, (sun ? 4 : 1.8) * (1 - a / 0.9)); } }
-function artShade() { for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (q.on && q.A.great && !q.struck) return 1 - 0.8 * smooth(0.1, 0.45, q.t) * (1 - smooth(0.9, 1, q.t / q.at)); } return 1; }   // (the delver, a dark figure before what they have called up)
+function artsLamps(L) {
+  for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const a = q.t - q.at, O = LOOKS[q.A.id]; if (!q.struck) L.add(q.x, q.y + O.hi, q.z, O.r0, O.col, O.p0 * q.t / q.at); else if (a < 0.9) L.add(q.cx, W.h(q.cx, q.cz) + 1.6, q.cz, O.r1, O.col, O.p1 * (1 - a / 0.9)); }
+  let n = 0; for (const q of MOTHS) if (q.on && q.age > 0 && n < 2) { n++; L.add(q.x, q.y, q.z, 5, 0xff8a30, q.st === 2 ? 0.8 * (1 - q.t / 0.45) : 0.32); }
+}
+function artShade() { for (let i = 0; i < FXN; i++) { const q = FXA[i], sh = q.on && !q.struck ? LOOKS[q.A.id].shade : 0; if (sh) return 1 - sh * smooth(0.1, 0.45, q.t) * (1 - smooth(0.9, 1, q.t / q.at)); } return 1; }   // (the delver, a dark figure before what they have called up)
 function artsShine(g3) {
-  let k = 0, fl = 0; for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on || !q.A.great) continue; const a = q.t - q.at; k = Math.max(k, q.struck ? 1 - clamp(a / 0.22, 0, 1) : smooth(0, 0.22, q.t)); if (q.struck) { fl = Math.max(fl, 1 - clamp(a / 0.3, 0, 1)); k = 0; } }
-  if (CALM) { k *= 0.4; fl = 0; } g3.shine(1 - 0.46 * k + 0.34 * fl, 1 - 0.5 * k + 0.17 * fl, 1 - 0.36 * k);
+  let k = 0, fl = 0, F = LOOKS.Sun.fl; for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on || !q.A.great) continue; F = LOOKS[q.A.id].fl; const a = q.t - q.at; k = Math.max(k, q.struck ? 1 - clamp(a / 0.22, 0, 1) : smooth(0, 0.22, q.t)); if (q.struck) { fl = Math.max(fl, 1 - clamp(a / 0.3, 0, 1)); k = 0; } }
+  if (CALM) { k *= 0.4; fl = 0; } g3.shine(1 - 0.46 * k + F[0] * fl, 1 - 0.5 * k + F[1] * fl, 1 - 0.36 * k + F[2] * fl);
 }
 // and with no graphics card: the same shapes, plainly, on the flat picture
+// (a stroke between two places in the world, on the flat picture)
+const P3 = [0, 0, 0];
+function flatLine(ctx, flat, ax, ay, az, bx, by, bz, w) { if (!flat.project(ax, ay, az, P2)) return; const x = P2[0], y = P2[1], s = P2[2]; if (!flat.project(bx, by, bz, P3)) return; ctx.lineWidth = Math.max(1, w * s * 0.5); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(P3[0], P3[1]); ctx.stroke(); }
+function flatRound(ctx, flat, x, z, r, fill) { if (!flat.project(x, W.h(x, z), z, P2)) return; const s = r * P2[2]; ctx.beginPath(); ctx.ellipse(P2[0], P2[1], s, s * 0.625, 0, 0, TAU); if (fill) ctx.fill(); else { ctx.lineWidth = Math.max(1, P2[2] * 0.08); ctx.stroke(); } }
+function flatArt(ctx, flat, q, a, go, dim) {
+  const A = q.A, fx = Math.sin(q.yaw), fz = Math.cos(q.yaw), out = 1 - Math.pow(1 - clamp(a / 0.26, 0, 1), 3), y0 = W.h(q.cx, q.cz);
+  if (A.id === "Strings") { ctx.strokeStyle = "#c8a4ff"; for (let i = 0; i < 9; i++) { const an = q.yaw + A.arc / 2 * (1 - i / 4) * 0.94, x = q.x + Math.sin(an) * 3, z = q.z + Math.cos(an) * 3, d = a - i * 0.015, u = q.struck ? 1 - 0.9 * smooth(0.18, 0.42, d) : smooth(i * 0.05, i * 0.05 + 0.42, go); if (u < 0.05) continue; ctx.globalAlpha = (q.struck ? clamp(1 - a, 0, 1) : 0.55 + 0.3 * go) * dim; flatLine(ctx, flat, x, W.h(x, z), z, x + (q.struck && d > 0 && d < 0.3 ? Math.sin(d * 60) * 0.3 : 0), W.h(x, z) + (4.4 - 0.28 * i) * u, z, 0.1); } }
+  else if (A.id === "Shear") { const th = A.arc / 2 * smooth(0.02, 0.42, go) * (1 - smooth(0.93, 1, go)), gr = 0.14 + 0.86 * smooth(0.2, 0.86, go), fd = q.struck ? clamp(1 - a / 0.4, 0, 1) : 1; ctx.globalAlpha = fd * dim; ctx.strokeStyle = "#8a90c8"; for (const sd of [-1, 1]) { const an = q.yaw + sd * th; flatLine(ctx, flat, q.x - Math.sin(an) * 1.5, q.y + 2.5, q.z - Math.cos(an) * 1.5, q.x + Math.sin(an) * A.r * gr, q.y + 2.4 - 1.7 * gr, q.z + Math.cos(an) * A.r * gr, 0.5); }
+    if (q.struck) { const l = A.r * (1 - smooth(0.4, 1.35, a)); ctx.globalAlpha = 0.9 * dim; ctx.strokeStyle = "#b48cff"; flatLine(ctx, flat, q.x, q.y, q.z, q.x + fx * l, q.y, q.z + fz * l, 0.5); ctx.strokeStyle = "#0a0418"; flatLine(ctx, flat, q.x, q.y, q.z, q.x + fx * l, q.y, q.z + fz * l, 0.25); } }
+  else if (A.id === "Thistle") { ctx.strokeStyle = "#f0fff4"; const r = q.struck ? 2.1 + 3 * (1 - Math.exp(-a * 2.6)) : 2.1 * go, r0 = q.struck ? r - 0.5 : 0.1; ctx.globalAlpha = (q.struck ? clamp(1 - a / 1.3, 0, 1) : go) * 0.9 * dim; for (let i = 0; i < 16; i++) { const an = i / 16 * TAU, up = a > 0 ? a * 0.8 : 0; flatLine(ctx, flat, q.x + Math.cos(an) * r0, y0 + 1.7 + Math.sin(an) * r0 + up, q.z, q.x + Math.cos(an) * r, y0 + 1.7 + Math.sin(an) * r + up, q.z, 0.07); } ctx.strokeStyle = "#4ae0c0"; flatRound(ctx, flat, q.x, q.z, A.r, false); }
+  else if (A.id === "Loomfall") { ctx.strokeStyle = "#8afbe6"; for (let i = 0; i < 14; i++) { const r = A.r * Math.sqrt((i + 0.6) / 14), an = i * 2.4 + q.seed, x = q.cx + Math.sin(an) * r, z = q.cz + Math.cos(an) * r, y = W.h(x, z), s0 = 0.16 + hash1(i * 3 + q.seed) * 0.34, d = smooth(s0, s0 + 0.34, go), ln = q.struck ? smooth(0.2, 1, a) * 1.4 : 0; ctx.globalAlpha = (q.struck ? clamp(1.1 - a, 0, 1) : 0.7 * d) * dim; if (q.struck) flatLine(ctx, flat, x, y, z, x + Math.sin(ln) * 4.5 * (i & 1 ? 1 : -1), y + Math.cos(ln) * 4.5, z, 0.14); else flatLine(ctx, flat, x, y + 6, z, x, y + 6 - 5.8 * d, z, 0.09); }
+    ctx.globalAlpha = (q.struck ? 0.5 * clamp(1 - a / 0.8, 0, 1) : 0.6 * go) * dim; ctx.fillStyle = "#2ee0c8"; ctx.strokeStyle = "#2ee0c8"; flatRound(ctx, flat, q.cx, q.cz, A.r * (q.struck ? out : 1), q.struck); }
+  else if (A.id === "Sea") { const f = clamp(a / 0.34, 0, 1), r = q.struck ? A.r * (1 - f * f) : A.r, h = q.struck ? 3 * (1 - f) : 3 * smooth(0.08, 0.9, go); if (r > 0.3 && flat.project(q.cx, y0, q.cz, P2)) { const s = r * P2[2] / 1.2, u = h * P2[2] * 0.7, x = P2[0], y = P2[1]; ctx.globalAlpha = 0.62 * dim; ctx.fillStyle = "#1668a8"; ctx.beginPath(); ctx.ellipse(x, y, s * 1.2, s * 0.75, 0, PI, TAU); ctx.lineTo(x + s * 1.2, y - u); ctx.ellipse(x, y - u, s * 1.2, s * 0.75, 0, TAU, PI, true); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 0.9 * dim; ctx.strokeStyle = "#e8fbff"; ctx.lineWidth = Math.max(1, P2[2] * 0.12); ctx.beginPath(); ctx.ellipse(x, y - u, s * 1.2, s * 0.75, 0, PI, TAU); ctx.stroke(); }
+    if (q.struck) { ctx.globalAlpha = 0.5 * clamp(1 - a / 1.6, 0, 1) * dim; ctx.fillStyle = "#2a8fd0"; flatRound(ctx, flat, q.cx, q.cz, A.r * smooth(0.1, 0.9, a), true); } }
+}
 function artsFlat(ctx, flat) {
   for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const a = q.t - q.at, go = clamp(q.t / q.at, 0, 1), dim = G.tele.length ? 0.5 : 1;
     if (q.A.id === "Sun") { if (!q.struck) { if (!flat.project(q.x, q.y + 1.2 + go * 1.4, q.z, P2)) continue; const r = 2.6 * P2[2] * 0.5; ctx.globalAlpha = 0.75 * go * dim; ctx.fillStyle = "#ff9a26"; ctx.beginPath(); ctx.arc(P2[0], P2[1], r * 1.2, 0, TAU); ctx.fill(); ctx.fillStyle = "#ffd980"; ctx.beginPath(); ctx.arc(P2[0], P2[1], r * 0.8, 0, TAU); ctx.fill(); }
       else if (flat.project(q.cx, W.h(q.cx, q.cz), q.cz, P2)) { const r = q.A.r * P2[2] * 0.5 * (1 - Math.pow(1 - clamp(a / 0.26, 0, 1), 3)); ctx.globalAlpha = 0.6 * clamp(1 - a / 0.9, 0, 1) * dim; ctx.fillStyle = "#ffb02e"; ctx.beginPath(); ctx.ellipse(P2[0], P2[1], r * 1.2, r * 0.75, 0, 0, TAU); ctx.fill(); } }
+    else if (q.A.id !== "Teeth") flatArt(ctx, flat, q, a, go, dim);
     else if (q.struck) for (let k = 0; k < 7; k++) { const up = toothUp(q, k); if (up < 0.05) continue; const p = toothAt(q, k); if (!flat.project(p[0], W.h(p[0], p[1]), p[1], P2)) continue; const s = (0.72 + k * 0.13) * P2[2] * 0.5; ctx.globalAlpha = 1; ctx.fillStyle = k & 1 ? "#3a3e49" : "#565b68"; ctx.beginPath(); ctx.moveTo(P2[0] - s * 0.5, P2[1]); ctx.lineTo(P2[0] + s * (k & 1 ? 0.35 : -0.35), P2[1] - s * 2 * up); ctx.lineTo(P2[0] + s * 0.5, P2[1]); ctx.fill(); ctx.fillStyle = "#ffb52e"; ctx.globalAlpha = clamp(1 - a, 0, 1) * dim; ctx.fillRect(P2[0] - s * 0.5, P2[1] - 1, s, 2); }
     ctx.globalAlpha = 1; }
+  for (const q of MOTHS) { if (!q.on || q.age <= 0 || !flat.project(q.x, q.y, q.z, P2)) continue; const s = P2[2] * 0.36, b = q.st === 2 ? 1 : Math.abs(Math.sin(q.age * 11 + q.i)); ctx.globalAlpha = q.st === 2 ? 1 - q.t / 0.45 : q.st === 1 ? 1 : clamp(1 - (q.age - ABIL.Moths.life) * 2, 0, 1); ctx.fillStyle = q.st === 2 ? "#ffb050" : "#e8641c"; ctx.beginPath(); if (q.st === 2) ctx.arc(P2[0], P2[1], s * (1 + q.t * 2), 0, TAU); else { ctx.moveTo(P2[0], P2[1]); ctx.lineTo(P2[0] - s * (0.4 + b), P2[1] - s * 0.8); ctx.lineTo(P2[0] - s * (0.3 + b * 0.8), P2[1] + s * 0.4); ctx.lineTo(P2[0], P2[1]); ctx.lineTo(P2[0] + s * (0.4 + b), P2[1] - s * 0.8); ctx.lineTo(P2[0] + s * (0.3 + b * 0.8), P2[1] + s * 0.4); } ctx.fill(); ctx.globalAlpha = 1; }
 }
 // what the mastery gear adds each frame: the weapon's own light along it, and its look's small things (see dotsMastery)
 const AW = new Float32Array(18);
@@ -4419,7 +4667,9 @@ function drawFan(ui, u, w, h, t) {
 // cools and the seconds, drawn where pad.js has the button (which draws its ring over it after)
 const TPLACE = { 2: 0, 3: 1, 4: 2, 6: 3 };
 function drawTouchBar(ui, w, h, t) {
-  const T = window.SofaPad.touch; if (!T.frame(!!menu.at) || !T.ctl || !T.box) return; const b = T.box, kx = w / b.w, ky = h / b.h, k = (kx + ky) / 2, fight = fighting(), col = KINDCOL[S.kind], nd = fight ? null : nearNode();
+  // (pad.js sets the buttons out afresh, letters and all, when it's asked and a second has gone; the engine asks again after
+  // this, to draw them. So it's done here, well before the second's up: or for one frame the letters are back over the pictures)
+  const T = window.SofaPad.touch; if (performance.now() - T.placedAt > 700) T.placedAt = -1e9; if (!T.frame(!!menu.at) || !T.ctl || !T.box) return; const b = T.box, kx = w / b.w, ky = h / b.h, k = (kx + ky) / 2, fight = fighting(), col = KINDCOL[S.kind], nd = fight ? null : nearNode();
   for (let q = 0; q < T.ctl.length; q++) { const c = T.ctl[q]; if (c.pause || c.small) continue; if (c.was == null) { c.was = c.label; c.wasWord = c.word; c.wasCol = c.col; }
     let i = TPLACE[c.i]; if (i > 1 && !fight) i = -1; const A = i >= 0 ? artIn(i) : null, em = A ? A.pic : c.i === 1 ? HICON.dodge : c.i === 5 ? HICON.flask : c.i === 0 && !nd ? ITEMIC[S.kind] : c.i === 4 ? EMBLEMS.fire : null;
     if (!em) { c.label = c.was; c.word = c.wasWord; c.col = c.wasCol; continue; } c.label = ""; c.word = "";
@@ -4576,6 +4826,19 @@ const synth = new L3.Synth();
   d("teeth", (s, t) => { for (let k = 0; k < 7; k++) { s.noise(t + k * 0.018, 0.13, 0.34 - k * 0.02, 520 - k * 52, 0.9); s.note(t + k * 0.018, 128 - k * 11, 0.16, "triangle", 0.1, null, 0.003, 500); } s.note(t, 48, 0.5, "sine", 0.24, null, 0.004); for (let k = 0; k < 6; k++) s.noise(t + 0.3 + k * 0.08, 0.05, 0.07, 1500 + (k % 3) * 500, 1.5); });
   d("sunrise", (s, t) => { [73, 110, 147, 220].forEach((f, i) => s.note(t + i * 0.09, f, 0.95 - i * 0.09, i ? "triangle" : "sawtooth", 0.1, null, 0.45, 260 + i * 170)); for (let k = 0; k < 9; k++) s.noise(t + k * 0.08, 0.14, 0.02 + k * 0.016, 2400 + k * 260, 0.6); });
   d("sunfall", (s, t) => { s.note(t, 45, 1.3, "sine", 0.34, null, 0.004); s.note(t, 90, 0.5, "triangle", 0.18, null, 0.004, 400); s.noise(t, 0.5, 0.5, 240, 0.6); s.noise(t, 0.16, 0.3, 1600, 0.5); [147, 220, 294, 370].forEach((f, i) => s.note(t + 0.02, f, 1.6 - i * 0.2, "triangle", 0.07, null, 0.01, 1800)); s.noise(t + 0.1, 1.2, 0.12, 3000, 0.4); for (let k = 0; k < 7; k++) s.noise(t + 0.45 + k * 0.13, 0.03, 0.12, 2600 + (k * 733) % 1900, 2); });
+  d("harpup", (s, t) => { [147, 220].forEach((f, i) => s.note(t + i * 0.06, f, 0.5, "triangle", 0.05, null, 0.2, 900)); for (let k = 0; k < 5; k++) s.note(t + k * 0.06, 294 + k * 60, 0.12, "sine", 0.025, null, 0.02, 2400); });
+  d("harp", (s, t) => { [294, 330, 392, 440, 494, 587, 659, 784, 988].forEach((f, i) => { s.note(t + i * 0.016, f, 0.5 + i * 0.09, "triangle", 0.085, null, 0.002, 3400); s.note(t + i * 0.016, f * 2, 0.16, "sine", 0.03, null, 0.002, 6000); }); s.noise(t, 0.12, 0.2, 3000, 0.6); s.note(t, 98, 0.24, "sine", 0.16, null, 0.004); });
+  d("shearup", (s, t) => { for (let k = 0; k < 7; k++) s.noise(t + k * 0.1, 0.12, 0.035 + k * 0.012, 2600 + k * 420, 2.4); [73, 110].forEach((f, i) => s.note(t, f, 0.76, i ? "triangle" : "sawtooth", 0.09, null, 0.5, 420)); s.note(t, 880, 0.7, "sine", 0.016, null, 0.4, 3000); });
+  d("shear", (s, t) => { s.noise(t, 0.05, 0.5, 5200, 1.6); s.noise(t + 0.012, 0.09, 0.4, 2600, 1.1); s.note(t, 1480, 0.5, "triangle", 0.09, null, 0.002, 6000); s.note(t, 2217, 0.3, "sine", 0.05, null, 0.002, 8000); s.note(t, 55, 1.1, "sine", 0.34, null, 0.004); s.noise(t, 0.4, 0.36, 220, 0.6); [784, 659, 587, 494, 392, 294].forEach((f, i) => s.note(t + 0.5 + i * 0.11, f, 0.3, "triangle", 0.035, null, 0.004, 2600)); });
+  d("leap", (s, t) => { s.noise(t, 0.16, 0.15, 1300, 0.5); s.noise(t + 0.03, 0.14, 0.07, 2800, 0.6); });
+  d("puff", (s, t) => { s.noise(t, 0.34, 0.2, 1700, 0.4); s.noise(t, 0.7, 0.06, 4200, 0.4); [1047, 1319, 1568, 2093].forEach((f, i) => s.note(t + 0.04 + i * 0.05, f, 0.5, "sine", 0.04, null, 0.004, 6000)); });
+  d("loomup", (s, t) => { s.noise(t, 0.1, 0.2, 2600, 0.4); [392, 494, 587, 740, 988].forEach((f, i) => s.note(t + 0.14 + i * 0.09, f, 0.62 - i * 0.08, "sine", 0.05, null, 0.05, 5000)); s.note(t + 0.1, 98, 0.6, "triangle", 0.07, null, 0.4, 500); });
+  d("loomfall", (s, t) => { s.note(t, 60, 1, "sine", 0.32, null, 0.004); s.noise(t, 0.42, 0.42, 900, 0.5); s.noise(t, 0.12, 0.3, 4200, 0.6); [988, 740, 587, 494, 392].forEach((f, i) => s.note(t + i * 0.03, f, 0.7, "triangle", 0.06, null, 0.002, 4000)); for (let k = 0; k < 8; k++) s.noise(t + 0.35 + k * 0.1, 0.05, 0.16 - k * 0.016, 420 + (k * 137) % 260, 3); });
+  d("mothup", (s, t) => { for (let k = 0; k < 6; k++) s.noise(t + k * 0.04, 0.05, 0.07 + k * 0.01, 2200 + (k * 511) % 900, 1.2); s.note(t, 165, 0.3, "triangle", 0.05, null, 0.12, 700); });
+  d("moths", (s, t) => { [220, 277, 330, 440].forEach((f, i) => s.note(t + i * 0.03, f, 0.7, "triangle", 0.06, null, 0.03, 1700)); for (let k = 0; k < 8; k++) s.noise(t + k * 0.045, 0.04, 0.1 - k * 0.008, 1500 + (k & 1) * 700, 1); });
+  d("mothpop", (s, t) => { s.noise(t, 0.09, 0.2, 900, 0.7); s.note(t, 196, 0.12, "triangle", 0.07, null, 0.003, 900); for (let k = 0; k < 3; k++) s.noise(t + 0.06 + k * 0.05, 0.025, 0.08, 2800, 2); });
+  d("seaup", (s, t) => { s.noise(t, 0.85, 0.24, 520, 0.5); s.noise(t + 0.2, 0.6, 0.12, 1500, 0.4); s.note(t, 55, 0.86, "sine", 0.12, null, 0.5); s.note(t, 82, 0.8, "triangle", 0.05, null, 0.5, 400); });
+  d("seafall", (s, t) => { s.note(t, 50, 1.2, "sine", 0.34, null, 0.004); s.noise(t, 0.8, 0.5, 620, 0.4); s.noise(t + 0.22, 0.6, 0.3, 2000, 0.4); s.noise(t + 0.7, 1, 0.1, 1200, 0.5); [1568, 1319, 1760].forEach((f, i) => s.note(t + 1 + i * 0.16, f, 0.16, "sine", 0.04, null, 0.003, 6000)); });
   d("ready", (s, t) => { s.note(t, 523, 0.07, "triangle", 0.045); }); d("greatready", (s, t) => { s.note(t, 196, 0.7, "triangle", 0.09, null, 0.02, 900); s.note(t + 0.06, 294, 0.7, "triangle", 0.07, null, 0.02, 1200); });
   d("fall", (s, t) => [392, 330, 262, 196].forEach((f, i) => s.note(t + i * 0.2, f, 0.5, "triangle", 0.1)));
   d("roll", (s, t) => s.noise(t, 0.2, 0.12, 700, 0.6));
@@ -5008,6 +5271,12 @@ const HICON = {
   "Blink": new L3.Emblem([[0, 0.95, 0.2, 0.2, 0, 0, -0.2, 0.2], [0.95, 0, 0.2, -0.2, 0, 0, 0.2, 0.2], [0, -0.95, -0.2, -0.2, 0, 0, 0.2, -0.2], [-0.95, 0, -0.2, 0.2, 0, 0, -0.2, -0.2]], [[0.62, 0.95, 0.72, 0.68, 0.62, 0.42, 0.52, 0.68], [-0.62, -0.42, -0.52, -0.68, -0.62, -0.95, -0.72, -0.68]]),
   "Teeth": new L3.Emblem([[-0.95, -0.62, -0.42, -0.62, -0.78, 0.12], [-0.46, -0.62, 0.14, -0.62, -0.06, 0.6], [0.12, -0.62, 0.92, -0.62, 0.4, 1]], [[-1, -0.7, 1, -0.7, 0.86, -0.92, -0.86, -0.92]]),
   "Sun": new L3.Emblem([...icBand(0, 0.56, -1.5708, 1.5708, 10), ...[-2, -1, 0, 1, 2].map(i => emTurn([[-0.1, 0.7, 0.1, 0.7, 0, 1.06]], i * 0.62, 1, 0, 0)[0])].map(q => q.map((v, k) => k & 1 ? v - 0.12 : v)), [[-0.98, -0.26, 0.98, -0.26, 0.98, -0.42, -0.98, -0.42], [-0.5, -0.56, 0.5, -0.56, 0.3, -0.72, -0.3, -0.72]]),
+  "Strings": new L3.Emblem([[-0.86, -0.95, -0.62, -0.95, -0.62, 0.95, -0.86, 0.95], [-0.62, 0.7, -0.1, 0.72, -0.1, 0.98, -0.62, 0.95], [-0.1, 0.72, 0.4, 0.34, 0.54, 0.56, -0.1, 0.98], [0.4, 0.34, 0.86, 0.36, 0.92, 0.6, 0.54, 0.56], [-0.62, -0.95, 0.92, 0.36, 0.72, 0.4, -0.62, -0.66]], [[-0.36, -0.4, 0.68], [-0.04, -0.12, 0.66], [0.28, 0.14, 0.42]].map(q => [q[0] - 0.065, q[1], q[0] + 0.065, q[1], q[0] + 0.065, q[2], q[0] - 0.065, q[2]])),
+  "Shear": new L3.Emblem([...emTurn([[-0.02, -0.2, 0.2, -0.2, 0.17, 0.5, -0.02, 1.05]], -0.36, 1, 0.02, 0), ...emTurn([[-0.2, -0.2, 0.02, -0.2, 0.02, 1.05, -0.17, 0.5]], 0.36, 1, -0.02, 0), ...emTurn(icBand(0.16, 0.32, 0, TAU, 10), 0, 1, -0.38, -0.66), ...emTurn(icBand(0.16, 0.32, 0, TAU, 10), 0, 1, 0.38, -0.66)], [...icRound(0, -0.14, 0.12, 8), [-0.24, -0.46, -0.12, -0.5, 0.06, -0.2, -0.04, -0.16], [0.12, -0.5, 0.24, -0.46, 0.04, -0.16, -0.06, -0.2]]),
+  "Thistle": new L3.Emblem([...[0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => emTurn([[-0.03, 0.1, 0.03, 0.1, 0.03, 0.6, -0.03, 0.6]], (i - 4) * 0.56, 1, 0, 0.22)[0]), [-0.05, -1, 0.05, -1, 0.04, 0.2, -0.04, 0.2]], [...[0, 1, 2, 3, 4, 5, 6, 7, 8].flatMap(i => icRound(Math.sin((i - 4) * -0.56) * 0.68, 0.22 + Math.cos((i - 4) * 0.56) * 0.68, 0.12, 6)), ...icRound(0, 0.22, 0.15, 8)]),
+  "Loomfall": new L3.Emblem([[-0.72, 0.1], [-0.36, -0.32], [0, 0.02], [0.36, -0.4], [0.72, 0]].map(p => [p[0] - 0.045, p[1], p[0] + 0.045, p[1], p[0] + 0.02, 1, p[0] - 0.02, 1]), [...[[-0.72, 0.1], [-0.36, -0.32], [0, 0.02], [0.36, -0.4], [0.72, 0]].map(p => [p[0], p[1] - 0.2, p[0] + 0.11, p[1], p[0], p[1] + 0.16, p[0] - 0.11, p[1]]), [-0.9, -0.74, 0.9, -0.74, 0.7, -0.9, -0.7, -0.9]]),
+  "Moths": new L3.Emblem([[0.05, 0.16, 0.92, 0.86, 0.78, -0.02, 0.05, -0.06], [-0.05, 0.16, -0.05, -0.06, -0.78, -0.02, -0.92, 0.86], [0.05, -0.1, 0.7, -0.12, 0.5, -0.82], [-0.05, -0.1, -0.5, -0.82, -0.7, -0.12]], [[-0.07, -0.5, 0.07, -0.5, 0.07, 0.34, -0.07, 0.34], ...icRound(0.56, 0.36, 0.13, 8), ...icRound(-0.56, 0.36, 0.13, 8), [0.02, 0.34, 0.08, 0.34, 0.3, 0.74, 0.24, 0.76], [-0.08, 0.34, -0.02, 0.34, -0.24, 0.76, -0.3, 0.74]]),
+  "Sea": new L3.Emblem([...emTurn(icBand(0.4, 0.88, -2.1, 1.5, 12, true), 0, 1, -0.08, 0), [-0.95, -0.6, 0.95, -0.6, 0.95, -0.86, -0.95, -0.86]], [...icRound(0.5, -0.2, 0.12, 8), ...icRound(0.16, -0.32, 0.09, 6), [-0.5, -0.92, 0.5, -0.92, 0.34, -1.02, -0.34, -1.02]]),
   dodge: new L3.Emblem([...icBand(0.5, 0.78, -2.5, 1.25, 12), [0.42, 0.14, 1.06, 0.3, 0.66, -0.3]], []),
   flask: new L3.Emblem([[-0.2, 0.95, 0.2, 0.95, 0.2, 0.2, -0.2, 0.2], [-0.32, 1, 0.32, 1, 0.32, 0.82, -0.32, 0.82], ...icRound(0, -0.32, 0.64, 14)], [[-0.42, -0.24, 0.42, -0.24, 0.3, -0.62, -0.3, -0.62], [-0.3, -0.62, 0.3, -0.62, 0, -0.76]]),
   coin: new L3.Emblem(icRound(0, 0, 0.9, 16), [[0, 0.5, 0.36, 0, 0, -0.5, -0.36, 0]]),
@@ -5433,7 +5702,7 @@ const AI = { mx: 0, mz: 0, attack: false, god: false, t: 0, on: false, stay: fal
 function aiArt(f) {
   let near = 0; for (const g of G.foes) if (g.st !== "dead" && g.st !== "sleep" && dist2(g.x, g.z, H.x, H.z) < 12) near++;
   if (near < 2 && !f.boss && !f.elite) return "";
-  for (let i = 3; i >= 0; i--) { const A = artIn(i); if (A && A.id !== "Blink" && H.cds[i] <= 0 && H.focus >= A.cost) return "s" + (i + 1); }
+  for (let i = 3; i >= 0; i--) { const A = artIn(i); if (A && A.id !== "Blink" && H.cds[i] <= 0 && H.focus >= A.cost && !(A.shape === "round" && !A.far && !A.ahead && dist2(f.x, f.z, H.x, H.z) > (A.r + f.r) * (A.r + f.r))) return "s" + (i + 1); }
   return "";
 }
 function aiThink(dt) {
@@ -5493,7 +5762,7 @@ function update(dt) {
   if (!W || !G || !H || heldStill) return;
   input.tick(performance.now());
   G.t += dt;
-  stepSparks(dt); stepArts(dt); updateFolk(dt);
+  stepSparks(dt); updateFolk(dt);
   for (let i = G.toasts.length - 1; i >= 0; i--) { G.toasts[i].t -= dt; if (G.toasts[i].t <= 0) G.toasts.splice(i, 1); }
   for (let i = G.nums.length - 1; i >= 0; i--) { const n = G.nums[i]; n.t += n.slow ? dt * 0.6 : dt; if (n.t > 1) G.nums.splice(i, 1); }
   G.sayT = Math.max(0, G.sayT - dt); G.shake = Math.max(0, G.shake - dt);
@@ -5511,7 +5780,7 @@ function update(dt) {
   if (pendingWorld) return;
   if (E.demo || AI.on) aiThink(dt);
   D.time += dt; PLAYED += dt;
-  updateHero(dt); updateNodes(dt); updatePet(dt); const fd = dt * (G.slow > 0 ? 0.28 : 1); G.slow = Math.max(0, (G.slow || 0) - dt); updateFoes(fd);
+  stepArts(dt); stepMoths(dt); updateHero(dt); updateNodes(dt); updatePet(dt); const fd = dt * (G.slow > 0 ? 0.28 : 1); G.slow = Math.max(0, (G.slow || 0) - dt); updateFoes(fd);
   if (W.over && STREAM) { W.clock += dt; STREAM.update(E.mode === "gl" && E.g3 ? E.g3 : NOGPU, H.x, H.z); }
   if (BAKES.length) bakeStep(); updateShots(dt, fd); updateTele(fd); pickUp(dt); updateFallen(dt);
   if (G.endT > 0) { G.endT -= dt; if (G.endT <= 0) startEnding(); }
@@ -5537,9 +5806,9 @@ const E = L3.game({
   paused: () => !!H && restless(), resized: () => { hudKey = ""; inHand(); }
 });
 if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() { return D; }, get W() { return W; }, get S() { return S; }, E, menu, opts: save.opts,
-  hold: on => { heldStill = !!on; }, bar: () => BARW, fxN: () => { const n = fxTop; fxTop = 0; return n; }, sim: (sec) => { const was = heldStill; heldStill = false; for (let i = 0, n = Math.round(sec * 60); i < n; i++) update(1 / 60); heldStill = was; return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
+  hold: on => { heldStill = !!on; }, bar: () => BARW, fxN: () => { const n = fxTop; fxTop = 0; return n; }, fxCut: () => { const n = fxCut; fxCut = 0; return n; }, sim: (sec) => { const was = heldStill; heldStill = false; for (let i = 0, n = Math.round(sec * 60); i < n; i++) update(1 / 60); heldStill = was; return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
   openDock, closeDock, DOCK, press: b => onButton(b, "press"), go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
-  killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI, ABIL, FXA, HAND, artIn, lairUp, fighting,
+  killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI, ABIL, FXA, MOTHS, HAND, artIn, lairUp, fighting,
   begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
   gainSkill, lightFire, toggleRide, bind, kinOf, lv, WR, EMBLEMS, packCount, packMax, openShop, shopDo: i => shopDo({ dataset: { i } }), SHOP: () => SHOP, master,
   moves: on => { MOVE.off = !on; return !MOVE.off; },
