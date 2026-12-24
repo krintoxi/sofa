@@ -1,0 +1,6 @@
+{
+  "wren": {"src": "wren.json"},
+  "swift": {"src": "swift.json"},
+  "gannet": {"src": "gannet.json"},
+  "albatross": {"src": "albatross.json"}
+}

@@ -651,6 +651,79 @@ void main() {
   float a = 1.0 - (uK.x + uK.y * fr) * (1.0 - f * 0.6);
   gl_FragColor = vec4(c, max(a, min(1.0, max(g * 0.8, fo * uK.w))));
 }`;
+// the open sea (GL.ocean), for a GPU with room to spare: the water as a surface with height. A sheet of triangles finer
+// near the eye, each point lifted by the waves (up to six, and up to six standing crests across a line), less where the
+// water is shallow and not at all far off. Then a pixel at a time: ripples from a tiling picture (Kit.swell) at three
+// sizes, the world's own mirror image bent by them, more of it at a glancing angle; the sun's path broken into glints;
+// light through the tops of the waves; nets of light on a shallow bed; foam in lace along the shore, on the crests and
+// on the tops of a rough sea.
+const OCEAN_VS = `
+attribute vec3 aPos; attribute vec4 aNor; attribute vec4 aCol;
+uniform mat4 uVP; uniform vec3 uEye; uniform vec3 uAt; uniform vec4 uMap; uniform sampler2D uTex;
+uniform vec4 uWave[6]; uniform vec4 uCrest[6]; uniform vec4 uCrestK; uniform float uTime;
+varying vec3 vP; varying vec4 vS;                    // where; how a crest leans here (x, z), how high the water is, how much of a crest
+vec4 rise(vec2 p) {
+  float far = length(p - uEye.xz), bed = texture2D(uTex, (p - uMap.xy) * uMap.zw).a, k = 1.0 - 0.85 * bed;
+  vec4 o = vec4(0.0);                                // (a wave stops standing up where the triangles get too coarse for its length: past there only the pixels lean with it)
+  for (int i = 0; i < 6; i++) o.z += sin(dot(uWave[i].xy, p) + uWave[i].z * uTime) * uWave[i].w * k * (1.0 - smoothstep(13.0, 21.0, far * length(uWave[i].xy)));
+  for (int i = 0; i < 6; i++) {
+    vec2 d = p - uCrest[i].xy, t = uCrest[i].zw; float a = dot(d, t), l = abs(d.y * t.x - d.x * t.y);
+    float q = a < 0.0 ? 1.0 + a / (uCrestK.y * 1.3) : 1.0 - a / (uCrestK.z * 1.4); if (q <= 0.0) continue;
+    float e = 1.0 - smoothstep(uCrestK.x - 1.0, uCrestK.x + 2.5, l), h = uCrestK.w * e, g = 6.0 * q * (1.0 - q) * h / (a < 0.0 ? uCrestK.y * 1.3 : -uCrestK.z * 1.4);
+    o.z += q * q * (3.0 - 2.0 * q) * h; o.xy += t * g; o.w = max(o.w, q * e);
+  }
+  return o;
+}
+void main() {
+  vec2 p = aPos.xz + uAt.xz, o = aNor.xz * aCol.r * 255.0;
+  vec4 r = dot(o, o) > 0.01 ? 0.5 * (rise(p - o) + rise(p + o)) : rise(p);   // (where finer triangles meet coarser ones: on the coarse one's edge)
+  vP = vec3(p.x, r.z, p.y); vS = r; gl_Position = uVP * vec4(vP, 1.0);
+}`;
+const OCEAN_FS = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D uTex; uniform sampler2D uMir; uniform sampler2D uRel; uniform sampler2D uDet;
+uniform vec3 uEye; uniform vec3 uFogCol; uniform vec3 uFogSun; uniform vec2 uAir; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uShine; uniform vec4 uMap;
+uniform vec3 uGlint; uniform vec3 uFoam; uniform vec3 uThin; uniform vec4 uGlow; uniform vec4 uK; uniform vec4 uView; uniform vec4 uPart; uniform vec4 uTurn; uniform vec4 uWave[6]; uniform highp float uTime; uniform float uCaps;
+varying vec3 vP; varying vec4 vS;
+void main() {
+  vec3 v = uEye - vP; float d = length(v); v /= d;
+  vec2 p = vP.xz; float t = uTime * uK.w, soft = 1.0 / (1.0 + d * 0.012);
+  vec4 a = texture2D(uRel, p * 0.021 + vec2(t * 0.011, t * 0.007)), b = texture2D(uRel, vec2(-p.y, p.x) * 0.057 + vec2(-t * 0.016, t * 0.021)), c = texture2D(uRel, p * 0.19 + vec2(t * 0.05, -t * 0.043));
+  float calm = 1.0 - 0.85 * texture2D(uTex, (p - uMap.xy) * uMap.zw).a;
+  vec2 lean = vS.xy; for (int i = 0; i < 6; i++) lean += uWave[i].xy * cos(dot(uWave[i].xy, p) + uWave[i].z * uTime) * uWave[i].w * calm * (1.0 - smoothstep(26.0, 62.0, d * length(uWave[i].xy)));
+  lean += ((a.rg - 0.5) * 0.85 + (b.rg - 0.5) * vec2(1.0, -1.0) * 0.8 * (0.35 + 0.65 * soft) + (c.rg - 0.5) * 0.6 * soft * soft) * uK.x;
+  vec3 n = normalize(vec3(-lean.x, 1.0, -lean.y));
+  // what's under: the world's picture of the bed and the shallows, moved a little by the ripples, with the nets of light on it
+  vec4 m = texture2D(uTex, (p - uMap.xy) * uMap.zw + n.xz * 0.004);
+  float bed = m.a, sun = max(dot(n, uSun), 0.0);
+  float net = texture2D(uDet, p * 0.12 + n.xz * 0.35 + vec2(t * 0.02, t * 0.013)).r * texture2D(uDet, p.yx * 0.1 - n.xz * 0.3 + vec2(-t * 0.017, t * 0.02)).g;
+  vec3 body = m.rgb * (0.78 + 0.42 * sun + 0.18 * (a.b - 0.5) + 0.3 * (b.b - 0.5)) + uSunCol * m.rgb * net * 2.2 * smoothstep(0.03, 0.5, bed);
+  // light through the thin top of a wave, most when it stands between the eye and the sun
+  float back = max(-dot(normalize(v.xz + 1e-4), normalize(uSun.xz + 1e-4)), 0.0), top = clamp(vS.z * uK.y + (b.b - 0.45) * 0.5, 0.0, 1.0);
+  body += uThin * (top * (0.16 + 0.42 * back * back) + vS.w * vS.w * 0.4);
+  // its mirror image, bent
+  float face = max(dot(n, v), 0.0), fr = 0.025 + 0.975 * pow(1.0 - face, 5.0); fr = min(fr, 0.94) * (1.0 - 0.25 * min(d / 500.0, 1.0));
+  vec2 bend = vec2(dot(n.xz, uTurn.xy), dot(n.xz, uTurn.zw)) * vec2(0.085, -0.16) * (0.35 + 0.65 * min(1.0, 14.0 / d + 0.25));
+  vec2 at = gl_FragCoord.xy * uView.xy, wide = vec2(0.004, 0.02) * min(1.0, 22.0 / d);   // (three looks, along the way a ripple smears it: soft, not cut glass)
+  vec3 sky = texture2D(uMir, clamp(at + bend, uPart.xy, uPart.zw)).rgb * 0.4 + texture2D(uMir, clamp(at + bend * 0.72 + wide, uPart.xy, uPart.zw)).rgb * 0.3 + texture2D(uMir, clamp(at + bend * 1.28 - wide, uPart.xy, uPart.zw)).rgb * 0.3;
+  vec3 col = mix(body * uShine, sky, fr);
+  // the sun in it: a hard spark near, a broad path far
+  vec3 r = reflect(-v, normalize(vec3(n.x, 1.0 + d * 0.0012, n.z))); float s = max(dot(r, uSun), 0.0), k = mix(420.0, 90.0, min(d / 260.0, 1.0));
+  col += uGlint * (pow(s, k) * 1.5 * uK.z + pow(s, 28.0) * 0.16 * (0.5 + b.b)) * uShine;
+  // foam: lace along the shore as it comes in, on a crest, on the tops of a rough sea
+  float lace = max(a.a * 0.5 + b.a * 0.75, c.a * soft * 0.9), come = fract(bed * 2.2 - uTime * 0.16 + a.b * 0.55);
+  float f = smoothstep(0.35, 0.95, bed) * smoothstep(0.55, 0.98, come) * 0.9 + smoothstep(0.84, 0.97, bed) * 0.9;
+  f = max(f, vS.w * vS.w * 1.15); f = max(f, smoothstep(0.35, 0.95, vS.z * uK.y + (a.b - 0.5) * 0.9) * uCaps);
+  f = smoothstep(0.0, 0.34, f * (0.45 + lace) - (1.0 - f) * 0.42) * min(1.0, f * 1.8);
+  col = mix(col, uFoam * uShine * (0.72 + 0.28 * sun), f * 0.92);
+  col += uGlow.rgb * uGlow.a * (smoothstep(0.5, 0.95, lace) * (0.25 + top) + net * 0.8 * bed + f * 0.35);   // (water that glows)
+  float sf = max(dot(-v, uSun), 0.0), fog = clamp((d - uAir.x) * uAir.y, 0.0, 1.0);
+  gl_FragColor = vec4(mix(col, mix(uFogCol, uFogSun, sf * sf * sf), fog), 1.0);
+}`;
 // every see-through thing, in one mesh: each vertex's alpha is how much of it there is, its spare byte whether it's
 // light added (flames, lamps, sparks, glowing wakes) or paint laid over (shadows, foam, rain); it thins with the air
 const FX_VS = `
@@ -741,6 +814,7 @@ function GL(canvas, opts) {
     still: () => mk(STILL_VS, STILL_FS, ""), stillWind: () => mk(STILL_VS, STILL_FS, "#define WIND\n"),
     stillShade: () => mk(STILL_VS, STILL_FS, "#define SHADE\n"), stillWindShade: () => mk(STILL_VS, STILL_FS, "#define WIND\n#define SHADE\n"), cast: () => mk(CAST_VS, CAST_FS, ""), move: () => mk(MOVE_VS, STILL_FS, ""), dome: () => mk(DOME_VS, DOME_FS, ""),
     water: () => mk(WATER_VS, WATER_FS, ""), waterRich: () => mk(WATER_VS, WATER_FS, "#define RICH\n"),
+    ocean: () => gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) > 0 ? mk(OCEAN_VS, OCEAN_FS, "") : null,
     fx: () => mk(FX_VS, FX_FS, ""), fxDots: () => mk(FX_VS, FX_FS, "#define DOTS\n"), ui: () => mk(UI_VS, UI_FS, ""),
     bright: () => mk(BLOOM_VS, BRIGHT_FS, ""), blur: () => mk(BLOOM_VS, BLUR_FS, ""), glowAdd: () => mk(BLOOM_VS, GLOWADD_FS, ""), grade: () => mk(BLOOM_VS, GRADE_FS, "") };
   this.flip = 0; this.skyVP = new Float32Array(16); this.tint = new Float32Array([1, 1, 1]);
@@ -836,7 +910,7 @@ GL.prototype = {
     M4.persp(this.proj, fov, w / h, near, far);
     M4.mul(this.vp, this.proj, this.view);
     M4.planes(this.planes, this.vp);
-    this.eye[0] = ex; this.eye[1] = ey; this.eye[2] = ez; this.fov = fov; this.aspect = w / h;
+    this.eye[0] = ex; this.eye[1] = ey; this.eye[2] = ez; this.fov = fov; this.aspect = w / h; this.rect = rect || null;
     const sv = this.skyVP, v = this.view;              // the sky's: the same view, turned but never moved
     for (let i = 0; i < 16; i++) sv[i] = v[i]; sv[12] = sv[13] = sv[14] = 0; M4.mul(sv, this.proj, sv);
     if (this.flip) { this.flip = 0; gl.frontFace(gl.CCW); }
@@ -1099,6 +1173,36 @@ GL.prototype = {
     if (this.seeUnder) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }
     this.bind(h); gl.drawArrays(gl.TRIANGLES, 0, h.n); this.calls++; this.tris += h.n / 3;
     if (this.seeUnder) gl.disable(gl.BLEND);
+  },
+  // the open sea (see OCEAN_VS): after the sky and the mirror images are drawn, before the world. o {tex: the world's
+  // picture, its alpha how shallow, x0 z0 size: where it lies (as water()); relief: Kit.swell's picture, ripples:
+  // Kit.ripples'; waves: an L3.Swell; t: the time; glint, foam, thin: colours (thin: light through a wave's top); chop:
+  // how rough the ripples (1), spark: how hard the sun's (1), caps: how white the tops (0 none), drift: how fast; glow:
+  // [r, g, b, how much] of its own light}. False when this GPU can't: draw water() then.
+  ocean(o) {
+    const gl = this.gl, P = this.prog("ocean"); if (!P) return false;
+    const W = this.canvas.width, H = this.canvas.height; let M = this.mir;
+    if (!M || M.W !== W || M.H !== H) {
+      if (M) gl.deleteTexture(M.tex);
+      const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); M = this.mir = { W, H, tex: t };
+    }
+    if (!this.oceanH) this.oceanH = this.upload(Kit.ocean());
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, M.tex); gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGB, 0, 0, W, H, 0);   // (what's drawn so far is the mirror's picture)
+    gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);   // (and its depths are done with)
+    const u = this.use(P), w = o.waves, v = this.view, R = this.rect, c3 = (loc, c) => gl.uniform3f(loc, ((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255);
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, o.relief); gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, o.ripples);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, o.tex); gl.uniform1i(u.uTex, 0); gl.uniform1i(u.uMir, 1); gl.uniform1i(u.uRel, 5); gl.uniform1i(u.uDet, 6);
+    gl.uniform4f(u.uMap, o.x0, o.z0, 1 / o.size, 1 / o.size);
+    const st = 32; gl.uniform3f(u.uAt, Math.round((this.eye[0] - v[2] * 14) / st) * st, 0, Math.round((this.eye[2] - v[10] * 14) / st) * st);   // (moved a whole coarse cell at a time, so no point slides along a wave)
+    gl.uniform4fv(u["uWave[0]"], w.w); gl.uniform4fv(u["uCrest[0]"], w.c); gl.uniform4f(u.uCrestK, w.wide, w.front, w.back, w.tall); gl.uniform1f(u.uTime, o.t);
+    c3(u.uGlint, o.glint); c3(u.uFoam, o.foam); c3(u.uThin, o.thin); const g = o.glow; gl.uniform4f(u.uGlow, g ? g[0] : 0, g ? g[1] : 0, g ? g[2] : 0, g ? g[3] : 0);
+    gl.uniform4f(u.uK, o.chop == null ? 1 : o.chop, 0.75 / Math.max(0.3, w.most), o.spark == null ? 1 : o.spark, o.drift == null ? 1 : o.drift); gl.uniform1f(u.uCaps, o.caps || 0);
+    gl.uniform4f(u.uView, 1 / W, 1 / H, 0, 0);
+    if (R) gl.uniform4f(u.uPart, 1 / W, (H - R[1] - R[3] + 2) / H, 1 - 1 / W, (H - R[1] - 2) / H); else gl.uniform4f(u.uPart, 0.5 / W, 0.5 / H, 1 - 0.5 / W, 1 - 0.5 / H);
+    const l = Math.hypot(v[2], v[10]) || 1; gl.uniform4f(u.uTurn, v[0], v[8], -v[2] / l, -v[10] / l);   // (the eye's right and its way ahead, on the level)
+    gl.disable(gl.CULL_FACE); this.bind(this.oceanH); gl.drawArrays(gl.TRIANGLES, 0, this.oceanH.n); this.calls++; this.tris += this.oceanH.n / 3; gl.enable(gl.CULL_FACE);
+    return true;
   },
   // every see-through thing at once: a dynamic mesh (handle h, sent again here), its vertices' alpha how much, their
   // spare byte 127 for light added, 0 for paint; from, n: only part of it; points: a size, drawn as round-ish dots
@@ -2490,6 +2594,47 @@ const Kit = {
     }
     return px;
   },
+  // the open sea's relief (GL.ocean), tiling: how each point leans (r, g), how high (b), and lace, as foam lies (a).
+  // Waves of many lengths, most of them running one way
+  swell(n, seed) {
+    n = n || 512; const rnd = U.rand(seed || 7), H = new Float32Array(n * n), T = new Float32Array(n), px = new Uint8Array(n * n * 4); for (let i = 0; i < n; i++) T[i] = Math.sin(i / n * TAU);
+    for (let w = 0; w < 34; w++) {
+      const k = 2 + Math.pow(w / 33, 1.6) * 30, a = (rnd() + rnd() - 1) * 1.5 + 0.5, kx = Math.round(Math.cos(a) * k) || 1, ky = Math.round(Math.sin(a) * k), ph = (rnd() * n) | 0, amp = Math.pow(Math.sqrt(kx * kx + ky * ky), -1.25);
+      for (let y = 0; y < n; y++) { const r = ky * y + ph; for (let x = 0; x < n; x++) { const v = T[(((kx * x + r) % n) + n) % n]; H[y * n + x] += (1 - Math.abs(v)) * amp * 1.2 + v * amp * 0.4; } }   // (peaked on top, round below)
+    }
+    let lo = 1e9, hi = -1e9; for (let i = 0; i < H.length; i++) { if (H[i] < lo) lo = H[i]; if (H[i] > hi) hi = H[i]; }
+    const cells = C => { const p = new Float32Array(C * C * 2); for (let i = 0; i < p.length; i++) p[i] = rnd(); return { C, p }; }, A = cells(11), B = cells(23), at = (x, y) => (H[((y % n) + n) % n * n + ((x % n) + n) % n] - lo) / (hi - lo);
+    const net = (K, u, v) => { const C = K.C, x = u * C, y = v * C, ci = Math.floor(x), cj = Math.floor(y); let f1 = 9, f2 = 9;
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const q = (((cj + j) % C + C) % C * C + ((ci + i) % C + C) % C) * 2, a = ci + i + K.p[q] - x, b = cj + j + K.p[q + 1] - y, d = a * a + b * b; if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d; }
+      return Math.sqrt(f2) - Math.sqrt(f1); };
+    let sq = 0; for (let y = 0; y < n; y += 2) for (let x = 0; x < n; x += 2) { const g = at(x + 1, y) - at(x - 1, y), h = at(x, y + 1) - at(x, y - 1); sq += g * g + h * h; }
+    const K = 0.3 / Math.sqrt(sq / (n * n / 2));     // (a usual lean a third of the way out, so a steep one still has room)
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const o = (y * n + x) * 4, h = at(x, y), gx = at(x + 1, y) - at(x - 1, y), gy = at(x, y + 1) - at(x, y - 1), u = x / n + (h - 0.5) * 0.09, v = y / n + (at(x + 90, y + 40) - 0.5) * 0.09;
+      const e = Math.max(0, 1 - net(A, u, v) * 3.4), f = Math.max(0, 1 - net(B, u, v) * 2.6) * 0.7;
+      px[o] = Math.max(0, Math.min(255, 128 + gx * K * 128)); px[o + 1] = Math.max(0, Math.min(255, 128 + gy * K * 128)); px[o + 2] = h * 255; px[o + 3] = Math.min(255, Math.max(e, f * (0.5 + e)) * 255);
+    }
+    return { data: [px, n, n], repeat: true, mip: true };
+  },
+  // its sheet: squares a metre across round the middle, two, four, eight and sixteen further out, then flat to the
+  // horizon. A point halfway along a coarser square's side carries which way that side runs (in its normal) and how far
+  // to either end (in its colour), so the two always meet
+  ocean() {
+    const m = new Mesh(8), S = 64; m.at(0, 0, 0);
+    const put = (x, z, half, c) => { let nx = 0, nz = 0, k = 0; if (half) { const i = Math.round(x / c), j = Math.round(z / c); if (Math.abs(x) === half && (j & 1)) { nz = 1; k = c; } else if (Math.abs(z) === half && (i & 1)) { nx = 1; k = c; } } m.put(x, 0, z, nx, 0, nz, k, 0, 0, 255, 0); };
+    for (let l = 0; l < 5; l++) {
+      const c = 1 << l, R = S / 2 * c, hole = l ? R / 2 : 0, edge = l < 4 ? R : 0;
+      for (let z = -R; z < R; z += c) for (let x = -R; x < R; x += c) {
+        if (hole && x >= -hole && x < hole && z >= -hole && z < hole) continue;
+        m.room(6); const f = ((x / c + z / c) & 1), X = x + c, Z = z + c;
+        if (f) { put(x, z, edge, c); put(x, Z, edge, c); put(X, z, edge, c); put(X, z, edge, c); put(x, Z, edge, c); put(X, Z, edge, c); }
+        else { put(x, z, edge, c); put(x, Z, edge, c); put(X, Z, edge, c); put(x, z, edge, c); put(X, Z, edge, c); put(X, z, edge, c); }
+      }
+    }
+    const F = 4000, h = S / 2 * 16, q = (x0, z0, x1, z1) => { m.room(6); for (const [x, z] of [[x0, z0], [x0, z1], [x1, z1], [x0, z0], [x1, z1], [x1, z0]]) m.put(x, 0, z, 0, 0, 0, 0, 0, 0, 255, 0); };
+    q(-F, -F, F, -h); q(-F, h, F, F); q(-F, -h, -h, h); q(h, -h, F, h);
+    return m;
+  },
   ripples(n, seed) {
     n = n || 128; const rnd = U.rand(seed || 5), px = new Uint8Array(n * n * 4);
     const cells = (C) => { const p = new Float32Array(C * C * 2); for (let i = 0; i < p.length; i++) p[i] = rnd(); return { C, p }; };
@@ -3063,6 +3208,21 @@ Land.prototype = {
   }
 };
 
+// ---------------------------------------------------------------- a sea's waves, for what floats as for what's drawn
+// (GL.ocean): up to six, each [across x, across z (radians a metre), how fast (radians a second), how high (metres)], and
+// up to six standing crests across a line, {x, z, tx, tz}: rising over `front` metres the way tx tz points, `tall`, down
+// in `back`, `wide` to either side. bed(x, z): how shallow (0 deep … 1 the shore), which calms them.
+function Swell(waves, crests, o) {
+  o = o || {}; this.w = new Float32Array(24); this.c = new Float32Array(24); this.n = Math.min(6, waves.length); this.m = Math.min(6, (crests || []).length); this.bed = o.bed || null;
+  this.wide = o.wide || 10; this.front = o.front || 4; this.back = o.back || 2.5; this.tall = o.tall || 1.1; this.most = 0;
+  for (let i = 0; i < this.n; i++) { for (let k = 0; k < 4; k++) this.w[i * 4 + k] = waves[i][k]; this.most += Math.abs(waves[i][3]); }
+  for (let i = 0; i < 6; i++) { const c = crests && crests[i]; this.c[i * 4] = c ? c.x : 1e6; this.c[i * 4 + 1] = c ? c.z : 1e6; this.c[i * 4 + 2] = c ? c.tx : 1; this.c[i * 4 + 3] = c ? c.tz : 0; }
+}
+Swell.prototype.at = function (x, z, t) {          // how high the water stands at x z (its waves; not a crest: those are a game's to ride)
+  const w = this.w; let y = 0; for (let i = 0; i < this.n; i++) y += Math.sin(w[i * 4] * x + w[i * 4 + 1] * z + w[i * 4 + 2] * t) * w[i * 4 + 3];
+  return this.bed ? y * (1 - 0.85 * this.bed(x, z)) : y;
+};
+
 // ---------------------------------------------------------------- trails behind moving things (wakes, light trails, tyre
 // marks): a point every so often; drawn as a ribbon (3D) or spots (2D)
 function Trail(n, every) { this.max = n || 22; this.every = every || 0.06; this.p = new Float32Array(this.max * 3); this.n = 0; this.t = 0; }
@@ -3242,7 +3402,8 @@ SoftLetters.prototype = {
   }
 };
 const UI_COLS = 42, UI_W = 256, UI_H = 128;        // the picture the letters and shapes are cut from: 6 × 8 cells, then shapes
-// o: {face, weight}: smooth letters from that font (see SoftLetters); without it, the pixels
+// o: {face, weight, fine}: smooth letters from that font (see SoftLetters), drawn `fine` times the sheet's size (2; 4 for
+// a game that writes big on a big screen); without it, the pixels
 function UI(o) {
   if (!LETTERS) LETTERS = new Letters();
   this.look = o && o.face ? o : null; this.soft = null; this.sw = this.look ? SOFT_W : UI_W; this.sh = this.look ? SOFT_H : UI_H;
@@ -3252,7 +3413,7 @@ function UI(o) {
 UI.prototype = {
   sheet() {                                          // the letters and a few shapes, white: made once
     if (this.atlas) return this.atlas;
-    const fine = this.look && this.gl ? 2 : 1, c = document.createElement("canvas"); c.width = this.sw * fine; c.height = this.sh * fine;   // (smooth: twice as fine for a graphics chip)
+    const fine = this.look && this.gl ? this.look.fine || 2 : 1, c = document.createElement("canvas"); c.width = this.sw * fine; c.height = this.sh * fine;   // (smooth: twice as fine for a graphics chip)
     const g = c.getContext("2d"), L = this.L; g.scale(fine, fine); g.fillStyle = "#fff";
     if (this.look) this.letters().ink(g);
     for (let i = 0; i < L.rows.length; i++) for (let y = 0; y < 7; y++) for (let b = 0; b < 5; b++) if ((L.rows[i][y] >> (4 - b)) & 1) g.fillRect((i % UI_COLS) * 6 + b, ((i / UI_COLS) | 0) * 8 + y, 1, 1);
@@ -5920,6 +6081,6 @@ Car.prototype = {
 
 window.Low3D = { probe, family, NAMES, bench, plan, rows, line, LADDER, Governor, PRESETS, GL, Mesh, Flat, bake, M4, px, hexRGB, Rig, Skin, Moves, Model, Lamps,
   Roads, Car,
-  U, Kit, Path, Pick, Route, Pointer, Popup, Chunks, Land, Trail, Particles, camera, chase, orbit, Follow, viewOf, begin, Input, Menu, Synth, game,
+  U, Kit, Path, Pick, Route, Pointer, Popup, Chunks, Land, Swell, Trail, Particles, camera, chase, orbit, Follow, viewOf, begin, Input, Menu, Synth, game,
   Palette, Tex, RayMap, Ray, Marks, Screen, planRay, heldRay, helpersFor, wholeSteps, ladderSig, fortyOn, withForty, UI, Letters, GLYPHS, SPECIAL, wholeSize, Confetti, Banners, Emblem, Stream, Slots, touchPaint, tiltOption, version: 5 };
 })();

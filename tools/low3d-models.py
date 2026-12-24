@@ -335,7 +335,7 @@ def main():
             at = text.find(key)
             if at < 0:
                 end = text.index("\n};", text.index("\nconst MODELS = {"))
-                text = text[:end] + ",\n" + line(r) + text[end:]
+                text = text[:end] + ("\n" if text[end - 1] == "{" else ",\n") + line(r) + text[end:]   # (the first in an empty block)
                 continue
             end = text.index("\n", at + 1)
             text = text[:at + 1] + line(r) + ("," if text[end - 1] == "," else "") + text[end:]
