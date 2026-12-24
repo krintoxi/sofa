@@ -9,6 +9,12 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.152
+
+**Quicker lettering where there's no graphics chip to use.** Our 3D games keep a copy of their lettering in each colour. With more
+colours on the screen than they kept, every copy was made again for every picture, which cost time in a browser that draws them
+without the graphics chip. They now keep the colours in use and let go of the ones that aren't. Nothing looks different.
+
 ## 1.1.151
 
 **Creatures that move without work.** The engine our 3D games share can now keep a creature's shapes on the graphics chip and move it
