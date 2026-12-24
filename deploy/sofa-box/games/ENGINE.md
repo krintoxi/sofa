@@ -336,6 +336,12 @@ for a "This box" screen. `Governor(ladder, rung, top, onChange)` keeps the frame
 - `water(sheet, tex, ripples, x0, z0, size, time, {glint, foam, see, seeMore, lines, foamK, grain, drift, rich})`:
   `tex` the world's picture from above, its alpha how near the shore (`picture(canvas, {alpha: canvas, mip: true})`),
   `ripples` from `picture(null, Kit.ripples(128))`. With `g3.seeUnder` set it's see-through at a glancing angle.
+- `ocean({tex, relief, ripples, x0, z0, size, waves, t, glint, foam, thin, chop, spark, caps, drift, glow})`, in place of `water()` on
+  a GPU with room to spare: the sea as a surface with height. `waves` is an `L3.Swell(waves, crests, {bed, wide, front, back,
+  tall})`: up to six waves, `[across x, across z, how fast, how high]`, and up to six standing crests; `waves.at(x, z, t)` is how
+  high the water stands, so what floats rides what's drawn. `relief` is `picture(null, Kit.swell(512))`, `ripples` as above, `tex` as
+  for `water()`. Draw the mirror images first (`mirror(true)` … `mirror(false)`): it takes them from the picture, bends them by
+  the waves and clears the depths, so the world comes after it. False where the GPU can't: draw `water()` then.
 - `still(handle)`: a mesh with its light baked in (`Mesh.light`), or `chunks.draw(…)` for a world of them.
 - `moved(handle, matrix, r, g, b, glow, rim)`: a thing that turns, lit as it turns, its edges catching the sky.
 - `fx(handle, mesh, points)`: every see-through thing at once, premultiplied: each vertex's alpha is how much of it,

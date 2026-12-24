@@ -9,6 +9,23 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.142
+
+**Tidewing, made new.** Twelve waters, four skimmers and everything on the way round, shaped by us in Blender and drawn by our own engine.
+
+- **A sea with height.** On a computer the water rises and falls, and the skimmers ride it. The sky and the islands break up in the
+  waves, the sun glints off them, light plays on the shallows and foam runs up the shore.
+- **New skimmers and new shores.** Each skimmer has its own shape and a rider who leans into the turns. There are palms, pines,
+  basalt columns, icebergs, ruins, a lighthouse, huts on stilts, and gulls that fly the course ahead of you.
+- **Hits have weight.** A knock rolls the skimmer, throws water and shakes the controller. A landing dips and splashes. Camera shake off
+  in Options turns the controller's shaking off too.
+- **Controls that answer at once.** Turns start sooner. Carve pressed just before a turn is a carve, not a brake. Let go of a long carve
+  for a push. A tap of the boost is a burst. Press the throttle as the last lamp lights for a flying start.
+- **A race shown in pictures.** Your place, everyone's colours in the order they run, a bar for each lap, and one dial for speed and boost. The
+  menus are new as well, with a picture of every water.
+- **As it was.** Your best times, trophies, ghosts and options. A Pi 3 keeps the plain picture it had, and a Pi 4 and up gets the new
+  skimmers and shores on the flatter water.
+
 ## 1.1.141
 
 **WYRD is now Kharrow.** The game and the world it's in have a new name: the lands of Kharrow. The town

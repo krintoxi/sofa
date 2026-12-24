@@ -38,7 +38,7 @@
   .cards { display: grid; grid-template-columns: repeat(3, calc(var(--u) * 48)); gap: calc(var(--u) * 2.4); }
   .cards.four { grid-template-columns: repeat(4, calc(var(--u) * 38)); gap: calc(var(--u) * 1.6); }
   .card { position: relative; padding: 0; text-align: left; overflow: hidden; }
-  .card .see { position: relative; aspect-ratio: 16 / 8.2; overflow: hidden; background: #0b0d10; } .card .see svg { width: 100%; height: 100%; }
+  .card .see { position: relative; aspect-ratio: 16 / 7.4; overflow: hidden; background: #0b0d10; } .card .see svg { width: 100%; height: 100%; }
   .card .see.quad { aspect-ratio: 16 / 9; display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * .4); }
   .card .foot { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 1); padding: calc(var(--u) * .9) calc(var(--u) * 1.4) calc(var(--u) * 1); }
   .card .nm { font-size: max(calc(var(--u) * 2.35), var(--s)); font-weight: 700; white-space: nowrap; }
@@ -49,6 +49,7 @@
   .card.locked .see { filter: grayscale(1) brightness(.5); } .card.locked .nm { opacity: .6; } .card.locked .medal { background: rgba(11, 13, 16, .8); color: var(--bone); padding: 0; }
   .card.on { box-shadow: 0 0 0 calc(var(--u) * .55) var(--pink); }
   #coursesAbout { min-height: 1.4em; }
+  #courses { justify-content: flex-start; padding-top: calc(var(--u) * 5); box-sizing: border-box; gap: calc(var(--u) * 1.8); }
   table.box { border-collapse: collapse; font-size: var(--s); max-width: calc(var(--u) * 156); }
   table.box td { padding: calc(var(--u) * .35) calc(var(--u) * 1.6); vertical-align: top; }
   table.box td:first-child { color: var(--green); white-space: nowrap; text-align: right; }
@@ -640,7 +641,7 @@ function islandRich(o, T, K, world, top) {           // an island from its model
   if (o.kind === "ruin") return one("ruin" + v, h * 1.15);
   if (o.kind === "rock") one("tor" + v, h); else one("isle" + v, h);
   const plant = (a, dd, s, y) => d.stamp(K.tree[(rr() * 2) | 0], o.x + Math.cos(a) * dd * r, y, o.z + Math.sin(a) * dd * r, rr() * TAU, s, s * (0.9 + rr() * 0.25), 0.85 + rr() * 0.3);
-  const n = o.kind === "rock" ? 2 : Math.max(3, Math.round(r / (top ? 2.6 : 5)));
+  const n = o.kind === "rock" ? 2 : Math.max(3, Math.round(r / (top ? 2.6 : 8)));
   for (let i = 0; i < n; i++) { const dd = 0.18 + rr() * 0.62; plant(rr() * TAU, o.kind === "rock" ? 0.93 : dd, 0.85 + rr() * 0.6, o.kind === "rock" ? h * 0.05 : h * rise(dd) - 0.25); }
   if (T.palms) for (let i = 0; i < 2 + r / 8; i++) plant(rr() * TAU, 0.92 + rr() * 0.08, 0.7 + rr() * 0.4, h * 0.05);   // (and along the beach)
   const hut = (a, dd, s) => { const x = o.x + Math.cos(a) * r * dd, z = o.z + Math.sin(a) * r * dd; m.stamp(K.hut, x, 1.5 * s, z, Math.atan2(Math.cos(a), Math.sin(a)), s, s, 1); };
@@ -672,7 +673,7 @@ function landRich(W, T, K, world, top) {
     }
   } else land.mesh(world, col, 0, "base", { coarse: land.inner({ above: 8, drop: 8 }), under: 0.3 });
   // what grows and lies on it
-  const r = U.rand(W.C.seed * 5 + 1), trees = kind === "volcano" ? 0 : top ? 420 : 110, ice = W.C.theme === "ice", bare = ice || W.C.theme === "ember";
+  const r = U.rand(W.C.seed * 5 + 1), trees = kind === "volcano" ? 0 : top ? 420 : 60, ice = W.C.theme === "ice", bare = ice || W.C.theme === "ember";
   for (let k = 0; k < trees; k++) {
     const x = (r() * 2 - 1) * (HALF - 60), z = (r() * 2 - 1) * (HALF - 60), h = land.at(x, z), a = r(), b = r(), q = r(); if (h < 0.7) continue;
     land.slope(x, z, SL); const st = SL[0] * SL[0] + SL[1] * SL[1]; W.P.near(x, z); if (W.P.dist < W.C.w + 6 || W.P.dist > 210) continue;
@@ -694,7 +695,7 @@ function worldRich(W, T, top) {                      // the whole water, its lig
   for (const o of W.islands) islandRich(o, T, K, world, top);
   for (const q of W.sights) sightRich(q, T, K, world);
   W.gates.forEach((gt, i) => { const yaw = Math.atan2(gt.tx, gt.tz), m = world.mesh(gt.x, gt.z), k = gt.w / 10.5, src = i ? K.gate : K.start; m.stamp(src, gt.x, 0, gt.z, yaw, k, 1, 1); if (T.lamps) for (const q of [-1, 1]) W_LAMPS.push([gt.x - gt.tz * gt.w * q, 4, gt.z + gt.tx * gt.w * q, 1]); });
-  for (const kb of W.kelp) { const kr = U.rand(Math.round(kb.x * 13 + kb.z * 7)), m = world.mesh(kb.x, kb.z, "detail"); for (let i = 0; i < kb.r * (top ? 5 : 1.6); i++) { const a = kr() * TAU, d = Math.sqrt(kr()) * kb.r; m.stamp(K.weed[i & 1], kb.x + Math.cos(a) * d, 0, kb.z + Math.sin(a) * d, kr() * TAU, 0.8 + kr() * 0.7, 0.8 + kr() * 0.8, 0.8 + kr() * 0.4); } }
+  for (const kb of W.kelp) { const kr = U.rand(Math.round(kb.x * 13 + kb.z * 7)), m = world.mesh(kb.x, kb.z, "detail"); for (let i = 0; i < kb.r * (top ? 5 : 1.2); i++) { const a = kr() * TAU, d = Math.sqrt(kr()) * kb.r; m.stamp(K.weed[i & 1], kb.x + Math.cos(a) * d, 0, kb.z + Math.sin(a) * d, kr() * TAU, 0.8 + kr() * 0.7, 0.8 + kr() * 0.8, 0.8 + kr() * 0.4); } }
   world.lamps = W_LAMPS; return world;
 }
 // a sea's waves (L3.Swell): the race's own swell as numbers, so what's drawn and what floats on it agree; a gale's is the
@@ -1209,6 +1210,7 @@ function stepYou(r, dt) {
   r.x += r.vx * dt; r.z += r.vz * dt;
   r.speed = Math.sqrt(r.vx * r.vx + r.vz * r.vz); r.throttle = thr;
   r.bank += (clamp(-r.yr * 0.22 - lat * 0.012, -0.5, 0.5) - r.bank) * (1 - Math.exp(-6 * dt));
+  if (G && G.rich && r.seen && r.far < 45 && r.jy < 0.3 && speed > 16 && Math.random() < speed / 60) { const sd = Math.random() < 0.5 ? 1 : -1, w = r.K.shape.wide * 1.2 * sd, z = -0.4 - Math.random() * 1.2; spray.emit(r.x + Math.cos(r.yaw) * w + Math.sin(r.yaw) * z, 0.15 + swellOf(r), r.z - Math.sin(r.yaw) * w + Math.cos(r.yaw) * z, 2, 2 + speed * 0.05); }   // (drops off its floats)
   if (r.carve && Math.random() < (G && G.rich ? 0.9 : 0.5)) { const sd = Math.sign(steer); spray.emit(r.x - nfx * 1.5 + nfz * sd * 1.2, 0.3, r.z - nfz * 1.5 - nfx * sd * 1.2, 1, 3); }
 }
 function stepAI(r, dt) {
@@ -1278,7 +1280,7 @@ function springs(r, dt) {
   if (r.hitT > 0) r.hitT -= dt; if (r.kickT > 0) r.kickT -= dt; if (r.ringT > 0) r.ringT -= dt; r.sheet += ((r.carve ? 1 : clamp(Math.abs(r.yr) - 0.7, 0, 1) * 0.5) - r.sheet) * (1 - Math.exp(-9 * dt)); pose(r, dt);
 }
 function update(dt) {                              // 60 times a second
-  seaT += dt; if (seaT > 36000) seaT = 0;            // (the water's own time: it never stops for a countdown, and a title left on for days keeps its waves exact)
+  seaT += dt; if (seaT > 36000) { seaT = 0; for (const p of players) p.goAt = p.boostAt = -9; }            // (the water's own time: it never stops for a countdown, and a title left on for days keeps its waves exact)
   if (stopT > 0) { stopT -= dt; return; }            // (a hard knock: everything holds still for a blink)
   if (state === "race" || state === "countdown" || state === "intro" || state === "done" || state === "attract") {
     if (state === "race" || state === "done" || state === "attract") raceT += dt;
@@ -1526,7 +1528,7 @@ function drawGL(now, cam, p, rect) {
   if (mirror) {
     g3.mirror(true);
     if (mirror > 1) g3.dome(G.sky, turn);
-    G.world.draw(g3, cam.x, cam.z, Math.min(far, OCEAN ? 420 : mirror > 1 ? 320 : rect ? 140 : 200), OCEAN ? 0.3 : 0);
+    G.world.draw(g3, cam.x, cam.z, Math.min(far, OCEAN ? 420 : full ? 170 : mirror > 1 ? 320 : rect ? 140 : 200), OCEAN ? 0.3 : 0);
     for (let i = 0; i < racers.length; i++) {
       const r = racers[i]; if (!r.seen || r.far > 110) continue;
       place(M, r, true); if (OCEAN) M[13] = r.y - 2 * seaY(r.x, r.z); g3.moved(G.crafts[i], M, 0.8, 0.8, 0.8, 0, 0);   // (mirrored in the water where it stands, not in the sea's middle height)
@@ -1549,7 +1551,7 @@ function drawGL(now, cam, p, rect) {
   g3.fx(G.fx, m);
   const d = G.dotM; d.n = 0;
   spray.points(d, T.glow ? T.wakeCol : 0xf4f8ff);
-  if (d.n) g3.fx(G.dot, d, full ? 0.26 : 0.2);
+  if (d.n) g3.fx(G.dot, d, full ? 0.13 : 0.2);
   if (full) { const m2 = G.haloM; m2.n = 0; halos(m2, now, cam, far, T); if (m2.n) g3.fx(G.halo, m2, 3.2); }
   if (WX.kind && WX.kind !== "rain") { d.n = 0; wxDots(d, cam); if (d.n) g3.fx(G.dot, d, WX.kind === "snow" ? 0.12 : WX.kind === "ash" ? 0.1 : 0.16); }
 }
@@ -1568,9 +1570,8 @@ function gulls(g3, M, cam, p) {
   }
   if (big) for (let i = 0; i < 4; i++) { const a = seaT * 0.22 + i * 1.7, q = big.r * (0.7 + i * 0.16); M4.model(M, big.x + Math.cos(a) * q, big.h * 0.8 + 8 + i * 2, big.z + Math.sin(a) * q, -a, 0, 0.3, 1.7); g3.moved(G.gulls[BEAT[(seaT * 9 + i * 3.1 | 0) % BEAT.length]], M, 1, 1, 1, 0.12, 0.2); }
 }
-function halos(m, now, cam, far, T) {                // soft light round what shines: the sparks, the jets, the lamps after dark
+function halos(m, now, cam, far, T) {                // soft light round what shines: the sparks, the lamps after dark
   const S = m.s, dot = (x, y, z, c, a) => { if (m.n >= m.cap) return; S[0] = x; S[1] = y; S[2] = z; m.v((c >> 16) & 255, (c >> 8) & 255, c & 255, a | 0, 127); }, near = far * far * 0.12, fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);
-  for (const r of racers) { if (!r.seen || r.far > 120 || (!r.throttle && !r.boosting)) continue; const hot = r.boosting || r.kickT > 0 || r.padT > 0, c = Math.cos(r.yaw), s = Math.sin(r.yaw), j = r.K.jets[0], z = j[2] - 0.35; dot(r.x + s * z, r.y + j[1], r.z + c * z, hot ? 0xff5a9c : 0xff9a50, (hot ? 150 : 62) + 14 * Math.sin(now / 24)); }
   for (const q of world.sparks) { if (q.got) continue; const dx = q.x - cam.x, dz = q.z - cam.z; if (dx * dx + dz * dz > near || dx * fx + dz * fz < 0) continue; dot(q.x, 1.6 + seaY(q.x, q.z) + Math.sin(now / 300 + q.s) * 0.25, q.z, GREEN, 92); }
   if (T.lamps && GW.world.lamps) for (const l of GW.world.lamps) { const dx = l[0] - cam.x, dz = l[2] - cam.z; if (dx * dx + dz * dz < near * 5 && dx * fx + dz * fz > 0) dot(l[0], l[1], l[2], l[3] ? T.lamp : 0xffc27a, l[3] ? 40 : 120); }
 }
@@ -1588,11 +1589,11 @@ function fxWorld(m, now, cam, p, far, R) {
     }
   }
   const wc = T.glow ? T.wakeCol : T.foam, add = T.glow ? 127 : 0;   // wakes: the nearest few
-  for (let k = racers.length - 1, used = 0; k >= 0 && used < R.wakes + (players.length > 1 ? 1 : 0); k--) { const r = racers[k]; if (r.far > 110) continue; used++; if (G.rich) foamWake(m, r, wc, T.glow ? 190 : 120 + (T.wake || 0.6) * 150, add); else r.trail.wake(m, 0.06, wc, 0.9, 0.2, T.glow ? 210 : (T.wake || 0.6) * 330, add); }
+  for (let k = racers.length - 1, used = 0; k >= 0 && used < R.wakes + (players.length > 1 ? 1 : 0); k--) { const r = racers[k]; if (r.far > 110) continue; used++; if (G.rich) foamWake(m, r, wc, T.glow ? 200 : 190 + (T.wake || 0.6) * 130, add); else r.trail.wake(m, 0.06, wc, 0.9, 0.2, T.glow ? 210 : (T.wake || 0.6) * 330, add); }
   if (G.rich) { sprays(m, now, T); padsFx(m, now, cam, far); streaks(m, now, cam, p); }
   for (let i = 0; i < racers.length; i++) {          // the jets: two crossed blades of light back from each, longer with the throttle
     const r = racers[i]; if (!r.seen || (!r.throttle && !r.boosting) || r.far > 90 || m.n + 12 > m.cap) continue;
-    if (G.rich) { jets(m, r, i, now); continue; }
+    if (G.rich) { jets(m, r, i, now, cam); continue; }
     const hot = r.boosting || r.padT > 0, len = 0.8 + r.throttle * 0.5 + (hot ? 2.2 : 0) + Math.sin(now / 30 + i) * 0.14, c = Math.cos(r.yaw), sn = Math.sin(r.yaw), L = 1.92 * r.K.shape.len;
     const jx = r.x - sn * L, jy = r.y + 0.5, jz = r.z - c * L, tx = jx - sn * len, tz = jz - c * len, w2 = hot ? 0.34 : 0.24, al = hot ? 230 : 170, cg = hot ? 46 : 170, cb = hot ? 136 : 90;
     S[1] = jy;
@@ -1633,13 +1634,14 @@ function fxWorld(m, now, cam, p, far, R) {
 const ACROSS = [-1.45, -1, -0.6, -0.22, 0.22, 0.6, 1, 1.45], THICK = [0, 1, 0.3, 0.5, 0.5, 0.3, 1, 0], RAIL = [new Float32Array(32), new Float32Array(32)];
 function foamWake(m, r, col, alpha, add) {
   const t = r.trail, p = t.p, S = m.s, R = (col >> 16) & 255, Gg = (col >> 8) & 255, B = col & 255, ph = clamp(1 - t.t / t.every, 0, 1); let A = RAIL[0], C = RAIL[1];
-  const rail = (o, i) => {
+  const rail = (o, i) => {                           // (-1: where it is now, with nothing there yet, so the foam grows in)
+    if (i < 0) { const c = Math.cos(r.yaw), s = Math.sin(r.yaw); for (let k = 0; k < 8; k++) { const q = ACROSS[k] * 0.95; o[k * 4] = r.x - s * 1.7 + c * q; o[k * 4 + 2] = r.z - c * 1.7 - s * q; o[k * 4 + 1] = seaY(o[k * 4], o[k * 4 + 2]) + 0.09; o[k * 4 + 3] = 0; } return; }
     const j = Math.min(i + 1, t.n - 1), h = Math.max(i - 1, 0); let dx = p[h * 3] - p[j * 3], dz = p[h * 3 + 1] - p[j * 3 + 1]; const l = Math.sqrt(dx * dx + dz * dz) || 1; dx /= l; dz /= l;
     const age = i + ph, w = 0.95 + age * 0.13, f = clamp(1 - age / t.max, 0, 1), in0 = clamp(age / 2.5, 0, 1), x = p[i * 3], z = p[i * 3 + 1];
     for (let k = 0; k < 8; k++) { const q = ACROSS[k] * w, X = x - dz * q, Z = z + dx * q, s = Math.sin(x * 12.9898 + z * 78.233 + k * 37.7) * 43758.5453, n = s - Math.floor(s), mid = k > 2 && k < 5 ? clamp(1 - age / 9, 0, 1) : 1; o[k * 4] = X; o[k * 4 + 1] = seaY(X, Z) + (OCEAN ? 0.09 : 0.06); o[k * 4 + 2] = Z; o[k * 4 + 3] = Math.min(235, alpha * THICK[k] * mid * f * f * in0 * p[i * 3 + 2] * (0.35 + 0.95 * n)); }
   };
-  if (t.n < 3) return; rail(A, 0);
-  for (let i = 1; i < t.n; i++) {
+  if (t.n < 3) return; rail(A, -1);
+  for (let i = 0; i < t.n; i++) {
     if (m.n + 42 > m.cap) return; rail(C, i);
     for (let k = 0; k < 7; k++) {
       const a = k * 4, b = a + 4, v = (o, q) => { S[0] = o[q]; S[1] = o[q + 1]; S[2] = o[q + 2]; m.v(R, Gg, B, o[q + 3] | 0, add); };
@@ -1649,10 +1651,14 @@ function foamWake(m, r, col, alpha, add) {
   }
 }
 // the fuller look's own see-through things. The jets: a cone of colour round a white-hot core, a ring of it when boosting
-function jets(m, r, i, now) {
+function jets(m, r, i, now, cam) {
   const S = m.s, c = Math.cos(r.yaw), s = Math.sin(r.yaw), hot = r.boosting || r.kickT > 0 || r.padT > 0, roll = Math.sin(r.bank + r.wob), J = r.K.jets, R1 = hot ? 255 : 255, G1 = hot ? 60 : 150, B1 = hot ? 140 : 70;
   for (let q = 0; q < J.length; q++) {
-    if (m.n + 60 > m.cap) return; const j = J[q], w0 = j[3] * (hot ? 1.05 : 0.9), len = j[3] * (3.4 + r.throttle * 2.2 + (hot ? 7 : 0)) * (1 + 0.12 * Math.sin(now / 22 + q * 2 + i)), bx = r.x + s * j[2] + c * j[0], by = r.y + j[1] - j[0] * roll, bz = r.z + c * j[2] - s * j[0];
+    if (m.n + 90 > m.cap) return; const j = J[q], w0 = j[3] * (hot ? 1.05 : 0.9), len = j[3] * (3.4 + r.throttle * 2.2 + (hot ? 7 : 0)) * (1 + 0.12 * Math.sin(now / 22 + q * 2 + i)), bx = r.x + s * j[2] + c * j[0], by = r.y + j[1] - j[0] * roll, bz = r.z + c * j[2] - s * j[0];
+    if (r.far < 70) {                                // its glow: a soft disc that faces the eye, small enough to clear the water
+      const g0 = Math.min(j[3] * (hot ? 3.6 : 2.7), 1.05), X = Math.cos(cam.yaw), Z = -Math.sin(cam.yaw), al = (hot ? 150 : 95) + 12 * Math.sin(now / 24 + i) | 0, px = bx - s * 0.2, pz = bz - c * 0.2;
+      for (let k = 0; k < 10; k++) { const a0 = k / 10 * TAU, a1 = (k + 1) / 10 * TAU, C0 = Math.cos(a0) * g0, C1 = Math.cos(a1) * g0; S[0] = px; S[1] = by; S[2] = pz; m.v(255, G1, B1, al, 127); S[0] = px + X * C0; S[1] = by + Math.sin(a0) * g0; S[2] = pz + Z * C0; m.v(255, G1, B1, 0, 127); S[0] = px + X * C1; S[1] = by + Math.sin(a1) * g0; S[2] = pz + Z * C1; m.v(255, G1, B1, 0, 127); }
+    }
     for (let ly = 0; ly < 2; ly++) {
       const w = ly ? w0 * 0.55 : w0, L = ly ? len * 0.55 : len, a = ly ? 235 : hot ? 170 : 130, tx = bx - s * L, tz = bz - c * L, ty = by + r.vy * 0.02;
       for (let k = 0; k < 5; k++) {
@@ -1668,7 +1674,7 @@ function sprays(m, now, T) {
   for (const r of racers) {
     if (!r.seen || r.far > 80) continue; const c = Math.cos(r.yaw), s = Math.sin(r.yaw), y0 = r.y - 0.3 - r.jy, wd = r.K.shape.wide * 1.2;
     if (r.jy <= 0.1 && r.speed > 10) for (const sd of [1, -1]) {
-      const out = r.sheet * (Math.sign(r.yr) === sd ? 0.25 : 1), h = (0.12 + r.speed * 0.007) * (1 + out * 2.4), a = (46 + r.speed * 1.5 + out * 110) * (T.glow ? 0.7 : 1);   // (r.sheet: how hard it's carving; the outside float digs in)
+      const out = r.sheet * (Math.sign(r.yr) === sd ? 0.25 : 1), h = (0.12 + r.speed * 0.007) * (1 + out * 2.4), a = (8 + r.speed * 0.4 + out * 150) * (T.glow ? 0.7 : 1);   // (r.sheet: how hard it's carving; the outside float digs in)
       for (let k = 0; k < 5; k++) {
         if (m.n + 6 > m.cap) return; const f = k / 5, f2 = (k + 1) / 5, z0 = 0.7 - f * 4.4, z1 = 0.7 - f2 * 4.4, sp0 = f * (0.7 + out * 2.2), sp1 = f2 * (0.7 + out * 2.2), h0 = h * Math.sin(f * 2.6) * (0.85 + 0.3 * Math.sin(now / 37 + k * 2.1 + r.i)), h1 = h * Math.sin(f2 * 2.6) * (0.85 + 0.3 * Math.sin(now / 37 + (k + 1) * 2.1 + r.i)), a0 = a * (1 - f) | 0, a1 = a * (1 - f2) | 0;
         const X = (u, z) => r.x + c * u * sd + s * z, Z = (u, z) => r.z - s * u * sd + c * z;
@@ -1873,9 +1879,9 @@ function renderTitle() {
   $("titlemenu").innerHTML = it("cup", "cup", "Cup") + it("race", "race", "Single race") + it("trial", "trial", "Time trial") + it("craft", "craft", "Skimmer") + (two2 ? it("players", "players", `Players: ${two ? "two (split screen)" : "one"}`) : "") + it("options", "options", "Options") + it("box", "box", "This box");
 }
 // a water as a picture: its sky, its sun, its sea in its own colours, and its course lying on it
-const SCENES = new Map();
+const SCENES = new Map(); let sceneN = 0;                 // (each copy names its own colours: one that borrows a hidden copy's is drawn without any)
 function scene(ci) {
-  if (SCENES.has(ci)) return SCENES.get(ci);
+  if (SCENES.has(ci)) { const n = "w" + ci + "-" + ++sceneN; return SCENES.get(ci).replace(/\bw\d+(?=[sw]\b)/g, n); }
   const c = COURSES[ci], T = THEMES[c.theme], r = U.rand(c.seed), id = "w" + ci, P = new L3.Path(c.pts, { step: 12 }), n = P.n, su = T.sun, sx = 80 + clamp(su[0] / Math.hypot(su[0], su[2]), -1, 1) * 46, sy = 40 - clamp(su[1], 0, 0.6) * 46;
   let d = ""; for (let i = 0; i <= n; i++) { const j = i % n; d += (i ? "L" : "M") + (80 + P.x[j] * 0.17).toFixed(1) + " " + (62 - P.z[j] * 0.062).toFixed(1); }
   const land = (seed, h, col, base) => { const q = U.rand(seed); let s = `M0 ${base}`; for (let x = 0; x <= 160; x += 10) s += `L${x} ${(base - h * (0.25 + q() * 0.75)).toFixed(1)}`; return `<path d="${s}L160 ${base}Z" fill="${hex(col)}"/>`; };
@@ -1883,7 +1889,7 @@ function scene(ci) {
   const out = `<svg viewBox="0 0 160 82" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${hex(T.top)}"/><stop offset=".55" stop-color="${hex(T.mid)}"/><stop offset="1" stop-color="${hex(T.horizon)}"/></linearGradient><linearGradient id="${id}w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${hex(mix(T.horizon, T.deep, 0.35))}"/><stop offset=".35" stop-color="${hex(mix(T.deep, T.shallow, 0.3))}"/><stop offset="1" stop-color="${hex(T.deep)}"/></linearGradient></defs>` +
     `<rect width="160" height="41" fill="url(#${id}s)"/>` + (T.disc ? `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${(3 + T.disc.size * 26).toFixed(1)}" fill="${hex(T.disc.col)}"/>` : "") + hills + `<rect y="40" width="160" height="42" fill="url(#${id}w)"/>` +
     `<path d="${d}Z" fill="none" stroke="${hex(INK)}" stroke-opacity=".45" stroke-width="4.600" stroke-linejoin="round"/><path d="${d}Z" fill="none" stroke="${hex(BONE)}" stroke-width="2" stroke-linejoin="round"/></svg>`;
-  SCENES.set(ci, out); return out;
+  SCENES.set(ci, out); return scene(ci);
 }
 function toCourses(quiet) {
   pausedFrom = null; engineOn(false);
@@ -1970,7 +1976,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden && sta
 if (E.test) window.TW = { get state() { return state; }, get you() { return you; }, get racers() { return racers; }, get world() { return world; },
   get players() { return players; }, get mode() { return E.mode; }, get race() { return mode; }, set race(v) { mode = v; }, get two() { return two; }, set two(v) { two = v; },
   get cup() { return cup; }, get ghost() { return ghost; }, get gov() { return E.gov; }, get probe() { return E.probe; }, get bench() { return E.bench; }, get plan() { return E.plan; },
-  get screen() { return menu.at; }, get g3() { return E.g3; }, get G() { return G; }, get views() { return players.length > 1 && state !== "attract" ? players.length : 1; }, get hud() { return E.ui.n; }, go() { if (state === "intro" || state === "countdown") { state = "race"; raceT = 0; for (const p of players) say(p, ""); for (const r of racers) r.lapT = 0; } }, get raceT() { return raceT; }, E, startRace, startCup, menu, save: () => save, cam: camA, COURSES, CUPS, CRAFT, buildCourse, checkCourse,
+  get screen() { return menu.at; }, get g3() { return E.g3; }, get G() { return G; }, get views() { return players.length > 1 && state !== "attract" ? players.length : 1; }, get hud() { return E.ui.n; }, go() { if (state === "intro" || state === "countdown") { state = "race"; raceT = 0; for (const p of players) say(p, ""); for (const r of racers) r.lapT = 0; } }, get countT() { return countT; }, get raceT() { return raceT; }, E, startRace, startCup, menu, save: () => save, cam: camA, COURSES, CUPS, CRAFT, buildCourse, checkCourse,
   packGhost, unpackGhost, ghostAt, finishNow() { if (state === "intro" || state === "countdown") state = "race"; places(); ORDER.forEach((r, k) => { if (!r.done) { r.done = true; r.time = raceT + 60 + k; if (r.bestLap === Infinity) r.bestLap = 40 + k; } }); allDone(); } };
 // for checks: a course's line clear of its land, and everything on it on the water ([] when it is)
 function checkCourse(ci) {
