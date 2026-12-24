@@ -1004,15 +1004,17 @@ function parseLevel(id) {
 }
 
 // ---------------------------------------------------------------- weapons and enemies
+// push: how hard a hit throws a creature back (a pellet's, for the scattergun); heavy: the three slow ones share one
+// recovery, so changing between them never fires more of them than one alone would
 const WEAPONS = [
-  { id: "cutter", name: "Cutter", ammo: null, rate: 0.42, dmg: [18, 28], melee: 1.0 },
-  { id: "rivet", name: "Rivet gun", ammo: "rivets", rate: 0.3, dmg: [9, 14], spread: 0.018, pellets: 1, kick: 6, rumble: [0.1, 0.35], casing: 7 },
-  { id: "scatter", name: "Scattergun", ammo: "shells", rate: 0.9, dmg: [5, 9], spread: 0.085, pellets: 7, kick: 14, rumble: [0.55, 0.6], casing: 5 },
-  { id: "arc", name: "Arc rifle", ammo: "cells", rate: 0.095, dmg: [7, 11], spread: 0.03, pellets: 1, kick: 3, tracer: 1, rumble: [0.05, 0.25], cold: 1 },
-  { id: "slag", name: "Slag launcher", ammo: "slag", rate: 0.85, proj: { speed: 11, dmg: [55, 75], splash: 70, radius: 1.8 }, kick: 12, rumble: [0.6, 0.4] },
+  { id: "cutter", name: "Cutter", ammo: null, rate: 0.42, dmg: [18, 28], melee: 1.0, push: 1.5 },
+  { id: "rivet", name: "Rivet gun", ammo: "rivets", rate: 0.3, dmg: [9, 14], spread: 0.018, pellets: 1, kick: 6, rumble: [0.1, 0.35], casing: 7, push: 0.6 },
+  { id: "scatter", name: "Scattergun", ammo: "shells", rate: 0.9, dmg: [5, 9], spread: 0.085, pellets: 7, kick: 14, rumble: [0.55, 0.6], casing: 5, push: 0.4, heavy: 1 },
+  { id: "arc", name: "Arc rifle", ammo: "cells", rate: 0.095, dmg: [7, 11], spread: 0.03, pellets: 1, kick: 3, tracer: 1, rumble: [0.05, 0.25], cold: 1, push: 0.1 },
+  { id: "slag", name: "Slag launcher", ammo: "slag", rate: 0.85, proj: { speed: 11, dmg: [55, 75], splash: 70, radius: 1.8 }, kick: 12, rumble: [0.6, 0.4], heavy: 1 },
   // the Ice's: a rivet gun with six barrels (it winds up), and a beam of cold that goes through everything in its way
-  { id: "nail", name: "Nailstorm", ammo: "rivets", rate: 0.065, dmg: [6, 9], spread: 0.045, pellets: 1, kick: 2.2, spin: 0.45, rumble: [0.12, 0.28], casing: 7 },
-  { id: "lance", name: "Frost lance", ammo: "cells", cost: 10, rate: 1.05, dmg: [48, 64], beam: 1, freeze: 2.2, kick: 9, rumble: [0.45, 0.7], cold: 1 }
+  { id: "nail", name: "Nailstorm", ammo: "rivets", rate: 0.065, dmg: [6, 9], spread: 0.045, pellets: 1, kick: 2.2, spin: 0.45, rumble: [0.12, 0.28], casing: 7, push: 0.07 },
+  { id: "lance", name: "Frost lance", ammo: "cells", cost: 10, rate: 1.05, dmg: [48, 64], beam: 1, freeze: 2.2, kick: 9, rumble: [0.45, 0.7], cold: 1, push: 2, heavy: 1 }
 ];
 const NW = WEAPONS.length;
 const AMMO = { rivets: 200, shells: 50, cells: 300, slag: 40 };
@@ -1056,6 +1058,12 @@ synth.define("spit", (s, t) => { s.noise(t, 0.3, 0.3, 600, 1.5); s.note(t, 300, 
 synth.define("lob", (s, t) => { s.noise(t, 0.2, 0.2, 900, 1.2); s.note(t, 500, 0.15, "triangle", 0.08); });
 synth.define("tick", (s, t) => s.note(t, 1600, 0.04, "square", 0.04, null, 0.001, 4000));
 synth.define("clang", (s, t) => { s.note(t, 1100 + Math.random() * 200, 0.3, "triangle", 0.12); s.note(t, 1650, 0.25, "sine", 0.06); s.noise(t, 0.06, 0.2, 4000, 2); });
+// a hit, heard: in flesh, on a machine, and a heavy one of each; the cutter's teeth in something
+synth.define("thud", (s, t) => { s.noise(t, 0.07, 0.4, 420, 1.2); s.note(t, 130 + Math.random() * 30, 0.08, "sine", 0.2); });
+synth.define("thudBig", (s, t) => { s.noise(t, 0.14, 0.6, 300, 0.9); s.note(t, 85, 0.16, "sine", 0.38); s.noise(t + 0.02, 0.08, 0.2, 1500, 1.5); });
+synth.define("clank", (s, t) => { s.note(t, 620 + Math.random() * 120, 0.09, "triangle", 0.12); s.noise(t, 0.05, 0.22, 2600, 2); });
+synth.define("clankBig", (s, t) => { s.note(t, 340, 0.2, "triangle", 0.2); s.noise(t, 0.12, 0.4, 1500, 1.2); });
+synth.define("bite", (s, t) => { s.noise(t, 0.2, 0.5, 900, 1.6); s.note(t, 150, 0.2, "sawtooth", 0.14, null, 0.004, 900); });
 synth.define("frost", (s, t) => { s.noise(t, 0.6, 0.4, 3500, 0.8); s.note(t, 880, 0.5, "sine", 0.08, null, 0.05); s.note(t + 0.08, 1320, 0.4, "sine", 0.06, null, 0.05); });
 synth.define("roar", (s, t) => { s.note(t, 70, 1.2, "sawtooth", 0.2, null, 0.1, 600); s.note(t, 104, 1.1, "sawtooth", 0.14, null, 0.1, 700); s.noise(t, 1.0, 0.3, 300, 0.6); });
 synth.define("door", (s, t) => { s.noise(t, 0.7, 0.25, 180, 0.9); s.note(t, 60, 0.6, "sawtooth", 0.06, null, 0.1, 300); });
@@ -1152,7 +1160,7 @@ function newMarks(n) {                             // the marks left on walls an
 let state = "boot", lv = null, level = 0, skill = 1, mapOn = false, levelT = 0, deadT = 0, attract = false, marks = null, alarm = 0, demoT = 0, curFoe = null;
 let P = { x: 0, y: 0, z: 0, a: 0, pitch: 0, vx: 0, vy: 0, vz: 0, hp: 100, armor: 0, weapon: 1, owned: [1, 1, 0, 0, 0, 0, 0], ammo: { rivets: 50, shells: 0, cells: 0, slag: 0 },
   keys: {}, bob: 0, bobK: 0, kick: 0, cool: 0, swap: 0, next: -1, hurt: 0, flash: 0, turnV: 0, quick: 0, firing: false, aim: 0, fireAnim: 0, onLift: null,
-  land: 0, step: 0, chill: 0, shake: 0, spin: 0, wet: 0 };
+  land: 0, step: 0, chill: 0, shake: 0, spin: 0, wet: 0, want: 0, recoil: 0, tm: 0, swapT: 0.24, flashT: 0, flashW: 0, ready: [0, 0, 0, 0, 0, 0, 0] };
 const P1 = P; P1.human = 1; P1.alive = true;         // (the campaign's one player; in the arena, P is whoever's turn it is)
 let foes = [], items = [], shots = [], booms = [], decor = [], specks = [], bits = [], flakes = [], puffs = [], colds = [];
 let stats = { kills: 0, killsAll: 0, items: 0, itemsAll: 0, secrets: 0, secretsAll: 0 };
@@ -1160,10 +1168,12 @@ let flowT = 0, flow = null, slimeT = 0, frameNo = 0;
 const R = Math.random, rr = (a) => a[0] + R() * (a[1] - a[0]);
 const hyp = (a, b) => Math.sqrt(a * a + b * b);     // (not Math.hypot: that makes a number on the heap each call, thousands a second here)
 
+function freshHands(F) { F.want = 0; F.recoil = 0; F.tm = 0; F.flashT = 0; F.flashW = 0; F.ready.fill(0); }   // (no shot waiting, every gun ready)
 function newFoe(k, x, y, hp) {
   const K = KINDS[k];
   return { k, K, x, y, z: lv.m.floor[lv.m.at(x, y)] + (K.fly || 0), a: R() * TAU, hp, max: hp, st: "idle", t: R() * 2, cd: 1 + R(), anim: R() * 2, hurt: 0,
-    dead: 0, wake: 0, shots: 0, seen: 0, charge: 0, frozen: 0, open: 0, phase: 1, bob: R() * 6, call: 6 };
+    dead: 0, wake: 0, shots: 0, seen: 0, charge: 0, frozen: 0, open: 0, phase: 1, bob: R() * 6, call: 6,
+    kx: 0, ky: 0, still: 0, flashT: 0, flashW: 0, thudT: 0 };   // (thrown back, held a blink by a heavy hit, its flash and when the next may come, its last sound)
 }
 function startLevel(k, keep) {
   level = k; const def = ORDER[k];
@@ -1192,7 +1202,7 @@ function startLevel(k, keep) {
   if (def.boss === "coldheart") kinds.add("drone");  // (it calls them)
   bakeShapes([...kinds]); primeHelpers([...kinds]);
   if (!keep) { P.hp = 100; P.armor = 0; P.owned = [1, 1, 0, 0, 0, 0, 0]; P.ammo = { rivets: 50, shells: 0, cells: 0, slag: 0 }; P.weapon = 1; }
-  P.keys = {}; P.z = lv.m.floor[lv.m.at(P.x, P.y)]; P.vx = P.vy = P.vz = 0; P.pitch = 0; P.hurt = 0; P.flash = 0; P.cool = 0; P.swap = 0; P.next = -1; P.quick = 0; P.onLift = null;
+  P.keys = {}; P.z = lv.m.floor[lv.m.at(P.x, P.y)]; P.vx = P.vy = P.vz = 0; P.pitch = 0; P.hurt = 0; P.flash = 0; P.cool = 0; P.swap = 0; P.next = -1; P.quick = 0; freshHands(P); P.onLift = null;
   P.land = 0; P.chill = 0; P.shake = 0; P.spin = 0; P.wet = lv.wet[lv.m.at(P.x, P.y)];
   levelT = 0; deadT = 0; flowT = 0; mapOn = false; hudVer++;
   computeFlow();
@@ -1221,6 +1231,45 @@ function computeFlow() { flow = lv.m.flow(P.x, P.y, 0.4, 0.55, lv.pass).slice();
 const INK = 0x0b0d10, BONE = 0xefe6d2, GREEN = 0x39ff88, PINK = 0xff2e88, GREY = 0x9aa096, ICE = 0xc8ebff;
 const KEYHEX = { q: 0xd88848, u: 0x4a7ae8, y: 0xf0c84a };
 const ui = E.ui, msgs = [];
+// the HUD's pictures, seven dots high, drawn as rows of small blocks (as crisp as the numbers beside them): what you have
+// (a heart, a shield), what the guns take, the guns from the side, a key, a lock, a star for a secret, a clock, a flag to
+// play to, a crown for who leads, a creature's head
+const ART = {
+  heart: [".##.##.", "#######", "#######", "#######", ".#####.", "..###..", "...#..."],
+  plate: ["#######", "####..#", "####..#", "####..#", ".###.#.", "..###..", "...#..."],
+  rivets: [".#...#.", "###.###", "###.###", "###.###", "###.###", ".......", "###.###"],
+  shells: ["#####.#", "#####.#", "#####.#", ".......", "#####.#", "#####.#", "#####.#"],
+  cells: ["....##.", "...##..", "..##...", ".#####.", "...##..", "..##...", ".##...."],
+  charge: ["...#...", "..###..", "..###..", ".#####.", "#######", "#######", ".#####."],
+  key: [".###.....", "#####....", "##.######", "##.######", "#####.#.#", ".###..#.#", "........."],
+  lock: ["..###..", ".#...#.", ".#...#.", "#######", "###.###", "###.###", "#######"],
+  star: ["...#...", "...#...", "#######", ".#####.", "..###..", ".##.##.", ".#...#."],
+  clock: ["..###..", ".#.#.#.", "#..#..#", "#..##.#", "#.....#", ".#...#.", "..###.."],
+  flag: ["##.....", "######.", "#######", "######.", "##.....", "#......", "#......"],
+  crown: ["#..#..#", "#..#..#", "##.#.##", "#######", "#######", ".......", "#######"],
+  head: [".#####.", "#######", "#..#..#", "#..#..#", "#######", ".#.#.#.", ".#.#.#."],
+  ring: ["..###..", ".##.##.", "##...##", "#.....#", "##...##", ".##.##.", "..###.."],
+  cutter: ["............###..", "####.......#####.", "###########.#.###", "###########.#.###", "####.......#####.", ".##.........###..", "................."],
+  rivet: [".................", "..############...", "..##############.", "..############...", "...####.#........", "...#####.........", "...###..........."],
+  scatter: [".................", ".....############", "#################", "###..############", "###.....####.....", "##...............", "................."],
+  arc: ["......#..#..#....", "..##############.", "################.", "###############.#", "##...##.#..#..#..", ".....##..........", "................."],
+  slag: ["..#############..", "..###############", "..###############", "..###############", "..#############..", "....##...##......", "....##..........."],
+  nail: [".......##########", ".####............", "#################", "#####............", ".####.###########", "...##............", "...##............"],
+  lance: ["..............#..", "....#.#.#.#..###.", ".################", "#####.#.#.#..###.", "###...........#..", ".................", "................."]
+};
+for (const k in ART) {                              // (each as its blocks: x, y, how long, how high; the same row again is one block)
+  const L = [];
+  ART[k].forEach((row, y) => { for (const m of row.matchAll(/#+/g)) { const o = L.find(b => b[0] === m.index && b[2] === m[0].length && b[1] + b[3] === y); if (o) o[3]++; else L.push([m.index, y, m[0].length, 1]); } });
+  ART[k] = { L, w: ART[k][0].length };
+}
+const AMMOART = { rivets: "rivets", shells: "shells", cells: "cells", slag: "charge" };
+// a picture, its top left at x y, each dot k of the canvas's pixels; shade: a dark copy behind. How wide it is.
+function art(name, x, y, k, col, a, shade) {
+  const A = ART[name], L = A.L, o = Math.max(1, k >> 1); x = Math.round(x); y = Math.round(y);
+  if (shade != null) for (let i = 0; i < L.length; i++) { const b = L[i]; ui.rect(x + b[0] * k + o, y + b[1] * k + o, b[2] * k, b[3] * k, shade, a); }
+  for (let i = 0; i < L.length; i++) { const b = L[i]; ui.rect(x + b[0] * k, y + b[1] * k, b[2] * k, b[3] * k, col, a); }
+  return A.w * k;
+}
 let hudVer = 0, frozen = "", centerT = 0, centerL = [], fpsLine = "", fpsAt = 0, mapAt = 0, mapGeo = null;
 // words for the picture from words for a page: keys in brackets, no tags
 function plain(t) { return String(t).replace(/<kbd[^>]*>(.*?)<\/kbd>/g, "[$1]").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/∞/g, "-").replace(/…/g, "...").replace(/[‘’]/g, "'").trim(); }
@@ -1231,9 +1280,17 @@ function runsOf(html) {
   if (at < html.length) out.push([plain(html.slice(at)), -1]);
   return out;
 }
-function runsWidth(runs, k) { let w = 0; for (let i = 0; i < runs.length; i++) w += ui.width(runs[i][0], k) + (i ? 4 * k : 0); return w; }
-function runsDraw(runs, x, y, k, col, a) { for (let i = 0; i < runs.length; i++) { if (i) x += 3 * k; x = ui.text(runs[i][0], x, y, k, runs[i][1] < 0 ? col : runs[i][1], a, 0, INK); } }
-function say(t) { msgs.push({ t: plain(t), at: performance.now() }); if (msgs.length > 4) msgs.shift(); hudVer++; }
+// (a run's third thing, if it has one, is a picture before its words)
+function runsWidth(runs, k) { let w = 0; for (let i = 0; i < runs.length; i++) { const r = runs[i]; w += (i ? 6 * k : 0) + (r[2] ? ART[r[2]].w * k + (r[0] ? 2 * k : 0) : 0) + (r[0] ? ui.width(r[0], k) : 0); } return w; }
+function runsDraw(runs, x, y, k, col, a) {
+  for (let i = 0; i < runs.length; i++) {
+    const r = runs[i], c = r[1] < 0 ? col : r[1]; if (i) x += 6 * k;
+    if (r[2]) x += art(r[2], x, y, k, c, a, INK) + (r[0] ? 2 * k : 0);
+    if (r[0]) { ui.text(r[0], x, y, k, c, a, 0, INK); x += ui.width(r[0], k); }
+  }
+}
+// what was just said: words, a picture before them (and its colour), or a picture and a number
+function say(t, pic, col) { msgs.push({ t: plain(t), pic: pic || "", col: col == null ? BONE : col, at: performance.now() }); if (msgs.length > 4) msgs.shift(); hudVer++; }
 // words in the middle: the first line big, what's inside <small> under (or over) it
 function center(html, secs) {
   centerL = []; let big = true;
@@ -1241,7 +1298,7 @@ function center(html, secs) {
   centerT = secs || 2; hudVer++;
 }
 function hud() { if (P.human) hudVer++; }
-let hitT = 0, hitKill = false;
+let hitT = 0, killT = 0;
 const dmgs = [{ a: 0, t: 0 }, { a: 0, t: 0 }, { a: 0, t: 0 }]; let dmgI = 0;
 function damageFrom(x, y) {                         // an arc towards where it came from
   if (!P.human || (arena && arena.split)) return;
@@ -1258,42 +1315,53 @@ function wrapText(t, k, w) {
   if (line) out.push(line);
   return out;
 }
-// one player's numbers in x y w h of the canvas (the whole of it, or a split screen's view); small: a quarter of the screen
+// one player's numbers in x y w h of the canvas (the whole of it, or a split screen's view); small: a quarter of the
+// screen. How far down they reach, when a touch screen's thumbs have sent them to the top (else 0).
 function hudNumbers(F, x, y, w, h, s, split) {
-  const k1 = Math.max(1, s - 1), k2 = s, k4 = split ? s + (h > 150 * s ? 1 : 0) : s * 2, m = Math.round(Math.min(w, h) * 0.045), W = WEAPONS[F.weapon];
+  const k1 = Math.max(1, s - 1), k2 = s, k4 = split ? s + (h > 150 * s ? 1 : 0) : s * 2, kg = split ? k1 : s >= 3 ? Math.max(2, s - 2) : 1, m = Math.round(Math.min(w, h) * 0.045), at = inHand(F), W = WEAPONS[at];
   // (a touch screen's thumbs and buttons are in the bottom corners: the numbers go along the top instead)
   const thumbs = !split && window.SofaPad && SofaPad.touch.on;
   const hp = Math.max(0, Math.ceil(F.hp)), ar = Math.ceil(F.armor), bw = 17 * k4, bar = Math.max(2, s);
-  const by = thumbs ? y + m + bar + 2 * s + 7 * k4 + 2 * s + 7 * k1 + 3 * s + 7 * k1 + 2 : y + h - m;
-  // health and armour: a word, a number, a bar
+  const by = thumbs ? y + m + bar + 2 * s + 7 * k4 + 3 * s + 7 * Math.max(k1, kg) + 4 : y + h - m, ny = by - bar - 2 * s - 7 * k4, iy = ny - 2 * s - 7 * k1;
+  // health and armour: a heart, a plate; a number, a bar
   let bx = x + m;
-  ui.text(split ? "HP" : "HEALTH", bx, by - bar - 2 * s - 7 * k4 - 2 * s - 7 * k1, k1, GREY, 1, 0, INK);
-  ui.text(hp, bx, by - bar - 2 * s - 7 * k4, k4, hp <= 25 ? PINK : BONE, 1, 0, INK);
+  art("heart", bx, iy, k1, PINK, 1, INK);
+  ui.text(hp, bx, ny, k4, hp <= 25 ? PINK : BONE, 1, 0, INK);
   ui.rect(bx, by - bar, bw, bar, BONE, 0.18); ui.rect(bx, by - bar, Math.round(bw * clamp(F.hp, 0, 100) / 100), bar, hp <= 25 ? PINK : BONE, 1);
   bx += bw + 6 * s;
-  ui.text(split ? "AR" : "ARMOUR", bx, by - bar - 2 * s - 7 * k4 - 2 * s - 7 * k1, k1, GREY, 1, 0, INK);
-  ui.text(ar, bx, by - bar - 2 * s - 7 * k4, k4, ar ? GREEN : GREY, 1, 0, INK);
-  ui.rect(bx, by - bar, bw, bar, BONE, 0.18); ui.rect(bx, by - bar, Math.round(bw * clamp(F.armor / 2, 0, 100) / 100), bar, GREEN, 1);
-  // the weapon in hand: which of the seven, its name, what's left for it
-  const rx = x + w - m;
-  ui.text(W.ammo ? F.ammo[W.ammo] : "-", rx, by - 7 * k4, k4, BONE, 1, 1, INK);
-  ui.text(W.name, rx, by - 7 * k4 - 2 * s - 7 * k1, k1, GREEN, 1, 1, INK);
-  if (!split) {
-    const cw = 5 * k1 + 4, top = by - 7 * k4 - 2 * s - 7 * k1 - 3 * s - 7 * k1 - 2;
+  art("plate", bx, iy, k1, ar ? GREEN : GREY, 1, INK);
+  ui.text(ar, bx, ny, k4, ar ? GREEN : GREY, 1, 0, INK);
+  ui.rect(bx, by - bar, bw, bar, BONE, 0.18); ui.rect(bx, by - bar, Math.round(bw * clamp(F.armor, 0, 100) / 100), bar, GREEN, 1);
+  // the weapon in hand: what's left for it, and which of the seven it is
+  const rx = x + w - m, gy = by - 7 * k4 - 3 * s - 7 * kg;
+  if (W.ammo) {
+    const n = F.ammo[W.ammo], low = n < (W.cost || 1); ui.text(n, rx, by - 7 * k4, k4, low ? PINK : BONE, 1, 1, INK);
+    art(AMMOART[W.ammo], rx - ui.width(n, k4) - 3 * s - 7 * k2, by - 7 * k2, k2, low ? PINK : GREY, 1, INK);
+  }
+  if (split) art(W.id, rx - 17 * kg, gy, kg, GREEN, 1, INK);
+  else {
+    const cw = 17 * kg + 2 * s, keys = !thumbs && !input.pad();
+    ui.rect(rx - NW * (cw + s) - s, gy - 2 * s, NW * (cw + s) + s, 7 * kg + 4 * s, INK, 0.5);   // (one dark strip behind them all, not a shadow each)
     for (let i = 0; i < NW; i++) {
-      const cx = rx - (NW - i) * (cw + 1), on = i === F.weapon;
-      if (on) ui.rect(cx, top - 1, cw, 7 * k1 + 3, GREEN, 1);
-      ui.text(i + 1, cx + cw / 2, top + 1, k1, on ? INK : BONE, on || F.owned[i] ? 1 : 0.28, 0.5);
+      const cx = rx - (NW - i) * (cw + s), on = i === at, own = F.owned[i], dry = WEAPONS[i].ammo && F.ammo[WEAPONS[i].ammo] < (WEAPONS[i].cost || 1);
+      if (on) ui.rect(cx, gy - s, cw, 7 * kg + 2 * s, GREEN, 1);
+      art(WEAPONS[i].id, cx + s, gy, kg, on ? INK : BONE, on ? 1 : !own ? 0.2 : dry ? 0.45 : 1, null);
+      if (keys) ui.text(i + 1, cx + cw / 2, gy - 3 * s - 7 * k1, k1, on ? GREEN : BONE, on || own ? 1 : 0.28, 0.5, INK);   // (at the keys: the number that picks it)
     }
     let n = 0; for (const k in F.keys) n++;         // the keys you hold, in the middle
-    let kx = x + (w - n * 5 * s) / 2;
-    for (const k in F.keys) { ui.rect(kx, by - 6 * s, 3 * s, 6 * s, INK, 1); ui.rect(kx + 1, by - 6 * s + 1, 3 * s - 2, 6 * s - 2, KEYHEX[k], 1); kx += 5 * s; }
+    let kx = x + (w - n * 11 * k2 + 2 * k2) / 2;
+    for (const k in F.keys) { art("key", kx, by - 7 * k2, k2, KEYHEX[k], 1, INK); kx += 11 * k2; }
   }
+  return thumbs ? by : 0;
 }
+// the great one you're fighting, and where its bar goes: the top of the picture, in the middle
+let boss = null, under = 0;                        // (under: how far down a touch screen's numbers reach; the middle of the top is its pause button's)
+const BOSSAT = { x: 0, y: 0, w: 0, h: 0 };
+function bossAt(W, H, s) { BOSSAT.w = Math.round(W * 0.3); BOSSAT.x = Math.round((W - BOSSAT.w) / 2); BOSSAT.y = (under ? under + 2 * s : Math.round(H * 0.045)) + 7 * Math.max(1, s - 1) + 2 * s; BOSSAT.h = 3 * s; return BOSSAT; }
 // what stands still, laid out again when hudVer says so
 function hudStill(W, H) {
   const s = Math.max(1, Math.round(H / 180)), k1 = Math.max(1, s - 1), k2 = s, m = Math.round(H * 0.045), A = arena;
-  let top = m;
+  let top = m, said = 0;
   if (save.opts.fps || E.showFps) { ui.text(fpsLine, W - m, top, k1, GREEN, 1, 1, INK); top += 7 * k1 + 2 * s; }
   if (A && A.split) {
     const fx = W / pic.w, fy = H / pic.h;
@@ -1306,14 +1374,17 @@ function hudStill(W, H) {
       if (v.msg) ui.text(v.msg, x + w / 2, y + Math.round(h * 0.3), fitK(v.msg, k2 + 1, w * 0.9), BONE, 1, 0.5, INK);
     }
   } else {
-    hudNumbers(P, 0, 0, W, H, s, false);
-    let y = m;                                      // what was just said, top left
-    for (const e of msgs) { ui.text(e.t, m, y, fitK(e.t, k2, W * 0.62), BONE, 1, 0, INK); y += 7 * k2 + 2 * s; }
+    under = hudNumbers(P, 0, 0, W, H, s, false);
+    let y = under ? under + 4 * s : m;                  // what was just said, top left (under the numbers, when they're there)
+    for (const e of msgs) { let x = m; if (e.pic) x += art(e.pic, x, y, k2, e.col, 1, INK) + 3 * k2; ui.text(e.t, x, y, fitK(e.t, k2, W * 0.62), BONE, 1, 0, INK); y += 7 * k2 + 3 * s; }
+    said = y;
+    if (boss && !A && !mapOn) { const g = bossAt(W, H, s); ui.text(boss.K.name, W / 2, g.y - 7 * k1 - 2 * s, k1, BONE, 1, 0.5, INK); ui.rect(g.x - s, g.y - s, g.w + 2 * s, g.h + 2 * s, INK, 0.7); }
   }
   if (A) {                                          // the score, what happened, the board
-    const k = fitK(A.line, k2, W * (A.split ? 0.5 : 0.6)), lw = ui.width(A.line, k), ly = A.split ? Math.round(H / 2 - 3.5 * k) : m;
-    ui.rect(Math.round(W / 2 - lw / 2) - 3 * s, ly - 2 * s, lw + 6 * s, 7 * k + 4 * s, INK, 0.6); ui.text(A.line, W / 2, ly, k, BONE, 1, 0.5);
-    let fy = A.split ? ly + 7 * k + 4 * s : Math.max(top, m + 7 * k2 + 5 * s);
+    let k = k2; while (k > 1 && runsWidth(A.runs, k) > W * (A.split ? 0.44 : 0.6)) k--;
+    const lw = runsWidth(A.runs, k), ly = A.split ? Math.round(H / 2 - 3.5 * k) : under ? under + 3 * s : m;
+    ui.rect(Math.round(W / 2 - lw / 2) - 3 * s, ly - 2 * s, lw + 6 * s, 7 * k + 4 * s, INK, 0.6); runsDraw(A.runs, Math.round(W / 2 - lw / 2), ly, k, BONE, 1);
+    let fy = A.split ? ly + 7 * k + 4 * s : Math.max(top, (under || m) + 7 * k2 + 5 * s);
     for (const e of A.feed) {
       const fw = runsWidth(e.runs, k1), x0 = A.split ? Math.round(W / 2 - fw / 2) : W - m - fw;
       ui.rect(x0 - 2 * s, fy - s, fw + 4 * s, 7 * k1 + 2 * s, INK, 0.5); runsDraw(e.runs, x0, fy, k1, BONE, 1); fy += 7 * k1 + 3 * s;
@@ -1333,7 +1404,7 @@ function hudStill(W, H) {
     }
   }
   if (centerT > 0 && centerL.length && !(mapOn && !A)) {   // the words in the middle
-    let y = Math.round(H * 0.27);
+    let y = Math.max(Math.round(H * 0.27), under ? said : 0);
     for (const L of centerL) {
       const kb = L.big ? fitK(L.t, s * 2 + 1, W * 0.92) : k2;
       for (const t of L.big ? [L.t] : wrapText(L.t, kb, W * 0.9)) { ui.text(t, W / 2, y, kb, L.big ? BONE : GREEN, 1, 0.5, INK); y += 7 * kb + 3 * s; }
@@ -1379,10 +1450,11 @@ function drawHud(now) {
   if (on && !dark) {
     if (split) for (const v of views) { const F = v.F; DN[n++] = F.alive ? 1 : 0; DN[n++] = F.tintT > 0 ? Math.round(F.tintA * F.tintT / 0.35 * 24) + F.tintC * 32 : 0; }
     else {
-      DN[n++] = P.alive !== false && target(0.035) ? 1 : 0; DN[n++] = hitT > 0 ? (hitKill ? 2 : 1) : 0;
+      DN[n++] = P.alive !== false && target(0.035) ? 1 : 0; DN[n++] = hitT > 0 ? (killT > 0 ? 2 : 1) : 0;
       DN[n++] = P.tintT > 0 ? Math.round(P.tintA * P.tintT / 0.35 * 24) + P.tintC * 32 : 0;
       DN[n++] = P.chill > 0 ? Math.round(Math.min(1, P.chill * 0.6) * 10) : 0;
       for (const d of dmgs) DN[n++] = d.t > 0 ? Math.round(d.t / 0.9 * 12) + Math.round(d.a * 20) * 16 : 0;
+      DN[n++] = boss && !A && !mapOn ? Math.ceil(boss.hp / boss.max * 200) + (bossShut() ? 1000 : 0) : -1;
       if (mapOn && !A) { DN[n++] = Math.round(P.x * 8); DN[n++] = Math.round(P.y * 8); DN[n++] = Math.round(P.a * 16); }
     }
   }
@@ -1410,7 +1482,8 @@ function drawHud(now) {
         for (let k = -2; k < 2; k++) { const a0 = d.a + k * 0.11, a1 = a0 + 0.11; ui.line(W / 2 + Math.sin(a0) * r, H / 2 - Math.cos(a0) * r, W / 2 + Math.sin(a1) * r, H / 2 - Math.cos(a1) * r, 3 * s, PINK, al); }
       }
       if (state !== "dead") cross(W / 2, H / 2, s, DN[2] ? GREEN : BONE, 0.85);
-      if (hitT > 0) { const c = hitKill ? PINK : 0xffffff, a = 3 * s, b = 7 * s; for (let k = 0; k < 4; k++) { const dx = k & 1 ? 1 : -1, dy = k & 2 ? 1 : -1; ui.line(W / 2 + dx * a, H / 2 + dy * a, W / 2 + dx * b, H / 2 + dy * b, s, c, 1); } }
+      if (hitT > 0) { const c = killT > 0 ? PINK : 0xffffff, a = 3 * s, b = 7 * s; for (let k = 0; k < 4; k++) { const dx = k & 1 ? 1 : -1, dy = k & 2 ? 1 : -1; ui.line(W / 2 + dx * a, H / 2 + dy * a, W / 2 + dx * b, H / 2 + dy * b, s, c, 1); } }
+      if (boss && !A && !mapOn) { const g = bossAt(W, H, s), c = bossShut() ? ICE : PINK; ui.rect(g.x, g.y, Math.round(g.w * clamp(boss.hp / boss.max, 0, 1)), g.h, c, 1); }   // (cold: its core's shut, little gets through)
       if (mapOn && !A && mapGeo) ui.arrow(mapGeo.ox + P.x * mapGeo.c, mapGeo.oy + P.y * mapGeo.c, Math.max(3, mapGeo.c * 0.9), P.a + Math.PI / 2, GREEN, 1);
     }
   }
@@ -1420,6 +1493,7 @@ function cross(x, y, s, col, a) {                   // four strokes round the mi
   x = Math.round(x); y = Math.round(y); const g = 2 * s, l = 3 * s, t = Math.max(1, s);
   ui.rect(x - g - l, y - (t >> 1), l, t, col, a); ui.rect(x + g, y - (t >> 1), l, t, col, a); ui.rect(x - (t >> 1), y - g - l, t, l, col, a); ui.rect(x - (t >> 1), y + g, t, l, col, a);
 }
+function bossShut() { return boss.k === "coldheart" && !boss.open; }
 // a few times a second: what was said goes after a while, the rate's line and the map's cells are made again
 function hudTick(now) {
   while (msgs.length && now - msgs[0].at > 3500) { msgs.shift(); hudVer++; }
@@ -1427,6 +1501,8 @@ function hudTick(now) {
     fpsAt = now; const t = E.gov.fps + " FPS  " + pic.w + "x" + pic.h + "  RUNG " + E.gov.rung + "  " + (E.workNow || 0).toFixed(1) + " MS";
     if (t !== fpsLine) { fpsLine = t; hudVer++; }
   }
+  let b = null; if (!arena && state !== "title") for (let i = 0; i < foes.length; i++) if (foes[i].K.boss && !foes[i].dead && foes[i].st !== "idle") b = foes[i];
+  if (b !== boss) { boss = b; hudVer++; }
   if (mapOn && now - mapAt > 500) { mapAt = now; hudVer++; }
 }
 function rumble(s, w, ms) { if (!save.opts.rumble || !window.SofaPad || !P.human) return; if (arena && arena.split) input.player(P.human).rumble(s, w, ms); else SofaPad.rumble(s, w, ms); }
@@ -1440,11 +1516,12 @@ function onButton(b, how, who) {
   if (how === "release") return;
   if (DEMO) return;                                  // (the demo takes no controller: the games check is using it)
   if (menu.button(b, how)) return;
-  if (state === "dead" && how === "press" && (b === "a" || b === "start" || b === "use" || b === "fire")) { if (deadT > 1) startLevel(level, false); return; }
+  if (state === "dead" && how === "press" && (b === "a" || b === "start" || b === "use" || b === "fire" || b === "rt")) { if (deadT > 1) startLevel(level, false); return; }
   if (state === "done") return;
   if (state !== "play") return;
   if (how !== "press") return;
-  if (b === "start" || b === "back") pause();
+  if (b === "rt" || b === "fire") P.want = WANT;
+  else if (b === "start" || b === "back") pause();
   else if (b === "y" || b === "map" || (b === "down" && input.pad() && window.SofaPad.button("down"))) { mapOn = !mapOn; mapAt = 0; hudVer++; }
   else if (b === "a" || b === "use" || b === "x") use();
   else if (b === "rb" || (b === "right" && input.pad() && window.SofaPad.button("right"))) cycle(1);
@@ -1453,8 +1530,19 @@ function onButton(b, how, who) {
   else if (/^w[1-7]$/.test(b)) pick(+b[1] - 1);
 }
 function hasAmmo(i) { const w = WEAPONS[i]; return !w.ammo || P.ammo[w.ammo] >= (w.cost || 1); }
-function cycle(d) { for (let k = 1; k <= NW; k++) { const i = (P.weapon + d * k + NW * 2) % NW; if (P.owned[i] && hasAmmo(i)) { pick(i); return; } } }
-function pick(i) { if (!P.owned[i] || i === P.weapon || P.next >= 0) return; P.next = i; P.swap = 0.32; P.spin = 0; synth.play("click"); }
+const WANT = 0.16;                                 // a shot asked for this long before the gun is ready is still fired
+function inHand(F) { return F.next >= 0 ? F.next : F.weapon; }   // the weapon chosen: the one in hand, or the one on its way
+function cycle(d) { const at = inHand(P); for (let k = 1; k <= NW; k++) { const i = (at + d * k + NW * 2) % NW; if (P.owned[i] && hasAmmo(i)) { pick(i); return; } } }
+// a change of weapon: the one in hand goes down, the next comes up. Another choice on the way is taken at once (each press
+// of a bumper is one weapon further), and going back to the one that's still going down brings it up again.
+function pick(i) {
+  if (!P.owned[i] || i === inHand(P)) return;
+  const T = P.swapT = P.human ? 0.24 : 0.32;
+  if (P.next < 0) { P.swap = P.swap > 0 ? T - P.swap : T; P.next = i; }
+  else if (i === P.weapon) { P.next = -1; P.swap = T - P.swap; }
+  else P.next = i;
+  P.spin = 0; if (P.human) synth.play("click"); hud();
+}
 function bestWeapon() { for (const i of [5, 3, 2, 1, 6, 4, 0]) if (P.owned[i] && hasAmmo(i)) return i; return 0; }
 function use() {                                   // A: a door, a lift, the exit switch, a secret wall, in front
   const m = lv.m;
@@ -1470,8 +1558,8 @@ function use() {                                   // A: a door, a lift, the exi
 }
 function openDoor(dr, byPlayer) {
   if (dr.target === 1) return;
-  if (dr.key && !P.keys[dr.key]) { if (byPlayer) { say("This door needs the " + KEYNAME[dr.key] + " key."); synth.play("locked"); } return; }
-  if (dr.secret && byPlayer && !dr.found) { dr.found = 1; stats.secrets++; say("A secret!"); synth.play("secret"); }
+  if (dr.key && !P.keys[dr.key]) { if (byPlayer) { say("Needs the " + KEYNAME[dr.key] + " key", "lock", KEYHEX[dr.key]); synth.play("locked"); } return; }
+  if (dr.secret && byPlayer && !dr.found) { dr.found = 1; stats.secrets++; say("A secret!", "star", GREEN); synth.play("secret"); }
   if (dr.secret && !byPlayer) return;
   dr.target = 1; dr.t = 0; snd("door", dr.x + 0.5, dr.y + 0.5);
 }
@@ -1480,7 +1568,7 @@ function hurtPlayer(n, fx, fy, kind, by, how) {
   if (arena) { by = by || curFoe; if (!P.alive || arena.over || P.guard > 0) return; if (by && by !== P && ally(by, P)) return; }
   else n *= skill === 0 ? 0.6 : skill === 2 ? 1.3 : 1;
   const absorb = Math.min(P.armor, n / 3); P.armor -= absorb; n -= absorb;
-  P.hp -= n; P.hurt = Math.min(1, P.hurt + n / 30);
+  P.hp -= n; P.hurt = Math.min(1, P.hurt + n / 30); if (P.flashW <= 0) { P.flashT = 0.07; P.flashW = 0.36; }
   if (DEMO && !arena && P.hp < 20) P.hp = 60;        // (a demo never ends in a death)
   if (kind === "frost") { P.chill = Math.max(P.chill, 1.8); tint(0x96dcff, 0.22); } else tint(0xc8140a, clamp(n / 25, 0.15, 0.6) * 0.6);
   rumble(clamp(n / 20, 0.3, 1), 0.5, 160); if (P.human) synth.play("hurt"); shake(clamp(n / 45, 0.08, 0.5));
@@ -1559,46 +1647,53 @@ function stepPlayer(dt) {
   }
   if (P.padT > 0) P.padT -= dt;
   const w2 = lv.wet[ci] && P.z < m.floor[ci] + 0.05; if (w2 && !P.wet) { synth.play("splash"); for (let q = 0; q < 6; q++) specks.push({ x: P.x + c * 0.4, y: P.y + s * 0.4, z: P.z + 0.05, vx: (R() - 0.5) * 1.4, vy: (R() - 0.5) * 1.4, vz: 1 + R(), life: 0.4, idx: 0 * 16 + 13, size: 0.03, full: 0 }); } P.wet = w2;
-  const sg = lv.secret[ci]; if (sg && !lv.found[sg]) { lv.found[sg] = 1; stats.secrets++; say("A secret!"); synth.play("secret"); }
+  const sg = lv.secret[ci]; if (sg && !lv.found[sg]) { lv.found[sg] = 1; stats.secrets++; say("A secret!", "star", GREEN); synth.play("secret"); }
   m.seen[ci] = 1;
   if (P.chill > 0) P.chill = Math.max(0, P.chill - dt);
   // pick up what's here
   for (let i = 0; i < items.length; i++) { const it = items[i]; if (!it.got && Math.abs(it.x - P.x) < 0.42 && Math.abs(it.y - P.y) < 0.42 && hyp(it.x - P.x, it.y - P.y) < 0.42 && Math.abs(it.z - P.z) < 0.4) take(it); }
   // weapons: switching, winding up, firing
-  if (P.swap > 0) { P.swap -= dt; if (P.swap <= 0.16 && P.next >= 0) { P.weapon = P.next; P.next = -1; hud(); } if (P.swap < 0) P.swap = 0; }
+  P.tm += dt;
+  if (P.swap > 0) {
+    P.swap -= dt;
+    if (P.swap <= P.swapT / 2 && P.next >= 0) { P.weapon = P.next; P.next = -1; if (P.human) P.cool = P.ready[P.weapon] - P.tm; hud(); }   // (each gun is ready in its own time, not the last one's; the bots' wait as they did)
+    if (P.swap < 0) P.swap = 0;
+  }
+  P.recoil *= Math.exp(-11 * dt); if (P.flashT > 0) P.flashT -= dt; if (P.flashW > 0) P.flashW -= dt;
   P.cool -= dt; P.kick *= Math.exp(-14 * dt); P.flash = Math.max(0, P.flash - dt); P.fireAnim = Math.max(0, P.fireAnim - dt); P.hurt = Math.max(0, P.hurt - dt * 0.8);
   P.shake = Math.max(0, P.shake - dt * 2.2);
-  const firing = ct.fire, w = WEAPONS[P.weapon];
+  const firing = ct.fire || (ct.human && P.want > 0), w = WEAPONS[P.weapon];
   if (w.spin) { if (firing && P.swap <= 0 && hasAmmo(P.weapon)) { if (P.spin === 0) synth.play("spin"); P.spin = Math.min(w.spin, P.spin + dt); } else P.spin = Math.max(0, P.spin - dt * 1.5); }
   if (ct.use) use();
   if (firing && P.cool <= 0 && P.swap <= 0 && (!w.spin || P.spin >= w.spin)) fire();
+  if (P.want > 0 && P.swap <= 0) P.want -= dt;         // (a tap while the weapon's changing waits for it)
 }
 function footstep(hard) {                          // the sound of the floor you're on (another's, from where they are)
   const i = lv.m.at(P.x, P.y), t = lv.m.ftex[i], name = lv.wet[i] ? "stepWet" : hard ? "stepHard" : FLOORSTEP[t] || "stepHard";
   if (P.human) synth.play(name); else snd(name, P.x, P.y, 0.35);
 }
+const TAKES = { c: ["rivets", 20], e: ["shells", 8], k: ["cells", 40], r: ["slag", 4] };
 function take(it) {
-  const c = it.c; let t = "";
-  if (c === "+") { if (P.hp >= 100) return; P.hp = Math.min(100, P.hp + 15); t = "A patch kit (+15)"; }
-  else if (c === "m") { if (P.hp >= 100) return; P.hp = Math.min(100, P.hp + 40); t = "A field kit (+40)"; }
-  else if (c === "a") { if (P.armor >= 100) return; P.armor = Math.max(P.armor, 100); t = "Plate armour"; }
-  else if (c === "c") { if (P.ammo.rivets >= AMMO.rivets) return; P.ammo.rivets = Math.min(AMMO.rivets, P.ammo.rivets + (it.drop ? 10 : 20)); t = "Rivets"; }
-  else if (c === "e") { if (P.ammo.shells >= AMMO.shells) return; P.ammo.shells = Math.min(AMMO.shells, P.ammo.shells + 8); t = "Shells"; }
-  else if (c === "k") { if (P.ammo.cells >= AMMO.cells) return; P.ammo.cells = Math.min(AMMO.cells, P.ammo.cells + 40); t = "A power cell"; }
-  else if (c === "r") { if (P.ammo.slag >= AMMO.slag) return; P.ammo.slag = Math.min(AMMO.slag, P.ammo.slag + 4); t = "Slag charges"; }
+  const c = it.c; let t = "", pic = "", col = BONE;
+  if (c === "+" || c === "m") { if (Math.ceil(P.hp) >= 100) return; const h0 = Math.ceil(P.hp); P.hp = Math.min(100, P.hp + (c === "m" ? 40 : 15)); t = "+" + (Math.ceil(P.hp) - h0); pic = "heart"; col = PINK; }
+  else if (c === "a") { if (Math.ceil(P.armor) >= 100) return; const a0 = Math.ceil(P.armor); P.armor = 100; t = "+" + (100 - a0); pic = "plate"; col = GREEN; }
+  else if (TAKES[c]) {
+    const k = TAKES[c][0], a0 = P.ammo[k]; if (a0 >= AMMO[k]) return;
+    P.ammo[k] = Math.min(AMMO[k], a0 + (c === "c" && it.drop ? 10 : TAKES[c][1])); t = "+" + (P.ammo[k] - a0); pic = AMMOART[k];
+  }
   else if (/[34567]/.test(c)) {
-    const wi = +c - 1, w = WEAPONS[wi], first = !P.owned[wi];
-    P.owned[wi] = 1; P.ammo[w.ammo] = Math.min(AMMO[w.ammo], P.ammo[w.ammo] + { rivets: 40, shells: 8, cells: 60, slag: 4 }[w.ammo]);
-    t = "The " + w.name.toLowerCase() + "!"; if (first) pick(wi); if (P.human) synth.play("gun");
+    const wi = +c - 1, w = WEAPONS[wi], first = !P.owned[wi], a0 = P.ammo[w.ammo];
+    P.owned[wi] = 1; P.ammo[w.ammo] = Math.min(AMMO[w.ammo], a0 + { rivets: 40, shells: 8, cells: 60, slag: 4 }[w.ammo]);
+    const got = P.ammo[w.ammo] - a0; t = first ? "The " + w.name.toLowerCase() + "!" : got ? "+" + got : w.name; pic = first || !got ? w.id : AMMOART[w.ammo]; if (first) { col = GREEN; pick(wi); } if (P.human) synth.play("gun");
   }
   else if (c === "q" || c === "u" || c === "y") {
-    P.keys[c] = 1; t = "The " + KEYNAME[c] + " key"; synth.play("secret");
+    P.keys[c] = 1; t = "The " + KEYNAME[c] + " key"; pic = "key"; col = KEYHEX[c]; synth.play("secret");
     if (lv.def.alarm === c && !alarm) { alarm = 1; center("ALARM<small>The reactor knows its key is gone</small>", 3); wakeAll(60); }
   }
   it.got = true; if (!it.drop) stats.items++;
   if (arena) { it.back = RESPAWN[c] || 15; if (P.human) { if (!/[34567]/.test(c)) synth.play("item"); tint(BONE, 0.12); hud(); } else snd("item", P.x, P.y, 0.5); return; }
   if (!/[34567quy]/.test(c)) synth.play("item");
-  tint(BONE, 0.12); say(t); hud();
+  tint(BONE, 0.12); say(t, pic, col); hud();
 }
 
 // ---------------------------------------------------------------- shooting
@@ -1648,11 +1743,17 @@ function hitscan(a, range) {                        // along a: the first enemy 
 function hitF(F, n, how, kind) {                  // a fighter hit by whoever's turn it is: true when it falls
   const by = P; P = F; hurtPlayer(n, by.x, by.y, kind || null, by, how); P = by; return !F.alive;
 }
+function hitMark(F, kill) {                       // the cross's mark: F hit something (a kill's colour isn't lost to a hit after it)
+  if (!F || !F.human || (arena && arena.split)) return;
+  hitT = 0.14; if (kill) killT = 0.14;
+}
 function gunSound(name) { if (P.human) synth.play(name); else snd(name, P.x, P.y, 1.6); }
 function aimZ(d) { return P.z + BODY.eye + P.pitch * pic.h * d / (ray.core.f || 1); }   // where the cross is, that far off
 function fire() {
   const w = WEAPONS[P.weapon], cost = w.cost || 1;
-  if (w.ammo && P.ammo[w.ammo] < cost) { P.cool = 0.25; if (P.human) synth.play("click"); const b = bestWeapon(); if (b !== P.weapon) pick(b); return; }
+  if (w.ammo && P.ammo[w.ammo] < cost) { P.cool = 0.25; P.want = 0; if (P.human) synth.play("click"); const b = bestWeapon(); if (b !== P.weapon) pick(b); return; }
+  P.want = 0; P.recoil = Math.min(0.05, P.recoil + (w.kick || 0) * 0.002);
+  for (let i = 0; i < NW; i++) P.ready[i] = Math.max(P.ready[i], P.tm + w.rate * (w.heavy && !WEAPONS[i].heavy ? 0.75 : 1));   // (after a slow one, a quick one is ready a quarter sooner; no more than that, or going round the guns beats using any)
   P.cool = w.rate; P.fireAnim = Math.min(0.12, w.rate * 0.8); P.kick += w.kick || 4; P.flash = w.melee ? 0 : 0.06;
   if (w.ammo) P.ammo[w.ammo] -= cost;
   if (w.rumble) rumble(w.rumble[0], w.rumble[1], w.id === "arc" || w.id === "nail" ? 50 : 110);
@@ -1661,8 +1762,9 @@ function fire() {
   if (w.melee) {
     gunSound("cut");
     const h = hitscan(P.a, w.melee);
-    if (h.F) { hitF(h.F, rr(w.dmg), w.id); speck(h.F.x, h.F.y, h.F.z + 0.6, 5, 4); }
-    else if (h.f) { damage(h.f, rr(w.dmg), P.x, P.y); speck(h.f.x, h.f.y, h.f.z + h.f.K.h * 0.6, h.f.K.flesh ? 5 : 14, 4, !h.f.K.flesh); }
+    if (h.F || h.f || h.decor) { gunSound("bite"); rumble(0.4, 0.55, 120); shake(0.12); }
+    if (h.F) { hitMark(P, hitF(h.F, rr(w.dmg), w.id)); speck(h.F.x, h.F.y, h.F.z + 0.6, 5, 4); }
+    else if (h.f) { hitMark(P, damage(h.f, rr(w.dmg), P.x, P.y, null, w.push)); speck(h.f.x, h.f.y, h.f.z + h.f.K.h * 0.6, h.f.K.flesh ? 5 : 14, 4, !h.f.K.flesh); }
     else if (h.decor) hitDecor(h.decor, rr(w.dmg));
     hud(); return;
   }
@@ -1680,7 +1782,7 @@ function fire() {
     const a = P.a + (w.pellets > 1 ? (R() - 0.5) * 2 * spread : (P.cool > 0 && R() < 0.5 ? (R() - 0.5) * 2 * spread : 0));
     const h = hitscan(a, 30);
     if (h.F) { any = true; if (hitF(h.F, rr(w.dmg), w.id)) kill = true; speck(h.F.x, h.F.y, h.F.z + 0.3 + R() * 0.4, 5, 3); }
-    else if (h.f) { any = true; if (damage(h.f, rr(w.dmg), P.x, P.y)) kill = true; speck(h.f.x, h.f.y, h.f.z + h.f.K.h * (0.4 + R() * 0.4), h.f.K.flesh ? 5 : 14, 3, !h.f.K.flesh); }
+    else if (h.f) { any = true; if (damage(h.f, rr(w.dmg), P.x, P.y, null, w.push)) kill = true; speck(h.f.x, h.f.y, h.f.z + h.f.K.h * (0.4 + R() * 0.4), h.f.K.flesh ? 5 : 14, 3, !h.f.K.flesh); }
     else if (h.decor) hitDecor(h.decor, rr(w.dmg));
     else {
       const d = h.d - 0.05, hx = P.x + Math.cos(a) * h.d, hy = P.y + Math.sin(a) * h.d, z = aimZ(h.d);
@@ -1689,7 +1791,7 @@ function fire() {
     }
     if (w.tracer) for (let k = 1; k < Math.min(h.d, 12); k += 0.9) specks.push({ x: P.x + Math.cos(a) * k, y: P.y + Math.sin(a) * k, z: P.z + BODY.eye - 0.06, vx: 0, vy: 0, vz: 0, life: 0.05, idx: 15 * 16 + 14, size: 0.035, full: 1 });
   }
-  if (any && P.human && !(arena && arena.split)) { hitT = 0.12; hitKill = kill; }
+  if (any) hitMark(P, kill);
   hud();
 }
 function lance(a, w) {                              // a beam of cold: everything in its way, to the wall
@@ -1699,7 +1801,7 @@ function lance(a, w) {                              // a beam of cold: everythin
     if (f.dead) continue;
     const dx = f.x - P.x, dy = f.y - P.y, along = dx * c + dy * s; if (along <= 0 || along > wall) continue;
     if (Math.abs(-dx * s + dy * c) > f.K.r + 0.12) continue;
-    hits++; if (!f.K.boss) f.frozen = Math.max(f.frozen, w.freeze); if (damage(f, rr(w.dmg), P.x, P.y, "cold")) kill = true;
+    hits++; if (!f.K.boss) f.frozen = Math.max(f.frozen, w.freeze); if (damage(f, rr(w.dmg), P.x, P.y, "cold", w.push)) kill = true;
     speck(f.x, f.y, f.z + f.K.h * 0.6, 15, 6, true);
   }
   if (arena) for (const F of fighters) {
@@ -1711,7 +1813,7 @@ function lance(a, w) {                              // a beam of cold: everythin
   for (let k = 0.6; k < wall; k += 0.3) { specks.push({ x: P.x + c * k, y: P.y + s * k, z: ez - 0.08 + Math.sin(k * 3) * 0.02, vx: 0, vy: 0, vz: 0, life: 0.2, idx: 15 * 16 + 13, size: 0.05, full: 1 }); if ((k * 10 | 0) % 6 === 0) colds.push({ x: P.x + c * k, y: P.y + s * k, t: 0.25 }); }
   if (wi >= 0) marks.wall(wi, wf, P.x + c * wall, P.y + s * wall, ez, { r: 12, kind: "frost", ramp: 8 });
   shake(0.15);
-  if (hits && P.human && !(arena && arena.split)) { hitT = 0.15; hitKill = kill; }
+  if (hits) hitMark(P, kill);
 }
 // spent rivets and shells, flying out to the right and bouncing
 function casing(ramp) {
@@ -1724,13 +1826,37 @@ function speck(x, y, z, ramp, n, full) {
   if (!FX.specks) return;
   for (let k = 0; k < n; k++) specks.push({ x, y, z, vx: (R() - 0.5) * 1.6, vy: (R() - 0.5) * 1.6, vz: 0.4 + R() * 1.4, life: 0.35 + R() * 0.3, idx: ramp * 16 + 8 + (R() * 6 | 0), size: 0.03 + R() * 0.02, full: full ? 1 : 0 });
 }
-function damage(f, n, fx, fy, kind) {              // true when it dies
+// a hit on a creature, felt: it's heard (once, however many pellets), its whole shape flashes (three times a second at
+// most: a nailstorm isn't a strobe), and it's thrown away from the shot, the light ones further. A great one doesn't
+// move. shut: a plate or a closed core took it, which rings instead.
+const FLASH = pal.remap(RAMPS.map((_, i) => i), RAMPS.map(() => 0)); for (let i = 1; i < 256; i++) FLASH.px[i] = 11 + ((i & 15) >> 2);
+let thudN = 0, thudW = 0;                          // (one blast through a pack is two thuds, not ten on top of each other)
+function struck(f, fx, fy, push, shut) {
+  const K = f.K, big = push > 1;
+  if (f.thudT <= 0) { f.thudT = 0.09; if (thudN === 0) thudW = 0.04; if (thudN++ < 2) snd(shut ? "clang" : K.flesh ? big ? "thudBig" : "thud" : big ? "clankBig" : "clank", f.x, f.y, big ? 1.5 : 1); }
+  if (shut) return;
+  if (f.flashW <= 0) { f.flashT = 0.07; f.flashW = 0.36; }
+  if (K.boss || !push || fx == null) return;
+  const dx = f.x - fx, dy = f.y - fy, d = hyp(dx, dy); if (d < 0.01) return;
+  const k = push * 0.0576 / (K.r * K.r), v0 = hyp(f.kx, f.ky); f.kx += dx / d * k; f.ky += dy / d * k;
+  const v = hyp(f.kx, f.ky); if (v > 4) { f.kx *= 4 / v; f.ky *= 4 / v; }
+  if (v0 < 1.2 && v >= 1.2) f.still = 0.05;            // (a heavy one holds it still a blink first)
+}
+function thrown(f, dt) {                            // sliding back: not through a wall, nor off a ledge
+  const x = f.x, y = f.y, z = f.z, k = Math.exp(-12 * dt);
+  if (f.K.fly && f.dead) lv.m.move(f, f.kx * dt, f.ky * dt, f.K.r, 0.1, 0.4); else walk(f, f.kx * dt, f.ky * dt);
+  if (f.K.fly && f.dead) f.z = Math.min(f.z, lv.m.floorAt(f.x, f.y, f.K.r * 0.5));   // (a wreck over an edge falls)
+  if (!f.K.fly && z - f.z > 0.4) { f.x = x; f.y = y; f.z = z; f.kx = f.ky = 0; return; }
+  f.kx *= k; f.ky *= k; if (Math.abs(f.kx) + Math.abs(f.ky) < 0.05) f.kx = f.ky = 0;
+}
+function damage(f, n, fx, fy, kind, push) {        // true when it dies
   if (f.dead) return false;
-  const K = f.K;
+  const K = f.K; let shut = false;
   if (K.shield && kind !== "splash" && fx != null && Math.abs(wrap(Math.atan2(fy - f.y, fx - f.x) - f.a)) < 1.05) {   // the plate: shots from ahead glance off
-    n *= 0.12; speck(f.x + Math.cos(f.a) * 0.32, f.y + Math.sin(f.a) * 0.32, f.z + 0.5, 7, 3, true); if (R() < 0.6) snd("clang", f.x, f.y);
+    n *= 0.12; shut = true; speck(f.x + Math.cos(f.a) * 0.32, f.y + Math.sin(f.a) * 0.32, f.z + 0.5, 7, 3, true);
   }
-  if (f.k === "coldheart") { if (kind === "cold") n *= 0.3; else if (!f.open) n *= 0.12; }   // it drinks the cold; its core shut, little gets through
+  if (f.k === "coldheart") { if (kind === "cold") n *= 0.3; else if (!f.open) { n *= 0.12; shut = true; } }   // it drinks the cold; its core shut, little gets through
+  struck(f, fx, fy, push || 0, shut);
   f.hp -= n; f.wake = 1; if (f.st === "idle") { f.st = "chase"; snd(K.fly ? "buzz" : "growl", f.x, f.y); }
   if (f.hp <= 0) { die(f, kind, n); return true; }
   if (R() < K.pain) { f.st = "pain"; f.t = 0.22; snd("epain", f.x, f.y); }
@@ -1762,13 +1888,13 @@ function explode(x, y, z, dmg, radius, owner) {
     for (const F of fighters) {
       if (!F.alive) continue; P = F; const d = hyp(F.x - x, F.y - y);
       if (d < 6) rumble(clamp(1 - d / 6, 0.2, 1), 0.8, 300); shake(clamp(1 - d / 8, 0, 1) * 0.8);
-      if (d < radius && lv.m.see(x, y, z + 0.2, F.x, F.y, F.z + 0.4)) hurtPlayer(dmg * (1 - d / radius) * (F === by ? 0.5 : 1), x, y, null, by, "slag");
+      if (d < radius && lv.m.see(x, y, z + 0.2, F.x, F.y, F.z + 0.4)) { hurtPlayer(dmg * (1 - d / radius) * (F === by ? 0.5 : 1), x, y, null, by, "slag"); if (by && F !== by && !ally(F, by)) hitMark(by, !F.alive); }
     }
     P = keep;
   }
   const pd = hyp(P.x - x, P.y - y); if (!arena && pd < 6) rumble(clamp(1 - pd / 6, 0.2, 1), 0.8, 300);
   if (!arena) shake(clamp(1 - pd / 8, 0, 1) * 0.8);
-  for (const f of foes) { if (f.dead) continue; const d = hyp(f.x - x, f.y - y); if (d < radius && lv.m.see(x, y, z + 0.2, f.x, f.y, f.z + 0.4)) damage(f, dmg * (1 - d / radius), x, y, "splash"); }
+  for (const f of foes) { if (f.dead) continue; const d = hyp(f.x - x, f.y - y); if (d < radius && lv.m.see(x, y, z + 0.2, f.x, f.y, f.z + 0.4)) { const kill = damage(f, dmg * (1 - d / radius), x, y, "splash", 3 * (1 - d / radius)); if (owner && owner !== "foe") hitMark(arena ? owner : P1, kill); } }
   if (!arena && pd < radius && lv.m.see(x, y, z + 0.2, P.x, P.y, P.z + 0.4)) hurtPlayer(dmg * (1 - pd / radius) * (owner === "player" ? 0.5 : 1), x, y);
   for (const d of decor) if (d.c === "x" && d.hp > 0 && hyp(d.x - x, d.y - y) < radius) { d.hp = 0; setTimeout(() => { if (d.hp === 0) { d.hp = -1; explode(d.x, d.y, 0.3, 80, 1.9, null); } }, 120); }
   marks.floor(x, y, { r: Math.min(44, radius * 22), kind: "scorch" });
@@ -1792,6 +1918,9 @@ const OX4 = [1, -1, 0, 0], OY4 = [0, 0, 1, -1];       // the four ways from a ce
 function doorIn(i) { return (lv.doorMap || (lv.doorMap = new Map(lv.doors.map(d => [d.i, d])))).get(i); }   // the door in cell i, if there's one
 function stepFoe(f, dt) {
   const K = f.K, m = lv.m;
+  if (f.flashT > 0) f.flashT -= dt; if (f.flashW > 0) f.flashW -= dt; if (f.thudT > 0) f.thudT -= dt;
+  if (f.still > 0) { f.still -= dt; return; }
+  if (f.kx || f.ky) thrown(f, dt);
   if (f.frozen > 0) { f.frozen -= dt; dt *= 0.35; }    // in the lance's cold: everything slower
   f.anim += dt; f.t -= dt; f.cd -= dt; f.bob += dt * 3;
   if (f.dead) { f.t += dt * 2; return; }
@@ -1892,7 +2021,7 @@ function stepShots(dt) {
       continue;
     }
     let hit = s.life <= 0 || m.trace(s.x, s.y, s.z, nx, ny, nz) < 1;
-    if (!hit && s.mine) for (const f of foes) { if (!f.dead && hyp(f.x - nx, f.y - ny) < f.K.r + 0.12 && nz > f.z - 0.1 && nz < f.z + f.K.h + 0.1) { hit = true; damage(f, rr(s.dmg), s.x, s.y); break; } }
+    if (!hit && s.mine) for (const f of foes) { if (!f.dead && hyp(f.x - nx, f.y - ny) < f.K.r + 0.12 && nz > f.z - 0.1 && nz < f.z + f.K.h + 0.1) { hit = true; hitMark(s.by, damage(f, rr(s.dmg), s.x - s.vx * 0.1, s.y - s.vy * 0.1, null, 2)); break; } }
     if (!hit && arena) for (const F of fighters) {
       if (!F.alive || F === s.by || ally(s.by, F)) continue;
       if (hyp(F.x - nx, F.y - ny) < BODY.r + 0.12 && nz > F.z - 0.1 && nz < F.z + 0.8) {
@@ -2042,7 +2171,7 @@ function demoNext() { demoT = 0; demo = { goal: null, t: 0, flowT: 0, df: null, 
 function update(dt) {
   if (state !== "play" && state !== "dead" && state !== "done") return;
   if (arena) {
-    if (!arena.over) arenaUpdate(dt);
+    if (!arena.over) arenaUpdate(dt); else { for (const q of fighters) if (q.flashT > 0) q.flashT -= dt; for (const f of foes) if (f.flashT > 0) f.flashT -= dt; }   // (nobody's left lit through the ending)
     curFoe = null; stepShots(dt); stepWorld(dt); P = arena.me;
     for (const v of views) if (v.F.tintT > 0) v.F.tintT -= dt;
     hudStep(dt); return;
@@ -2057,7 +2186,7 @@ function update(dt) {
 }
 function hudStep(dt) {                             // the HUD's own clocks
   if (centerT > 0) { centerT -= dt; if (centerT <= 0) hudVer++; }
-  hitT = Math.max(0, hitT - dt);
+  hitT = Math.max(0, hitT - dt); killT = Math.max(0, killT - dt); if (thudW > 0 && (thudW -= dt) <= 0) thudN = 0;
   for (let i = 0; i < 3; i++) if (dmgs[i].t > 0) dmgs[i].t -= dt;
 }
 const PRJ = new Float32Array(3); let hudAt = 0;
@@ -2083,7 +2212,7 @@ function drawView(r, now, vw, vh, fov) {
   // (nothing here is made anew each frame: the camera is the view's own, and the lists are walked by number)
   const cam = r.eye || (r.eye = { x: 0, y: 0, z: 0, a: 0, pitch: 0, fov: 0 });
   cam.x = P.x; cam.y = P.y; cam.z = P.z + BODY.eye + bob - P.land * 0.05; cam.a = P.a + (sh ? (R() - 0.5) * 0.04 * sh : 0);
-  cam.pitch = P.pitch + (state === "dead" || (arena && !P.alive) ? -0.05 : 0) + (sh ? (R() - 0.5) * 0.04 * sh : 0); cam.fov = fov - P.aim * 0.34 * fov / 1.62;
+  cam.pitch = P.pitch + (save.opts.shake ? P.recoil : 0) + (state === "dead" || (arena && !P.alive) ? -0.05 : 0) + (sh ? (R() - 0.5) * 0.04 * sh : 0); cam.fov = fov - P.aim * 0.34 * fov / 1.62;
   r.render(lv.m, cam);
   const m = lv.m;
   for (let n = 0; n < foes.length; n++) {            // the enemies: which way they face from here, walking, hurting, falling
@@ -2097,7 +2226,7 @@ function drawView(r, now, vw, vh, fov) {
       const rel = wrap(Math.atan2(P.y - f.y, P.x - f.x) - f.a), dir = ((Math.round(rel / (TAU / 8)) % 8) + 8) % 8;
       spr = f.st === "pain" ? S.pain[dir] : (f.st === "attack" && f.t < f.K.wind * 0.5) || f.open > 0 ? S.attack[dir] : f.st === "idle" ? S.walk[0][dir] : S.walk[((f.anim * f.K.speed * 2.6) | 0) & 3][dir];
     }
-    r.sprite(spr, f.x, f.y, f.z, L, false);
+    if (f.flashT > 0) r.sprite(spr, f.x, f.y, f.z, 31, true, false, 1, FLASH); else r.sprite(spr, f.x, f.y, f.z, L, false);
     if (f.st === "attack" && !f.dead && f.K.glowAt) {   // what's coming: a glow where it'll come from, growing
       const k = clamp(1 - f.t / f.K.wind, 0, 1), cold = f.k === "drone" || f.k === "coldheart";
       r.sprite(cold ? ITEMS.chargeCold : ITEMS.charge, f.x + Math.cos(f.a) * f.K.r, f.y + Math.sin(f.a) * f.K.r, f.z + f.K.h * f.K.glowAt - 0.1, 31, true, false, 0.3 + k * (f.K.boss ? 2.2 : 0.8));
@@ -2115,7 +2244,7 @@ function drawView(r, now, vw, vh, fov) {
   if ((state === "play" || state === "done") && (!arena || P.alive)) {
     const w = WEAPONS[P.weapon], G = GUNS[w.id], h = vh, sc = h / 180;
     const bx = Math.cos(P.bob * 0.5) * 7 * P.bobK * sc, by = Math.abs(Math.sin(P.bob * 0.5)) * 5 * P.bobK * sc;
-    const swap = P.swap > 0 ? (P.swap > 0.16 ? (0.32 - P.swap) / 0.16 : P.swap / 0.16) : 0;
+    const swap = P.swap > 0 ? (P.swap > P.swapT / 2 ? 2 - P.swap * 2 / P.swapT : P.swap * 2 / P.swapT) : 0;
     const sx = vw * 0.6 + bx - P.turnV * 4 * sc, sy = h + 26 * sc + by + P.kick * sc * 0.6 + swap * 70 * sc + P.land * 16 * sc;
     const i = m.at(P.x, P.y), L = Math.min(31, m.light[i] + m.dyn[i] + 4);
     if (P.flash > 0 && !w.melee) r.blit(w.cold ? ITEMS.chargeCold : ITEMS.flash, sx - 2 * sc, sy - G.idle.h * sc * 0.82, sc * 0.9, 31);
@@ -2163,7 +2292,7 @@ const SKILLS = [
 ];
 const CREWS = [{ name: "Ember", ramp: 6, col: "#ff9a4a", hex: 0xff9a4a }, { name: "Frost", ramp: 9, col: "#7ab4ff", hex: 0x7ab4ff }];
 const RESPAWN = { "+": 18, m: 30, a: 35, c: 14, e: 14, k: 14, r: 18, "3": 15, "4": 15, "5": 20, "6": 20, "7": 25 };
-const VERB = { cutter: "cuts down", rivet: "rivets", scatter: "scatters", arc: "arcs", slag: "melts", nail: "nails", lance: "freezes", boom: "blows up", frost: "freezes" };
+const WITH = { cutter: "cutter", rivet: "rivet", scatter: "scatter", arc: "arc", slag: "slag", nail: "nail", lance: "lance", boom: "slag", frost: "lance" };   // (what took a fighter down, as the feed's picture)
 const STREAK = { 3: "Hot streak", 5: "White heat", 8: "Meltdown", 12: "Forged in fire" }, MULTI = { 2: "Two at once", 3: "Three at once", 4: "Four at once" };
 let arena = null, fighters = [], views = [], joined = [1];          // (joined: the players' controllers, from the settings screen)
 const FLOWS = new Map();
@@ -2171,7 +2300,7 @@ const FLOWS = new Map();
 function newFighter(o) {
   return Object.assign({ x: 0, y: 0, z: 0, a: 0, pitch: 0, vx: 0, vy: 0, vz: 0, hp: 100, armor: 0, weapon: 1, owned: [1, 1, 0, 0, 0, 0, 0], ammo: { rivets: 50, shells: 0, cells: 0, slag: 0 },
     keys: {}, bob: 0, bobK: 0, kick: 0, cool: 0, swap: 0, next: -1, hurt: 0, flash: 0, turnV: 0, quick: 0, firing: false, aim: 0, fireAnim: 0, onLift: null,
-    land: 0, step: 0, chill: 0, shake: 0, spin: 0, wet: 0, padT: 0,
+    land: 0, step: 0, chill: 0, shake: 0, spin: 0, wet: 0, padT: 0, want: 0, recoil: 0, tm: 0, swapT: 0.32, flashT: 0, flashW: 0, ready: [0, 0, 0, 0, 0, 0, 0],
     name: "", team: -1, ramp: 7, human: 0, brain: null, frags: 0, deaths: 0, streak: 0, best: 0, multi: 0, multiT: 0, alive: false, respawnT: 0.4, deadT: 0, guard: 0 }, o);
 }
 function arenaCfg() { return Object.assign({ mode: 0, map: 0, bots: 4, skill: 1, limit: 1, time: 1, crews: 0 }, save.arena || {}); }
@@ -2203,12 +2332,12 @@ function startArena(again) {
   for (const F of fighters) F.rm = pal.remap([10], [M.teams ? CREWS[F.team].ramp : F.ramp]);
   bakeShapes(["fighter"].concat(M.coop ? ["husk", "gunner", "spitter", "drone", "sapper", "bulwark", "brute", "warden"] : []));
   arena = { A, M, c, t: 0, time: [300, 480, 720, 0][c.time], limit: M.limit[c.limit], scores: [0, 0], over: false, teams: !!M.teams,
-    feed: [], line: "", sum: -1, wave: 0, waveOn: false, waveT: 5, spawnQ: [], spawnT: 0, flowT: 0, holder: null, ringT: 0, board: false, split: false, me: fighters[0], hudAt: 0 };
+    feed: [], line: "", runs: [], sum: -1, wave: 0, waveOn: false, waveT: 5, spawnQ: [], spawnT: 0, flowT: 0, holder: null, ringT: 0, board: false, split: false, me: fighters[0], hudAt: 0 };
   for (const F of fighters) respawn(F);
   P = fighters[0]; setupViews(); primeHelpers(["fighter"]);
   levelT = 0; mapOn = false; hudVer++;
   state = "play"; menu.hide(); msgs.length = 0;
-  center(A.name + "<small>" + M.name + ": " + M.tag + "</small>", 3); feedLine("The match begins: " + M.name + " in " + A.name);
+  center(A.name + "<small>" + M.name + ": " + M.tag + "</small>", 3); 
   synth.song({ seed: 900 + c.map * 7 + c.mode, root: 45 + c.map, tempo: 132 + c.mode * 4, prog: [[9, 5, 0, 7], [2, 9, 5, 7], [9, 10, 5, 4], [9, 7, 5, 4]][c.mode] }); ambience(A.amb);
   E.gov.hold(ray.threaded || views.length > 1 ? 3000 : 1500); arenaHud(0); hudVer++;
 }
@@ -2230,7 +2359,7 @@ function respawn(F) {
     if (v > bv) { bv = v; best = s; }
   }
   Object.assign(F, { x: best.x, y: best.y, z: lv.m.floor[lv.m.at(best.x, best.y)], vx: 0, vy: 0, vz: 0, hp: 100, armor: 0, weapon: 1, next: -1, swap: 0, owned: [1, 1, 0, 0, 0, 0, 0],
-    ammo: { rivets: 50, shells: 0, cells: 0, slag: 0 }, alive: true, guard: 1.5, chill: 0, spin: 0, deadT: 0, hurt: 0, flash: 0, kick: 0, cool: 0, land: 0, shake: 0, pitch: 0, respawnT: 0 });
+    ammo: { rivets: 50, shells: 0, cells: 0, slag: 0 }, alive: true, guard: 1.5, chill: 0, spin: 0, deadT: 0, hurt: 0, flash: 0, kick: 0, cool: 0, land: 0, shake: 0, pitch: 0, respawnT: 0 }); freshHands(F);
   F.a = startAngle(F.x, F.y);
   if (F.brain) Object.assign(F.brain, { target: null, sees: false, goal: -1, goalUntil: 0, stuck: 0, px: F.x, py: F.y });
   if (F.human) snd("item", F.x, F.y, 0.5);
@@ -2238,7 +2367,8 @@ function respawn(F) {
 // friends: two fighters on one side (a crew, or everyone on the last shift); a creature is never one
 function ally(a, b) { return !!(arena && a && b && typeof a.team === "number" && typeof b.team === "number" && (arena.M.coop || (arena.teams && a.team === b.team))); }
 function nameOf(F) { return `<b style="color:${arena.teams ? CREWS[F.team].col : "#" + pal.color(F.ramp * 16 + 11).toString(16).padStart(6, "0")}">${F.name}</b>`; }
-function feedLine(html) { arena.feed.push({ runs: runsOf(html), t: arena.t }); if (arena.feed.length > 5) arena.feed.shift(); hudVer++; }
+function hueOf(F) { return arena.teams ? CREWS[F.team].hex : pal.color(F.ramp * 16 + 13); }
+function feedLine(said) { arena.feed.push({ runs: typeof said === "string" ? runsOf(said) : said, t: arena.t }); if (arena.feed.length > 5) arena.feed.shift(); hudVer++; }
 function viewOf(F) { for (const v of views) if (v.F === F) return v; return null; }
 function callout(F, text) { const v = viewOf(F); if (v && arena.split) { v.msg = text; v.msgT = 2; hudVer++; } else center(text, 1.6); synth.play("secret"); }
 // a fighter down: a frag for whoever did it, a line in the feed, its weapon left on the floor; back in a moment (in the
@@ -2252,7 +2382,7 @@ function fighterDown(F, by, how) {
   if (by && by !== F && by.name) {
     by.frags++; by.streak++; by.best = Math.max(by.best, by.streak); by.multi = by.multiT > 0 ? by.multi + 1 : 1; by.multiT = 3;
     if (A.teams && A.M.id !== "hold") A.scores[by.team]++;
-    line = nameOf(by) + " " + (VERB[how] || "takes down") + " " + nameOf(F);
+    line = [[by.name, hueOf(by)], ["", BONE, WITH[how] || "head"], [F.name, hueOf(F)]];   // (who, with what, whom)
     const call = MULTI[by.multi] || STREAK[by.streak]; if (call && by.human) callout(by, call);
   } else if (by === F) { F.frags = Math.max(0, F.frags - 1); line = nameOf(F) + (how === "slag" ? " caught their own blast" : " went down"); }
   else line = nameOf(F) + (how === "lava" ? " fell in the fire" : how === "steam" ? " was scalded" : by && by.K ? " was taken by a " + by.K.name.toLowerCase() : " went down");
@@ -2487,7 +2617,8 @@ function fighterSprite(r, F, now) {                // another fighter as you see
     const rel = wrap(Math.atan2(P.y - F.y, P.x - F.x) - F.a), dir = ((Math.round(rel / (TAU / 8)) % 8) + 8) % 8;
     spr = F.fireAnim > 0 ? S.attack[dir] : F.hurt > 0.5 ? S.pain[dir] : hyp(F.vx, F.vy) > 0.4 ? S.walk[((F.bob / Math.PI * 2) | 0) & 3][dir] : S.walk[0][dir];
   }
-  r.sprite(spr, F.x, F.y, F.z, F.guard > 0 && ((now / 90) | 0) & 1 ? 31 : L, false, false, 1, F.rm);
+  if (F.alive && F.flashT > 0) r.sprite(spr, F.x, F.y, F.z, 31, true, false, 1, FLASH);
+  else r.sprite(spr, F.x, F.y, F.z, F.guard > 0 && ((now / 90) | 0) & 1 ? 31 : L, false, false, 1, F.rm);
 }
 function arenaDraw(now) {
   const A = arena;
@@ -2511,12 +2642,21 @@ function arenaHud(now) {                           // a few times a second: the 
     }
     if (sum !== A.sum) { A.sum = sum; hudVer++; }
   }
-  const left = A.time ? Math.max(0, Math.ceil(A.time - A.t)) : 0, clock = A.time ? " · " + ((left / 60) | 0) + ":" + String(left % 60).padStart(2, "0") : "";
-  let line;
-  if (A.M.coop) line = "Wave " + A.wave + " of " + A.limit + (A.waveOn ? " · " + (A.spawnQ.length + foes.filter(f => !f.dead).length) + " left" : " · a breath") + clock;
-  else if (A.teams) line = CREWS[0].name + " " + A.scores[0] + " · " + CREWS[1].name + " " + A.scores[1] + " · to " + A.limit + (A.M.id === "hold" ? " · the ring: " + (A.holder === "both" ? "fought over" : typeof A.holder === "number" ? CREWS[A.holder].name : "empty") : "") + clock;
-  else { const top = ranked(), me = A.me, k = top.indexOf(me) + 1; line = (A.split ? "" : "You " + me.frags + " · " + ord(k) + " of " + top.length + " · ") + "leading: " + top[0].name + " " + top[0].frags + " · to " + A.limit + clock; }
-  if (line !== A.line) { A.line = line; hudVer++; }
+  const left = A.time ? Math.max(0, Math.ceil(A.time - A.t)) : 0;
+  const R0 = []; // the score: each side in its colour, the crown for who leads, the flag to play to
+  if (A.M.coop) { R0.push([A.wave + "/" + A.limit, BONE, "flag"]); if (A.waveOn) R0.push([String(A.spawnQ.length + foes.filter(f => !f.dead).length), PINK, "head"]); else R0.push(["a breath", GREEN]); }
+  else if (A.teams) {
+    R0.push([CREWS[0].name + " " + A.scores[0], CREWS[0].hex], [CREWS[1].name + " " + A.scores[1], CREWS[1].hex], [String(A.limit), GREY, "flag"]);
+    if (A.M.id === "hold") R0.push([A.holder === "both" ? "fought over" : typeof A.holder === "number" ? CREWS[A.holder].name : "empty", typeof A.holder === "number" ? CREWS[A.holder].hex : GREY, "ring"]);
+  } else {
+    const top = ranked(), me = A.me;
+    if (!A.split) R0.push(["You " + me.frags, BONE], [ord(top.indexOf(me) + 1), GREEN]);
+    if (A.split || top[0] !== me) R0.push([top[0].name + " " + top[0].frags, hueOf(top[0]), "crown"]); else R0.push([top.length > 1 ? top[1].name + " " + top[1].frags : "", top.length > 1 ? hueOf(top[1]) : GREY]);
+    R0.push([String(A.limit), GREY, "flag"]);
+  }
+  if (A.time) R0.push([((left / 60) | 0) + ":" + String(left % 60).padStart(2, "0"), left <= 30 ? PINK : BONE, "clock"]);
+  const line = R0.map(r => r.join("|")).join("  ");
+  if (line !== A.line) { A.line = line; A.runs = R0; hudVer++; }
   let gone = 0; for (const e of A.feed) if (A.t - e.t >= 6) gone++;
   if (gone) { A.feed = A.feed.filter(e => A.t - e.t < 6); hudVer++; }
   if (A.board) hudVer++;
@@ -2530,7 +2670,8 @@ function arenaButton(b, how, who) {
   if (b === "start" || b === "back") return false;                // (the match's pause: anyone's)
   const F = fighters.find(o => o.human === (who || 1)); if (!F || !F.alive) return true;
   const pad = input.player(F.human), keep = P; P = F;
-  if (b === "a" || b === "use" || b === "x") use();
+  if (b === "rt" || b === "fire") P.want = WANT;
+  else if (b === "a" || b === "use" || b === "x") use();
   else if (b === "rb" || (b === "right" && pad.button("right"))) cycle(1);
   else if (b === "lb" || (b === "left" && pad.button("left"))) cycle(-1);
   else if (b === "b" || b === "turn") { if (!F.quick) F.quick = Math.PI; }
@@ -2712,7 +2853,7 @@ function ready() {
 // a mouse, for a desktop: a click lets it look
 $("view").addEventListener("click", () => { if (state === "play" && !SofaPad.touch.on && $("view").requestPointerLock) $("view").requestPointerLock(); });   // (a mouse's, not a tap's)
 addEventListener("mousemove", e => { if (document.pointerLockElement === $("view")) { mouse.dx += e.movementX; mouse.dy += e.movementY; } });
-addEventListener("mousedown", e => { if (document.pointerLockElement === $("view")) { if (e.button === 0) mouse.fire = true; if (e.button === 2) mouse.aim = true; } });
+addEventListener("mousedown", e => { if (document.pointerLockElement === $("view")) { if (e.button === 0) { mouse.fire = true; if (state === "play") P.want = WANT; } if (e.button === 2) mouse.aim = true; } });
 addEventListener("mouseup", e => { if (e.button === 0) mouse.fire = false; if (e.button === 2) mouse.aim = false; });
 addEventListener("contextmenu", e => { if (document.pointerLockElement) e.preventDefault(); });
 addEventListener("pointerdown", () => synth.start());
@@ -2720,7 +2861,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden && sta
 if (E.test) window.IM = { get state() { return state; }, P, get foes() { return foes; }, get items() { return items; }, get lv() { return lv; }, get stats() { return stats; },
   get gov() { return E.gov; }, get screen() { return menu.at; }, E, menu, startLevel, finishLevel, save: () => save, ray, target, WEAPONS, KINDS, ORDER, LEVELS,
   get marks() { return marks; }, get alarm() { return alarm; }, get arena() { return arena; }, get fighters() { return fighters; }, get views() { return views; },
-  startArena, leaveArena, toTitle, joined, ARENA_LIST, MODES, SKILLS, think, setP: F => { P = F; }, get shots() { return shots; }, get bits() { return bits; }, newFoe, damage, explode, fire, pick, bakeShape, SPR, get FX() { return FX; },
+  startArena, leaveArena, toTitle, joined, ARENA_LIST, MODES, SKILLS, think, setP: F => { P = F; }, get shots() { return shots; }, get bits() { return bits; }, newFoe, damage, explode, fire, pick, cycle, stepPlayer, stepFoe, feedLine, bakeShapes, hudNow: () => { hudVer++; }, bakeShape, SPR, get FX() { return FX; },
   ui, TUNE, get hudVer() { return hudVer; }, get frozen() { return frozen; }, get msgs() { return msgs; }, get centerL() { return centerT > 0 ? centerL : []; }, say, center, tier, pictureChanged,
   go: () => { if (menu.at) resume(); } };
 tier();                                             // (what the player holds of the picture, before the engine picks a rung)

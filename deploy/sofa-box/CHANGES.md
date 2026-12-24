@@ -9,6 +9,26 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.131
+
+**Ironmaw: hits that land.** The second game of the round.
+
+- **Creatures feel it.** A hit lights up the whole creature, throws it back (the light ones further, the great ones not at
+  all) and is heard: a thud in flesh, a clank on a machine, a ring off a plate or a closed core that lets little through.
+  Big ones used to take most shots without a sound or a movement. A nailstorm lights them three times a second at most.
+- **Presses are kept.** A shot asked for a moment before the gun is ready is fired when it is. Two presses of a bumper go
+  two weapons on, where the second used to be lost, and changing weapon is a quarter quicker. After a slow gun a quick
+  one is ready a quarter sooner, and going round the guns does little more harm than keeping to the best of them.
+- **Weight.** Guns push the view up and let it settle (off with the screen shake), the cutter bites with a sound and a
+  rumble, and the cross marks the hits of the cutter, the slag and its blast too.
+- **The screen in pictures.** A heart, a shield, what the gun takes, the seven guns from the side with the empty ones dimmed.
+  What you pick up is a picture and a number, a locked door shows a lock in its key's colour, and a great one has a bar (the
+  Coldheart's turns cold while its core is shut). The arena shows who took down whom, and with what.
+- On a phone the arena's score and messages no longer lie under the pause button or across the numbers.
+
+Saves, best times and the bots are as they were.
+
+
 ## 1.1.130
 
 **Void Drifter: guns you can feel.** The first of the games to get its own round.
