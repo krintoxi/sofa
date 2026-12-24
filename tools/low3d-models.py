@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
-"""Models made elsewhere (glTF, in flat colours) as data for a Low3D page: no Blender, nothing but Python.
+"""Models made elsewhere as data for a Low3D page. Only Python's standard library is used here.
 
-    python3 tools/low3d-models.py ART_DIR LIST.json OUT.js
+    python3 tools/low3d-models.py ART_DIR LIST.json OUT.js          every model in the list, as one block
+    python3 tools/low3d-models.py ART_DIR LIST.json --into PAGE     only the list's, each put in its place in the page
 
 ART_DIR is where the models are. LIST.json says which to take, and as what:
-    {"spider": {"src": "chars/cc0/wyrd_spider.gltf", "tris": 420, "origin": "ground"}, ...}
-  tris    the most triangles to keep (fewer are made by collapsing the edges that change the shape least:
-          Garland and Heckbert's quadric error, with the edges between colours and open edges held)
-  origin  "ground": centred on x and z, standing on y = 0 (props, creatures); "keep": as made (weapons: the grip)
+    {"spider": {"src": "spider.json"}, "anvil": {"src": "anvil.gltf", "tris": 420, "origin": "ground"}, ...}
+  src     .gltf   flat colours, lit flat. Made fewer by collapsing the edges that change the shape least (Garland and
+                  Heckbert's quadric error, with the edges between colours and open edges held)
+          .json   from our Blender scripts (tools/blender): points with a baked shade, an angle past which an edge
+                  stays sharp, and shapes (a stride, a blow). Taken as it was made: it was made at its final size
+  tris    (.gltf) the most triangles to keep
+  origin  (.gltf) "ground": centred on x and z, standing on y = 0 (props, creatures); "keep": as made (weapons: the grip)
 
-OUT.js holds one line a model: name, colours (r, g, b, glow 0..127), the box it fits in, and its vertices and
-triangles packed as bytes (base64): positions as 0..255 across the box, then each triangle's three corners
-(uint16) and its colour's number. Only the standard library is used.
+Each model is a line: name, colours (r, g, b, glow 0..127), the box it fits in, and bytes (base64). From glTF: points
+as 0..255 across the box, then each triangle's three corners (uint16) and its colour's number. From Blender ("v": 2):
+points as 0..65535 across the box, a shade each (200: as painted), the triangles (corners a byte each when there are
+256 points or fewer), then for each shape after the first its size (float32) and how far each point is from the
+first's, -127..127 of that. Low3D's Model reads both.
 """
 import base64, heapq, json, math, os, struct, sys
 
@@ -282,20 +288,62 @@ def pack(name, verts, faces, cols, origin):
             "d": base64.b64encode(bytes(b)).decode()}
 
 
+def pack_shapes(name, g):
+    """A model from Blender: {colours: [[r, g, b, glow]], points: [[x, y, z]], shade: [0..1.27], tris: [[a, b, c, colour]],
+    crease: degrees, shapes: {name: points}} (the first shape is `points`, called `first`)."""
+    pts, tris = g["points"], g["tris"]
+    lo = [min(v[k] for v in pts) for k in range(3)]
+    span = [max(max(v[k] for v in pts) - lo[k], 1e-6) for k in range(3)]
+    b = bytearray(struct.pack("<HH", len(pts), len(tris)))
+    q = [[max(0, min(65535, round((v[k] - lo[k]) / span[k] * 65535))) for k in range(3)] for v in pts]
+    for v in q:
+        b += struct.pack("<HHH", *v)
+    b += bytes(max(0, min(255, round(s * 200))) for s in g["shade"])
+    for t in tris:
+        b += struct.pack("<BBBB" if len(pts) <= 256 else "<HHHB", *t)
+    back = [[lo[k] + v[k] / 65535 * span[k] for k in range(3)] for v in q]
+    for n, P in g["shapes"].items():
+        d = [P[i][k] - back[i][k] for i in range(len(pts)) for k in range(3)]
+        size = max(max(abs(x) for x in d), 1e-6)
+        b += struct.pack("<f", size) + struct.pack("<%db" % len(d), *(round(x / size * 127) for x in d))
+    return {"n": name, "v": 2, "k": g["crease"], "s": [g["first"]] + list(g["shapes"]), "c": [list(c) for c in g["colours"]],
+            "box": [round(x, 5) for x in lo + span], "d": base64.b64encode(bytes(b)).decode()}
+
+
 def main():
     art, lst, out = sys.argv[1], sys.argv[2], sys.argv[3]
+    page = sys.argv[4] if out == "--into" else None
     want = json.load(open(lst))
     rows, report = [], []
     for name, o in want.items():
+        if o["src"].endswith(".json"):
+            g = json.load(open(os.path.join(art, o["src"])))
+            rows.append(pack_shapes(name, g))
+            report.append(f"{name:14s} {len(g['tris']):5d} triangles, {len(g['points']):4d} points, {1 + len(g['shapes'])} shapes")
+            continue
         v, f, cols = load(os.path.join(art, o["src"]))
         v, f = weld(v, f)
         before = len(f)
         v, f = simplify(v, f, o.get("tris", 10 ** 9))
         rows.append(pack(name, v, f, cols, o.get("origin", "ground")))
         report.append(f"{name:14s} {before:6d} -> {len(f):5d} triangles")
-    with open(out, "w") as fh:
-        fh.write("// models packed for Low3D by tools/low3d-models.py: name, colours, box, data (see that file)\n")
-        fh.write("const MODELS = {\n" + ",\n".join(json.dumps(r["n"]) + ":" + json.dumps({k: v for k, v in r.items() if k != "n"}, separators=(",", ":")) for r in rows) + "\n};\n")
+    line = lambda r: json.dumps(r["n"]) + ":" + json.dumps({k: v for k, v in r.items() if k != "n"}, separators=(",", ":"))
+    if page:
+        text = open(page, encoding="utf-8").read()
+        for r in rows:                                                  # (each model is one line of the block: this one's, or a new last one)
+            key = "\n" + json.dumps(r["n"]) + ":{"
+            at = text.find(key)
+            if at < 0:
+                end = text.index("\n};", text.index("\nconst MODELS = {"))
+                text = text[:end] + ",\n" + line(r) + text[end:]
+                continue
+            end = text.index("\n", at + 1)
+            text = text[:at + 1] + line(r) + ("," if text[end - 1] == "," else "") + text[end:]
+        open(page, "w", encoding="utf-8").write(text)
+    else:
+        with open(out, "w") as fh:
+            fh.write("// models packed for Low3D by tools/low3d-models.py: name, colours, box, data (see that file)\n")
+            fh.write("const MODELS = {\n" + ",\n".join(line(r) for r in rows) + "\n};\n")
     print("\n".join(report))
     print(sum(len(r["d"]) for r in rows), "bytes of base64")
 

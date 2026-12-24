@@ -4,6 +4,7 @@
      node tools/wyrd-soak.mjs                              # 6 rounds of play, over two hours of the game's own time, in about a minute
      node tools/wyrd-soak.mjs --rounds 30 --json /tmp/soak.json
      node tools/wyrd-soak.mjs --root ../sofa-main/deploy/sofa-box     # another checkout: before and after
+     node tools/wyrd-soak.mjs --look 0                     # the light look of the 3D game (else its fullest, held); --flat is the 2D one
      node tools/wyrd-soak.mjs --real 1                     # a minute of the clock, the game playing itself (#demo); 45 for a long one
      node tools/wyrd-soak.mjs --real 1 --at pause --rest   # …or left on a menu (title, pause), as it is once nobody's touched it
 
@@ -13,7 +14,7 @@
    of the Maw, a cave, the Hollow, new gear every few minutes, the shops, a full bag, finds left lying, falls. After
    each round the garbage is collected and what's left is counted:
      heap       the script's memory still held (MB)
-     gpu        WebGL buffers and textures alive, and the bytes in the buffers (MB)
+     gpu        WebGL buffers and textures alive, and the bytes in the buffers (MB; most: at any moment so far)
      page       elements and listeners in the page
      lists      what the game itself keeps: things lying on the ground, foes, nodes, bodies, rocks remembered as spent
      save       the save's size (KB)
@@ -32,7 +33,7 @@ import { guard, SIGNALS } from "./browser-guard.mjs";
 const args = process.argv.slice(2), HERE = path.dirname(fileURLToPath(import.meta.url));
 const opt = (n, d) => { const i = args.indexOf("--" + n); return i < 0 ? d : args[i + 1]; };
 if (args.includes("--help") || args.includes("-h")) { console.log(fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("*/")[0].replace(/^#!.*\n\/\* ?/, "")); process.exit(0); }
-const ROOT = path.resolve(opt("root", path.join(HERE, "..", "deploy", "sofa-box"))), ROUNDS = +opt("rounds", 6), REAL = +opt("real", 0), AT = opt("at", "play"), JSON_OUT = opt("json", ""), FLAT = args.includes("--flat");
+const ROOT = path.resolve(opt("root", path.join(HERE, "..", "deploy", "sofa-box"))), ROUNDS = +opt("rounds", 6), REAL = +opt("real", 0), AT = opt("at", "play"), JSON_OUT = opt("json", ""), LOOK = +opt("look", 1), FLAT = args.includes("--flat");
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function connect(ws) {
   return new Promise((ok, bad) => {
@@ -64,14 +65,14 @@ for (const s of SIGNALS) process.on(s, () => end(130));
 
 // what's alive on the GPU, counted from before the page's own scripts
 const HOOK = `(() => {
-  const S = window.__gpu = { buffers: 0, bytes: 0, textures: 0, vaos: 0 }, size = new WeakMap(), get = HTMLCanvasElement.prototype.getContext, seen = new WeakSet();
+  const S = window.__gpu = { buffers: 0, bytes: 0, most: 0, textures: 0, vaos: 0 }, size = new WeakMap(), get = HTMLCanvasElement.prototype.getContext, seen = new WeakSet();
   HTMLCanvasElement.prototype.getContext = function (type, a) { const gl = get.call(this, type, a); if (!gl || !/webgl/i.test(type) || seen.has(gl)) return gl; seen.add(gl);
     const o = {}; for (const n of ["createBuffer", "deleteBuffer", "bindBuffer", "bufferData", "createTexture", "deleteTexture"]) o[n] = gl[n].bind(gl);
     const at = {};
     gl.createBuffer = () => { const b = o.createBuffer(); if (b) { S.buffers++; size.set(b, 0); } return b; };
     gl.deleteBuffer = b => { if (b && size.has(b)) { S.buffers--; S.bytes -= size.get(b); size.delete(b); } o.deleteBuffer(b); };
     gl.bindBuffer = (t, b) => { at[t] = b; o.bindBuffer(t, b); };
-    gl.bufferData = (t, d, u) => { const b = at[t], n = d == null ? 0 : typeof d === "number" ? d : d.byteLength; if (b && size.has(b)) { S.bytes += n - size.get(b); size.set(b, n); } o.bufferData(t, d, u); };
+    gl.bufferData = (t, d, u) => { const b = at[t], n = d == null ? 0 : typeof d === "number" ? d : d.byteLength; if (b && size.has(b)) { S.bytes += n - size.get(b); size.set(b, n); if (S.bytes > S.most) S.most = S.bytes; } o.bufferData(t, d, u); };
     gl.createTexture = () => { S.textures++; return o.createTexture(); }; gl.deleteTexture = t => { if (t) S.textures--; o.deleteTexture(t); };
     return gl; };
   window.__errs = []; addEventListener("error", e => { if (window.__errs.length < 20) window.__errs.push(String(e.message)); });
@@ -108,9 +109,12 @@ const ROUND = `async (n) => {
   await place(() => WY.town(), () => WY.W.kind === "town"); D().bag.length = 0; await run(20);
   return WY.D.time;
 }`;
+// the look held for the whole soak, whatever else the machine is doing: a busy one would step down to the light look, and
+// the soak would never see the full one's bodies, trees and houses
+const HOLD = `(() => { const v = WY.E.gov, k = v.ladder.map(r => r.look || 0).lastIndexOf(${LOOK}); if (k < 0) throw new Error("no such look"); v.set(k); v.lock = true; })(); `;
 const LISTS = `(() => { const WY = window.WY, G = WY.G || {}, over = WY.over && WY.over(), b = WY.bodies ? WY.bodies() : {};
   const n = a => a ? (a.size == null ? a.length : a.size) : 0; let save = 0; try { for (let i = 0; i < localStorage.length; i++) save += localStorage.key(i).length + localStorage.getItem(localStorage.key(i)).length; } catch (e) { /* none */ }
-  return { drops: n(G.drops), foes: n(G.foes), nodes: n(WY.W && WY.W.nodes), blocks: WY.W && WY.W.blocks ? n(WY.W.blocks.list) : 0, nums: n(G.nums), toasts: n(G.toasts), spent: over ? n(over.spent) : 0, stash: n(WY.D && WY.D.stash), bodies: b.bodies || 0, baked: (b.gl || 0) + (b.sprites || 0), save, time: WY.D ? Math.round(WY.D.time) : 0, errs: window.__errs.slice() }; })()`;
+  return { rung: WY.E.mode === "gl" ? "3D look " + (WY.E.rung.look || 0) : "2D", drops: n(G.drops), foes: n(G.foes), nodes: n(WY.W && WY.W.nodes), blocks: WY.W && WY.W.blocks ? n(WY.W.blocks.list) : 0, nums: n(G.nums), toasts: n(G.toasts), spent: over ? n(over.spent) : 0, stash: n(WY.D && WY.D.stash), bodies: b.bodies || 0, baked: (b.gl || 0) + (b.sprites || 0), save, time: WY.D ? Math.round(WY.D.time) : 0, errs: window.__errs.slice() }; })()`;
 try {
   let port = 0; for (let i = 0; i < 600 && !port; i++) { try { port = +fs.readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch (e) { /* not yet */ } await sleep(100); }
   const tab = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })).json(), c = await connect(tab.webSocketDebuggerUrl);
@@ -124,8 +128,8 @@ try {
   const look = async label => {
     for (let i = 0; i < 3; i++) { await c.send("HeapProfiler.collectGarbage"); await sleep(120); }
     const h = await c.send("Runtime.getHeapUsage"), m = Object.fromEntries((await c.send("Performance.getMetrics")).metrics.map(x => [x.name, x.value])), g = await ev("window.__gpu"), l = await ev(LISTS);
-    const r = { label, heap: h.usedSize / 1048576, backing: (h.backingStorageSize || 0) / 1048576, gpu: g.bytes / 1048576, buffers: g.buffers, loose: 0, textures: g.textures, elements: m.Nodes, listeners: m.JSEventListeners, ...l }; r.loose = r.buffers - (FLAT ? 0 : r.baked); rows.push(r);   // (loose: buffers that aren't a kept body's pose; those come and go with who's about)
-    console.log(`${String(label).padEnd(9)} heap ${r.heap.toFixed(1).padStart(6)} + ${r.backing.toFixed(1).padStart(5)} MB  gpu ${r.gpu.toFixed(1).padStart(5)} MB in ${r.buffers} buffers, ${r.textures} textures  page ${r.elements} / ${r.listeners}  ` +
+    const r = { label, heap: h.usedSize / 1048576, backing: (h.backingStorageSize || 0) / 1048576, gpu: g.bytes / 1048576, most: g.most / 1048576, buffers: g.buffers, loose: 0, textures: g.textures, elements: m.Nodes, listeners: m.JSEventListeners, ...l }; r.loose = r.buffers - (FLAT ? 0 : r.baked); rows.push(r);   // (loose: buffers that aren't a kept body's pose; those come and go with who's about)
+    console.log(`${String(label).padEnd(9)} ${r.rung}  heap ${r.heap.toFixed(1).padStart(6)} + ${r.backing.toFixed(1).padStart(5)} MB  gpu ${r.gpu.toFixed(1).padStart(5)} MB (most ${r.most.toFixed(0)}) in ${r.buffers} buffers, ${r.textures} textures  page ${r.elements} / ${r.listeners}  ` +
       `drops ${r.drops} foes ${r.foes} nodes ${r.nodes} blocks ${r.blocks} spent ${r.spent} bodies ${r.bodies} (${r.baked}) stash ${r.stash} save ${(r.save / 1024).toFixed(1)} KB  played ${(r.time / 60).toFixed(0)} min` + (r.errs.length ? "  ERRORS " + r.errs.slice(0, 2).join(" | ") : ""));
     return r; };
   if (REAL) {
@@ -137,7 +141,7 @@ try {
     await sleep(3000); await look("start"); let c0 = await cpu(), at = Date.now();
     for (let k = 1; k <= N; k++) { await sleep(every); const c1 = await cpu(), now = Date.now(), busy = 100 * (c1 - c0) / ((now - at) / 1000); const r = await look((k * every / 60000).toFixed(1) + " min"); r.busy = busy; console.log(`          the page's thread busy ${busy.toFixed(1)}% of the time`); c0 = await cpu(); at = Date.now(); }
   } else {
-    await ev("WY.begin(); WY.level(30); " + (FLAT ? "WY.E.force = 'flat'; WY.E.renderer(false); " : "") + "WY.D.time = 0; window.__round = " + ROUND + "; 1");
+    await ev("WY.begin(); WY.level(30); " + (FLAT ? "WY.E.force = 'flat'; WY.E.renderer(false); " : HOLD) + "WY.D.time = 0; window.__round = " + ROUND + "; 1");
     for (let n = 0; n < ROUNDS; n++) { await ev(`window.__round(${n})`); await look("round " + (n + 1)); }
   }
   // the second half against the first: medians, so one round's odd moment isn't a trend. (In 2D each foe about has its

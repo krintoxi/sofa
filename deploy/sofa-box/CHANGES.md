@@ -107,6 +107,10 @@ half the presses. A campaign you've begun goes on where it was.
 - **No more stand-offs.** About one made-up field in fifty was cut in two by water and cliffs, so a skirmish on it couldn't be
   finished. Now everyone can get to everyone.
 
+**Sofa's page no longer sticks on its opening screen.** The box sent a few bytes too many after some of Sofa's
+answers, and the browser could lose the next one. Then a page opened from the box stayed on its opening screen until
+it was opened again.
+
 ## 1.1.138
 
 **Neon Dodge, made again.** The seventh game of the round: still three lanes, the pink jet and the yellow blocks, on a road
@@ -127,6 +131,28 @@ that now runs away to the horizon, in time with the music. Best scores are kept,
 **In every 2D game**, a direction still held from before a menu opened no longer moves its marker.
 
 **Pair Up:** the results came back up for a moment as the next board faded in, and a second press then could stop the game.
+
+## 1.1.137
+
+**WYRD: the powers in the lairs, faces you'd know, and a country worth walking.**
+
+- **The seven powers made anew**, each shaped by us in Blender: the Warden in a whole suit of green bronze, the Drowned Wyrm rising out
+  of its own coils, the Bone Tyrant and the Thorn King crowned and cloaked, the Devourer with wing cases that open on a back full
+  of spores, the Rust Colossus with a furnace behind its ribs, the Sovereign of Ash with wings that burn at their ends. Rust
+  Golems, Ash Knights, Imps, Wraiths and the Drowned are made the same way, and so is the Ironback you ride.
+- **They move with their blows.** Each draws back for as long as the ground warns you and comes down when the blow lands, lowers its
+  head before it charges, and falls when it's beaten. Their moves, their timing and how hard they hit are as they were.
+- **Faces, hair and helms.** The delver and the folk of Hearthrim have a brow, a nose, eyes and ears, the four cuts of hair as real
+  hair (a tail and a braid that hang), beards, hoods, and a helm of its own shape for each tier.
+- **Six kinds of tree and eight houses.** Firs in ragged skirts, scarred birches, rowans with lit berries, bent blackthorn,
+  ironbark and the wound pale wyrdwood; cottages with tiled roofs and flower boxes, log houses under turf, reed roofs on stilts over
+  the marsh, slate, charred board and iron, and the violet roofs of the Greywyrd. Windows are lit.
+- **Fixed: the powers fight back.** Since 1.1.82, a power struck between two of its moves stopped for good: it stood there until it was
+  beaten. It goes on fighting now, so the lairs are harder than they have been.
+- **Fixed.** A charge's red strip now follows the ground: a rise in the floor could hide part of it. And the Drowned Wyrm, beaten just as
+  it surfaced, comes up to fall instead of staying under the floor. Changing the picture
+  between its light and full looks in a lair changes the bodies in it too.
+- A Pi, and anything as slow, keeps its own plain trees, houses, faces and bodies. It has the new Wyrm and Devourer.
 
 ## 1.1.136
 
@@ -224,6 +250,26 @@ Heists, records and the guards' senses are as they were.
 **The Arcade's page** no longer draws itself again when the free space on the box changes by a few MB, which a recording or a
 download could make happen every three seconds. On a Pi 3 that got in the way of the remote.
 
+## 1.1.132
+
+**WYRD: creatures and people with real shape, and stone you can see the grain of.**
+
+- **Eleven creatures made anew**, each shaped and posed by us in Blender: the Cave Spider, the Glowbat, the Mosskin, the Mire Eel,
+  the Drift Jelly, the Tomb Eye, the Gill Grub, the Lantern Eye, the Cog Drone, the Forge Salamander and the Ash Worm. Spiders walk
+  on eight jointed legs, bats beat their wings, eels swim, grubs inch along; they rear back before a blow, strike, flinch, and
+  fall over when they die. Pets and mounts of the same kinds have them too.
+- **People with bodies**: the delver, the folk of Hearthrim, Bonewalkers, the Drowned and the rest have shoulders, sleeves, a belt
+  and a tunic, tall boots and round toes in place of boxes. What you wear still shows on them.
+- **Stone, lamps and shine.** Where there's room for it (a computer's graphics, a picture 720 lines tall or more), light is
+  worked out for every point of the picture: flagstones have edges and grain, crystals, lamps, blows and spells light the walls
+  round them, and wet floors shine. It's in Graphics, **Stone, lamps and shine**, and can be turned off.
+- **Halls with something in them**: broken rocks, arching ferns, coral, ribs in the dust, tall caps and black glass spikes, where
+  there were cones and flat leaves.
+- **Smooth ground under the Maw** on every machine, in place of flat facets, for no more work.
+- A Pi, and anything as slow, keeps the plain look and the light bodies, as they were. Phones and small pictures go without the
+  new stone and lamps.
+- For makers, Low3D has `Model` (models made elsewhere, with their movements), `Lamps`, `GL.deep` and `Kit.relief`; `ENGINE.md`
+  tells how, and `tools/blender/` has everything WYRD's models are made with.
 
 ## 1.1.131
 
