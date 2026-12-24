@@ -2771,7 +2771,7 @@ out.cut = R.CUT;""")
                      "Math.random() < WR.gemChance(lv(\"mine\"), tier)",               # (its own dice: the play's chances don't move)
                      "keepGems(it); D.bag.splice(i, 1);", "D.coin += v.coin; keepGems(it); }",   # (salvage gives the gems back)
                      "Tie a thread-knot into ", "Cut three ", "Set a ",
-                     'c.ok || !(o.pay.coin >= 1e9) ? c.text : ""'):                       # (a row that can't be paid says what's missing)
+                     'parts: o.coin >= 1e9 ? [] : parts, ok: parts.every(p => p.ok)'):                       # (a row that can't be paid says what's missing)
             self.assertIn(part, page)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
@@ -4232,7 +4232,7 @@ out.slot = slot.includes('<svg class="emblem"') && slot.includes("#b06cff");
             page = f.read()
         self.assertIn("mark: g.mantle.m", page)                               # the mantle worn is built with its skill's emblem
         self.assertIn("emblem: EMBLEMS[k]", page)                             # …and the level-75 banner shows it
-        self.assertIn("${EMBLEMS[k].svg(sk.col)}</span><b>${L}</b>", page)                   # …and each line of the Skills screen
+        self.assertIn('${EMBLEMS[k].svg(sk.col)}</span><span class="cap"><b>${L}</b>', page)                   # …and each line of the Skills screen
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_a_ball_is_round_and_faces_out(self):
