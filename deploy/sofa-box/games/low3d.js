@@ -3495,7 +3495,7 @@ UI.prototype = {
     if (!this.n) return;
     if (g3) {
       const gl = g3.gl;
-      if (this.g3 !== g3) { this.g3 = g3; this.gl = true; this.atlas = null; this.tex = g3.picture(this.sheet(), this.look ? { rgba: true, mip: true } : { rgba: true, nearest: true }); this.buf = gl.createBuffer(); this.dirty = true; this.sent = 0; }
+      if (this.g3 !== g3) { this.g3 = g3; this.gl = true; this.atlas = null; this.tints.clear(); this.tex = g3.picture(this.sheet(), this.look ? { rgba: true, mip: true } : { rgba: true, nearest: true }); this.buf = gl.createBuffer(); this.dirty = true; this.sent = 0; }
       const P = this.pics, fresh = P && P.ver && (this.pg3 !== g3 || this.pver !== P.ver), can = (this.shown || fresh) && g3.prog("uiPics"), pp = this.shown && can;   // (new pictures are sent when they're added, shown yet or not)
       const u = g3.use(pp || g3.prog("ui")); if (can) this.send(g3);
       if (g3.vao) g3.vao.bindVertexArrayOES(null);
@@ -3552,16 +3552,21 @@ UI.prototype = {
         ctx.drawImage(this.tinted(col), q[o + 8], q[o + 9], q[o + 10] - q[o + 8], q[o + 11] - q[o + 9], 0, 0, w, h); ctx.restore();
       }
     }
-    ctx.restore();
+    ctx.restore(); while (this.tints.size > this.most() && this.unused()) {}
   },
-  // (2D) the sheet in a colour, kept: as many as 20 MB holds, 40 at most. When that's full the one unused the
-  // longest goes, never one this picture or the last has used: with more colours than were kept, all were made again each frame
+  // (2D) the sheet in a colour, kept: as many as 20 MB holds, 40 at most, and up to twice that while pictures use them all.
+  // The one unused the longest goes first, never one this picture or the last has used. (With more colours than were
+  // kept, all were made again each frame.)
+  most() { return Math.min(40, 20e6 / (this.sw * this.sh * 4) | 0); },
+  unused() {                                         // lets that one go, and hands its canvas back; null when all are in use
+    let old = null, at = this.shot - 1; for (const [k, v] of this.tints) if (v.at < at) { at = v.at; old = k; }
+    if (old === null) return null; const c = this.tints.get(old).c; this.tints.delete(old); return c;
+  },
   tinted(col) {
     const T = this.tints; let t = T.get(col), c = null;
     if (!t) {
-      const most = Math.min(40, 20e6 / (this.sw * this.sh * 4) | 0);
-      while (T.size >= most) { let old = null, at = this.shot - 1; for (const [k, v] of T) if (v.at < at) { at = v.at; old = k; } if (old === null) break; c = T.get(old).c; T.delete(old); }
-      if (T.size >= most * 3) T.clear();
+      const most = this.most(); if (T.size >= most) c = this.unused();
+      if (T.size >= most * 2) T.clear();
       if (!c) { c = document.createElement("canvas"); c.width = this.sw; c.height = this.sh; }   // (one that's gone is painted over)
       const g = c.getContext("2d"); g.globalCompositeOperation = "copy"; g.drawImage(this.sheet(), 0, 0); g.globalCompositeOperation = "source-in"; g.fillStyle = U.hex(col); g.fillRect(0, 0, this.sw, this.sh);
       T.set(col, t = { c, at: 0 });

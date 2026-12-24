@@ -13,7 +13,7 @@ GitHub builds the card and makes the release by itself.
 
 **Quicker lettering where there's no graphics chip to use.** Our 3D games keep a copy of their lettering in each colour. With more
 colours on the screen than they kept, every copy was made again for every picture, which cost time in a browser that draws them
-without the graphics chip. They now keep every colour in use and let go of the ones that aren't. Nothing looks different.
+without the graphics chip. They now keep the colours in use and let go of the ones that aren't. Nothing looks different.
 
 ## 1.1.150
 
