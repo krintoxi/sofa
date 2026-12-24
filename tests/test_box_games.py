@@ -2545,6 +2545,39 @@ let top = 0; for (let b = 0; b < 6000; b++) top = Math.max(top, R.tempoAt(b)); c
         self.assertGreater(out[2], 25)
 
 
+class ThePairs(unittest.TestCase):
+    """Pair Up's rules, in node: each face twice, the same numbers the same board, room at the sides of every board, twins in
+    twos, and a cursor that gets to every card that's left with the four arrows."""
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_the_boards(self):
+        import re
+        with open(os.path.join(BOX, "games", "pair-up", "index.html"), encoding="utf-8") as f:
+            rules = re.findall(r"<script>(.*?)</script>", f.read(), re.S)[0]
+        self.assertIn("window.PairRules", rules)
+        r = subprocess.run(["node", "-e", "const window = {};" + rules + """
+          const P = window.PairRules, rnd = s => () => (s = s * 16807 % 2147483647) / 2147483647, out = [];
+          for (const b of P.BOARDS) {
+            const n = b.c * b.r, a = P.deal(b, rnd(77)), again = P.deal(b, rnd(77)), L = P.layout(b), count = {}; for (const f of a.deck) count[f] = (count[f] || 0) + 1;
+            let lost = 0; const r = rnd(5);                        // boards with some cards gone: from each one left, the arrows get to every other
+            for (let t = 0; t < 60; t++) {
+              const live = [...Array(n).keys()].filter(() => r() < 0.15 + t / 80); if (live.length < 2) continue; const on = i => live.includes(i);
+              for (const from of live) { const seen = new Set([from]), q = [from]; while (q.length) { const i = q.pop(); for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = P.walk(b, i, x, y, on); if (k >= 0 && !on(k)) lost++; if (k >= 0 && !seen.has(k)) { seen.add(k); q.push(k); } } } if (seen.size !== live.length) lost++; }
+            }
+            out.push({ n, pairs: P.pairsOf(b), twice: Object.values(count).every(v => v === 2) && Object.keys(count).length === P.pairsOf(b), same: JSON.stringify(a) === JSON.stringify(again),
+              faces: new Set(a.faces.map(String)).size, twins: !b.twins || a.faces.every((f, i) => i & 1 ? a.faces[i - 1][0] === f[0] && a.faces[i - 1][1] !== f[1] : true),
+              side: L.x0, fits: L.y0 >= 6 && L.y0 + L.H <= 264 && L.w >= 30, stars: [P.par(b), P.two(b), P.two(b) + 1].map(t => P.starsFor(b, t)), lost });
+          }
+          console.log(JSON.stringify(out));"""], capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout)
+        self.assertEqual([b["pairs"] for b in out], [6, 8, 10, 12, 12, 15, 15, 15, 16, 16, 20, 20])
+        for i, b in enumerate(out):
+            self.assertTrue(b["twice"] and b["same"] and b["twins"] and b["fits"], (i, b))
+            self.assertEqual((b["faces"], b["stars"], b["lost"]), (b["pairs"], [3, 2, 1], 0), (i, b))
+            self.assertGreaterEqual(b["side"], 53, (i, b))
+
+
 class TheCinderKnight(unittest.TestCase):
     """Cinder Knight, on the 2D engine: four regions of four stages, a boss ending each region; every stage can be
     finished with the moves you have by then (and not without the newest one), every brazier reached, three ember

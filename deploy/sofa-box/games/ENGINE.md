@@ -1110,7 +1110,7 @@ the game's, so the tests can play every stage in node with the game's own physic
   `put(g, sheet, frame, x, y, face, flash)`; `flip`, `silhouette`, `outline`. `turn(g, back, front, k, cx, cy, lift,
   dim)` draws a card, a tile or a coin turning over: `k` from 0 (its back up) to 1 (its front up), narrowed as it turns
   in whole columns and lifted a little at the half-way, `dim` darkening the side turning away; nothing made a frame
-  (Pair Up's cards).
+  (Pair Up turned its cards with it).
 - `Layer(w, h, paint, {k, ky, y})`: a strip drawn once that scrolls at its own pace (0 far … 1 the world; over 1, a
   layer in front of the camera). `gradient(w, h, colours)` for a sky.
 - `Particles(max, dots(colours))`: a fixed pool drawn from a sheet of dots (each colour at four strengths and three
@@ -1125,7 +1125,7 @@ the game's, so the tests can play every stage in node with the game's own physic
   camX, camY, dark)` copies it and gives back a canvas to add what moves to, in world pixels, and `end(g)` lays it over the
   world. `fan(x, y, a, half, range, stop, past)` is how far light gets round a point before a wall stops it, and `pool(g,
   x, y, fan, r, [r, g, b], k)` fills that with light fading out. `corners(g, w, h, a)` darkens the picture's corners a
-  little. Keep a fan while what throws it stands still. Shadow Heist and Cinder Knight use them; the light look keeps `Light` or its own.
+  little. Keep a fan while what throws it stands still. Shadow Heist, Cinder Knight and Pair Up use them; the light look keeps `Light` or its own.
 - `Puffs(max, colours)`: soft smoke, dust and steam (`emit(x, y, {c, r, to, life, vx, vy, a})`, `step`, `draw(g, cx, cy)`,
   `tier(t)`); `new Clouds(seed, cover).draw(g, x, y, a)`: the shadows of clouds over the ground, without a seam.
 - `pics({name: "rows"})` gives `pic(g, name, x, y, colour, alpha, scale)`: a HUD's small pictures from rows of characters
@@ -1164,7 +1164,7 @@ itself for 10 s, its work made 20 times as long). None lays anything of the page
 | Neon Dodge (before it was made again) | 59.9 | 0 of 602 | 0.3 / 0.8 | 2.22 (229) |
 | Sky Hop (before it was made again) | 60 | 0 of 601 | 0.2 / 0.6 | 1.56 (127) |
 | Gloamwell (its own) | 4 to 20 | nearly all | 38 to 80 / 132 to 1245 | 2.26 (124) |
-| Pair Up | 58.3 to 59 | 4 to 7 of 590 | 2.1 / 4.2 to 6.1 | 1.5 (30 to 38) |
+| Pair Up (before it was made over) | 58.3 to 59 | 4 to 7 of 590 | 2.1 / 4.2 to 6.1 | 1.5 (30 to 38) |
 
 Pair Up came onto Low2D after the rest of the table was made (it was cards on the page before). Its row is from a
 busier computer, read twice with Cosmic Cascade between (which read 56.7 a second there, 6 late, against the 59 and 1
@@ -1196,6 +1196,10 @@ Rune Tactics: 0.31 ms a frame on the light look, 0.47 ms on rich; with `#slow=20
 time, behind the fade, and a tile again only when it burns or freezes, twenty rows a frame. A figure is drawn in shades of its
 materials and coloured for the land it stands in, twelve poses each way, before the battle opens; what stands in front of it is
 copied over it from the painted field. What a blow would do is the rules themselves, played on a copy of the battle (`foresee`).
+Pair Up (made over): with `#slow=20` its biggest board, a card turned as often as it can be, holds the light look at 60 (4 ms a frame,
+8.7 at the 95th; the page before it 3.6 and 6.5) and the full look at a steady 30 (6.8 and 13.6). The table, its light and every card at rest
+are one picture, drawn again only round a card that's taken up or put down; the board's picture is painted a few lines a frame while the first
+cards are turned. A board takes about 40 ms to make on an M4, behind the fade: longer on a Pi 3, not timed on one.
 Void Drifter: 0.1 to 0.5 ms a frame here; with `#slow=20` it holds the light look at 60 (4 ms a frame, 5.3 ms in
 the Dreadnought's fight). Its ships are drawn at 32 angles once, from their outlines, a pixel at a time.
 Cosmic Cascade: about 0.35 ms a frame; with `#slow=20` it holds the light look at 60 (4.4 ms a frame). Its board's

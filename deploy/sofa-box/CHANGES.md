@@ -9,6 +9,28 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.143
+
+**Pair Up, made over.** The tenth game of the round: the same twelve boards, stars and rules, on a real table. Boards cleared, best turns
+and the board of the day are kept.
+
+- **A picture under the cards.** Each pair you find leaves the table and uncovers its part of one: two koi, two swans, a whale and her
+  calf, two owls on a snowy branch, the sun and the moon. Twelve boards, twelve pictures, and the Boards screen is now those twelve as
+  cards: face down until they're open, blank until they're won.
+- **Four tables**: a garden's by lantern light, a ship's with its chart and rope, a cabin's by the fire, an observatory's among the stars.
+- **The cards are enamel on paper**, lit from one side. Each colour has a cut of its own, so twins can be told apart without telling
+  the colours apart.
+- **It answers at once.** A card asked for while two are showing is kept, and turns as soon as you've seen them; before, the press was
+  lost. The cursor goes only to cards still in play. Point with a mouse, too.
+- **Weight.** A card lifts, turns in perspective and is put down; a pair fly to each other and clap, and what they showed flies to
+  your side of the table; two cards that swap cross over the others where you can follow them.
+- **A pup, a cat or a fox** to play against, easy to hard: a face that watches the cards, and a paw that reaches over the table to
+  turn one.
+- **Pictures for words.** A candle burns down a turn at a time past its three stars. What's been found lies beside the board. A
+  board's end, the choice of who to play and how many cards are pictures; twins and swaps are shown once, the first time you
+  meet them. How to play and Records are gone from the menu: the best of each board is on the Boards screen, wins are under
+  each face, and the day's best is on its line. The number of games played is kept but no longer shown.
+
 ## 1.1.140
 
 **Cinder Knight, made over.** The ninth game of the round: the same sixteen stages, four bosses and moves, in a land you can see

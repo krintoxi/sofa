@@ -63,21 +63,16 @@ function layout(b) {
   const w = Math.min(Math.floor(h * 0.77), Math.floor((VW - 106 - gap * (b.c - 1)) / b.c)) & ~1, W = w * b.c + gap * (b.c - 1), H = h * b.r + gap * (b.r - 1);
   return { w, h, gap, W, H, x0: (VW - W) >> 1, y0: (VH - H) >> 1 };
 }
-// where the cursor goes from a card, dx dy a step: the next one still in play that way along its own line, else the nearest one
-// that way, else round from the far side (live(i): still face down); -1: nowhere
+// where the cursor goes from a card (live(i): still face down): left and right read along the rows, on to the next row past
+// the end of one, so either alone gets to every card; up and down take the nearest that way, its own column first, then
+// round from the far side. -1: nowhere
 function walk(b, at, dx, dy, live) {
-  const x = at % b.c, y = (at / b.c) | 0;
-  for (let k = 1; ; k++) { const X = x + dx * k, Y = y + dy * k; if (X < 0 || Y < 0 || X >= b.c || Y >= b.r) break; if (live(Y * b.c + X)) return Y * b.c + X; }
-  for (const round of [0, 1]) {
-    let best = -1, d0 = 1e9;
-    for (let i = 0; i < b.c * b.r; i++) if (i !== at && live(i)) {
-      const X = i % b.c, Y = (i / b.c) | 0; let a = dx ? (X - x) * dx : (Y - y) * dy; const o = Math.abs(dx ? Y - y : X - x);
-      if (round) a = a < 0 ? a + (dx ? b.c : b.r) : a === 0 ? (dx ? b.c : b.r) : 99; else if (a <= 0) continue;
-      const d = round ? o * 10 + a : a + o * 2; if (d < d0) { d0 = d; best = i; }
-    }
-    if (best >= 0) return best;
+  const n = b.c * b.r; if (dx) { for (let k = 1; k < n; k++) { const i = ((at + dx * k) % n + n) % n; if (live(i)) return i; } return -1; }
+  const x = at % b.c, y = (at / b.c) | 0; let best = -1, d0 = 1e9;
+  for (let i = 0; i < n; i++) if (i !== at && live(i)) {
+    const o = Math.abs(i % b.c - x), a = (((i / b.c) | 0) - y) * dy, d = o * 4 + (a > 0 ? a : a + 100); if (a === 0) continue; if (d < d0) { d0 = d; best = i; }
   }
-  return -1;
+  return best;
 }
 window.PairRules = { SHAPES, COLOURS, BOARDS, inPoly, pairsOf, par, two, starsFor, facesFor, deal, layout, walk };
 })();
@@ -220,7 +215,7 @@ function whaleAt(X, Y, d) {
   if (hyp(X + 47, Y - 7) < 2.6) return hyp(X + 47.8, Y - 6.2) < 1 ? WHITE : INK;
   if (ell((X + 24) * 0.75 + (Y - 34) * 0.66, -(X + 24) * 0.66 + (Y - 34) * 0.75, 6, 0, 17, 6.5) < 0) return ramp(S, 0.55 - (Y - 30) * 0.02, d);
   if (u >= 0 && u <= 1 && Math.abs(v) < w) {
-    const m = -47 + (Y - 12) * 1.2; if (Math.abs(v - w * 0.18 - Math.max(0, X + 40) * 0.12) < 0.8 && X < -36) return S[0];
+    if (Math.abs(v - w * 0.18 - Math.max(0, X + 40) * 0.12) < 0.8 && X < -36) return S[0];
     if (v > w * 0.2 + Math.max(0, X + 40) * 0.12 && u < 0.72) return ramp(Ks("8ca8c8 c8dce8 f0f8f4"), 0.95 - (v / w) * 0.4 - (((Y * 1.0 - X * 0.12) % 4.4 + 4.4) % 4.4 < 1.1 ? 0.5 : 0), d);
     return ramp(S, 0.45 - (v / w) * 0.55 + (twinkle(X | 0, Y | 0, 0.97) ? 0.3 : 0), d);
   }
@@ -301,7 +296,6 @@ function cabins(x, y, d, i, j) {
     return ramp(H, 0.7 - (((y % 6) + 6) % 6 < 1.2 ? 0.5 : 0) - (ax > 24 ? 0.3 : 0) + (y < 14 ? -0.2 : 0), d);
   }
   { // the smoke: a line from each chimney, the two of them a heart
-    const t = clamp((-20 - y) / 70, 0, 1), p = y < -20 && y > -90 ? 70 - 14 * t - 56 * Math.pow(t, 0.5) * (1 - Math.pow(Math.max(0, t - 0.0), 3) * 0.2) : 999;
     const hx = Math.abs(x) / 23, hy = -(y + 62) / 23; const q = Math.pow(hx * hx + hy * hy - 1, 3) - hx * hx * hy * hy * hy, q2 = Math.pow((hx * hx + hy * hy) * 1.42 - 1, 3) - hx * hx * hy * hy * hy * 2.2;
     if (q < 0 && q2 > 0) return ramp(Ks("6a78a8 b0bcd8 f0f0f8"), 0.55 + vn(x * 0.12, y * 0.12) * 0.6, d);
     if (y < -22 && y > -52) { const w = 70 - Math.pow((-22 - y) / 30, 1.4) * 58 + Math.sin(y * 0.3) * 2; if (Math.abs(Math.abs(x) - w) < 3.4) return ramp(Ks("6a78a8 b0bcd8 f0f0f8"), 0.35 + vn(x * 0.12, y * 0.12) * 0.6, d); }
@@ -431,7 +425,7 @@ function turning(g, back, front, k, cx, cy, plain) {
   g.globalAlpha = 1;
 }
 
-// ---------------------------------------------------------------- the four tables: what they're made of, the cloth, what lies at their corners, their light
+// ---------------------------------------------------------------- the four tables (a garden's, a ship's, a cabin's, an observatory's): what they're made of, the cloth, what lies at their corners, their light
 const TEAK = Ks("2a1812 44281a 5e3a24 7a5032 966a44 b08458"), TAR = Ks("1e1a1c 362e2a 52463a 6e5e4a 88765a a08c6c"), WALNUT = Ks("1e1012 3a1e1c 583024 744232 905a40 a87454"), STONE = Ks("0e0a24 181238 241c4e 32286a 443a86 5a50a0");
 const LEAF = [Ks("14301c 1f4c28 337038 58984a 8cc064"), Ks("2c2a14 5a4a1c 8a7028 c09a3c e8c864"), Ks("0e2c24 184a38 2a6a4e 4a9070 7cc09a")], BRASS = Ks("3a2410 6a4418 a87428 d8a84a ffe09a");
 function planks(S, H, seed) {                        // (boards across, H high, each its own cut, with its grain and a knot or two)
@@ -463,24 +457,23 @@ function dial(dx, dy, d) {                           // (the observatory's corne
   const r = hyp(dx, dy), a = Math.atan2(dy, dx); for (const [R, w, n] of [[92, 1.2, 0], [84, 0.7, 0], [64, 1.2, 0], [30, 1.6, 0]]) if (Math.abs(r - R) < w) return ramp(BRASS, 0.5 + Math.sin(a * 3 + R) * 0.25, d);
   const t = Math.abs(((a * 36 / Math.PI) % 1 + 1) % 1 - 0.5); if (r > 85 && r < 91 && t > 0.42) return BRASS[2]; const p = ((a * 4 / Math.PI) % 1 + 1) % 1, q = Math.abs(p - 0.5) * 2; if (r > 32 && r < 62 && q < 0.28 * (1 - (r - 32) / 30)) return p > 0.5 ? BRASS[3] : BRASS[1]; if (r < 9) return ramp(BRASS, 1 - (dx + dy + 9) / 26, d); return 0;
 }
-const T0 = (x, y) => [x, y];
 const TABLES = [
-  { name: "garden", dark: "#6a6c90", wood: planks(TEAK, 34, 7), pool: [[240, 135, 360, [255, 236, 204], 0.72], [446, 238, 210, [255, 176, 92], 0.8], [30, 20, 190, [150, 190, 255], 0.4]], lamp: [446, 238, [255, 176, 92]],
+  { dark: "#6a6c90", wood: planks(TEAK, 34, 7), pool: [[240, 135, 360, [255, 236, 204], 0.72], [446, 238, 210, [255, 176, 92], 0.8], [30, 20, 190, [150, 190, 255], 0.4]], lamp: [446, 238, [255, 176, 92]],
     cloth: [Ks("1c3a28 2a5236 3a6a44 4e8254"), K("#e8dcb0")], motes: [2, 5],
     lay(B) { const r = U.rand(21); stamp(B, 446, 238, 19, lamp(BRASS), 3); for (const [cx, cy, n, sp] of [[2, 4, 22, 58], [2, 268, 22, 62], [478, 2, 20, 52]]) for (let i = 0; i < n; i++) { const a = r() * TAU, q = Math.sqrt(r()) * sp, s = 7 + r() * 8; stamp(B, cx + Math.cos(a) * q, cy + Math.sin(a) * q, s * 1.2, leaf(r() * TAU, s, LEAF[r() < 0.16 ? 1 : 0]), 2); } } },
-  { name: "ship", dark: "#5a7088", wood: planks(TAR, 30, 31), pool: [[240, 130, 360, [255, 232, 196], 0.74], [240, 20, 200, [255, 196, 120], 0.3], [20, 250, 170, [120, 210, 230], 0.3]], lamp: [240, -8, [255, 200, 130]],
+  { dark: "#5a7088", wood: planks(TAR, 30, 31), pool: [[240, 130, 360, [255, 232, 196], 0.74], [240, 20, 200, [255, 196, 120], 0.3], [20, 250, 170, [120, 210, 230], 0.3]], lamp: [240, -8, [255, 200, 130]],
     cloth: [Ks("b89c6c d0b684 e0ca9a ecdcb2"), K("#7a4a30")], motes: [3, 1],
     lay(B) { stamp(B, 10, 262, 54, ropeCoil, 4); stamp(B, 452, 244, 31, compass, 3); for (let x = 18; x < 480; x += 58) for (const y of [4, 265]) stamp(B, x, y, 3, (a, b, d) => hyp(a, b) < 2.6 ? ramp(BRASS, 0.7 - (a + b) * 0.14, d) : 0, 1); } },
-  { name: "cabin", dark: "#6e6888", wood: planks(WALNUT, 42, 53), pool: [[240, 135, 360, [255, 226, 196], 0.68], [440, 285, 270, [255, 130, 56], 0.75], [40, 10, 210, [150, 184, 255], 0.5]], lamp: [448, 276, [255, 130, 56]],
+  { dark: "#6e6888", wood: planks(WALNUT, 42, 53), pool: [[240, 135, 360, [255, 226, 196], 0.68], [440, 285, 270, [255, 130, 56], 0.75], [40, 10, 210, [150, 184, 255], 0.5]], lamp: [448, 276, [255, 130, 56]],
     cloth: [Ks("5a1420 7a1e2a 9a2c34 b43e40"), K("#fff0dc")], motes: [5, 3],
     lay(B) { stamp(B, 34, 240, 27, mug, 4); for (const [x, y, a, s] of [[30, 14, 0.5, 46], [4, 44, 1.1, 36], [70, -2, 0.1, 40], [470, 20, 2.4, 40], [452, -2, 2.9, 38]]) stamp(B, x, y, s, sprig(a, s), 2); for (const [x, y] of [[26, 24], [33, 28], [27, 32], [458, 14], [464, 19]]) stamp(B, x, y, 4, berry(Ks("5a0c1c c02434 ff6a5a")), 2); } },
-  { name: "stars", dark: "#6a64a4", wood: (x, y, d) => { if (twinkle(x, y, 0.9965)) return spot(x, y) > 0.6 ? WHITE : K("#9ad0ff"); const n = vn(x * 0.02, y * 0.02) * 0.55 + vn(x * 0.07 + 5, y * 0.07) * 0.3, v = Math.abs(vn(x * 0.013 + 7, y * 0.017) - 0.5); return ramp(STONE, 0.12 + n * 0.75 + (v < 0.012 ? 0.3 : 0), d); },
+  { dark: "#6a64a4", wood: (x, y, d) => { if (twinkle(x, y, 0.9965)) return spot(x, y) > 0.6 ? WHITE : K("#9ad0ff"); const n = vn(x * 0.02, y * 0.02) * 0.55 + vn(x * 0.07 + 5, y * 0.07) * 0.3, v = Math.abs(vn(x * 0.013 + 7, y * 0.017) - 0.5); return ramp(STONE, 0.12 + n * 0.75 + (v < 0.012 ? 0.3 : 0), d); },
     pool: [[240, 135, 360, [240, 230, 255], 0.74], [0, 0, 190, [120, 220, 255], 0.35], [480, 270, 210, [255, 180, 240], 0.35]], lamp: null,
     cloth: [Ks("1c0e40 2a1656 3a2070 4c2e8a"), K("#d8a84a")], motes: [4, 2],
     lay(B) { stamp(B, 0, 270, 93, dial); stamp(B, 480, 0, 93, dial); } }
 ];
 // the cloth under the cards, w × h: a border of its own, and a place marked for each card
-function clothArt(k, L, b) {
+function clothArt(k, L) {
   const [S, T] = TABLES[k].cloth, w = L.W + 16, h = L.H + 14;
   const B = buf(w, h); let n = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++, n++) {
@@ -547,6 +540,12 @@ const CLASSIC = 1;                                   // the four by four: the on
 const store = new L2.Store("pair-up", () => ({ v: 1, boards: {}, open: 1, day: {}, cpu: [0, 0, 0], duels: 0, played: 0, seen: {},
   opts: { music: 5, sound: 8, rumble: 1, shake: 1, fx: "auto", pace: "auto", cpu: 1, size: 1 } }));
 const SAVE = store.data;
+{ // (a value no version wrote is put right, and the rest kept)
+  const D = store.fresh(), whole = (v, lo, hi, or) => Number.isFinite(v) ? clamp(Math.floor(v), lo, hi) : or, bag = v => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  for (const k of ["boards", "day", "seen"]) SAVE[k] = bag(SAVE[k]); SAVE.opts = Object.assign(D.opts, bag(SAVE.opts)); SAVE.open = whole(SAVE.open, 1, BOARDS.length, 1);
+  SAVE.cpu = D.cpu.map((_, k) => whole((SAVE.cpu || [])[k], 0, 1e9, 0)); for (const k of ["duels", "played"]) SAVE[k] = whole(SAVE[k], 0, 1e9, 0); for (const k of ["cpu", "size"]) SAVE.opts[k] = whole(SAVE.opts[k], 0, 2, 1);
+  for (const k in SAVE.boards) { const s = SAVE.boards[k], b = BOARDS[k]; if (!b || !s || !(s.turns > 0)) { delete SAVE.boards[k]; continue; } s.turns = whole(s.turns, 1, 1e6, 1); s.secs = whole(s.secs, 0, 1e6, 0); s.stars = whole(s.stars, 1, 3, starsFor(b, s.turns)); SAVE.open = Math.max(SAVE.open, Math.min(BOARDS.length, +k + 2)); }
+}
 try {                                                 // (the Pair Up before this one kept only its best on four by four)
   const old = +localStorage.getItem("pairBest");
   if (old > 0 && !SAVE.boards[CLASSIC]) { SAVE.boards[CLASSIC] = { turns: old, secs: 0, stars: starsFor(BOARDS[CLASSIC], old) }; SAVE.open = Math.max(SAVE.open, CLASSIC + 2); }
@@ -599,14 +598,14 @@ function startGame(o, first) {
   const cpuSide = o.kind === "cpu" ? 2 : o.kind === "demo" ? 3 : 0;   // (3: the computer plays both)
   const art = o.kind === "ladder" ? o.board : seed % PICS.length;
   GAME = { o, b, L, faces, cards, open: [], turns: 0, misses: 0, run: 0, pairs: 0, t: 0, lock: 0, look: 0, who: 1, score: [0, 0, 0], at: (n / 2 - b.c / 2) | 0, cx: 0, cy: 0, want: -1, matched: false, moved: 0,
-    cpu: cpuSide ? { side: cpuSide, lvl: o.kind === "demo" ? 2 : SAVE.opts.cpu, mem: new Map(), wait: 1.3, go: -1 } : null, ended: false, endT: 0, best: false, first: false, stars: 0,
+    cpu: cpuSide ? { side: cpuSide, lvl: o.kind === "demo" ? 2 : SAVE.opts.cpu, mem: new Map(), wait: 1.3, go: -1 } : null, ended: false, endT: 0, best: false, stars: 0,
     art, table: (art / 3) | 0, burn: 0, lit: 3, found: [[], [], []], flying: [], mood: [0, 0, 0], moodT: 0, paw: { t: 0, x: 0, y: 0, tx: 0, ty: 0, on: false, side: 2, tap: 0 }, whole: 0, warn: 0 };
   GAME.cx = cards[GAME.at].hx; GAME.cy = cards[GAME.at].hy;
   if (menu.at) menu.hide(); pausedFrom = null; over = null; learn = null; parts.clear(); LIGHTS.length = 0; G.zoomOn(1); G.zoom = 1;
-  makeCards(GAME); easel.start(GAME); BED.key = "";
+  makeCards(GAME); if (cpuSide) for (const s of cpuSide === 3 ? [1, 2] : [2]) { pawOf(beastOf(s)); faceOf(beastOf(s)); } easel.start(GAME); BED.key = "";
   mode = "play"; G.gov.hold(1000);
   const T = TUNES[GAME.table]; synth.song({ seed: T[0], root: T[1], tempo: T[2], calm: true });
-  if (first && !DEMO) { const what = !SAVE.seen.turn && !SAVE.played ? "turn" : b.twins && !SAVE.seen.twins ? "twins" : b.swap && !SAVE.seen.swap ? "swap" : null; if (what) learn = { what, t: 0 }; }
+  if (first && !DEMO) learn = lesson(b);
 }
 // the cards' pictures for this board's size: a back, a front for each face, a shadow
 const ART = { back: null, fronts: [], shadow: null, w: 0, h: 0 };
@@ -618,9 +617,10 @@ function makeCards(Gm) {
 // need(y0, y1): those lines now
 const easel = {
   B: null, f: null, y: 0, done: null, s: 1, key: "",
-  start(Gm) { const { W, H } = Gm.L, key = Gm.art + "," + W + "," + H; if (key === this.key) return; this.key = key; this.B = buf(W, H); this.f = PICS[Gm.art]; this.s = Math.min(H / 200, W / 190); this.done = new Uint8Array(H); this.y = 0; this.left = H; },
-  line(y) { if (this.done[y]) return; this.done[y] = 1; this.left--; const { w, h, u } = this.B; for (let x = 0, k = y * w; x < w; x++) u[k++] = this.f((x + 0.5 - w / 2) / this.s, (y + 0.5 - h / 2) / this.s, BAY[(y & 3) * 4 + (x & 3)], x, y); if (!this.left) this.B.put(); },
-  need(a, b) { let n = 0; for (let y = Math.max(0, a); y < Math.min(this.B.h, b); y++) if (!this.done[y]) { this.line(y); n++; } if (n && this.left) this.B.put(); },
+  start(Gm) { const { W, H } = Gm.L, key = Gm.art + "," + W + "," + H; if (key === this.key) return; this.key = key; this.B = buf(W, H); this.f = PICS[Gm.art]; this.s = Math.min(H / 200, W / 190); this.done = new Uint8Array(H); this.y = 0; this.left = H; this.wet = false; },
+  line(y) { if (this.done[y]) return; this.done[y] = 1; this.left--; this.wet = true; const { w, h, u } = this.B; for (let x = 0, k = y * w; x < w; x++) u[k++] = this.f((x + 0.5 - w / 2) / this.s, (y + 0.5 - h / 2) / this.s, BAY[(y & 3) * 4 + (x & 3)], x, y); if (!this.left) this.show(); },
+  show() { if (this.wet) { this.B.put(); this.wet = false; } },   // (lines painted since it was last put on its canvas)
+  need(a, b) { for (let y = Math.max(0, a); y < Math.min(this.B.h, b); y++) this.line(y); this.show(); },
   some(ms) { if (!this.left) return; const end = performance.now() + ms; while (this.left && performance.now() < end) this.line(this.y++); }
 };
 
@@ -645,7 +645,8 @@ function ask(i) {
   const Gm = GAME; if (Gm.ended) return;
   Gm.want = -1;
   if (Gm.lock > 0) {
-    const c = Gm.cards[i]; if (!c || c.up || c.done) return;
+    const c = Gm.cards[i]; if (!c || c.done) return;
+    if (c.up) { if (!Gm.matched && !versus(Gm) && Gm.look > SEEN) hurry(); return; }   // (one of the two: a miss that's been seen is sent back)
     if (Gm.matched ? Gm.look > 0.2 : !versus(Gm) && Gm.look > SEEN) { if (hurry()) turnOver(i); }
     else if (Gm.matched || !versus(Gm)) Gm.want = i;
     return;
@@ -657,7 +658,7 @@ function settle() {                                   // the second card has bee
   const Gm = GAME, [a, d] = Gm.open, A = Gm.cards[a], D = Gm.cards[d];
   Gm.open = [];
   if (Gm.matched) {
-    A.done = D.done = true; A.k = D.k = 1; Gm.pairs++; Gm.run++; Gm.misses = 0; Gm.score[Gm.who]++; Gm.found[Gm.who].push(A.f);
+    A.done = D.done = true; A.k = D.k = 1; Gm.pairs++; Gm.run++; Gm.misses = 0; Gm.score[Gm.who]++; A.side = D.side = Gm.who;
     const mx = (A.hx + D.hx) / 2, my = (A.hy + D.hy) / 2, s = A.hx <= D.hx ? 1 : -1, gap = Gm.L.w * 0.5;   // (they go to each other, and clap)
     A.fly = D.fly = 1; A.tx = mx - s * gap; D.tx = mx + s * gap; A.ty = D.ty = my; A.mate = d; D.mate = -1; Gm.mood[Gm.who] = 1; Gm.mood[3 - Gm.who] = 0; Gm.moodT = 1.6;
     if (Gm.cpu) for (const k of [a, d]) Gm.cpu.mem.delete(k);
@@ -685,7 +686,7 @@ function finish() {
   const secs = Math.round(Gm.t);
   if (o.kind === "ladder") {
     const was = SAVE.boards[o.board], stars = starsFor(b, Gm.turns); Gm.stars = stars;
-    if (!was || Gm.turns < was.turns || (Gm.turns === was.turns && secs < was.secs)) { SAVE.boards[o.board] = { turns: Gm.turns, secs, stars: Math.max(stars, was ? was.stars : 0) }; Gm.best = !!was; Gm.first = !was; }
+    if (!was || Gm.turns < was.turns || (Gm.turns === was.turns && secs < was.secs)) { SAVE.boards[o.board] = { turns: Gm.turns, secs, stars: Math.max(stars, was ? was.stars : 0) }; Gm.best = !!was; }
     else if (stars > was.stars) was.stars = stars;
     SAVE.open = Math.max(SAVE.open, Math.min(BOARDS.length, o.board + 2));
     if (o.board === CLASSIC) { try { const old = +localStorage.getItem("pairBest") || 99; localStorage.setItem("pairBest", String(Math.min(old, Gm.turns))); } catch (e) { /* none */ } }
@@ -731,15 +732,15 @@ const flash = (x, y, r, rgb, life) => { if (LIGHTS.length > 7) LIGHTS.shift(); L
 const rgbOf = ci => { const v = parseInt(COLOURS[ci][1].slice(1), 16); return [v >> 16, v >> 8 & 255, v & 255]; };
 const spray = ci => [0, 1, 8 + ci, 8 + ci];
 function clap(A, D) {                                 // the two have met: what they showed goes to whoever found it
-  const Gm = GAME, ci = Gm.faces[A.f][1], x = (A.tx + D.tx) / 2, y = A.ty, n = Gm.found[Gm.found[1].includes(A.f) ? 1 : 2], side = Gm.found[1].includes(A.f) ? 1 : 2;
+  const Gm = GAME, ci = Gm.faces[A.f][1], x = (A.tx + D.tx) / 2, y = A.ty, side = A.side;
   A.gone = D.gone = true; A.fly = D.fly = 0;
   parts.emit(x, y, 26, { c: spray(ci), v: 130, life: 0.7, drag: 3, r: 8 }); parts.emit(x, y, 10, { c: [0, 1], v: 40, life: 1.1, g: -14, r: 14, s: 1 });
   play("clap", (x - VW / 2) / VW); play("pair" + Math.min(6, Math.max(1, Gm.run))); G.rumble(0.35, 0.5, 90); G.shake(0.2); if (G.opts.shake) G.stop(45);
   flash(x, y, 150, rgbOf(ci), 0.6);
-  const [tx, ty] = traySpot(side, n.indexOf(A.f)); Gm.flying.push({ f: A.f, x, y, tx, ty, t: 0, side });
+  const [tx, ty] = traySpot(side, Gm.found[side].push(A.f) - 1); Gm.flying.push({ f: A.f, x, y, tx, ty, t: 0, side });
 }
 function update(dt) {
-  clock += dt; if (parts) parts.step(dt); motes(dt);
+  clock += dt; if (asked > 0) asked = Math.max(0, asked - dt); if (parts) parts.step(dt); motes(dt);
   for (let i = LIGHTS.length - 1; i >= 0; i--) if ((LIGHTS[i].t += dt) > LIGHTS[i].life) LIGHTS.splice(i, 1);
   if (mode === "title") { titleStep(dt); return; }
   if (mode !== "play" || !GAME) return;
@@ -787,7 +788,7 @@ function ending(dt) {
 }
 
 // ---------------------------------------------------------------- input
-// the card the player is pointing at (none on a touch screen, or while two are showing to someone else)
+// the card the player is pointing at (none on a touch screen, once it's over, or while the computer plays both sides)
 function pointed() { const Gm = GAME; if (!Gm || Gm.ended || learn || (Gm.cpu && Gm.cpu.side === 3) || touching()) return null; const c = Gm.cards[Gm.at]; return c && !c.done && !c.up ? c : null; }
 function moveCursor(dx, dy) {
   const Gm = GAME, i = walk(Gm.b, Gm.at, dx, dy, k => !Gm.cards[k].up && !Gm.cards[k].done);
@@ -822,13 +823,13 @@ function tapAt(x, y) {
   return true;
 }
 // a mouse, moved: over a card it's the one pointed at (its click is a tap)
-addEventListener("pointermove", e => {
+const onMouse = e => {
   if (e.pointerType !== "mouse" || !G.ready || DEMO || !(e.movementX || e.movementY) || G.menu.at) return;
   const r = G.canvas.getBoundingClientRect(), x = (e.clientX - r.left) * VW / r.width, y = (e.clientY - r.top) * VH / r.height; let on = false;
   if (learn) on = true; else if (over) on = overHover(x, y); else if (mode === "boards") on = boardsHover(x, y); else if (mode === "pick") on = pickHover(x, y);
   else if (mode === "play" && GAME && !GAME.ended) { const c = cardAt(x, y); if (c && !c.up) { if (GAME.at !== c.i) { GAME.at = c.i; play("move", (c.hx - VW / 2) / VW); } on = !cpuTurn(); } }
   G.canvas.style.cursor = on ? "pointer" : "default";
-});
+};
 
 // ---------------------------------------------------------------- the table as it lies: drawn once, and again only where a card is taken up or put down
 const STILL = [], BASE = [], LIT = [], SCENE = [], shade = new L2.Shade(G);
@@ -861,7 +862,7 @@ function uncover(g, c) {
 }
 function bed() {
   const Gm = GAME, L = Gm.L, key = Gm.table + "," + rich, all = BED.key !== key; if (!BED.g) BED.g = g2(BED.c);
-  const ck = Gm.table + "," + L.W + "," + L.H; if (BED.ck !== ck) { BED.ck = ck; BED.cloth = clothArt(Gm.table, L, Gm.b); }
+  const ck = Gm.table + "," + L.W + "," + L.H; if (BED.ck !== ck) { BED.ck = ck; BED.cloth = clothArt(Gm.table, L); }
   let n = 0; DIRTY.length = 0;
   for (const c of Gm.cards) { const r = resting(c); if (r !== c.bed || (c.gone && !c.out)) { c.bed = r; if (c.gone) c.out = true; DIRTY.push(c); n++; } }
   if (all) { BED.key = key; bedPart(0, 0, VW, VH); } else if (n > 9) bedPart(L.x0 - 9, L.y0 - 8, L.W + 24, L.H + 24);
@@ -891,7 +892,7 @@ function air(g, k) {
   const T = TABLES[k], s = shade.begin(base(k), 0, 0, T.dark), f = flicker();
   if (T.lamp) L2.pool(s, k === 1 ? 240 + Math.sin(clock * 0.9) * 90 : T.lamp[0], T.lamp[1] + (k === 1 ? 40 : 0), null, k === 1 ? 200 : 230, T.lamp[2], (k === 1 ? 0.24 : 0.3) * f);
   for (const q of LIGHTS) L2.pool(s, q.x, q.y, null, q.r, q.rgb, (1 - q.t / q.life) * 0.9);
-  if (mode === "play" && GAME && !versus(GAME) && !over) { const p = wick(); L2.pool(s, p[0], p[1], null, 90, [255, 180, 96], 0.55 * f); }
+  if (GAME && !versus(GAME)) { const p = wick(); L2.pool(s, p[0], p[1], null, 90, [255, 180, 96], 0.55 * f); }
   shade.end(g);
 }
 function airGlow(g, k) {
@@ -1001,7 +1002,7 @@ function drawSide(g, side) {
   plate(g, cx - (w >> 1), 32, w, 72 + Math.ceil(pairsOf(Gm.b) / COLS) * CELL, mine || won ? 0.62 : 0.4, mine || won ? "#ffd27a" : "#4a3a50"); if (mine) { const p = Math.round(Math.sin(clock * 5)); px(g, cx - 3, 26 + p, 7, 2, "#ffd27a"); px(g, cx - 2, 28 + p, 5, 1, "#ffd27a"); px(g, cx - 1, 29 + p, 3, 1, "#ffd27a"); }
   if (!mine && !Gm.ended) g.globalAlpha = 0.62; badgeOf(g, side, cx, 36); g.globalAlpha = 1;
   if (won) pic(g, "crown", cx - 13, 20 + Math.round(Math.sin(clock * 4)), "#ffd27a", 1, 3);
-  num(g, Gm.score[side] - Gm.flying.filter(q => q.side === side).length, cx, 82 - 2 - (TRAYS[side] > 0 ? 1 : 0), 2, mine || won ? 2 : 0); drawTray(g, side);
+  num(g, Gm.found[side].length - Gm.flying.filter(q => q.side === side).length, cx, 82 - 2 - (TRAYS[side] > 0 ? 1 : 0), 2, mine || won ? 2 : 0); drawTray(g, side);
 }
 function hud(g) {
   if (mode === "title" || mode === "boot") return;
@@ -1010,7 +1011,7 @@ function hud(g) {
   if (!GAME) return;
   const Gm = GAME, T = touching();
   if (versus(Gm)) { drawSide(g, 1); drawSide(g, 2); } else { drawCandle(g); drawTray(g, 1); }
-  if (Gm.b.swap) { const x = versus(Gm) ? VW / 2 - 18 : sideX(2) - 17, y = 38, w = Gm.warn > 0 && (G.frame >> 2) & 1; if (!versus(Gm)) { plate(g, x - 6, y - 5, 46, 20); pic(g, "swap", x - 2, y, w ? "#ffffff" : "#ffb04a"); for (let i = 0; i < 3; i++) px(g, x + 12 + i * 8, y + 2, 5, 5, i < Gm.misses || Gm.warn > 0 ? "#ff6a3c" : "#4a3a44"); } }
+  if (Gm.b.swap && !versus(Gm)) { const x = sideX(2) - 17, y = 38, w = Gm.warn > 0 && (G.frame >> 2) & 1; plate(g, x - 6, y - 5, 46, 20); pic(g, "swap", x - 2, y, w ? "#ffffff" : "#ffb04a"); for (let i = 0; i < 3; i++) px(g, x + 12 + i * 8, y + 2, 5, 5, i < Gm.misses || Gm.warn > 0 ? "#ff6a3c" : "#4a3a44"); }
   for (const q of Gm.flying) { const [x, y] = flight(q), [s, c] = Gm.faces[q.f], e = enamel(s, c, q.t < 0.3 ? 24 : q.t < 0.6 ? 18 : 11); g.drawImage(e, Math.round(x - e.width / 2), Math.round(y - e.height / 2)); }
   if (!DEMO && T && !over) { plate(g, VW - 28, 4, 24, 20, 0.6); px(g, VW - 20, 9, 3, 10, "#fff6e4"); px(g, VW - 14, 9, 3, 10, "#fff6e4"); }   // (II, on a touch screen: tapped, it pauses)
   if (Gm.ended && !versus(Gm)) for (let k = 0; k < 3; k++) { const t = Gm.endT - 1.35 - k * 0.28; if (Gm.endT < 1.1 && Gm.endT > -50) break; const on = k < Gm.stars && (t > 0 || Gm.endT < -50), s = starArt(on && t < 0.1 && t > 0 ? 38 : 30, on); g.drawImage(s, Math.round(starX(k) - s.width / 2), Math.round(STARY - s.height / 2)); }
@@ -1027,7 +1028,7 @@ function endScreen() { const items = doneItems(); over = { i: 0, items, rects: i
 function drawOver(g) {
   const Gm = GAME, v = versus(Gm), n = over.items.length, w = Math.max(188, n * 58 + 12); plate(g, (VW - w) >> 1, v ? 196 : 180, w, v ? 70 : 86, 0.86, "#c8903c");
   if (!v) {
-    const best = Gm.best || Gm.first && 0, s = Math.round(Gm.t), t = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"), W = 22 + font.width(String(Gm.turns), 2) + 20 + 22 + font.width(t, 2) + (best ? 34 : 0); let x = (VW - W) >> 1;
+    const best = Gm.best, s = Math.round(Gm.t), t = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"), W = 22 + font.width(String(Gm.turns), 2) + 20 + 22 + font.width(t, 2) + (best ? 34 : 0); let x = (VW - W) >> 1;
     pic(g, "turn", x, 188, "#ffd27a", 1, 2); x = font.shadow(g, String(Gm.turns), x + 23, 189, 0, 2) + 18; pic(g, "clock", x, 187, "#8ad8e8", 1, 2); x = font.shadow(g, t, x + 23, 189, 0, 2); if (best) pic(g, "crown", x + 8, 190 + Math.round(Math.sin(clock * 5)), "#ffd27a", 1, 2);
   }
   font.center(g, WORDS[over.items[over.i]], VW / 2, v ? 206 : 210, 2, 1);
@@ -1050,7 +1051,8 @@ function choose(a) {
 
 // ---------------------------------------------------------------- what's new on a board, shown once: two alike; twins; cards that swap
 const SAYS = { turn: "FIND TWO THE SAME", twins: "ONE SHAPE, TWO COLOURS: NOT A PAIR", swap: "THREE MISSES AND TWO CARDS SWAP" };
-function learned() { SAVE.seen[learn.what] = 1; learn = null; if (!DEMO) store.save(); play("ok"); }
+const lesson = b => { const what = !SAVE.seen.turn && !SAVE.played ? "turn" : b.twins && !SAVE.seen.twins ? "twins" : b.swap && !SAVE.seen.swap ? "swap" : null; return what ? { what, t: 0 } : null; };
+function learned() { SAVE.seen[learn.what] = 1; learn = lesson(GAME.b); if (!DEMO) store.save(); play("ok"); }
 function drawLearn(g) {
   const L = learn, t = L.t % 3.6, w = 44, h = 58, x = VW / 2, y = 122, f = (s, c) => LEARNT[s + "," + c] || (LEARNT[s + "," + c] = frontArt(w, h, s, c)), back = LEARNT.back || (LEARNT.back = backArt(w, h)), k = a => clamp((t - a) * 6, 0, 1), card = (fr, q, cx, cy) => q > 0 && q < 1 ? turning(g, back, fr, q, cx, cy, !rich) : g.drawImage(q ? fr : back, Math.round(cx - w / 2), Math.round(cy - h / 2));
   g.globalAlpha = 0.5; px(g, 0, 0, VW, VH, "#06040c"); g.globalAlpha = 1; const W = Math.max(210, font.width(SAYS[L.what]) + 34); plate(g, (VW - W) >> 1, 66, W, 136, 0.94, "#ffd27a");
@@ -1074,6 +1076,7 @@ function drawHome(g) {
   if (rich) { g.drawImage(still(k), 0, 0); air(g, k); airGlow(g, k); } else g.drawImage(scene(k), 0, 0);
   if (mode === "boot") return; if (mode === "boards") { boardsBack(g); return; } if (mode === "pick") { parts.draw(g, 0, 0, true); return; }
   if (!TITLE.art) TITLE.art = { back: backArt(48, 64), shadow: shadowArt(48, 64), fronts: LETTERS.map((s, i) => letterArt(48, 64, s, INKS[i])) };
+  else { const n = [0, 1, 2].find(n => !FACES[n]); if (n != null) faceOf(n); }   // (one a frame as the title comes up: there before they're asked for)
   const A = TITLE.art, t = TITLE.t % 14; g.globalAlpha = 0.4; px(g, TX(0) - 32, 18, TX(5) - TX(0) + 64, 80, "#0c0812"); g.globalAlpha = 1;
   LETTERS.forEach((s, i) => { const q = TITLE.k[i], hop = (i === 0 || i === 5) && t > 1.7 && t < 2.3 ? Math.sin((t - 1.7) / 0.6 * Math.PI) : 0, z = Math.sin(q * Math.PI) * 0.9 + hop, x = TX(i), y = 58 - Math.round(z * 7); g.globalAlpha = 1 - z * 0.3; g.drawImage(A.shadow, Math.round(x - 25 + z * 4), Math.round(58 - 32 + z * 6)); g.globalAlpha = 1; if (q > 0 && q < 1) turning(g, A.back, A.fronts[i], q, x, y, !rich); else g.drawImage(q ? A.fronts[i] : A.back, x - 24, y - 32); });
   for (const q of LIGHTS) addGlow(g, q.x, q.y, glow(60, q.rgb, 0.5), 1 - q.t / q.life); parts.draw(g, 0, 0, false); parts.draw(g, 0, 0, true);
@@ -1098,13 +1101,13 @@ function drawBoards(g) {
     else { g.drawImage(S.paper, x, y); const c = b.c > 6 ? 5 : 6, X = x + (BW - b.c * c) / 2, Y = y + (BH - b.r * (c + 2)) / 2; for (let q = 0; q < b.c * b.r; q++) px(g, Math.round(X + (q % b.c) * c), Math.round(Y + ((q / b.c) | 0) * (c + 2)), c - 1, c + 1, "#33528e"); }
     if (isOpen(i)) for (let k = 0; k < 3; k++) g.drawImage(starArt(11, !!s && k < s.stars), Math.round(bx(i) - 20 + k * 14), by(i) + BH / 2 + 3);
   });
-  if (!touching()) brackets(g, bx(boardAt), by(boardAt) - 4, BW, BH, 1);
+  brackets(g, bx(boardAt), by(boardAt) - 4, BW, BH, 1);
   // the one pointed at: how many pairs, what's odd about it, the best so far and what three stars take
   const b = BOARDS[boardAt], s = SAVE.boards[boardAt]; let x = 118; plate(g, 104, 238, 272, 24, 0.75, "#6a5468");
   num(g, boardAt + 1, x + 6, 243, 2, 2); x += 28; g.drawImage(enamel(4, 3, 11), x, 243); g.drawImage(enamel(4, 3, 11), x + 7, 245); x = font.shadow(g, String(pairsOf(b)), x + 24, 247, 0, 1) + 14;
-  if (b.twins) { g.drawImage(enamel(5, 0, 11), x, 243); g.drawImage(enamel(5, 3, 11), x + 9, 245); } x += 32; if (b.swap) pic(g, "swap", x, 245, "#ffb04a"); x += 24;
+  if (b.twins) { g.drawImage(enamel(5, 0, 11), x, 243); g.drawImage(enamel(5, 3, 11), x + 9, 245); } x += 26; if (b.swap) pic(g, "swap", x, 245, "#ffb04a"); x += 16;
   if (isOpen(boardAt)) { if (s) { pic(g, "turn", x, 246, "#ffd27a"); x = font.shadow(g, String(s.turns), x + 13, 247, 0, 1); if (s.secs) { pic(g, "clock", x + 8, 245, "#8ad8e8"); font.shadow(g, Math.floor(s.secs / 60) + ":" + String(s.secs % 60).padStart(2, "0"), x + 21, 247, 0, 1); } }
-    for (let k = 0; k < 3; k++) g.drawImage(starArt(11, true), 312 + k * 11, 243); font.shadow(g, String(par(b)), 350, 247, 2, 1); } else pic(g, "lock", x, 246, "#8c9cc0");
+    for (let k = 0; k < 3; k++) g.drawImage(starArt(11, true), 318 + k * 11, 243); font.shadow(g, String(par(b)), 356, 247, 2, 1); } else pic(g, "lock", x, 246, "#8c9cc0");
   backKey(g);
 }
 const BACK = [4, 3, 44, 26];
@@ -1116,7 +1119,7 @@ function boardsButton(b, how) {
   else if (how !== "press") return; else if (b === "a" || b === "start") goBoard(boardAt); else if (b === "b" || b === "back") { play("move"); toTitle("boards"); }
 }
 const boardOn = (x, y) => { for (let i = 0; i < BOARDS.length; i++) if (Math.abs(x - bx(i)) <= BW / 2 + 3 && Math.abs(y - by(i)) <= BH / 2 + 6) return i; return -1; };
-function boardsTap(x, y) { if (inside(BACK, x, y)) { play("move"); toTitle("boards"); return true; } const i = boardOn(x, y); if (i >= 0) { boardAt = i; goBoard(i); } return true; }
+function boardsTap(x, y) { if (inside(BACK, x, y)) { play("move"); toTitle("boards"); return true; } const i = boardOn(x, y); if (i < 0) return true; if (touching() && i !== boardAt) { boardAt = i; play("move"); } else { boardAt = i; goBoard(i); } return true; }   // (a finger chooses first, to see what's kept of it; again, it starts)
 function boardsHover(x, y) { const i = boardOn(x, y); if (i >= 0 && i !== boardAt) { boardAt = i; play("move"); } return i >= 0 || inside(BACK, x, y); }
 
 // ---------------------------------------------------------------- two players, or one of the three to play against: who, and how many cards
@@ -1125,7 +1128,7 @@ const WHO = k => [VW / 2 - 137 + k * 98, 34, 78, 88], HOW = k => [VW / 2 - 137 +
 function toPick(kind) { mode = "pick"; G.menu.hide(); pick = { kind, row: 2 }; }
 function drawPick(g) {
   const O = SAVE.opts;
-  if (pick.kind === "cpu") for (let k = 0; k < 3; k++) { const r = WHO(k), on = O.cpu === k, cur = on && pick.row === 0, dy = on ? Math.round(Math.abs(Math.sin(clock * 3)) * -2) : 0; plate(g, r[0], r[1], r[2], r[3], on ? 0.85 : 0.55, cur ? "#ffffff" : on ? "#ffd27a" : "#4a3a50"); if (!on) g.globalAlpha = 0.7; drawBeast(g, k, r[0] + 15, r[1] + 8 + dy, clamp(O.cpu - k, -1, 1), 0, on ? 1 : 0); g.globalAlpha = 1;
+  if (pick.kind === "cpu") for (let k = 0; k < 3; k++) { const r = WHO(k), on = O.cpu === k, cur = on && pick.row === 0, dy = on ? Math.round(Math.abs(Math.sin(clock * 3)) * -2) : 0; plate(g, r[0], r[1], r[2], r[3], on ? 0.85 : 0.55, cur ? "#ffffff" : on ? "#ffd27a" : "#4a3a50"); if (!on) g.globalAlpha = 0.7; drawBeast(g, k, r[0] + 15, r[1] + 8 + dy, clamp(O.cpu - k, -1, 1), 0, on ? 1 : 0); g.globalAlpha = 1; for (let q = 0; q < 3; q++) px(g, r[0] + 27 + q * 9, r[1] + 57, 6, 4, q <= k ? "#ff8a4a" : "#4a3a50");   // (how much it remembers: a little, most, nearly all)
     pic(g, "crown", r[0] + 22, r[1] + 68, SAVE.cpu[k] ? "#ffd27a" : "#5a4a5a"); font.shadow(g, String(SAVE.cpu[k]), r[0] + 38, r[1] + 68, SAVE.cpu[k] ? 0 : 1, 1); }
   else for (const s of [1, 2]) { const x = VW / 2 + (s === 1 ? -44 : 44), dy = Math.round(Math.abs(Math.sin(clock * 3 + s * 1.6)) * -3); g.drawImage(enamel(0, s === 1 ? 3 : 7, 48), x - 25, 48 + dy); num(g, s, x + 1, 62 + dy, 3, 0); }
   SIZES.forEach((n, k) => { const b = BOARDS[n], r = HOW(k), on = O.size === k, cur = on && pick.row === 1, X = Math.round(r[0] + r[2] / 2 - b.c * 3.5), Y = Math.round(r[1] + 25 - b.r * 4); plate(g, r[0], r[1], r[2], r[3], on ? 0.85 : 0.55, cur ? "#ffffff" : on ? "#ffd27a" : "#4a3a50");
@@ -1179,7 +1182,7 @@ function ready() {
 }
 // for the checks: played ahead in steps, as fast as it goes
 function sim(secs) { const n = Math.round(secs / DT); for (let i = 0; i < n && mode === "play"; i++) { update(DT); G.steps++; } return mode; }
-if (G.test) window.PU = { get mode() { return mode; }, get GAME() { return GAME; }, get over() { return over; }, get learn() { return learn; }, get pick() { return pick; }, get boardAt() { return boardAt; }, BOARDS, SHAPES, COLOURS, SAVE, store, menu, G, startGame, turnOver, ask, settle, sim, par, starsFor, pairsOf, facesFor, layout, cpuPick, tapAt, onButton, endScreen, choose, toBoards, toPick, toTitle, learned };
-G.start();
+if (G.test) window.PU = { get mode() { return mode; }, get GAME() { return GAME; }, get over() { return over; }, get learn() { return learn; }, get pick() { return pick; }, get boardAt() { return boardAt; }, BOARDS, SHAPES, COLOURS, SAVE, store, menu, G, startGame, turnOver, ask, settle, sim, par, starsFor, pairsOf, facesFor, layout, cpuPick, tapAt, onButton, endScreen, choose, toBoards, toPick, toTitle, learned, remake: () => makeCards(GAME) };
+G.start(); addEventListener("pointermove", onMouse);   // (after the engine's own, which sets the pointer back)
 })();
 </script></body></html>
