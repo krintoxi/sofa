@@ -9,6 +9,35 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.144
+
+**Cosmic Cascade, made over.** The eleventh game of the round: the same rules, puzzles, scores and speeds, under six skies. Solved
+puzzles, bests, wins and today's score are kept.
+
+- **Six skies**: first light over a world with its cities still lit, twin suns over the dunes, a ring of old stones round something
+  green, a galaxy, a dying star, and the edge of a black hole. In Endless the sky changes every second level, while you play; each ten
+  puzzles have one of their own.
+- **Gems cut and lit**, each colour a shape of its own; a wild that turns, stones with fire in their cracks, and the gems a puzzle
+  wants cleared set in gold with a star.
+- **It answers at once.** While a board clears, the next gem already hangs over it: move it, slam it, swap it or fire the beam, and
+  it's done the moment it's let go. Before, those presses were lost. A mouse works too.
+- **Weight.** A slam leaves a streak and shakes the pile under it. A line lights up, breaks into shards, and what stood on it falls.
+  Stones come down burning, what you send flies across to the other board, and a full tube of starlight burns a column from the top.
+- **Pictures for words.** The next gems, the one held, the starlight and the level (a planet, with a light for each gem on the way to
+  the next) stand beside the board. The puzzles are a map of sixty stars, joined up as you solve them. Results, the choice of who
+  to play and what's new to you are pictures too. Records is gone from the menu: your best is beside the board as you play, your
+  highest level and longest chain are with the results, the puzzles solved are on the map, wins are under each face. The number of two-player matches is kept but no longer shown.
+- **Three pilots** to play against: a snail, a robot and something with too many eyes. They watch their gems, and mind losing.
+- **On a phone** the pause button no longer covers where the gems come in, and against someone the buttons stand beside the boards
+  and not over them. One player by touch and one on a controller works: before, each press on the controller cancelled the finger.
+- **With a TV remote** a hint is in the pause menu. Two Players says when it needs a controller; before, one board stood there with nobody
+  to play it.
+- **Fixed:** in the last ten puzzles the hint left out the fifth gem, and could say there was no way when there was one. On a keyboard,
+  R starts a puzzle again (the screen said ESC, which pauses). Screen shake is seen: the setting did nothing here.
+
+For whoever makes games: `Low2D.Paint` holds what these skies and gems are made with, and a touch layout can stack its buttons
+(`column`), place its pause button (`pauseAt`) and stay up beside a second player's controller (`SofaPad.touch.stay`).
+
 ## 1.1.143
 
 **Pair Up, made over.** The tenth game of the round: the same twelve boards, stars and rules, on a real table. Boards cleared, best turns

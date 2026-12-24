@@ -385,6 +385,20 @@ console.log(JSON.stringify(out));
         self.assertEqual(out["lrlog"], ["left press 1", "left release 1", "right press 1", "right release 1"])
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_touch_beside_a_controller(self):
+        """Two play, one by touch and one on a controller (stay): what the controller presses takes neither the controls
+        nor a finger's tap away; with one playing, a controller used hides them as ever."""
+        out = self.node(r"""
+let heard = 0; T.onTap(() => { heard++; return true; }); media.coarse = true; T.layout({ stick: "none", buttons: [["a", "GO"]] }); T.attach(canvas); tap(400, 200); frames(2); heard = 0;
+const xbox = mk(0, XBOX); pads[0] = xbox; frame();
+const press = () => { xbox.buttons[0].pressed = true; frame(); xbox.buttons[0].pressed = false; frame(); };
+T.stay = true; for (let i = 0; i < 5; i++) { press(); key("ArrowLeft"); tap(300, 100); frame(); } out.stay = [T.on, heard];
+T.stay = false; press(); out.alone = T.on;
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(out, {"stay": [True, 5], "alone": False})
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_where_the_buttons_sit(self):
         """A layout may stack its buttons in a column at the side (column) and say how far across the top the pause button
         is (pauseAt); one that says neither keeps the corner and the middle."""

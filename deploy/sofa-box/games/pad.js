@@ -52,6 +52,8 @@
                                          it's no tap when it lifts); o {mouse: true}: a mouse's click is a tap too
      SofaPad.touch.tilt(on)             tilting the device moves the left stick (asks first where the browser does,
                                          so call it from a tap); wanted(), can() (a touch screen with a tilt sensor)
+     SofaPad.touch.stay                 true: someone plays by touch beside another player, so a controller or a key
+                                         used doesn't hide it (a game sets it for its two-player games)
      SofaPad.touch.on                   shown now; SofaPad.real(): a controller (not the touch one) is connected */
 (function () {
   if (window.SofaPad) return;
@@ -188,7 +190,8 @@
     vibrationActuator: { type: "dual-rumble", reset: () => Promise.resolve("complete"),
       playEffect(type, o) { buzz(o && o.duration, Math.max((o && o.strongMagnitude) || 0, (o && o.weakMagnitude) || 0)); return Promise.resolve("complete"); } } };
   // vibration for rumble, where the browser has it (not iPhone Safari): a buzz as long as the rumble, a weak one none
-  function buzz(ms, k) { if (k < 0.15 || !navigator.vibrate) return; try { navigator.vibrate(Math.max(15, Math.min(400, Math.round((ms || 120) * (0.4 + 0.6 * Math.min(1, k)))))); } catch (e) { /* none here */ } }
+  function buzz(ms, k) { const U = navigator.userActivation; if (k < 0.15 || !navigator.vibrate || (U && !U.hasBeenActive)) return;   // (a browser won't before the first touch)
+    try { navigator.vibrate(Math.max(15, Math.min(400, Math.round((ms || 120) * (0.4 + 0.6 * Math.min(1, k)))))); } catch (e) { /* none here */ } }
   const media = q => { try { return matchMedia(q).matches; } catch (e) { return false; } };
   const BONE = 0xefe6d2, INK = 0x0b0d10;
   const DIRB = { up: 12, down: 13, left: 14, right: 15 };
@@ -197,7 +200,7 @@
   const TILTKEY = "sofa:tilt:" + location.pathname;
 
   const T = {
-    on: false, seen: false, L: null, sets: null, el: null, covered: false, drawnAt: -1e9, placedAt: -1e9, taps: [], holds: [], clicks: [],
+    on: false, seen: false, stay: false, L: null, sets: null, el: null, covered: false, drawnAt: -1e9, placedAt: -1e9, taps: [], holds: [], clicks: [],
     pad: TP, ver: 0, coarse: false, setL: {},        // the gamepad itself (a game that reads controllers on its own); ver: changes with every touch
     box: { l: 0, t: 0, w: 1, h: 1 }, ctl: [], stick: null, look: null, s: 1, p2d: null,
     // the game's controls, as data (see the top of this file); a set: one of layout.sets
@@ -222,7 +225,8 @@
       T.on = true; T.seen = true; TP.connected = true; T.ver++; dress(); fingers(); place(); hint();
     },
     // a controller or a key was used: the drawing goes (the touch player stays, holding nothing)
-    away() { if (!T.on) return; T.on = false; T.ver++; T.release(); fingers(); hint(); },
+    // (stay: one plays by touch beside another on a controller or the keys: what they press takes nothing away)
+    away() { if (!T.on || T.stay) return; T.on = false; T.ver++; T.release(); fingers(); hint(); },
     release() { ptrs.clear(); T.stick = T.look = null; for (let i = 0; i < 17; i++) { TC[i] = 0; TB[i].pressed = false; TB[i].value = 0; } TP.axes[0] = TP.axes[1] = TP.axes[2] = TP.axes[3] = 0; T.dpadAt = -1; tiltAxes(); },
     // each frame, before the picture's writing: whether the controls are drawn now (covered: a menu is over it)
     frame(covered) {
