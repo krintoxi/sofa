@@ -6,6 +6,11 @@ has its own numbers and list: [deploy/sofa-box/CHANGES.md](deploy/sofa-box/CHANG
 A change to Sofa's code (`sofa/`, `client/`, `sofa.py`) gets a new version: raise `__version__`, add a section
 here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
+## 1.5.69 (2026-12-23)
+
+- **A DVD dropped in the Inbox is taken once.** Sofa stopped marking it as busy a moment before its own files were moved to
+  Deleted, so a look at the Inbox just then could take the finished DVD again and send it to Needs Review.
+
 ## 1.5.68 (2026-12-23)
 
 - **Sofa starts when the library's drive isn't connected.** It used to stop at once, again at every start, so nobody could
