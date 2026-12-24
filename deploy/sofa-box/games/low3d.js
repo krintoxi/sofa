@@ -4289,6 +4289,89 @@ Menu.prototype = {
   }
 };
 
+// ---------------------------------------------------------------- packs: a game's own files, fetched while it plays (a
+// region's creatures, a chapter's words), so not everything has to be in the page or in memory at once. Only files in the
+// game's own folder, on the address the page came from: no other address can be named, and one that sends us elsewhere is
+// refused. This is the only place the engine asks for a file; a game's page doesn't ask for any itself.
+//   new Packs({base: the folder beside the page ("packs/"), keep: how many stay open (6), files: {name: {v, bytes}} (left
+//     out: any name; v goes on the address, so a web cache can't give an old one; bytes: its size, for progress), most: the
+//     largest taken (16 MB), open(bytes, name): what it becomes (left out: a .json read, anything else its bytes),
+//     close(value, name): gives back what that made (models on the graphics chip, pictures on a sheet)})
+//   load(name, …): a promise of them all, open, in that order (they go to the front of the queue); it fails with the first
+//     that can't be had, and the next load tries again
+//   soon(name, …): fetched when there's time; get(name): it, if it's open now, else null (and counted as used)
+//   progress(name, …): 0 to 1; hold(name), release(name): never let go of while it's held (what's on the screen)
+//   drop(name), clear()
+// Past `keep`, the one used longest ago that nobody holds is closed. They open one at a time, never two in one go.
+const PACK_NAME = /^(?:[a-z0-9_-]+\/)*[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/i, PACK_AT_ONCE = 2, PACK_WAIT = [400, 1500];
+function Packs(o) {
+  o = o || {}; this.base = o.base == null ? "packs/" : o.base; this.keep = o.keep || 6; this.files = o.files || null; this.most = o.most || 16777216; this.stall = o.stall || 20000;
+  if (this.base && !PACK_NAME.test(this.base.replace(/\/$/, "") || "/")) throw new Error("Packs: a folder beside the page, not " + this.base);
+  this.make = o.open || null; this.unmake = o.close || null; this.at = new Map(); this.queue = []; this.busy = 0; this.clock = 0; this.line = Promise.resolve();
+}
+Packs.prototype = {
+  address(name) {
+    const f = this.files && Object.prototype.hasOwnProperty.call(this.files, name) ? this.files[name] : null;
+    if (typeof name !== "string" || !PACK_NAME.test(name) || (this.files && !f)) throw new Error("Packs: no such file, " + name);
+    return this.base.replace(/([^/])$/, "$1/") + name + (f && f.v != null ? "?v=" + encodeURIComponent(f.v) : "");
+  },
+  want(name, first) {
+    let p = this.at.get(name); if (p) { p.used = ++this.clock; if (first && p.state === "waiting") { this.queue.splice(this.queue.indexOf(p), 1); this.queue.unshift(p); } return p; }
+    p = { name, url: this.address(name), state: "waiting", used: ++this.clock, held: 0, got: 0, all: (this.files && this.files[name].bytes) || 0, value: null, stop: null };
+    p.done = new Promise((yes, no) => { p.yes = yes; p.no = no; }); p.done.catch(() => {});   // (nobody waiting for it: no complaint)
+    this.at.set(name, p); if (first) this.queue.unshift(p); else this.queue.push(p); return p;
+  },
+  load(...names) {                                     // (what's asked for together is there together, even more than `keep`, till something else opens)
+    let list; try { for (const n of names) this.address(n); list = names.slice().reverse().map(n => this.want(n, true)).reverse(); } catch (e) { return Promise.reject(e); }
+    for (const p of list) p.held++; const free = () => { for (const p of list) p.held--; }, all = Promise.all(list.map(p => p.done)); all.then(free, free); this.next(); return all;
+  },
+  soon(...names) { for (const n of names) this.want(n, false); this.next(); return this; },
+  get(name) { const p = this.at.get(name); if (!p || p.state !== "open") return null; p.used = ++this.clock; return p.value; },
+  progress(...names) { let t = 0; for (const n of names) { const p = this.at.get(n); t += !p ? 0 : p.state === "open" ? 1 : p.all ? Math.min(0.99, p.got / p.all) : 0; } return names.length ? t / names.length : 1; },
+  hold(name) { const p = this.at.get(name); if (p) p.held++; return !!p; },
+  release(name) { const p = this.at.get(name); if (p && p.held) { p.held--; this.tidy(); } },
+  next() {
+    while (this.busy < PACK_AT_ONCE && this.queue.length) {
+      const p = this.queue.shift(); this.busy++; p.state = "coming";
+      this.bring(p, 0).then(bytes => { this.busy--; this.next(); this.line = this.line.then(() => new Promise(go => setTimeout(() => { this.open(p, bytes); go(); }, 0))); }, e => { this.busy--; this.fail(p, e); this.next(); });
+    }
+  },
+  open(p, bytes) {
+    if (this.at.get(p.name) !== p) return;             // (let go of while it was on its way)
+    try { p.value = this.make ? this.make(bytes, p.name) : /\.json$/i.test(p.name) ? JSON.parse(new TextDecoder().decode(bytes)) : bytes; } catch (e) { this.fail(p, e); return; }
+    p.state = "open"; p.used = ++this.clock; p.yes(p.value); this.tidy(p);
+  },
+  fail(p, e) { if (this.at.get(p.name) === p) this.at.delete(p.name); p.state = "gone"; p.no(e); },
+  async bring(p, n) {                                  // its bytes; tried again after a moment when the line or the server failed, not when it isn't there
+    const stop = p.stop = typeof AbortController === "function" ? new AbortController() : null; let timer = 0, late = false;
+    const alive = () => { clearTimeout(timer); timer = setTimeout(() => { late = true; if (stop) stop.abort(); }, this.stall); };
+    try {
+      alive(); const r = await fetch(p.url, { mode: "same-origin", credentials: "same-origin", redirect: "error", signal: stop ? stop.signal : undefined });
+      if (!r.ok) throw Object.assign(new Error("Packs: " + p.name + " answered " + r.status), { final: r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429 });
+      const big = () => Object.assign(new Error("Packs: " + p.name + " is too big"), { final: true });
+      if (!p.all) p.all = +(r.headers && r.headers.get("Content-Length")) || 0; if (p.all > this.most) throw big();
+      if (!r.body || !r.body.getReader) { const b = await r.arrayBuffer(); if (b.byteLength > this.most) throw big(); p.got = b.byteLength; return b; }
+      const rd = r.body.getReader(), parts = []; p.got = 0;
+      for (;;) { const { done, value } = await rd.read(); if (done) break; alive(); p.got += value.length; if (p.got > this.most) throw big(); parts.push(value); }
+      const out = new Uint8Array(p.got); let at = 0; for (const c of parts) { out.set(c, at); at += c.length; } return out.buffer;
+    } catch (e) {
+      if (stop) stop.abort(); if (p.state === "gone" || e.final || n >= PACK_WAIT.length) throw late ? new Error("Packs: " + p.name + " stopped coming") : e;
+      clearTimeout(timer); await new Promise(go => setTimeout(go, PACK_WAIT[n])); if (p.state === "gone") throw e; return this.bring(p, n + 1);
+    } finally { clearTimeout(timer); }
+  },
+  tidy(but) {                                          // (never the one that has only just opened)
+    let open = 0; for (const p of this.at.values()) if (p.state === "open") open++;
+    while (open > this.keep) { let old = null; for (const p of this.at.values()) if (p.state === "open" && !p.held && p !== but && (!old || p.used < old.used)) old = p; if (!old) return; this.drop(old.name); open--; }
+  },
+  drop(name) {
+    const p = this.at.get(name); if (!p) return false; this.at.delete(name); const was = p.state, v = p.value; p.state = "gone"; p.value = null;
+    if (was === "open") { if (this.unmake) this.unmake(v, name); return true; }
+    if (was === "waiting") this.queue.splice(this.queue.indexOf(p), 1); else if (p.stop) p.stop.abort();
+    p.no(new Error("Packs: " + name + " was let go")); return true;
+  },
+  clear() { for (const n of [...this.at.keys()]) this.drop(n); }
+};
+
 // ---------------------------------------------------------------- what's carried and what's worn (Slots): slots in a
 // grid, the places a thing is worn beside them. It makes the elements of a Menu screen (each slot of the grid an .item),
 // so the arrows, A and B, a remote's keys and a tap all work it as they work any menu; the game says what a slot shows,
@@ -6121,5 +6204,5 @@ Car.prototype = {
 window.Low3D = { probe, family, NAMES, bench, plan, rows, line, LADDER, Governor, PRESETS, GL, Mesh, Flat, bake, M4, px, hexRGB, Rig, Skin, Moves, Model, Lamps,
   Roads, Car,
   U, Kit, Path, Pick, Route, Pointer, Popup, Chunks, Land, Trail, Particles, camera, chase, orbit, Follow, viewOf, begin, Input, Menu, Synth, game,
-  Palette, Tex, RayMap, Ray, Marks, Screen, planRay, heldRay, helpersFor, wholeSteps, ladderSig, fortyOn, withForty, UI, Pictures, Letters, GLYPHS, SPECIAL, wholeSize, Confetti, Banners, Speech, Emblem, Stream, Slots, touchPaint, tiltOption, version: 5 };
+  Palette, Tex, RayMap, Ray, Marks, Screen, planRay, heldRay, helpersFor, wholeSteps, ladderSig, fortyOn, withForty, UI, Pictures, Packs, Letters, GLYPHS, SPECIAL, wholeSize, Confetti, Banners, Speech, Emblem, Stream, Slots, touchPaint, tiltOption, version: 5 };
 })();

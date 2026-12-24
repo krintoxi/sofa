@@ -1019,8 +1019,12 @@ class TheEngine(unittest.TestCase):
     def test_offline_and_from_the_box(self):
         js = self.read("low3d.js")
         self.assertNotRegex(js, r"""(src|href|url)\s*[=(]\s*["']?(https?:)?//""")
-        for online in ("fetch(", "XMLHttpRequest", "WebSocket", "importScripts", "@import", "<link"):
+        for online in ("XMLHttpRequest", "WebSocket", "importScripts", "@import", "<link", "sendBeacon", "EventSource"):
             self.assertNotIn(online, js)
+        # the engine asks for a file in one place only, Packs: the game's own folder, on the address the page came from,
+        # and never sent on to another (test_packs_only_from_the_game_s_own_folder). A game's page still asks for none itself
+        self.assertEqual(js.count("fetch"), js[js.index("function Packs(o)"):js.index("function Slots(o)")].count("fetch") + js[js.index("// ---------------------------------------------------------------- packs:"):js.index("function Packs(o)")].count("fetch"))
+        self.assertEqual(re.findall(r"\bfetch\((.{0,90})", js), ['p.url, { mode: "same-origin", credentials: "same-origin", redirect: "error", signal: stop '])
         self.assertNotRegex(js, r"buttons\[16\]")                     # Home is the box's
         on_engine = []
         for g in CATALOG["games"]:
@@ -2950,8 +2954,8 @@ class TheBigWorld(unittest.TestCase):
     nears and given back as it leaves), Mesh.stamp (a thing made once, set down many times), Land.part (one part of the
     land into a mesh), Confetti and Banners (both in the game's own writing)."""
 
-    def node(self, script):
-        r = subprocess.run(["node", "-e", RIG_JS.replace(", B = JSON.parse(require(\"fs\").readFileSync(process.argv[2], \"utf8\"))", "") + script + "\nconsole.log(JSON.stringify(out));",
+    def node(self, script, waits=False):
+        r = subprocess.run(["node", "-e", RIG_JS.replace(", B = JSON.parse(require(\"fs\").readFileSync(process.argv[2], \"utf8\"))", "") + ("(async () => {" + script + "\nconsole.log(JSON.stringify(out)); process.exit(0); })().catch(e => { console.error(e); process.exit(1); });" if waits else script + "\nconsole.log(JSON.stringify(out));"),
                             os.path.join(BOX, "games", "low3d.js")], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
@@ -3139,6 +3143,53 @@ out.broken = [M.add("b", { naturalWidth: 0, naturalHeight: 0, width: 64, height:
         self.assertEqual(out["turned"], [["translate", 220, 0], ["scale", -1, 1]])
         self.assertEqual((out["year"], out["empty"]), ([0, 0, True], [0, 0, 8]))
         self.assertEqual((out["regions"], out["stays"], out["broken"]), ([0, 0, True, True], True, [False, False, True, False, 0]))
+
+    PACKS = r"""
+const asked = [], live = new Set(), files = {}, sleep = ms => new Promise(r => setTimeout(r, ms));   // (a server: a file's bytes, or how it fails)
+globalThis.fetch = (url, o) => { asked.push([url, o.mode, o.redirect]); const n = url.replace(/^.*\//, "").replace(/\?.*/, ""), f = files[n]; return new Promise((yes, no) => {
+  const dead = () => no(Object.assign(new Error("aborted"), { name: "AbortError" })); if (o.signal) o.signal.addEventListener("abort", dead);
+  setTimeout(() => { if (f === "line" || (f && f.fails > 0 && f.fails--)) return no(new TypeError("no line")); if (f === "never") return; if (f == null) return yes({ ok: false, status: 404 });
+    const b = f.data || new Uint8Array(f.size || 10), cut = [b.slice(0, b.length >> 1), b.slice(b.length >> 1)]; yes({ ok: true, status: 200, headers: new Map([["Content-Length", String(b.length)]]), body: { getReader: () => ({ read: async () => { await sleep(1); return cut.length ? { done: false, value: cut.shift() } : { done: true }; } }) } }); }, 2); }); };
+const make = (o) => new L3.Packs(Object.assign({ open: (b, n) => { live.add(n); return { n, size: b.byteLength }; }, close: (v, n) => { live.delete(n); } }, o)), fails = p => p.then(() => "came", e => e.message);
+"""
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_packs_only_from_the_game_s_own_folder(self):
+        out = self.node(self.PACKS + r"""
+const P = make(); out.bad = []; for (const n of ["../wyrd/x.bin", "/etc/x", "//far.example/x", "https://far.example/x", "a/../../x", "a\\b", "x?y", "x#y", "%2e%2e/x", ".", "..", "", "a//b", " x", "x:80", "data:,x", null, 7]) { const r = await fails(P.load(n)); if (!/no such file/.test(r)) out.bad.push([n, r]); try { P.soon(n); out.bad.push(n); } catch (e) { /* as it should */ } }
+out.base = ["../", "/", "https://far.example/", "a//", "//x/", "packs/../.."].filter(b => { try { new L3.Packs({ base: b }); return true; } catch (e) { return false; } });
+out.none = asked.length; files["fern.bin"] = {}; files["moss.json"] = { data: new TextEncoder().encode('{"name":"\u00f1u"}') };
+await P.load("birds/fern.bin"); await new L3.Packs({ base: "" }).load("fern.bin"); const J = new L3.Packs({ base: "data", files: { "moss.json": { v: "a b", bytes: 15 } } }); out.json = (await J.load("moss.json"))[0].name; out.unlisted = [await fails(J.load("fern.bin")), await fails(J.load("constructor"))]; out.asked = asked;
+""", waits=True)
+        self.assertEqual((out["bad"], out["base"], out["none"], out["json"]), ([], [], 0, "\u00f1u"))
+        self.assertEqual(out["asked"], [[u, "same-origin", "error"] for u in ("packs/birds/fern.bin", "fern.bin", "data/moss.json?v=a%20b")])
+        self.assertTrue(all("no such file" in m for m in out["unlisted"]), out["unlisted"])
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_packs_come_and_go(self):
+        """Two hundred opened, never more than a few kept; the ones on the screen stay; a failed line is tried again."""
+        out = self.node(self.PACKS + r"""
+const P = make({ keep: 4 }); let most = 0; for (let i = 0; i < 200; i++) { files["p" + i] = { size: 1000 + i }; const [v] = await P.load("p" + i); if (v.size !== 1000 + i || P.get("p" + i) !== v) out.wrong = i; most = Math.max(most, live.size); } out.most = most; out.left = [...live]; out.kept = P.at.size;
+P.hold("p196"); P.get("p197"); await P.load("p5"); await P.load("p6"); out.used = [...live].sort(); await P.load("p7"); await P.load("p8"); out.held = live.has("p196"); P.release("p196"); await P.load("p9"); out.freed = live.has("p196");
+const six = ["p10", "p11", "p12", "p13", "p14", "p15"]; const got = await P.load(...six); out.six = [got.map(v => v.n).join() === six.join(), six.every(n => P.get(n))]; await P.load("p16"); out.after = live.size;
+asked.length = 0; const same = P.load("p20", "p21"), also = P.load("p20"); P.soon("p22", "p23"); P.load("p24"); out.part = P.progress("p20", "p21", "p16"); await Promise.all([same, also]); await sleep(60); out.order = asked.map(a => a[0].slice(6)); out.done = P.progress("p24", "p23");
+files.shaky = { fails: 2 }; out.shaky = [(await P.load("shaky"))[0].n, asked.filter(a => /shaky/.test(a[0])).length]; files.dead = "line"; out.dead = [await fails(P.load("dead")), asked.filter(a => /dead/.test(a[0])).length, P.at.has("dead")];
+out.gone = [await fails(P.load("nowhere")), asked.filter(a => /nowhere/.test(a[0])).length]; files.dead = {}; out.back = (await P.load("dead"))[0].n;
+const Q = make({ stall: 30, most: 5000 }); files.big = { size: 6000 }; out.big = await fails(Q.load("big")); files.never = "never"; const t = Date.now(); out.never = await fails(Q.load("never")); out.tries = asked.filter(a => /never/.test(a[0])).length;
+const early = fails(P.load("p30")); P.drop("p30"); out.let = await early; await sleep(20); out.ghost = live.has("p30"); const B = new L3.Packs({ open() { throw new Error("damaged"); } }); out.damaged = [await fails(B.load("p1")), B.at.size, B.busy];
+P.clear(); out.empty = [live.size, P.at.size, P.queue.length]; await sleep(20); out.idle = [P.busy, Q.busy];
+""", waits=True)
+        self.assertNotIn("wrong", out)
+        self.assertEqual((out["most"], out["kept"], out["left"]), (4, 4, ["p196", "p197", "p198", "p199"]))
+        self.assertEqual(out["used"], ["p196", "p197", "p5", "p6"])           # (198 and 199 were used longest ago)
+        self.assertEqual((out["held"], out["freed"], out["six"], out["after"]), (True, False, [True, True], 4))
+        self.assertEqual(out["order"], ["p20", "p21", "p24", "p22", "p23"])   # (asked for once; what's waited for goes first)
+        self.assertTrue(0 < out["part"] < 1, out["part"]); self.assertEqual(out["done"], 1)
+        self.assertEqual((out["shaky"], out["dead"], out["back"]), (["shaky", 3], ["no line", 3, False], "dead"))
+        self.assertEqual(out["gone"], ["Packs: nowhere answered 404", 1])     # (not there: asked once)
+        self.assertEqual((out["big"], out["never"], out["tries"]), ("Packs: big is too big", "Packs: never stopped coming", 3))
+        self.assertEqual((out["let"], out["ghost"], out["damaged"]), ("Packs: p30 was let go", False, ["damaged", 0, 0]))
+        self.assertEqual((out["empty"], out["idle"]), ([0, 0, 0], [0, 0]))
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_paper_in_the_air_and_lines_that_stack(self):

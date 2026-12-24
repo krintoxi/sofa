@@ -858,6 +858,18 @@ no room, or the image isn't loaded. Adding is work (that piece is sent to the gr
 (with something in the list, or nothing is sent) or one a frame, and keep what a list shows on the sheet while it shows. A sheet of 512 (the safe size for a phone) is 1 MB here and 1.3 MB on the chip;
 without one, a list draws exactly as before. A list that has pictures reads two sheets for each of its pixels.
 
+**A game's own files (`Packs`).** For a game too big to be one page: a region's creatures, a chapter's words, fetched while it plays and
+let go of again. `const P = new L3.Packs({ keep: 6, files: { "marsh.bin": { v: "3f9a", bytes: 812344 } }, open(bytes, name), close(value,
+name) })`: the files are in `packs/` beside the game's page. `await P.load("marsh.bin", "reeds.bin")` has them open (behind a loading
+screen, with `P.progress(…)`), `P.soon("hill.bin")` fetches one while there's time, `P.get(name)` is what `open` made of it, or null.
+Past `keep`, the one used longest ago is closed; `hold(name)` keeps one that's on the screen and `release(name)` lets it go. `close`
+gives back what `open` made: buffers on the graphics chip, pictures on a sheet. They open one at a time, a file that
+stops coming is tried twice more, and one over 16 MB (`most`) is refused; for the box keep them to 1 MB or less.
+This is the one place the engine asks for a file, and only for one in the game's own folder on the address the page came
+from: it can't name another address, and an answer that sends it elsewhere is refused. A game's page still never asks for one
+itself (`tests/test_box_games.py` checks both). Put `v` (the start of the file's sha256) on every file of a game that goes to
+the site: a web cache keeps what it had at an address.
+
 **A moment worth marking (`Confetti`, `Banners`).** Both write into `E.ui`, so they are part of the picture's one
 call for what's written on it, and a frame of either makes no garbage.
 - `new Confetti(n)`: n pieces of paper at most, in the picture's own pixels. `burst(x, y, count, power, colours, size,
