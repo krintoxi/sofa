@@ -616,8 +616,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(f.read(), "text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})
 
     def game_file(self, rel):
-        """The box's page games (deploy/sofa-box/games), for playing in the Sofa app off a box. A Visitor only
-        when the public library shares them."""
+        """The box's page games (deploy/sofa-box/games), for playing in the Sofa app off a box, and what a game keeps
+        in files of its own (packs/, .bin: ENGINE.md, Packs). A Visitor only when the public library shares them."""
         u = self.need_user()
         if not u:
             return
@@ -631,7 +631,7 @@ class Handler(BaseHTTPRequestHandler):
             rel = os.path.join(rel, "index.html")
         full = os.path.join(base, rel)
         ext = os.path.splitext(full)[1].lower()
-        if rel.startswith((".", os.sep)) or ext not in ((".jpg",) if base is GAMES_ART else (".html", ".js", ".json", ".svg", ".png", ".webp", ".jpg")) \
+        if rel.startswith((".", os.sep)) or ext not in ((".jpg",) if base is GAMES_ART else (".html", ".js", ".json", ".bin", ".svg", ".png", ".webp", ".jpg")) \
                 or rel.split(os.sep)[0] == "probe" or not os.path.isfile(full):
             return self.send_body("Not found", status=404)
         self.send_own(full, "no-cache")
