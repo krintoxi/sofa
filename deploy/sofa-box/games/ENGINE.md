@@ -1155,6 +1155,12 @@ the game's, so the tests can play every stage in node with the game's own physic
   the fill's own), coloured glows
   added on top (`glowOf(r, rgb, a)` once, then `glowBegin`, `glow`, `glowEnd`: as many as the look allows), and
   bursts of light (`pulse(x, y, r, life, glow)`).
+- `Shade(G)`: the world lit in colour, for the full and rich looks: a picture of the light at half the screen's size that
+  the world is multiplied by. `bake(canvas, w, h, dark, paint)` makes a level's still light once; each frame `begin(base,
+  camX, camY, dark)` copies it and gives back a canvas to add what moves to, in world pixels, and `end(g)` lays it over the
+  world. `fan(x, y, a, half, range, stop, past)` is how far light gets round a point before a wall stops it, and `pool(g,
+  x, y, fan, r, [r, g, b], k)` fills that with light fading out. `corners(g, w, h, a)` darkens the picture's corners a
+  little. Keep a fan while what throws it stands still. Shadow Heist uses them; the light look keeps `Light` or its own.
 - `reflect(g, x, y, w, h, alpha, t)`: still water, mirroring what's over it in slices that sway.
 - `font` (5×7, with ✕ ○ □ △ ◀ ▶ ♥ ★ in it): `text`, `shadow`, `center`, `width`, `fit(s, sc, room)` (as `UI.fit`),
   `wrap`, `colour(css)`;

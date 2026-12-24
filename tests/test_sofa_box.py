@@ -1871,6 +1871,33 @@ class BoxBrowser(unittest.TestCase):
                const p = SH.PL[0]; p.x = from[0] * 16 + 8; p.y = from[1] * 16 + 8; p.a = from[2]; const n0 = SH.INV.picks; SH.GU.forEach(g => g.x = -9999);
                p.ctl = { x: () => 0, y: () => 0, held: b => b === 'a', take: b => b === 'a', rumble() {} }; SH.sim(2); return JSON.stringify([L.t[c], n0 - SH.INV.picks]); })()"""))
         self.assertEqual(pick, [3, 1])
+        # a press just before the loot's in reach takes it when it is, letting go of a lock keeps what was done, pushing away
+        # lets go, RB changes the gadget, a gentle push sneaks at full speed, and a jammer isn't wasted
+        hand = json.loads(js("""(() => { const out = {}, st = { x: 0, y: 0, held: {}, take: {} }, dt = 1 / 60;
+               const at = h => { SH.startHeist(h); SH.GU.forEach(g => g.x = -9999); SH.L.cams.forEach(c => c.jam = 9999); const p = SH.PL[0]; st.x = st.y = 0; st.held = {}; st.take = {};
+                 p.ctl = { x: () => st.x, y: () => st.y, held: b => !!st.held[b], take: b => { const t = st.take[b]; st.take[b] = 0; return !!t; }, rumble() {} }; return p; };
+               let p = at(0); const lo = SH.L.loot[0]; p.x = p.y = -400; st.take.a = 1; SH.stepPlayer(p, dt); p.x = lo.x * 16 + 8; p.y = lo.y * 16 + 8; for (let i = 0; i < 4; i++) SH.stepPlayer(p, dt); out.early = !!lo.taken;
+               p = at(1); const L = SH.L, c = [...L.t].findIndex(v => v === 4), x = c % L.W, y = (c / L.W) | 0, from = L.t[c - 1] === 0 ? [x - 1, y, 0] : L.t[c + 1] === 0 ? [x + 1, y, Math.PI] : L.t[c - L.W] === 0 ? [x, y - 1, Math.PI / 2] : [x, y + 1, -Math.PI / 2];
+               p.x = from[0] * 16 + 8; p.y = from[1] * 16 + 8; p.a = from[2]; const run = s => { for (let i = 0; i < s * 60; i++) SH.stepPlayer(p, dt); };
+               st.held.a = 1; st.take.a = 1; run(1); st.held.a = 0; run(0.1); out.kept = L.pickT[c] > 0.9; st.held.a = 1; st.take.a = 1; run(0.2); st.x = -Math.cos(p.a); st.y = -Math.sin(p.a); run(0.05); out.away = p.hold === null; const back = p.a; st.x = st.y = 0;
+               st.held.a = 0; p.x = from[0] * 16 + 8; p.y = from[1] * 16 + 8; p.a = from[2]; run(0.05); st.held.a = 1; st.take.a = 1; run(0.8); out.open = L.t[c]; st.held.a = 0;
+               p = at(1); const L2 = SH.L, c2 = [...L2.t].findIndex(v => v === 4), x2 = c2 % L2.W, y2 = (c2 / L2.W) | 0; p.x = from[0] * 16 + 8; p.y = from[1] * 16 + 8; p.a = from[2]; run(0.05);
+               st.held.a = 1; st.take.a = 1; st.x = Math.sin(p.a); st.y = Math.cos(p.a); run(0.1); st.x = st.y = 0; run(1.8); out.late = L2.t[c2]; st.held.a = 0;
+               p = at(5); const s0 = p.sel; st.take.rb = 1; SH.stepPlayer(p, dt); out.rb = [s0, p.sel]; p.sel = 'jam'; p.x = p.y = -4000; const j = SH.INV.jam; SH.useGadget(p); out.jam = SH.INV.jam === j;
+               p = at(0); st.y = -0.35; const y0 = p.y; for (let i = 0; i < 12; i++) SH.stepPlayer(p, dt); out.creep = [p.pace, Math.round((y0 - p.y) * 5)];
+               return JSON.stringify(out); })()"""))
+        self.assertEqual((hand["early"], hand["kept"], hand["away"]), (True, True, True), hand)
+        self.assertNotEqual(hand["open"], 4, hand)
+        self.assertNotEqual(hand["late"], 4, hand)                         # (a thumb still coming off the stick isn't a push away)
+        # caught, then another go: the menu comes once, and not again over the new heist
+        js("(() => { SH.startHeist(0); SH.catchThief(SH.PL[0], SH.GU[0]); return 1; })()")
+        self.assertTrue(until("SH.menu.at === 'caught'", 8))
+        js("(() => { SH.menu.button('a', 'press'); return 1; })()")
+        self.assertTrue(until("SH.mode === 'play'", 8))
+        time.sleep(1.5)
+        self.assertEqual(json.loads(js("JSON.stringify([SH.mode, SH.menu.at || null])")), ["play", None])
+        self.assertEqual((hand["rb"], hand["jam"]), (["smoke", "noise"], True), hand)
+        self.assertEqual(hand["creep"][0], "sneak", hand); self.assertAlmostEqual(hand["creep"][1], 30, delta=2)
         jam = json.loads(js("""(() => { SH.startHeist(5); const c = SH.L.cams[0], p = SH.PL[0]; p.x = c.x * 16 + 8; p.y = c.y * 16 + 24; p.sel = 'jam'; SH.useGadget(p); return JSON.stringify([c.jam > 5]); })()"""))
         self.assertEqual(jam, [True])
         # the prize, out the way in: stars, ranks, the record and the next heist

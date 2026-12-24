@@ -13,6 +13,7 @@
      Layer      backgrounds that scroll at their own pace, drawn once
      Particles  a fixed pool, drawn from a sheet of dots (nothing made while a game plays)
      Light      the dark with a hole cut for each light, coloured glows added on top, and bursts of light
+     Shade      the world lit in colour: pools of light the shape of the walls round them, laid over it by multiplying
      font       a pixel font with the controller's buttons in it; Label: a line drawn once and copied after
      Menu       screens of items worked with the controller (and the keys), drawn in the engine's look
      Store      saves and settings kept on the box (nothing kept in #demo)
@@ -887,6 +888,65 @@ Light.prototype = {
   clear() { for (const p of this.P) p.on = false; }
 };
 
+// ---------------------------------------------------------------- shade: the world lit in colour, for the richer looks
+// Where Light cuts holes in one dark, Shade is a picture of the light itself, at half the screen's size, and the world is
+// multiplied by it: a warm lamp warms the floor under it, the dark can be blue, and a wall throws a shadow its own shape.
+// What stands still is baked once by the game into a canvas of its own (at half size: bake(w, h, dark, paint)) and copied
+// in; what moves is added each frame. fan(x, y, a, half, range, stop) is how far light gets from a point, as points round
+// it (a: which way, half: how wide each side, Math.PI for all round; stop(x, y): true where it's stopped; past: how far
+// into what stopped it, so a wall's face is lit). pool(g, x, y, pts, r, rgb, k) fills one with light fading out to r.
+function fan(x, y, a, half, range, stop, past, n) {
+  n = n || Math.max(8, Math.round(half * 40)); const pts = new Float32Array(n * 2 + 2), all = half >= Math.PI, st = 3; past = past || 0;
+  for (let i = 0; i <= n; i++) {
+    const t = a - half + 2 * half * i / n, c = Math.cos(t), s = Math.sin(t); let d = 0;
+    while (d < range && !stop(x + c * (d + st), y + s * (d + st))) d += st;
+    if (d < range) while (!stop(x + c * (d + 0.5), y + s * (d + 0.5))) d += 0.5;   // (to half a pixel: a flat wall's edge stays flat)
+    d = Math.min(range, d < range ? d + past : d); pts[i * 2] = c * d; pts[i * 2 + 1] = s * d;
+  }
+  pts.all = all; return pts;
+}
+const FADES = new Map();
+function fadeOf(g, r, rgb) {                         // (one gradient a size and a colour, moved to where it's wanted)
+  const key = r + "," + rgb.join(); let f = FADES.get(key); if (f) return f;
+  f = g.createRadialGradient(0, 0, 0, 0, 0, r); const c = "rgba(" + rgb.join() + ",";
+  for (const [p, a] of [[0, 1], [0.15, 0.93], [0.35, 0.72], [0.55, 0.46], [0.75, 0.22], [0.9, 0.07], [1, 0]]) f.addColorStop(p, c + a + ")");
+  if (FADES.size > 60) FADES.clear(); FADES.set(key, f); return f;
+}
+function pool(g, x, y, pts, r, rgb, k) {
+  g.save(); g.translate(x, y); g.fillStyle = fadeOf(g, r, rgb); if (k != null) g.globalAlpha = Math.max(0, Math.min(1, k));
+  g.beginPath(); if (pts) { if (!pts.all) g.moveTo(0, 0); else g.moveTo(pts[0], pts[1]); for (let i = pts.all ? 2 : 0; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]); } else g.arc(0, 0, r, 0, Math.PI * 2);
+  g.closePath(); g.fill(); g.restore();
+}
+function Shade(G) { this.G = G; this.w = Math.ceil(G.w / 2) + 2; this.h = Math.ceil(G.h / 2) + 2; this.c = mk(this.w, this.h); this.g = ctx(this.c); }
+Shade.prototype = {
+  // a level's light that stands still, w × h of the world: the dark's colour, then what paint(g) adds (in world pixels)
+  bake(c, w, h, dark, paint) {
+    if (!c || c.width !== Math.ceil(w / 2) || c.height !== Math.ceil(h / 2)) c = mk(Math.ceil(w / 2), Math.ceil(h / 2));
+    const g = ctx(c); if (!g) return c;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.fillStyle = dark; g.fillRect(0, 0, c.width, c.height);
+    g.setTransform(0.5, 0, 0, 0.5, 0, 0); g.globalCompositeOperation = "lighter"; paint(g); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; return c;
+  },
+  // this frame's: the baked light under the camera, then what's drawn on the canvas it gives back (in world pixels)
+  begin(base, camX, camY, dark) {
+    const g = this.g; this.ox = camX & 1; this.oy = camY & 1;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.fillStyle = dark; g.fillRect(0, 0, this.w, this.h);
+    g.drawImage(base, -(camX >> 1), -(camY >> 1));
+    g.setTransform(0.5, 0, 0, 0.5, -(camX >> 1), -(camY >> 1)); g.globalCompositeOperation = "lighter"; return g;
+  },
+  end(g) {                                           // over the world
+    g.globalCompositeOperation = "multiply"; g.imageSmoothingEnabled = true;
+    g.drawImage(this.c, -this.ox, -this.oy, this.w * 2, this.h * 2);
+    g.imageSmoothingEnabled = false; g.globalCompositeOperation = "source-over";
+  }
+};
+// the picture's corners drawn in a little: made once (a: how dark), copied over the world
+const CORNERS = {};
+function corners(g, w, h, a) {
+  const key = w + "," + h + "," + a; let c = CORNERS[key];
+  if (!c) { c = CORNERS[key] = mk(w, h); const q = ctx(c), f = q.createRadialGradient(w / 2, h / 2, h * 0.42, w / 2, h / 2, w * 0.62); f.addColorStop(0, "rgba(4,3,12,0)"); f.addColorStop(1, "rgba(4,3,12," + a + ")"); q.fillStyle = f; q.fillRect(0, 0, w, h); }
+  g.drawImage(c, 0, 0);
+}
+
 // ---------------------------------------------------------------- the pixel font (5×7), the controller's buttons in it
 const GLYPHS = L3.GLYPHS, SPECIAL = L3.SPECIAL;   // (the letters are Low3D's: its own UI writes with them too)
 // signs the letters lack, each as wide as the blank or the "?" written for it before, so no line moves: · × $ in a
@@ -1300,6 +1360,6 @@ function follow(cam, x, y, dt, o) {
 }
 
 window.Low2D = { game, plan, ladder, rungFor, LOOKS, TIERS, Governor, Control, TileMap, SOLID, ONEWAY, HURT, LEFT, RIGHT, UP, DOWN, art, flip, turn, silhouette, outline,
-  sheet, put, Layer, gradient, reflect, dots, Particles, Light, holeOf, glowOf, font, Font, Ink, inkFor, Label, badge, Menu, optionItems, Store, follow, mk, ctx,
+  sheet, put, Layer, gradient, reflect, dots, Particles, Light, Shade, fan, pool, corners, holeOf, glowOf, font, Font, Ink, inkFor, Label, badge, Menu, optionItems, Store, follow, mk, ctx,
   U, version: 1 };
 })();

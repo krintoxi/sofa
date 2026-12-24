@@ -9,6 +9,32 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.133
+
+**Shadow Heist: quicker hands, and moments that matter.** The third game of the round.
+
+- **A forgives.** Pressed a moment before the loot, a switch or a lock is in reach, it still counts when it is. Kept down
+  on the way to a lock or a caught partner, it starts there by itself. Pushing the stick away lets go at once (it used to
+  pin you there), and a lock remembers how far it's been picked.
+- **RB changes the gadget**, as How to play always said (it only made you run). A gentle push sneaks at a sneak's full
+  speed. A jammer isn't spent where there's no camera.
+- **You see what A will do.** The button floats over the thing in reach with a hand, a lock, a lamp or a pair of cuffs.
+- **Being seen and being caught are moments now.** The world stops for a blink, the controller shakes, the ! lands big;
+  a guard's hand comes down on your shoulder before the menu does. Loot flies to you and its worth rises from it.
+- **A guard's doubt shows early**, filling a small bar, where it used to stay hidden until they were a third sure.
+- **Light that behaves like light**, on boxes that can: the box picks by how fast it draws, and a Pi 3 starts on
+  the plain look. Lamps are warm in the manor and cold in the tower, and the dark is blue. Walls,
+  doors and shelves throw shadows of their own shape. A guard's torch lights the floor it falls on and stops at what's in
+  its way. Polished floors give people back faintly, and dust hangs in the lamplight. The guards see by the same rules as before.
+- Carpets have a border, and floors are shaded where they meet a wall.
+- **The screen in pictures.** What you came for, the clock, the coin, an eye that opens as you step into the light, your
+  gadgets and picks. A guard's call for help waits while the game is paused.
+
+Heists, records and the guards' senses are as they were.
+
+**The Arcade's page** no longer draws itself again when the free space on the box changes by a few MB, which a recording or a
+download could make happen every three seconds. On a Pi 3 that got in the way of the remote.
+
 ## 1.1.132
 
 **WYRD: creatures and people with real shape, and stone you can see the grain of.**
