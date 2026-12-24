@@ -21,6 +21,12 @@ class WyrdSkills(unittest.TestCase):
     tearDownClass = classmethod(menus.WyrdMenus.tearDownClass.__func__)
     open, until, floor, KEYS, FIGHT = menus.WyrdMenus.open, menus.WyrdMenus.until, menus.WyrdMenus.floor, menus.WyrdMenus.KEYS, menus.WyrdMenus.FIGHT
 
+    def blows(self, lost, want, r):
+        """what each foe has lost, in blows: any blow varies by a tenth either way"""
+        self.assertEqual(len(lost), len(want), r)
+        for v, w in zip(lost, want):
+            self.assertAlmostEqual(v, w, delta=w * 0.13, msg=r)
+
     def ready(self, floor=7):
         self.open("tv")
         self.p.value(self.KEYS)
@@ -97,14 +103,14 @@ class WyrdSkills(unittest.TestCase):
         self.ready()
         r = self.p.value("""(() => { const H = wield("bow", [[1, 9.5], [-1.5, 10.5], [2, 11], [0, 2.5]]); tap("4"); const act = H.act; WY.sim(0.3); const f = WY.G.foes[2]; f.x += 9; WY.sim(0.35); const early = lost(); WY.sim(0.4); return { act, early, lost: lost() }; })()""")
         self.assertEqual((r["act"], r["early"]), ("Loomfall", [0] * 4), r)
-        self.assertEqual(sorted(round(v) for v in r["lost"]), [0, 0, 3, 5], r)
+        self.blows(sorted(r["lost"]), [0, 0, 3, 5], r)
         self.assertEqual(r["lost"][2:], [0, 0], r)                             # (one that ran out from under it, one too near)
 
     def test_the_sea_draws_them_in(self):
         self.ready()
         r = self.p.value("""(() => { const H = wield("staff", [[0, 6], [5, 0], [0, 1.6], [0, 11]]); const d = () => WY.G.foes.map(f => Math.hypot(f.x - H.x, f.z - H.z)); const was = d(); tap("4"); const act = H.act; WY.sim(0.8); const early = lost(); WY.sim(0.9); return { act, early, lost: lost(), was, now: d(), slow: WY.G.foes.map(f => f.slow > 1) }; })()""")
         self.assertEqual((r["act"], r["early"]), ("Sea", [0] * 4), r)
-        self.assertEqual([round(v) for v in r["lost"]], [3, 3, 5, 0], r)
+        self.blows(r["lost"], [3, 3, 5, 0], r)
         for k in (0, 1):
             self.assertAlmostEqual(r["was"][k] - r["now"][k], 2.5, delta=0.7, msg=r)
         self.assertGreater(r["now"][2], 1, r)                                  # (never through the middle)
