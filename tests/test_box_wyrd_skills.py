@@ -7,7 +7,7 @@ from tests import test_box_wyrd_menus as menus
 from tests.test_box_speed import chrome
 
 # a fight set out by hand (menus' own), the delver with an axe at level 12, everything ready
-AXE = """window.axe = (lvl) => { const W = window.WY; W.level(lvl || 12); W.D.gear.weapon = W.makeItem("weapon", 2, lvl || 12, 2, "axe"); W.recalc(); W.S.crit = 0; const H = W.H; H.focus = 100; for (let i = 0; i < 4; i++) H.cds[i] = 0; H.act = null; H.want = ""; H.auto = false; H.keep = null; H.still = 0; H.dead = false; H.hp = W.S.hpMax; return H; };
+AXE = """window.axe = (lvl) => { const W = window.WY; W.level(lvl || 12); W.D.gear.weapon = W.makeItem("weapon", 2, lvl || 12, 2, "axe"); W.recalc(); W.S.crit = 0; W.G.shots.length = 0; const H = W.H; H.focus = 100; for (let i = 0; i < 4; i++) H.cds[i] = 0; H.act = null; H.want = ""; H.auto = false; H.keep = null; H.still = 0; H.dead = false; H.hp = W.S.hpMax; return H; };
   window.line = (n, gap) => { fight(n, 3); const W = window.WY, H = W.H; W.G.foes.forEach((f, i) => { f.x = H.x; f.z = H.z - 2 - i * (gap || 1.8); f.root = f.stun = 9; f.cd = 9; }); H.yaw = Math.PI; return W.G.foes.length; }; 1"""
 
 
@@ -59,7 +59,7 @@ class WyrdSkills(unittest.TestCase):
 
     def test_a_dodge_gives_it_up(self):
         self.ready()
-        r = self.p.value("""(() => { const H = axe(); line(2); tap("4"); WY.sim(0.4); const on = WY.FXA.filter(q => q.on).length; tap(" "); const act = H.act, off = WY.FXA.filter(q => q.on).length; WY.sim(1.5); return [on, act, off, WY.G.foes.every(f => f.hp === 9999), H.focus < 70, H.cds[3] > 3 && H.cds[3] < 6]; })()""")
+        r = self.p.value("""(() => { const H = axe(); line(2); tap("4"); WY.sim(0.4); const on = WY.FXA.filter(q => q.on).length, had = H.focus; tap(" "); const act = H.act, spent = had < 50 && H.focus === had, off = WY.FXA.filter(q => q.on).length; WY.sim(1.5); return [on, act, off, WY.G.foes.every(f => f.hp === 9999), spent, H.cds[3] > 3 && H.cds[3] < 6]; })()""")
         self.assertEqual(r, [1, "roll", 0, True, True, True])
         # once it has struck, it's a blow like any other
         self.assertEqual(self.p.value("(() => { const H = axe(); line(2); tap('4'); WY.sim(1.1); tap(' '); WY.sim(0.1); return [H.act, WY.FXA.filter(q => q.on).length]; })()"), ["roll", 1])
