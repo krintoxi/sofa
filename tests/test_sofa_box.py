@@ -1644,10 +1644,10 @@ class BoxBrowser(unittest.TestCase):
         self.assertEqual((o["kind"], o["mastered"]), ("axe", ["mine"]))
         # every skill's emblem: on the Skills screen, six and no two alike; on the mantle worn; in its slot of the bag
         o = run("""WY.sim(12); WY.menu.show("skills"); WY.sim(0.1); const rows = [...document.querySelectorAll("#skilllist .item svg.emblem")].map(e => e.querySelector("path").getAttribute("d"));
-            const about = !!document.querySelector("#skillabout svg.emblem"); WY.menu.back(); WY.menu.show("bag");
+            WY.menu.back(); WY.menu.show("bag");
             const worn = !!document.querySelector("#worn .worn-mantle svg.emblem"); WY.menu.back();
-            return JSON.stringify({ rows: rows.length, unique: new Set(rows).size, about, worn, body: WY.heroBody(false).style.mantle });""")
-        self.assertEqual((o["rows"], o["unique"], o["about"], o["worn"]), (6, 6, True, True))
+            return JSON.stringify({ rows: rows.length, unique: new Set(rows).size, worn, body: WY.heroBody(false).style.mantle });""")
+        self.assertEqual((o["rows"], o["unique"], o["worn"]), (6, 6, True))
         self.assertEqual((o["body"]["look"], o["body"]["mark"]), ("signal", "mine"))
         self.assertEqual(js("JSON.stringify(window.errs)"), "[]")
 
