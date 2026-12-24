@@ -1,4 +1,4 @@
-"""WYRD's powers in the lairs, made in Blender: the Wyrm and the Devourer whole, with their shapes; the others as parts on
+"""Kharrow's powers in the lairs, made in Blender: the Wyrm and the Devourer whole, with their shapes; the others as parts on
 the skeleton's joints, as its people are (wyrd_people.py: the same roles, the same joints).
 
     blender -b --factory-startup -P tools/blender/wyrd_keepers.py -- OUT_DIR [name …]

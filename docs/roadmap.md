@@ -78,7 +78,7 @@ The last few weeks, from the changelogs:
   Windows machines on every change; Sofa reads the computer it's on, spreads its background work over the cores and
   gives memory back.
 - **Sofa Box OS 1.1.61 to 1.1.84:** the box on a PC from a USB stick, and installed on the PC's own drive; what the
-  Pi 3 showed with 1.1.73, fixed in 1.1.80 and 1.1.81; the player reading ahead by memory; WYRD, a 3D action game on the
+  Pi 3 showed with 1.1.73, fixed in 1.1.80 and 1.1.81; the player reading ahead by memory; Kharrow, a 3D action game on the
   box's own engine.
 - **Sofa 1.5.18: coming from Plex, Jellyfin or Emby.** Everyone's watched titles, places and likes, from a copy of
   Plex's or Jellyfin's database or from their addresses, with a dry run first ([switching.md](switching.md)).

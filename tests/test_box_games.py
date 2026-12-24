@@ -345,7 +345,7 @@ finger("pointerup", 4, 210, 300); finger("pointerup", 5, 0, 0); frame(); out.let
 const pz = T.ctl.find(c => c.pause); finger("pointerdown", 6, pz.x, pz.y); frame(); finger("pointerup", 6, pz.x, pz.y); frame();
 out.pause = log.splice(0);
 out.labels = [P.kind(), P.label("a"), P.label("start"), P.label("rt")];
-T.press("x"); frame(); out.menuButton = log.splice(0);               // a menu's own button (WYRD's Salvage): x pressed a moment
+T.press("x"); frame(); out.menuButton = log.splice(0);               // a menu's own button (Kharrow's Salvage): x pressed a moment
 P.rumble(0.8, 0.3, 120); P.rumble(0.05, 0.05, 120); out.buzz = buzzed.slice();   // rumble: a buzz (a faint one: none)
 const taps = []; T.onTap(t => { taps.push(t.kind + " " + Math.round(t.x) + " " + Math.round(t.dx)); return true; });
 tap(600, 120); finger("pointerdown", 7, 560, 100); finger("pointermove", 7, 640, 104); finger("pointerup", 7, 640, 104);
@@ -605,7 +605,7 @@ console.log(JSON.stringify(out)); })();
         self.assertIn("tap: (x, y) => tapAt(x, y)", found["rune-tactics"][0])          # a tile tapped
         self.assertIn("swipe: (dx, dy) => swipeBy(dx, dy)", found["cosmic-cascade"][0])  # a gem swiped
         self.assertTrue(L["void-drifter"]["look"] and L["ironmaw"]["look"])  # aiming with the right thumb
-        if "wyrd" in L:                                                   # (once WYRD is on the list)
+        if "wyrd" in L:                                                   # (once Kharrow is on the list)
             self.assertEqual([b for b, w in L["wyrd"]["buttons"]][:1], ["a"])
 
     def test_screens_safe_areas_and_the_home_screen(self):
@@ -1156,7 +1156,7 @@ console.log(JSON.stringify(out));
         r = subprocess.run(["node", "-e", script, os.path.join(self.GAMES, "low3d.js")], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         out = json.loads(r.stdout)
-        self.assertEqual(out["high"], [0, 13.9, 9.3, 0, 0.9, -1.2, 0.66, 0.5])       # (WYRD's eye as it always was)
+        self.assertEqual(out["high"], [0, 13.9, 9.3, 0, 0.9, -1.2, 0.66, 0.5])       # (Kharrow's eye as it always was)
         self.assertEqual(out["turned"], [9.3, 13.9, 0, -1.2, 0.9, 0, 0.66, 0.5])     # (round to the east, looking west)
         self.assertEqual(out["away"], [-1, 0])                                         # (up on the screen: west, away from it)
         self.assertEqual(out["lowered"], 0.9)
@@ -2597,11 +2597,11 @@ class TheCinderKnight(unittest.TestCase):
 
 
 class TheWyrd(unittest.TestCase):
-    """WYRD (games/wyrd): every model it names is packed in the page, every foe and power it sends down is one it has,
+    """Kharrow (games/wyrd): every model it names is packed in the page, every foe and power it sends down is one it has,
     and the tool that packs the models is there and compiles."""
 
     def test_its_trees_are_grown_on_the_fuller_look_only(self):
-        """WYRD's six trees: each has a grown form from the engine's Kit.tree, asked for only on the fuller look (the
+        """Kharrow's six trees: each has a grown form from the engine's Kit.tree, asked for only on the fuller look (the
         plain shapes, a Pi 3's and the 2D look's, are built when no detail is asked for), and a template is kept by
         its detail, so a change of rung never shows the other's."""
         with open(os.path.join(BOX, "games", "wyrd", "index.html"), encoding="utf-8") as f:
@@ -2640,10 +2640,10 @@ class TheWyrd(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def rules(self, script):
-        """WYRD's skilling rules are a script of their own in its page: run them in node, with `R` the rules."""
+        """Kharrow's skilling rules are a script of their own in its page: run them in node, with `R` the rules."""
         with open(os.path.join(BOX, "games", "wyrd", "index.html"), encoding="utf-8") as f:
             page = f.read()
-        block = re.search(r"<script>\n(/\* WYRD's skilling rules.*?)</script>", page, re.S)
+        block = re.search(r"<script>\n(/\* Kharrow's skilling rules.*?)</script>", page, re.S)
         self.assertTrue(block, "the rules, in a script of their own")
         r = subprocess.run(["node", "-e", "const module = { exports: {} };\n" + block.group(1) + "\nconst R = module.exports, out = {};\n" + script + "\nconsole.log(JSON.stringify(out));"],
                            capture_output=True, text=True, timeout=60)
@@ -3079,7 +3079,7 @@ out.plain = /still: \(\) => mk\(STILL_VS, STILL_FS, ""\)/.test(src);
         self.assertTrue(out["plain"])
 
     def test_wyrd_builds_its_village_from_the_kit(self):
-        """WYRD's page: Hearthrim's houses are the engine's, shadows are thrown as each chunk is made and laid on the ground
+        """Kharrow's page: Brinkstead's houses are the engine's, shadows are thrown as each chunk is made and laid on the ground
         as it's drawn, and the square is paved."""
         with open(os.path.join(BOX, "games", "wyrd", "index.html"), encoding="utf-8") as f:
             page = f.read()
@@ -3091,7 +3091,7 @@ out.plain = /still: \(\) => mk\(STILL_VS, STILL_FS, ""\)/.test(src);
         self.assertNotIn("w.h, col", page)                                 # (what's laid goes on the ground as drawn, not the smooth one)
 
     def test_wyrd_is_played_three_ways_and_set_up_on_its_own_screen(self):
-        """WYRD's page: a Graphics screen of its own (a preset, then each switch), Controls with the three ways to play
+        """Kharrow's page: a Graphics screen of its own (a preset, then each switch), Controls with the three ways to play
         (pointing, a controller or keys, the two together) and the engine's pointing parts doing the work; an old save's
         Look carries over; the game's name is said in one place."""
         with open(os.path.join(BOX, "games", "wyrd", "index.html"), encoding="utf-8") as f:
@@ -3099,7 +3099,7 @@ out.plain = /still: \(\) => mk\(STILL_VS, STILL_FS, ""\)/.test(src);
         for part in ('{ k: "play", name: "Controls", vals: ["auto", "click", "direct", "hybrid"]', 'vals: ["auto", "low", "medium", "high", "ultra", "flat"]',
                      "const GFX_OPTS = [", 'data-do="graphics"', '<div id="graphics" class="screen', "graphics: { options: GFX_OPTS,", "new L3.Route(",
                      "new L3.Pointer({ on: onPoint", "new L3.Popup(", "L3.Pick.ground(", "L3.Pick.thing(", "save.opts.picture = ({ light: \"low\", rich: \"high\" })[save.opts.picture] || save.opts.picture",
-                     'const NAME = "WYRD"', "document.title = NAME", "const stLight = st =>", "wrap: PAINT.wrap, mottle: PAINT.mottle, warmth: PAINT.warmth"):
+                     'const NAME = "Kharrow"', "document.title = NAME", "const stLight = st =>", "wrap: PAINT.wrap, mottle: PAINT.mottle, warmth: PAINT.warmth"):
             self.assertIn(part, page)
         fresh = re.search(r"function freshSave\(\) \{ return (.*?)\n", page).group(1)
         for opt in ('play: "auto"', "sight: 1", "grass: 2", "shade: 1", "grade: 1", "wind: 1"):
@@ -3107,7 +3107,7 @@ out.plain = /still: \(\) => mk\(STILL_VS, STILL_FS, ""\)/.test(src);
         self.assertEqual(page.count("light: sun"), 0)                      # (every light in the world through stLight: one look)
 
     def test_wyrd_is_summer_and_says_what_the_pointer_is_on(self):
-        """WYRD's look is Summer unless the address asks for another (#art=was: the look before it); the air and the
+        """Kharrow's look is Summer unless the address asks for another (#art=was: the look before it); the air and the
         square's stones are the look's own; a tap off the drawn controls walks and acts whatever the style; what a mouse
         rests on is named by the pointer, and the name goes when a menu comes."""
         with open(os.path.join(BOX, "games", "wyrd", "index.html"), encoding="utf-8") as f:
@@ -3392,7 +3392,7 @@ for (const C of HR.CARS) {
 
 class TheRig(unittest.TestCase):
     """Low3D's Rig (bodies a pose at a time): where a pose puts each joint, the other side's pose, clips by name, things
-    held where a joint is; and the blocks WYRD marks for the maker, which make its bodies on their own."""
+    held where a joint is; and the blocks Kharrow marks for the maker, which make its bodies on their own."""
 
     def blocks(self, gid):
         with open(os.path.join(BOX, "games", gid, "index.html"), encoding="utf-8") as f:
@@ -3620,7 +3620,7 @@ for (const k in B) { const M = new L3.Model(B[k]), m = new L3.Mesh(8); m.at(0, 0
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_wyrds_rings_on_the_ground_face_the_eye(self):
-        """A flat ring or arc (a warning, a target) is wound to face up: the other way it's culled, and WYRD's were, unseen, to 1.1.125."""
+        """A flat ring or arc (a warning, a target) is wound to face up: the other way it's culled, and Kharrow's were, unseen, to 1.1.125."""
         with open(os.path.join(BOX, "games", "wyrd", "index.html"), encoding="utf-8") as f:
             page = f.read()
         fns = "".join(re.search(r"\nfunction %s\(.*?\n}" % n, page, re.S).group(0) for n in ("fxDisc", "fxRing", "fxGround"))
@@ -3638,7 +3638,7 @@ out.disc = up(m => F.fxDisc(m, 0, 0, 0, 1, 1, 1, 1, 1, 0, 8)); out.ring = up(m =
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_wyrds_bodies_from_its_marked_blocks(self):
-        """What WYRD marks for the maker runs on its own (only Low3D and the blocks before it): its walk is one step and
+        """What Kharrow marks for the maker runs on its own (only Low3D and the blocks before it): its walk is one step and
         its mirror, every look bakes every pose, and the rig is Low3D's."""
         b = self.blocks("wyrd")
         self.assertEqual(sorted(b), ["bodies", "models", "poses"])
@@ -3662,13 +3662,13 @@ out.looks = looks; out.built = built; out.empty = empty; out.poses = Object.keys
         self.assertEqual(out["clips"]["walk"], ["walk0", "walk1", "walk2", "walk3"])
         self.assertEqual(out["clips"]["swing"], ["swing0", "swing1", "swing2"])
         self.assertEqual(out["poses"], 37)                                    # (26, and eleven of work: hew, smith, kneel, reach, weave, bind)
-        self.assertEqual(out["looks"], 23)                                     # six of Hearthrim's folk, ten of the deep's, the Thorn King, six delvers
+        self.assertEqual(out["looks"], 23)                                     # six of Brinkstead's folk, ten of the deep's, the Thorn King, six delvers
         self.assertEqual(out["built"], 23 * 37)
         self.assertEqual(out["empty"], [])
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_wyrds_bodies_built_once_move_to_every_pose(self):
-        """Every look WYRD marks, built once (Rig.bind) and moved to each pose, stands where the body baked for that
+        """Every look Kharrow marks, built once (Rig.bind) and moved to each pose, stands where the body baked for that
         pose stands: the moves between poses start from the same bodies. So does each with every tool in hand (the
         weapon slung): what's held is the look's, never the pose's."""
         b = self.blocks("wyrd")
@@ -3702,7 +3702,7 @@ out.far = far; out.turned = turned; out.checked = checked; out.counts = counts;
         at most 650 triangles whatever its hair; in any gear (each piece any tier, or none, a charm or none) with the
         heaviest blade, a bow or a staff at most 840; the same at work, the heaviest tool in hand and the weapon slung
         on the back, at most 900; with a mastery mantle and weapon (every kind, the heaviest armour) at most 900, and as
-        much with a tool in hand and the mastery weapon slung; the mantle over an ordinary weapon at most 1050; each of Hearthrim's folk at most 750. The block's own
+        much with a tool in hand and the mastery weapon slung; the mantle over an ordinary weapon at most 1050; each of Brinkstead's folk at most 750. The block's own
         delvers (DRESS) keep to the same. (The delver's style is made outside the marked blocks, so one like it is made
         here: a broad build, a pack, each piece's tier and trim.) Built once and moved, as the delver is drawn, each of
         those looks stands where it stands baked, at work too."""
@@ -3764,7 +3764,7 @@ out.far = far; out.counts = counts; out.checked = looks.length;
         self.assertEqual(out["counts"], [])
         self.assertLess(out["far"], 1e-3)
         self.assertGreater(out["checked"], 100)
-        self.assertEqual(out["models"], [])                                    # (every weapon here is one of WYRD's models)
+        self.assertEqual(out["models"], [])                                    # (every weapon here is one of Kharrow's models)
         self.assertLessEqual(out["bare"], 650)
         self.assertLessEqual(out["geared"], 840, out["heaviest"])
         self.assertLessEqual(out["working"], 900, out["tool"])
@@ -3904,7 +3904,7 @@ out.jobs = jobs; out.bad = bad;
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_every_skill_has_an_emblem_of_its_own_on_its_mantle(self):
-        """WYRD's six skills each have an emblem (Low3D's Emblem: one shape for a mesh, the HUD and a menu), no two
+        """Kharrow's six skills each have an emblem (Low3D's Emblem: one shape for a mesh, the HUD and a menu), no two
         alike, every piece inside the square and none bent inwards. A mantle built for a skill carries that emblem in
         every look; the HUD, a banner and a slot of the bag draw the same pieces."""
         b = self.blocks("wyrd")
@@ -4084,7 +4084,7 @@ out.bare = S(() => ({ title: "Ash", pips: [0xff2e88] })).cell({}, 1, null);
 
     def test_only_lights_glow(self):
         """Where a game asks for a glow round its lights (GL.bloom), what's merely lit is held under where the glow
-        begins (GL.hold): sunlit skin, pale stone and leaves stay out of it. WYRD asks for both together."""
+        begins (GL.hold): sunlit skin, pale stone and leaves stay out of it. Kharrow asks for both together."""
         with open(os.path.join(BOX, "games", "low3d.js"), encoding="utf-8") as f:
             js = f.read()
         self.assertIn("vCol = mix(min(lit, vec3(uCap)), c, max(uTint.a, aNor.w));", js)             # things that move
@@ -4515,7 +4515,7 @@ class TheMaker(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_a_page_goes_back_as_it_was(self):
         """Every game's page, put back with no change or with each block's own text, is the same to the byte; a change
-        to WYRD's poses changes nothing outside the poses block."""
+        to Kharrow's poses changes nothing outside the poses block."""
         pages = {g["id"]: os.path.join(self.GAMES, g["id"], "index.html") for g in CATALOG["games"]}
         out = self.node(r"""
 out.same = {}; out.marked = {};

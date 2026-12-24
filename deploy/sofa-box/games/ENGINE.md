@@ -4,7 +4,7 @@
 
 - **3D** (`GL`, with a 2D fallback, `Flat`), for open worlds. Tidewing (`tidewing/`), a racer over the sea, is
   drawn this way: light baked into the world's colours, a painted sky, mirror images in the water, everything
-  written on the screen drawn in the canvas (see [What costs a Pi 3 time](#what-costs-a-pi-3-time)). WYRD
+  written on the screen drawn in the canvas (see [What costs a Pi 3 time](#what-costs-a-pi-3-time)). Kharrow
   (`wyrd/`), an action-RPG seen from above, is drawn this way too: floors of land with height in chunks, and bodies
   baked a pose at a time, the delver built once and moved between them (see [Bodies, a pose at a
   time](#bodies-a-pose-at-a-time)). Halogen (`halogen/`), street racing through an open city, is drawn this way as
@@ -144,7 +144,7 @@ reads `E.rung` (`h`, `far`, `fps`, `look`, `mirror`, `detail`, `wakes`) and deci
 a player knows. Give one as the picture choice (`renderer(…, "medium")`, as `light` or `rich` are given) and the game
 starts on that rung, in WebGL, and no higher; the governor can still step down from it on a box that can't keep it.
 Next to it a game offers its own switches, each costing nothing when off: how far the player sees, grass, shadows,
-the colour grade, wind (WYRD's Graphics screen).
+the colour grade, wind (Kharrow's Graphics screen).
 
 **Even frames.** A frame that stays on the screen the same time as the last looks smooth; one that stays one refresh
 and then two looks worse than a steady 30. So the governor draws a rung's frames the same number of the screen's
@@ -371,14 +371,14 @@ for a "This box" screen. `Governor(ladder, rung, top, onChange)` keeps the frame
   baked into the world is turned by the relief, so nothing is built differently; grass, leaves and what's a light of its
   own have none. `lamps` is an `L3.Lamps`: each frame `lamps.from(x, y, z)` (where the eye looks), then
   `add(x, y, z, reach, colour, strength)` for anything that gives light, and the eight that matter most there are kept.
-  Returns false where the GPU can't, and everything is drawn as it was. WYRD asks for it at 720 lines and up on a
+  Returns false where the GPU can't, and everything is drawn as it was. Kharrow asks for it at 720 lines and up on a
   desktop's GPU, with a switch in Graphics.
 - `bloom({from, to, pure, power, size, wide})`: what's bright in the picture drawn so far, spread as light over it
   (lamps, fires, what's lit by itself). The picture is copied, what's bright in it (by its strongest colour, so a pure
   pink glows as a white would; with `pure`, only colours that pure, so skin and pale stone in the sun don't) kept at a
   quarter of the size, blurred across and down, and added back: four draw calls, three
   small pictures and a copy of the canvas. It's for a GPU with room to spare: a game calls it on its upper rungs only
-  (WYRD: the full look from 720 lines up), after its see-through things and before what's written on the picture, which
+  (Kharrow: the full look from 720 lines up), after its see-through things and before what's written on the picture, which
   the engine draws after `draw()` and so stays crisp. On a Pi 3's rungs it's never called and costs nothing.
 - `hold(k)`: from now on what's lit is held under `k` of full brightness, and what's a light of its own is left as
   it is. Ask for it with `bloom` (its `from` at `k` or above) and only the lights glow: never skin, pale stone or
@@ -432,7 +432,7 @@ shimmer); `air({top, horizon, fog, hill, hills, near, far})`; `draw(camera…)`;
   under each clump, `fruit: {col, n, size, gem}` goes into `glow`. It returns its crown as `Kit.cast` wants it thrown:
   `[radius, from, narrowing to, at, tip]`. `Kit.TREES` has five to start from (`fir`, `birch`, `oak`, `crooked`,
   `dead`): `Object.assign({}, Kit.TREES.oak, {seed, detail, leaf})`. Build a few of each kind once and stamp them
-  (`Mesh.stamp`), as WYRD does with five of each; `Mesh.sway` then gives their crowns to the wind. It adds no draw
+  (`Mesh.stamp`), as Kharrow does with five of each; `Mesh.sway` then gives their crowns to the wind. It adds no draw
   call, shader, uniform or vertex byte.
 - **A village, and what lies on the ground.** `Kit.house(mesh, glow, x, y, z, yaw, s, {seed, detail, doorAt, plaster,
   timber, stone, roof: [two shades], door, shutter, light})` is a house with a timber frame, made to be seen from above
@@ -466,7 +466,7 @@ shimmer); `air({top, horizon, fog, hill, hills, near, far})`; `draw(camera…)`;
 
 <a id="a-world-too-big-to-hold"></a>**A world too big to hold at once (`Stream`, `Mesh.stamp`, `Land.part`).** `Chunks` builds
 a whole world as a game loads; `Stream` makes a world's still things a chunk at a time as the eye comes near and gives
-them back as it leaves, so the memory used is the neighbourhood's, never the world's. WYRD's open world (780 m across,
+them back as it leaves, so the memory used is the neighbourhood's, never the world's. Kharrow's open world (780 m across,
 676 chunks of 30 m) holds 25 of them: about 2 MB on the GPU in its thickest forest, where the whole would be 55.
 
 ```js
@@ -494,7 +494,7 @@ stream.remake(x, z);            // the chunk there is built again (a tree felled
   draw call for each kind of thing would still cost more than a chunk's one.) `Mesh.reset()` empties a mesh and keeps
   its memory; `Mesh.add(src, glowing)` appends another's vertices as they are.
 - **`Land.part(mesh, i0, j0, i1, j1, colour)`** builds one part of a land's ground into a mesh (`cellOf(x)` is the cell a
-  place is in). The heights of a big world are cheap to keep whole (a number every 2.5 m of WYRD's is 0.4 MB); it's the
+  place is in). The heights of a big world are cheap to keep whole (a number every 2.5 m of Kharrow's is 0.4 MB); it's the
   triangles that are made a chunk at a time.
 - **Ground shaded smooth: `Land.part(…, colour, {soft: {steep, jit}})`** (or `soft: true`). The same corners in the same
   places, as many, but each with its own normal (from the heights round it) and its own colour (`colour` at the corner,
@@ -504,7 +504,7 @@ stream.remake(x, z);            // the chunk there is built again (a tree felled
   out)` is the normal it shades by, anywhere. What's laid on soft ground takes it: `Kit.lay(m, pts, ground, col, lift,
   fan, norm)` and `Kit.cast(…, fan, norm)` then give each corner the ground's normal and its own `col(x, z)`, so a
   patch can fade into the ground (its colour nearer the ground's towards its edge) and is lit as the ground under it.
-  WYRD's open world is built this way.
+  Kharrow's open world is built this way.
 - `unload()` gives the GPU's side back and keeps the chunks open (the picture is being made anew: another renderer, a
   lost context); `free()` closes them all. With nothing to draw into (`Flat`, or a check that only steps the game) give
   it a stand-in `{ upload: () => null, free() {} }` and a `build` that returns true: the chunks still open and close.
@@ -563,8 +563,8 @@ car.step(dt, { steer, gas, brake, hand, nitro }, { ground: (x, z) => land.on(x, 
 
 - *glTF, in flat colours*: each model's colours, its box, and its points and triangles as bytes, with fewer triangles
   where asked (edges collapsed where that changes the shape least: quadric error, the edges between colours and open
-  edges held). Lit flat. WYRD's props and weapons come in this way.
-- *From our Blender scripts* (`tools/blender`: `model_kit.py` is what they share, `wyrd_creatures.py` makes WYRD's
+  edges held). Lit flat. Kharrow's props and weapons come in this way.
+- *From our Blender scripts* (`tools/blender`: `model_kit.py` is what they share, `wyrd_creatures.py` makes Kharrow's
   creatures, `wyrd_people.py` the parts its people are put together from, a part a joint, `wyrd_heads.py` their faces, hair and
   helms, `wyrd_keepers.py` the powers in its lairs, `wyrd_country.py` its trees and houses, `wyrd_halls.py` the rocks and
   growth its halls are furnished with; all but the creatures and the two powers with shapes carry roles for colours, which the page's `tint` fills in): bodies made of tubes and plates on joints, at their final size, with three things worked out while they
@@ -589,12 +589,12 @@ g3.update(h, body.show("walk1", "walk2", 0.4)); g3.moved(h, M, 1, 1, 1, 0, 0.35)
 - `show(a, b, k, c, d, j, e)`: k of the way from a to b; c, d and j are what showed before, and e how much of that is
   left (1 to 0), so a change of movement is eased. Nothing is made new. Moving a body is a sum for each of its shared
   points (a creature of 450 triangles has about 280), then a copy to its corners.
-- A Pi needn't move points: upload a mesh a shape and draw the one for the moment. WYRD moves the first six in view on
+- A Pi needn't move points: upload a mesh a shape and draw the one for the moment. Kharrow moves the first six in view on
   the plain look and fourteen on the fuller one, and draws the rest that way.
 
 <a id="bodies-a-pose-at-a-time"></a>**Bodies, a pose at a time (`Rig`).** A body is parts on a skeleton, each pose's
 joints worked out once and every part built where its joint puts it, the whole pose baked into one mesh. A walk is four meshes, a swing three; the frame picks the mesh for the moment and draws it with `moved()`: one
-draw call a body, with no work a frame but its matrix. WYRD's people, the risen dead and the powers are made this way.
+draw call a body, with no work a frame but its matrix. Kharrow's people, the risen dead and the powers are made this way.
 
 ```js
 const rig = new L3.Rig();                 // Rig.HUMAN: hips, chest, head, each arm in three, each leg in three (15)
@@ -614,7 +614,7 @@ function build(m, look, pose) {           // one pose's body into m, standing on
 - `pose(P, size, bulk)` works the joints out; `at(m, j)` builds what comes next in `m` where joint `j` is (its name or
   number); `attach(m, j, x, y, z, yaw, pitch, roll, size)` places a thing in that joint's frame; `where(j, out)` is the
   joint's place (for a hit, a spark from a hand, the maker's marker).
-- `mirror(P)` is the same pose the other way round (WYRD's `walk2` is `walk0` mirrored), and `Rig.clips(poses)` groups
+- `mirror(P)` is the same pose the other way round (Kharrow's `walk2` is `walk0` mirrored), and `Rig.clips(poses)` groups
   poses by name: `walk0` … `walk3` is the clip `walk`.
 - Hands and faces (`Kit.hand`, `Kit.face`) build where the frame already stands (after `rig.at` or `rig.attach`) and
   never call `m.at()`, so a body with them binds and bakes alike. **`Kit.hand(m, s, col, o)`**: a mitten and a thumb,
@@ -639,7 +639,7 @@ rig.at(m, "handR"); L3.Kit.hand(m, 1, look.gloves, { grip: !!look.weapon, cuff: 
 rig.at(m, "handL"); L3.Kit.hand(m, 1, look.gloves, { side: -1 });
 ```
 
-**People (WYRD's, as a measure).** A person is about 1.9 tall: hips at 0.95, the head's joint at 1.57 and the skull's
+**People (Kharrow's, as a measure).** A person is about 1.9 tall: hips at 0.95, the head's joint at 1.57 and the skull's
 middle 0.15 over it, 0.34 across and 0.33 high, so the head is near a sixth of the height (a real one is nearer an
 eighth): large enough that a face reads from the play camera. The face is laid a little proud of the skull (`o.r` 1.2
 times the skull's) and its eyes have no whites. What a body costs, in triangles: the delver with nothing worn 475 at
@@ -656,9 +656,9 @@ keeps each vertex with its joint and its place in that joint's frame (what's bui
 joint, stays where it was built). Each frame, `Rig.mix(A, B, t, out)` is the pose t of the way from A to B (out made
 once and used again), `rig.pose(P, size, bulk)` works the joints out, and `skin.pose()` moves the body there in place,
 for `update()` to send (upload `skin.mesh` with `upload(mesh, true)` once). Nothing is made a frame; what it costs is
-the body's vertices moved and sent each frame (WYRD's delver: about 1,400 with nothing worn, up to 2,500 in its heaviest gear, 28 to 50 KB). A part that hangs between two
-joints (WYRD's mantles) can't follow one joint, so such a body keeps a mesh a pose. `TheRig` checks that every look
-WYRD marks, built once and moved to each of its 26 poses, stands where its baked pose stands, and that a body with
+the body's vertices moved and sent each frame (Kharrow's delver: about 1,400 with nothing worn, up to 2,500 in its heaviest gear, 28 to 50 KB). A part that hangs between two
+joints (Kharrow's mantles) can't follow one joint, so such a body keeps a mesh a pose. `TheRig` checks that every look
+Kharrow marks, built once and moved to each of its 26 poses, stands where its baked pose stands, and that a body with
 `ball`, `Kit.hand` and `Kit.face` on its joints, asked for every way, does the same in poses turned hard.
 
 ```js
@@ -678,9 +678,9 @@ rig.pose(M_.to(hitting ? M_.clip(BLOW, POSES, t / dur) : POSES.idle0, hitting ? 
 ```
 
 One built body (`bind`) does for every foe of a look: pose it for each in turn and send it to a buffer of that foe's own
-(`upload(skin.mesh, true)` once each, kept in a pool). WYRD moves 14 a frame on the fuller look and 6 on the plain one.
+(`upload(skin.mesh, true)` once each, kept in a pool). Kharrow moves 14 a frame on the fuller look and 6 on the plain one.
 
-The maths is WYRD's, moved into the engine unchanged: its 25 poses of 21 looks, at two sizes, bake to the same bytes as
+The maths is Kharrow's, moved into the engine unchanged: its 25 poses of 21 looks, at two sizes, bake to the same bytes as
 they did before (1,050 meshes compared).
 
 <a id="the-maker"></a>**The maker** (`maker/`, not on Home). The first page of our game maker, for a computer with a
@@ -766,7 +766,7 @@ first).
   place the eye when one is shut. After `follow()`, `eye[0]`, `eye[1]` and `eye[5]` are the eye as pulled and zoomed
   and `k` is how much (1: not at all), for a game that sets its air or its far edge from the eye's distance.
   Which to use: action for a game on foot played from the sofa, orbit as the choice beside it; give the player both in
-  the game's options, as WYRD does. `chase()` stays the one for anything driven, and neither is for first person.
+  the game's options, as Kharrow does. `chase()` stays the one for anything driven, and neither is for first person.
   None of this draws: the renderers get the same camera fields as before.
   `begin(E, cam, near, far, rect)` draws a frame from a camera in whichever renderer the box has. Two players:
   a camera each and a rect each (the screen's top half and bottom half), and the game draws its world twice.
@@ -781,7 +781,7 @@ right button). Nothing here draws or needs WebGL: it works the same in 2D throug
   `on(2, …)`, for the menu of what can be done there. `hover(x, y)` is told where a mouse rests, a tenth of a second
   apart at most (`every`), again every `again` ms while it rests (the world moving under a still mouse), and
   `hover(null)` when it leaves the canvas or the page, the window loses the keyboard, or a button goes down: for the
-  name of what's under it and a pointing hand, as WYRD shows them.
+  name of what's under it and a pointing hand, as Kharrow shows them.
 - `Pick.ground(project, ground, x, y, w, h, x0, z0, out, far)` finds the spot on the ground under a point of the
   picture, from the game's own `project(x, y, z, w, h, out)` and `ground(x, z)`: a few steps of Newton's method from
   where the player stands, so hills and the camera's tilt need nothing of their own. `Pick.thing(project, list, x,
@@ -824,7 +824,7 @@ with WebGL), so it's still one draw call. `k` means the same (capitals 7 k high)
 figures are all as wide as each other. Under 480 lines the pixels write instead: a small letter there
 is a smudge however it's drawn. The sheet is made again when the page's font has loaded. Shapes, with either lettering:
 `panel(x, y, w, h, r, col, a)` round corners, `ring`, `dial(x, y, r0, r1, from, to, col, a)` part of a ring (0 is straight up,
-clockwise: a cooldown, a level), `fade(x, y, w, h, col, a, way)` and `halo(x, y, r, col, a)`. WYRD's HUD uses them all.
+clockwise: a cooldown, a level), `fade(x, y, w, h, col, a, way)` and `halo(x, y, r, col, a)`. Kharrow's HUD uses them all.
 
 **What's written on the picture (`UI`, as `E.ui`).** A list of quads in the picture's own pixels, drawn after the
 game's `draw()` with one call (through the 2D context where there's no WebGL): `begin(w, h)`, then `rect`, `frame`,
@@ -843,7 +843,7 @@ call for what's written on it, and a frame of either makes no garbage.
   tumbles, its other side a darker shade.
 - `new Banners({gap, on})`: lines that come in one after another, stack down from the top, stay and go. `push({title,
   text, col, hold})`, `step(dt)`, `draw(ui, w, h, k, top)`, `busy`; `on(i, banner)` as each lands (its sound). Big and
-  dark-backed on purpose: it has to read from a sofa. WYRD's level-75 moment is these two, a fanfare, and lights in its
+  dark-backed on purpose: it has to read from a sofa. Kharrow's level-75 moment is these two, a fanfare, and lights in its
   one mesh of see-through things: no draw call more than a quiet frame.
 - `new Emblem(parts, hot)`: one flat mark (a skill's, a clan's) kept as three- and four-cornered pieces on a square
   from -1 to 1, so the same shape goes on a body's cloth (`onto(mesh, place, col, hi, ox, oy, oz)`), on the HUD
@@ -863,7 +863,7 @@ call for what's written on it, and a frame of either makes no garbage.
 - `Slots({grid, worn, size, act, items, places, wearing, show})`: what's carried and what's worn, as the elements of a
   `Menu` screen: a grid of slots (each an `.item`, so the arrows, A and B, a remote's keys and a tap all work it as they
   work any menu), and the places a thing is worn beside it. The game says what a slot shows (`show(item)` → title, kind,
-  colour, a mark) and its menu's `choose()` what choosing one does; `render()` after anything changes. WYRD's bag.
+  colour, a mark) and its menu's `choose()` what choosing one does; `render()` after anything changes. Kharrow's bag.
   `show()` may also give `pips`: small dots in the slot's lower left corner (the gems set in a thing), each a colour
   (0xrrggbb, or a CSS word or #hex; anything else is the slot's own colour) or `{col, hollow}` (hollow: a ring, an
   empty setting). `icon` (an `Emblem`) puts a picture in the slot instead of the words, which it keeps as its label.
@@ -961,7 +961,7 @@ SofaPad.touch.layout({ stick: "stick", buttons: [["a", "JUMP"], ["x", "STRIKE"],
   stick (aiming, turning).
 - `buttons`: what each is called in this game, the first the big one in the bottom right corner, up to four round it
   (spread so a thumb finds each), three more on a ring outside those. A thumb rolled from one to the next presses
-  that one. `top`: small ones beside the pause button, for what's seldom pressed (Gloamwell's GEAR, WYRD's BAG), clear
+  that one. `top`: small ones beside the pause button, for what's seldom pressed (Gloamwell's GEAR, Kharrow's BAG), clear
   of the corners where games keep their maps.
 - `pause`: the button at the top middle presses Start (`false`: none, for a game that has no pause).
 - `tilt`: what tilting moves when the player turns it on: `"x"` (steering), `"xy"`, or `false` (no tilt option).
@@ -985,7 +985,7 @@ along a list that scrolls (`overflow-y: auto`) scrolls it; nothing for a game to
 **Menus are tapped.** Low3D's: an `.item` tapped is chosen; on an option, the left half of its value goes back one
 and the rest on (round from the last to the first); a screen with a way back gets a **◀ Back** at its top left, and a
 screen that's worked with another button too names it (`touch: [["x", "Salvage"]]`: a button beside ◀ Back that
-presses X a moment, `touch.press("x")`, as WYRD's bag and saves do). Low2D's:
+presses X a moment, `touch.press("x")`, as Kharrow's bag and saves do). Low2D's:
 taller rows where they fit, "TAP TO CHOOSE", a **◀ BACK** at the panel's corner, and a tap outside the panel goes
 back. Gloamwell's main menus (the title, the saves, the classes, pause, options) note where their rows are as
 they're drawn and have no controls over them (X on the saves would let one go), and a tap on a row is the presses that
@@ -1264,7 +1264,7 @@ once outside the game, kept the boards that have a way to clear them, and the ga
   for one). A new game needs a recipe, its pictures, and its facts in `games.json` (`kind`, `shelf`, `dim`, `with`,
   `line`); and if it keeps a save, a few lines in `games/shelf.js` so its card can say where it was left.
 - **`node tools/look-bench.mjs --game wyrd`** pictures a game rather than timing it: the same places each time
-  (`tools/look-places.json`, in sets: WYRD's `hearthrim` (the square, the well, the smith, a house front, the west
+  (`tools/look-places.json`, in sets: Kharrow's `hearthrim` (the square, the well, the smith, a house front, the west
   houses, the Maw's edge), `maw` (two of its floors) and `regions` (each region's camp and its open country); where to
   stand, how long to wait for what streams in), at the rungs asked for, each from a fresh page at the box's screen
   (960 × 540 at twice). `--try label=js` sets a setting beside the others as a column of its own (two camera heights,

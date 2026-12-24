@@ -9,6 +9,15 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.141
+
+**WYRD is now Kharrow.** The game and the world it's in have a new name: the lands of Kharrow. The town
+in the middle of it, which was Hearthrim, is Brinkstead.
+
+- Your delvers, their gear, your options and your links are as they were: the game keeps them where it always did.
+- Its address is the same, so a phone that had WYRD on its home screen still opens it. The name under the icon may stay WYRD until the
+  game is added again.
+
 ## 1.1.140
 
 **Cinder Knight, made over.** The ninth game of the round: the same sixteen stages, four bosses and moves, in a land you can see

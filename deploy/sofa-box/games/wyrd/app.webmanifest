@@ -1,7 +1,7 @@
 {
-  "name": "WYRD",
-  "short_name": "WYRD",
-  "description": "An open country round the Maw in 3D: mine, smith, fell, light fires and bind creatures, five skills to 75 with a mantle and a weapon at the top of each; wells with caves under them, riftgates, a barrow, and the Maw's six strata and their powers below.",
+  "name": "Kharrow",
+  "short_name": "Kharrow",
+  "description": "The open lands of Kharrow in 3D, round the Maw: mine, smith, fell, light fires and bind creatures, five skills to 75 with a mantle and a weapon at the top of each; wells with caves under them, riftgates, a barrow, and the Maw's six strata and their powers below.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

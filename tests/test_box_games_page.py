@@ -435,7 +435,7 @@ class GamesPage(unittest.TestCase):
         p.value("localStorage.removeItem('sofa:games:recent'); localStorage.removeItem('tidewing'); 1")
 
     def test_the_featured_games_own_save_is_read(self):
-        """WYRD keeps a delver's whole bag and gear: its save is the biggest there is. Here the game makes one itself
+        """Kharrow keeps a delver's whole bag and gear: its save is the biggest there is. Here the game makes one itself
         (a new delver, through its test hook), and Home reads it, quickly, for the game in focus."""
         p = self.page
         p.call("Page.navigate", {"url": self.base + "/box/games/wyrd/index.html?t=%d#test" % time.time()})
@@ -457,7 +457,7 @@ class GamesPage(unittest.TestCase):
         self.assertLess(len(raw), 64 * 1024)              # (read on the press that reaches it: small enough to)
         p = self.games(recent=["wyrd"])
         took = p.value("(() => { const t = performance.now(); for (let i = 0; i < 50; i++) SofaShelf.where('wyrd', k => localStorage.getItem(k)); return (performance.now() - t) / 50; })()")
-        self.assertLess(took, 2, "reading WYRD's save took %.2f ms" % took)
+        self.assertLess(took, 2, "reading Kharrow's save took %.2f ms" % took)
         want = "%s, level %d" % (name, level)
         self.assertEqual(p.value("document.querySelector('#view .gp [data-row=continue] [data-game=wyrd] small').textContent"), want)
         for _ in range(40):
@@ -474,7 +474,7 @@ class GamesPage(unittest.TestCase):
                 break
             time.sleep(0.1)
         self.assertEqual(p.value("document.querySelector('#view .gp [data-row=continue] [data-game=wyrd] small').textContent"), want)
-        print("WYRD's own save: %d bytes, read in %.3f ms" % (len(raw), took), file=sys.stderr)
+        print("Kharrow's own save: %d bytes, read in %.3f ms" % (len(raw), took), file=sys.stderr)
         p.value("localStorage.removeItem('sofa:games:recent'); localStorage.removeItem('wyrd'); 1")
 
     def test_three_looks_one_markup(self):

@@ -13,7 +13,7 @@
                        GPU would. --sets: the game's sets of places (hearthrim, regions: all when left out); --places:
                        place ids from tools/look-places.json, within those.
    --try label=js      a setting to picture beside the others: each --try is a column of its own for every root and
-                       rung (WYRD's camera at two heights, say: --try high="WY.cam(0)" --try low="WY.cam(1)"). A try
+                       rung (Kharrow's camera at two heights, say: --try high="WY.cam(0)" --try low="WY.cam(1)"). A try
                        that starts with # is added to the page's address instead (--try summer="#art=summer&cam=1"),
                        for a setting the game reads as it starts.
    --size WxH          the page's size, and --scale its pixels to a point (960x540 at 2: the box's screen, 1920 × 1080
