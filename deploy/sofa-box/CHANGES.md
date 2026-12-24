@@ -9,6 +9,18 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.149
+
+**Games too big for one page.** The third piece of work on the engine our 3D games share. The games you have look and play as they did.
+
+- **A game can keep its data in files of its own** and fetch them while it plays: the creatures of one region, say. It shows how far it
+  is, keeps the last few and lets go of the rest, so a long game doesn't fill a small box's memory.
+- **Only its own files.** The engine asks for them from the game's own folder, on the address the page came from, and from nowhere else.
+  The games still need nothing from the internet.
+
+This version comes together with 1.1.146, 1.1.147 and 1.1.148, below: Kharrow's third and great abilities for the blade, the bow and
+the staff, accents and a text box for the games' lettering, and coloured pictures in it.
+
 ## 1.1.148
 
 **Pictures in a game's own writing.** The second piece of work on the engine our 3D games share. The games you have look and play as
@@ -242,6 +254,7 @@ Stages, foes, records and how hard each blow hits are as they were.
 
 Our tests and game tools clean up after the browser they open: on a Mac, Chrome left an empty folder behind every time.
 
+
 ## 1.1.135
 
 **Sky Hop, made again.** The fifth game of the round, and the one that needed it most. Still a frog that can't stop
@@ -260,6 +273,7 @@ bouncing, and your best height is still there.
   pause, as the other games have.
 - The Arcade's page shows the best height as the game does (it showed ten times as much).
 - **New card pictures** for Sky Hop, Shadow Heist, Micro Drifters and Ironmaw, as they look now.
+
 
 ## 1.1.134
 
@@ -281,6 +295,7 @@ bouncing, and your best height is still there.
   arrow turning back for the wrong way.
 
 Tracks, cars, bots, records and ghosts are as they were.
+
 
 ## 1.1.133
 
@@ -348,6 +363,7 @@ download could make happen every three seconds. On a Pi 3 that got in the way of
 
 Saves, best times and the bots are as they were.
 
+
 ## 1.1.130
 
 **Void Drifter: guns you can feel.** The first of the games to get its own round.
@@ -367,6 +383,7 @@ Saves, best times and the bots are as they were.
 - The bomb gets every foe near it (it used to miss the one after each it destroyed), and the shop says no when you can't pay.
 
 Saves and best scores are as they were.
+
 
 ## 1.1.129
 
@@ -391,6 +408,7 @@ Cascade, Micro Drifters, Neon Brawler, Pair Up, Rune Tactics, Shadow Heist and V
 - **A small knock shows** where a game shakes its picture (Cinder Knight and Neon Brawler so far): shakes under about a
   quarter of the full one were rounded away to nothing.
 
+
 ## 1.1.128
 
 **Smooth letters in the Arcade's 2D games.** Cinder Knight, Cosmic Cascade, Micro Drifters, Neon Brawler, Pair Up, Rune
@@ -404,6 +422,7 @@ letter is as wide as its pixel one.
 - **Signs that were missing are there**: the dot between two words in seven of the games, the dash in Cinder Knight, the
   tick in Neon Brawler, the arrow and the × in Rune Tactics, and Shadow Heist's $. They were blank, or a "?".
 - "Send a report" says how sharp a game's letters were.
+
 
 ## 1.1.127
 
@@ -430,6 +449,7 @@ letter is as wide as its pixel one.
   there too, and a rare one is asked about first. The full bag is still in the pause menu.
 - For games made with Low3D: `Moves` takes a body from pose to pose with no jump in it, and plays a timed movement from a few
   named poses.
+
 
 ## 1.1.126
 
@@ -481,6 +501,7 @@ menus very small, and the line under the picture still asks for it to be turned.
   and in the hand. In a menu the space bar says yes; it used to mean back.
 - For games made with Low3D: `lettering: { face, weight }` writes the HUD in a font the page has, still in one draw call, and
   `UI` has round-cornered blocks, rings, dials, fades and glows. A `Slots` cell can show a picture (`icon`).
+
 
 ## 1.1.124
 
@@ -541,6 +562,7 @@ same kind of pass as 1.1.122, over Shield's switch, its page in Settings, its pl
 - **A switch that is off can be seen.** Its shape was 1.3:1 to 1.6:1 against the card in the four themes; with an
   outline it is 5.7:1 to 7.3:1 (the weekly update's switch too). A field's example text went from the browser's grey
   to the page's own.
+
 
 ## 1.1.122
 
@@ -1270,7 +1292,6 @@ Sofa the player is as it was.
 - Tested against the stand-in tuner: the box's agent with Sofa itself, the box's pages through its agent by the keys
   only, and the Record sheet in mpv itself (Debian 13's mpv 0.40). Press times on a stand-in Pi 3 are in the pull
   request. **No real HDHomeRun, TV remote's REC button or Raspberry Pi has run it.**
-
 ## 1.1.91
 
 **What a Raspberry Pi 3 B+ showed in an evening on 1.1.86** (report 5V995Z), dealt with. Tried on a stand-in for a Pi 3
@@ -1889,7 +1910,6 @@ Two defects in the games' engine that came in with 1.1.64 (and reached Ironmaw i
   still used. A freshly written card has nothing kept and wasn't affected.
 - Both are pinned by tests: the speed at 50, 59.94, 60, 72, 75, 90, 100, 120 and 144 Hz, and an older version's
   kept rung on a Pi 3 for both ladders.
-
 ## 1.1.67
 
 Every one of the box's own games says how it ran, for the next report.
@@ -1958,7 +1978,6 @@ is a Pi's.
   to and from the helpers, as far as could be told), not garbage. The sampler's sum is the figure to go by.
 - **Not proven on a Pi.** After a card is built: play a level, then Ironmaw, This box, Games check, then Settings,
   Help, Send a report. The report's `ironmaw ran:` and `Games check:` lines say what the Pi held.
-
 ## 1.1.65
 
 Sofa Craft with an Xbox controller over Bluetooth. On a real Raspberry Pi 3 B+ (1.1.60) the game loaded and you
@@ -2015,7 +2034,6 @@ only, the box's screen size, the game's work made 20 times as long): none is a P
   (`127.0.0.1:8091/box/games/probe/` in the box's browser) say their results where "Send a report" picks them
   up, and Tidewing and Ironmaw say how they ran when they're left: until now no report held a game's frame rate.
 - No medals: places are written out (first, second, third), player two is pink.
-
 ## 1.1.63
 
 The white screen after a game. On a real Raspberry Pi 3 B+ (1.1.60) the box had to be unplugged three times in an
@@ -2134,6 +2152,7 @@ The setup, from what a 1.1.60 card did on a real Raspberry Pi 3 B+ (2026-11-11: 
   says so for the three Sofa entries; every other part on the card keeps its own licence, as before. Cards before
   this one stay under the MIT licence they came with. The names and logos are trademarks (`TRADEMARKS.md`).
 
+
 ## 1.1.58
 
 - **Credits and licences** (Settings → This box → About): every part on the card and every game the box can install,
@@ -2249,6 +2268,7 @@ The setup, from what a 1.1.60 card did on a real Raspberry Pi 3 B+ (2026-11-11: 
 - **Cards are published one at a time, and never backwards.** Merges close together used to build at once and
   race over the newest card's files, and the last to finish won, even when it was older. Now they queue, in order,
   and a card replaces the testing card only if it's at least as new.
+
 
 ## 1.1.54
 
