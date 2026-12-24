@@ -4098,7 +4098,7 @@ function fxCrack(m, x, z, ang, len, wd, far, n, seed, rC, gC, bC, hot, dark, for
     const l0 = k / n, l1 = Math.min(far, (k + 1) / n); if (l0 >= far) break;
     const j0 = k ? (hash1(seed + k) - 0.5) * 2 * sway : 0, j1 = (hash1(seed + k + 1) - 0.5) * 2 * sway, w0 = wd * (1 - l0 * 0.85), w1 = wd * (1 - l1 * 0.97) + 0.006;
     const put = (l, sd, up, r, g, b, al, e) => { S_[0] = x + fx * l * len + fz * sd; S_[2] = z + fz * l * len - fx * sd; S_[1] = on(S_[0], S_[2]) + up; m.v(r, g, b, al, e); };
-    const glow = hot >> 2; if (glow > 3) { const g0 = w0 * 4 + 0.12, g1 = w1 * 4 + 0.12;
+    const glow = rich() ? hot >> 2 : 0; if (glow > 3) { const g0 = w0 * 4 + 0.12, g1 = w1 * 4 + 0.12;
       put(l0, j0 + g0, 0.1, rC, gC, bC, 0, 127); put(l0, j0, 0.1, rC, gC, bC, glow, 127); put(l1, j1, 0.1, rC, gC, bC, glow, 127); put(l0, j0 + g0, 0.1, rC, gC, bC, 0, 127); put(l1, j1, 0.1, rC, gC, bC, glow, 127); put(l1, j1 + g1, 0.1, rC, gC, bC, 0, 127);
       put(l0, j0, 0.1, rC, gC, bC, glow, 127); put(l0, j0 - g0, 0.1, rC, gC, bC, 0, 127); put(l1, j1 - g1, 0.1, rC, gC, bC, 0, 127); put(l0, j0, 0.1, rC, gC, bC, glow, 127); put(l1, j1 - g1, 0.1, rC, gC, bC, 0, 127); put(l1, j1, 0.1, rC, gC, bC, glow, 127); }
     for (let ps = 0; ps < 2; ps++) { const a = ps ? hot : dark; if (a < 3) continue; const q0 = ps ? w0 * 0.55 : w0, q1 = ps ? w1 * 0.55 : w1, up = ps ? 0.13 : 0.115, r = ps ? rC : 34, g = ps ? gC : 18, b = ps ? bC : 10, e = ps ? 127 : 0;
@@ -4379,7 +4379,7 @@ function hudSocket(ui, x, y, r, u) {
 }
 function hudKeyPlate(ui, key, x, y, u) { const k = 0.6 * u, kw = Math.max(ui.width(key, k) + 5 * u, 8.5 * u); ui.panel(x - kw / 2 - 0.7 * u, y - 0.7 * u, kw + 1.4 * u, 8.6 * u, 3 * u, BRZ.dark, 1); ui.panel(x - kw / 2, y, kw, 7.2 * u, 2.4 * u, BRZ.pale, 1); ui.text(key, x, y + 1.5 * u, k, INK, 1, 0.5); }
 function drawBar(ui, u0, w, h, M, left, right, t) {
-  const K = KINDS[S.kind], col = KINDCOL[S.kind], room = right - left; let u = u0, ends = true, n = 0;
+  const K = KINDS[S.kind], col = KINDCOL[S.kind], room = right - left; if (h < 480) u0 *= 0.86; let u = u0, ends = true, n = 0;
   for (;;) {                                         // (as big as there's room for: smaller beside an open bag, then without its two ends)
     let x = 0; n = 0; for (let i = 0; i < 6; i++) { const end = i === 0 || i === 5; if (end ? !ends : !artIn(i - 1)) { BARR[i] = 0; continue; } const r = (end ? 9 : i === 4 ? 17 : 13) * u; x += n ? r + 6.5 * u : r; BARX[i] = x; BARR[i] = r; x += r; n++; }
     BARW.x1 = x; if (x + 34 * u <= room || u < 0.5 * u0) break; if (u > 0.74 * u0) u -= 0.06 * u0; else if (ends) { ends = false; u = u0; } else u -= 0.06 * u0;
@@ -4729,7 +4729,7 @@ const ARROWS = { aU: "up", aD: "down", aL: "left", aR: "right" };
 // ---- a TV's own remote: arrows, OK and Back, and perhaps Play. Many send each press as down and up in the same instant, so
 // nothing can be held: an arrow tapped walks a short way. Play opens the fan round the delver: the four abilities, each at
 // its arrow, and a dodge on OK. Where there's no Play, OK again while the attack goes on by itself (Options) opens it too
-const HAND = { remote: false, other: false, open: 0, okT: -9, downT: 0, walkT: 0, x: 0, z: 0 }, FANOF = { aL: "s1", aR: "s2", aD: "s3", aU: "s4" };
+const HAND = { remote: false, other: false, open: 0, okT: -1e9, downT: -1e9, walkT: 0, x: 0, z: 0 }, FANOF = { aL: "s1", aR: "s2", aD: "s3", aU: "s4" };
 addEventListener("keydown", e => { if (/^(Arrow|Enter$|Media)/.test(e.key)) { if (!HAND.other) HAND.remote = true; } else if (e.key.length === 1 && !/[0-9]/.test(e.key) || e.key === "Tab" || e.key === "Shift") { HAND.other = true; HAND.remote = false; HAND.open = 0; } }, true);
 addEventListener("pointerdown", () => { HAND.other = true; HAND.remote = false; HAND.open = 0; }, true);
 const inPlay = () => state === "play" && !menu.at && !!H && !H.dead && !pendingWorld && !G.fallen;
@@ -4738,13 +4738,14 @@ function handKey(b, how) {                            // (true: it was the remot
   if (b === "ff" || b === "rw") { if (how === "press") { if (b === "rw") drink(); else if (!dodge()) ask("b"); } return true; }
   if (b === "fan") { if (how === "press") HAND.open = HAND.open > 0 ? 0 : 2.2; return true; }
   if (HAND.open > 0 && how !== "release") {
-    if (FANOF[b]) { input.k[b] = false; HAND.open = 0; if (how === "press") press(FANOF[b]); return true; }
+    if (FANOF[b]) { input.k[b] = false; HAND.open = 0; HAND.downT = -1e9; if (how === "press") press(FANOF[b]); return true; }
     if (b === "enter") { input.k[b] = false; HAND.open = 0; if (!dodge()) ask("b"); return true; }
     if (b === "back") { HAND.open = 0; return true; }
   }
+  if (FANOF[b] && how === "press") HAND.downT = performance.now();
   if (!HAND.remote || DOCK.on) return false;
   if (b === "enter" && how === "press") { const since = performance.now() - HAND.okT; HAND.okT = performance.now(); if (H.auto && H.keep && since > 600 && !(H.keep.reel > 0) && !(nearNode() && !fighting())) { HAND.open = 2.2; return true; } }
-  if (FANOF[b] && !arrowsTurn()) { if (how === "press") HAND.downT = performance.now(); else if (how === "release" && performance.now() - HAND.downT < 50) { HAND.walkT = 0.45; HAND.x = b === "aL" ? -1 : b === "aR" ? 1 : 0; HAND.z = b === "aU" ? -1 : b === "aD" ? 1 : 0; } }
+  if (FANOF[b] && !arrowsTurn()) { if (how === "release" && performance.now() - HAND.downT < 50) { HAND.walkT = 0.45; HAND.x = b === "aL" ? -1 : b === "aR" ? 1 : 0; HAND.z = b === "aU" ? -1 : b === "aD" ? 1 : 0; } }
   return false;
 }
 function onButton(b, how) {

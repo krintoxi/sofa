@@ -65,7 +65,7 @@ class WyrdSkills(unittest.TestCase):
         self.assertEqual(self.p.value("(() => { const H = axe(); line(2); tap('4'); WY.sim(1.1); tap(' '); WY.sim(0.1); return [H.act, WY.FXA.filter(q => q.on).length]; })()"), ["roll", 1])
 
     AUTO = """window.auto = (how) => { WY.opts.auto = how; const H = axe(); line(1); const f = WY.G.foes[0]; f.z = H.z - 2; H.hits = 0; return H; };
-      window.swings = (sec) => { let n = 0, was = -1; const H = WY.H; for (let i = 0; i < sec * 60; i++) { WY.sim(1 / 60); H.hp = WY.S.hpMax; for (const f of WY.G.foes) { f.stun = f.root = 9; } if (H.act === "atk" && H.at < was || H.act === "atk" && was < 0) n++; was = H.act === "atk" ? H.at : -1; } return n; }; 1"""
+      window.swings = (sec) => { let n = 0, was = -1; const H = WY.H; for (let i = 0; i < sec * 60; i++) { WY.sim(1 / 60); H.hp = WY.S.hpMax; for (const f of WY.G.foes) { f.stun = f.root = 9; f.kx = f.kz = 0; }   /* (not knocked away) */ if (H.act === "atk" && H.at < was || H.act === "atk" && was < 0) n++; was = H.act === "atk" ? H.at : -1; } return n; }; 1"""
 
     def test_attacking_three_ways(self):
         self.ready()
