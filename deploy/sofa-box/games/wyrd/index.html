@@ -2094,7 +2094,7 @@ function hero() {
   return { x: 0, z: 0, y: 0, yaw: PI, r: 0.45, hp: S.hpMax, focus: 60, act: null, at: 0, dur: 0, cds: [0, 0, 0, 0], get cdX() { return this.cds[0]; }, set cdX(v) { this.cds[0] = v; }, get cdY() { return this.cds[1]; }, set cdY(v) { this.cds[1] = v; }, cdB: 0, cdD: 0, inv: 0, hurtT: 0, heal: 0,
     buff: { might: 0, haste: 0, guard: 0, focus: 0, cry: 0 }, swing: 0, walkT: 0, moving: 0, aimX: 0, aimZ: 0, target: null, hit: false, dead: false, gather: null, vx: 0, vz: 0, flash: 0,
     want: "", wantT: 0, combo: 0, comboT: 0, stop: 0, pace: 0, dir: 0, back: false, lunge: 0, slip: false, edge: 0, sure: false, fresh: 0, step: 0,
-    auto: false, keep: null, still: 0, moved: 0, castF: 0, castL: 0, last: null, lastT: 0 };   // (last, lastT: the foe last struck by hand, and when. auto: a round of blows that goes on by itself; keep: whom it's at. castF and castL: what one ability has given back)
+    auto: false, keep: null, still: 0, moved: 0, castF: 0, castL: 0, last: null, lastT: 0, rx: 0, rz: 0 };   // (last, lastT: the foe last struck by hand, and when. auto: a round of blows that goes on by itself; keep: whom it's at. castF and castL: what one ability has given back)
 }
 function spawnFoe(key, x, z, lvl, elite, boss) {
   const B = boss ? BOSSES[key] : null, def = B || FOES[key], k = elite ? 2.8 : 1, L = lvl;
@@ -2409,7 +2409,7 @@ function dodge() {
   if (lairUp()) { H.auto = false; H.keep = null; }
   // the way the stick or the keys say: a roll. Standing still, a quick hop back from what's faced, eyes on it
   const mv = moveInput(), go = mv[0] || mv[1]; H.back = !go; H.dir = go ? Math.atan2(mv[0], mv[1]) : H.yaw + PI; if (go) H.yaw = H.dir;
-  H.act = "roll"; H.at = 0; H.dur = go ? 0.42 : 0.3; H.inv = 0.42; H.cdB = 0.55; H.stop = 0; H.combo = 0; H.comboT = 0; H.gather = null; H.ride = false; H.slip = false; sfx("roll"); puff(H.x, H.z);
+  H.act = "roll"; H.at = 0; H.rx = H.x; H.rz = H.z; H.dur = go ? 0.42 : 0.3; H.inv = 0.42; H.cdB = 0.55; H.stop = 0; H.combo = 0; H.comboT = 0; H.gather = null; H.ride = false; H.slip = false; sfx("roll"); puff(H.x, H.z);
   return true;
 }
 // a dodge at the very moment a blow would have landed: what's about slows to a crawl for a breath, and the next blow is sure
@@ -2904,7 +2904,13 @@ function updateFoes(dt) {
         if (f.dash > 0) { f.dash -= dt; f.x += Math.sin(f.yaw) * 13 * dt; f.z += Math.cos(f.yaw) * 13 * dt; if (!f.hitH && dist2(f.x, f.z, hx, hz) < 1.4) { f.hitH = 1; heroHurt(f.dmg, f); } }
         if (def.act === "melee" && !f.struck) {
           if (d > def.reach * 0.6 + H.r) { f.x += Math.sin(f.yaw) * 6 * dt; f.z += Math.cos(f.yaw) * 6 * dt; }
-          if (f.t <= SWINGT - 0.09) { f.struck = 1; if (d < swung(f) && Math.abs(wrap(Math.atan2(dx, dz) - f.yaw)) < 0.95) heroHurt(f.more ? Math.round(f.dmg * 0.6) : f.dmg, f); }
+          if (f.t <= SWINGT - 0.09) {
+            f.struck = 1; const R_ = swung(f);
+            if (d < R_ && Math.abs(wrap(Math.atan2(dx, dz) - f.yaw)) < 0.95) heroHurt(f.more ? Math.round(f.dmg * 0.6) : f.dmg, f);
+            else if (H.act === "roll" && !H.slip && H.at < 0.27 && !H.dead) {   // (it met no one: but it would have, where the dodge began. That's a dodge at the moment too)
+              const ox = H.rx - f.x, oz = H.rz - f.z; if (ox * ox + oz * oz < R_ * R_ && Math.abs(wrap(Math.atan2(ox, oz) - f.yaw)) < 0.95) slip();
+            }
+          }
         }
         if (f.t <= 0) {
           if (def.act === "melee" && f.elite && !f.more && !H.dead && d < swung(f) + 1.5) { f.more = 1; f.st = "wind"; f.t = f.windT = 0.34; break; }   // (a keeper swings twice)
@@ -4661,7 +4667,9 @@ function drawFan(ui, u, w, h, t) {
 // cools and the seconds, drawn where pad.js has the button (which draws its ring over it after)
 const TPLACE = { 2: 0, 3: 1, 4: 2, 6: 3 };
 function drawTouchBar(ui, w, h, t) {
-  const T = window.SofaPad.touch; if (!T.frame(!!menu.at) || !T.ctl || !T.box) return; const b = T.box, kx = w / b.w, ky = h / b.h, k = (kx + ky) / 2, fight = fighting(), col = KINDCOL[S.kind], nd = fight ? null : nearNode();
+  // (pad.js sets the buttons out afresh, letters and all, when it's asked and a second has gone; the engine asks again after
+  // this, to draw them. So it's done here, well before the second's up: or for one frame the letters are back over the pictures)
+  const T = window.SofaPad.touch; if (performance.now() - T.placedAt > 700) T.placedAt = -1e9; if (!T.frame(!!menu.at) || !T.ctl || !T.box) return; const b = T.box, kx = w / b.w, ky = h / b.h, k = (kx + ky) / 2, fight = fighting(), col = KINDCOL[S.kind], nd = fight ? null : nearNode();
   for (let q = 0; q < T.ctl.length; q++) { const c = T.ctl[q]; if (c.pause || c.small) continue; if (c.was == null) { c.was = c.label; c.wasWord = c.word; c.wasCol = c.col; }
     let i = TPLACE[c.i]; if (i > 1 && !fight) i = -1; const A = i >= 0 ? artIn(i) : null, em = A ? A.pic : c.i === 1 ? HICON.dodge : c.i === 5 ? HICON.flask : c.i === 0 && !nd ? ITEMIC[S.kind] : c.i === 4 ? EMBLEMS.fire : null;
     if (!em) { c.label = c.was; c.word = c.wasWord; c.col = c.wasCol; continue; } c.label = ""; c.word = "";

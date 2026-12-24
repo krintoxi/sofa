@@ -21,6 +21,9 @@ one, from level 8, beside the axe's.
 - **The staff.** Kindling Moths: five burning moths circle you and fly, one after another, at what comes near. The Sea Remembers: a ring
   of standing water rises round you with dark shapes swimming in it, and falls in, taking everyone with it.
 - A dodge gets you out of the great ones, the harp and the moths before they land. Thistledown is off at once.
+- A dodge at the last moment always counts now. Hop straight back from a foe and you could be out of reach before its blow came down,
+  and got no slow breath and no sure blow for it.
+- On a phone, the buttons' letters no longer flash back over their pictures.
 - **The lairs are as hard as they were.** A power isn't held, slowed, stunned or moved by any of these, and in its lair the moths go only
   for the one you struck last yourself.
 
