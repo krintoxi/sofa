@@ -9,6 +9,14 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.148
+
+**Pictures in a game's own writing.** The second piece of work on the engine our 3D games share. The games you have look and play as
+they did.
+
+- **Icons, portraits and cards in full colour** beside the letters, over the game's picture, drawn together with them in one go: it
+  costs a small box next to nothing.
+
 ## 1.1.147
 
 **The games' own lettering can write Spanish.** Work on the engine our 3D games share, for the games to come. The games you have look
