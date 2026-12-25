@@ -2223,7 +2223,7 @@ function enterWorld(kind, fi, place) {
   R = rng((Date.now() ^ (fi * 131)) | 0);
   G = { foes: [], shots: [], drops: [], tele: [], nums: [], traps: [], rings: [], gemFx: [], t: 0, boss: null, shake: 0, say: "", sayT: 0, toasts: [], openT: 0, done: false, endT: 0, hud: 0 };
   if (!H) H = hero();
-  for (const q of FXA) q.on = false; mothsOff(); H.last = null;
+  for (const q of FXA) q.on = false; for (const q of FXC) q.on = false; mothsOff(); H.last = null;
   H.x = W.start.x; H.z = W.start.z; H.yaw = W.start.yaw; H.ox = H.oz = null; H.act = null; H.auto = false; H.keep = null;
   if (kind === "town" && place && W.inside(place.x, place.z)) { H.x = place.x; H.z = place.z; } H.dead = false; H.inv = 1.2; H.gather = H.deed = null; H.target = null; H.vx = H.vz = 0;
   H.y = W.h(H.x, H.z);
@@ -2430,6 +2430,7 @@ function skill(which) {                              // which: "x" and "y", or a
   if (sk.shape) { H.dur = sk.dur; sfx(sk.snd[0]); const q = artFx(sk); if (sk.far) bestPlace(sk, q);
     if (sk.late) { const mv = moveInput(), go = mv[0] || mv[1]; H.hit = true; H.inv = Math.max(H.inv, 0.3); H.dir = go ? Math.atan2(mv[0], mv[1]) : H.yaw + PI; }   // (off at once: there's nothing here for a dodge to give up)
     return; }
+  const x0 = H.x, z0 = H.z;
   switch (sk.name) {
     case "Whirl": H.dur = 0.62; sfx("whirl"); break;
     case "Lunge": H.dur = 0.36; H.inv = 0.3; sfx("dash"); break;
@@ -2444,6 +2445,7 @@ function skill(which) {                              // which: "x" and "y", or a
       let x = H.x, z = H.z; for (let k = 0; k < 14; k++) { const nx = x + Math.sin(yaw) * 0.5, nz = z + Math.cos(yaw) * 0.5; if (!W.inside(nx, nz, 0.02)) break; x = nx; z = nz; }
       burst(H.x, H.y + 1, H.z, 16, 0x9ad8ff, 5); H.x = x; H.z = z; H.yaw = yaw; burst(H.x, H.y + 1, H.z, 16, 0x9ad8ff, 5); sfx("blink"); break; }
   }
+  castFx(sk.name, x0, z0);
 }
 // where to bring down what falls from far off: on the foe with the most about it (a power before all), else `ahead`
 function bestPlace(A, q) {
@@ -2640,7 +2642,7 @@ function updateHero(dt) {
     if (tr.armed > 0) continue;
     for (const f of G.foes) if (f.st !== "dead" && f.st !== "sleep" && !f.fly && dist2(f.x, f.z, tr.x, tr.z) < 3.2) {
       for (const g of G.foes) if (g.st !== "dead" && dist2(g.x, g.z, tr.x, tr.z) < 9) hitFoe(g, 1.6, 0, 0, { root: 3 });
-      G.rings.push({ x: tr.x, z: tr.z, r: 0.4, grow: 8, life: 0.35, col: GREEN }); sfx("snap"); G.traps.splice(i, 1); break;
+      castFx("Snap", tr.x, tr.z); G.rings.push({ x: tr.x, z: tr.z, r: 0.4, grow: 8, life: 0.35, col: GREEN }); sfx("snap"); G.traps.splice(i, 1); break;
     }
   }
 }
@@ -3175,9 +3177,13 @@ function artFx(A) {
   const q = FXA[fxaNext = (fxaNext + 1) % FXN], fx = Math.sin(H.yaw), fz = Math.cos(H.yaw);
   q.on = true; q.A = A; q.x = H.x; q.z = H.z; q.y = H.y; q.yaw = H.yaw; q.cx = H.x + fx * (A.ahead || 0); q.cz = H.z + fz * (A.ahead || 0); q.t = 0; q.at = A.dur * A.hit; q.end = A.dur + A.linger; q.struck = false; q.seed = (q.seed * 7 + 13 + (H.x * 31 | 0)) & 1023; return q;
 }
-function artOff() { for (const q of FXA) if (q.on && !q.struck && !q.A.late) q.on = false; }
+// and the first two of each weapon (CASTS), which strike from update() as they always have: here only what's seen of them
+const FXC = []; for (let i = 0; i < 8; i++) FXC.push({ on: false, id: "", x: 0, y: 0, z: 0, x1: 0, z1: 0, yaw: 0, t: 0, at: 0, end: 0, seed: 0 });
+let fxcNext = 0;
+function castFx(id, x, z) { const C = CASTS[id]; if (!C) return; const q = FXC[fxcNext = (fxcNext + 1) % FXC.length]; q.on = true; q.id = id; q.x = x; q.z = z; q.y = W.h(x, z); q.x1 = H.x; q.z1 = H.z; q.yaw = H.yaw; q.t = 0; q.at = C.at; q.end = C.end; q.seed = (q.seed * 7 + 29 + (x * 31 | 0)) & 1023; if (!q.at && lushNow()) castSparks(q); }
+function artOff() { for (const q of FXA) if (q.on && !q.struck && !q.A.late) q.on = false; for (const q of FXC) if (q.on && q.t < q.at) q.on = false; }
 function artStruck(A) { for (const q of FXA) if (q.on && q.A === A && !q.struck) { q.struck = true; q.t = Math.max(q.t, q.at); return q; } return null; }
-function stepArts(dt) { if (H && H.stop > 0) return; for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; q.t += dt; if (!q.struck && q.t > q.at) { q.t = q.at; if (q.A.late) { q.struck = true; artLands(q.A, q); } } if (q.t > q.end) q.on = false; } }
+function stepArts(dt) { if (H && H.stop > 0) return; for (let i = 0; i < FXC.length; i++) { const q = FXC[i]; if (!q.on) continue; const was = q.t; q.t += dt; if (q.at && was < q.at && q.t >= q.at && lushNow()) castSparks(q); if (q.t > q.end) q.on = false; } for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; q.t += dt; if (!q.struck && q.t > q.at) { q.t = q.at; if (q.A.late) { q.struck = true; artLands(q.A, q); } } if (q.t > q.end) q.on = false; } }
 const hash1 = n => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 // ---------------------------------------------------------------- sparks: a fixed pool (no garbage), drawn as dots
 const PN = 400, PX = new Float32Array(PN), PY = new Float32Array(PN), PZ = new Float32Array(PN), PVX = new Float32Array(PN), PVY = new Float32Array(PN), PVZ = new Float32Array(PN), PL = new Float32Array(PN), PC = new Uint32Array(PN);
@@ -3688,7 +3694,7 @@ const DENSEED = 0x5d3a21, DENS = {
   tide: { ground: [0x2f4148, 0x43545a, 0x676a5e], wall: [0x2c3a44, 0x3f505a, 0x586a70], spot: [0x8a7a5a, 0x2c6a5c], way: 0x8a8468, top: 0x3f7a6a, sunCol: 0xd8f0ff, amb: 0x3c6690, low: 0x14262e, fog: 0x08202e, glow: 0x6ae8ff,
     kit: ["puddle", "shells", "kelp", "stones", "kelp", "shells", "coral", "stones"], edge: ["stalag", "kelp", "coral", "stones"], cap: [0xd86a7a, 0xe0a070, 0x7a6ac8], tuft: [0x2e7a62, 0x3f9a78, 0x2a6a70, 0x5aae7e], root: 0x3a5a50, pool: 0x122c38, mist: [0x8fd0e8, 30], beam: 0.85, ember: 0, drip: true,
     grade: { gain: 1.12, curve: 0.42, colour: 1.03, warm: [1.1, 1.02, 0.9], cool: [0.84, 0.98, 1.12], edge: 0.55 } },
-  bone: { ground: [0x40383a, 0x574c44, 0x74675a], wall: [0x3a3436, 0x504844, 0x6a6056], spot: [0x9a8a6e, 0x352c38], way: 0x8f8068, top: 0x9a8c74, sunCol: 0xffdca4, amb: 0x54527c, low: 0x201a20, fog: 0x14101c, glow: 0xffa04a,
+  bone: { ground: [0x3a3438, 0x4d4544, 0x655c56], wall: [0x3a3436, 0x504844, 0x6a6056], spot: [0x857a68, 0x352c38], way: 0x7e7466, top: 0x9a8c74, sunCol: 0xffe2bc, amb: 0x54568a, low: 0x201a20, fog: 0x14101c, glow: 0xffa04a,
     kit: ["bones", "candles", "stones", "tiles", "bones", "stones", "tiles", "candles"], edge: ["stalag", "bones", "candles", "stones"], cap: [0xc8b890], tuft: [0x6a6048, 0x7a7054, 0x5a5444, 0x8a7e5c], root: 0x4a3e36, mist: [0xc8b8a8, 20], beam: 1.1, ember: 0,
     grade: { gain: 1.12, curve: 0.42, colour: 1.03, warm: [1.12, 1.01, 0.86], cool: [0.9, 0.94, 1.14], edge: 0.6 } },
   fungal: { ground: [0x2a2c3c, 0x3a3a4a, 0x504a54], wall: [0x302a3e, 0x423a52, 0x584e66], spot: [0x27625e, 0x5a3f5c], way: 0x6e6468, top: 0x4e7a6c, sunCol: 0xf0e4ff, amb: 0x4a5a94, low: 0x1e1a2c, fog: 0x12102a, glow: 0xc07cff,
@@ -3732,7 +3738,7 @@ function denColour(w, den) {
     else { const d = wayOff(w, x, z) + fine * 0.35; if (d < 3) c = mix(c, D.way, 0.62 * (1 - smooth(0.9, 2.8, d))); }
     const rock = smooth(0.3, 0.56, steep); if (rock > 0) { const q = clamp(h / 5 + big * 0.4, 0, 2), j = q < 1 ? 0 : 1; c = mix(c, U.shade(mix(W_[j], W_[j + 1], q - j), 1 + 0.13 * Math.sin(h * 2.7 + big * 5) + fine * 0.06), rock); }
     let lit = 1 + fine * 0.1 - 0.26 * smooth(0.84, 1, e) * (1 - smooth(1, 1.1, e)); const f = nearBlock(w, x, z, 1.15); if (f > 0) lit *= 1 - 0.5 * f * f * (3 - 2 * f);
-    c = U.shade(c, lit); for (const b of den.beams) { const d2 = dist2(b[0], b[1], x, z), r = b[2] * 1.5; if (d2 < r * r * 2) c = mix(c, 0xfff0d0, 0.34 * D.beam * b[4] * Math.exp(-d2 / (r * r) * 2.2)); }
+    c = U.shade(c, lit); for (const b of den.beams) { const d2 = dist2(b[0], b[1], x, z), r = b[2] * 1.5; if (d2 < r * r * 2) c = mix(c, 0xfff0d0, 0.24 * D.beam * b[4] * Math.exp(-d2 / (r * r) * 2.2)); }
     return c;
   };
 }
@@ -3792,7 +3798,7 @@ const DENKIT = {
   bones(w, den, m, glow, x, y, z, s, r) { if (!hallPiece(m, "hbones", x, y, z, r() * TAU, s * 0.7, s * 0.7, [0xd8ccb0])) DENKIT.stones(w, den, m, glow, x, y, z, s, r); },
   candles(w, den, m, glow, x, y, z, s, r) { patchOn(w, m, x, z, 0.34 * s, 9, r() * 999 | 0, 0x9a8a6c, () => 0x7a6c54, 0, 0.02); const n = 3 + (r() * 3 | 0);
     for (let k = 0; k < n; k++) { const a = k / n * TAU + r(), d = (k ? 0.17 : 0) * s, hh = (0.14 + r() * 0.24) * s, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; m.at(px, y, pz, a, 1); m.stack([[0.052 * s, 0], [0.042 * s, hh], [0.02 * s, hh - 0.012]], 7, 0xc8b48e, 0xe8c890); den.flames.push([px, y + hh, pz, 0.13 * s, 0.045 * s, 0xffa040, r() * 9, 0]); }
-    den.lamps.push([x, y + 0.7, z, 4.4, 0xffb060, 0.5]); },
+    den.lamps.push([x, y + 0.7, z, 4.2, 0xffa850, 0.36]); },
   tiles(w, den, m, glow, x, y, z, s, r) { const W_ = den.D.wall; for (let k = 0; k < 4; k++) { m.at(x + (r() - 0.5) * 0.9 * s, y - 0.03, z + (r() - 0.5) * 0.9 * s, r() * TAU, 1, 1, 1, (r() - 0.5) * 0.22); m.box(0, 0, 0, 0.42 * s * (0.6 + r() * 0.5), 0.07, 0.36 * s * (0.6 + r() * 0.5), U.shade(W_[1], 0.9), U.shade(W_[2], 1.12 + r() * 0.2)); } },
   cogs(w, den, m, glow, x, y, z, s, r) { const c = [0x8a5a38, 0x6a625e, 0xa8763e][r() * 3 | 0], R = (0.26 + r() * 0.34) * s, n = 9, flat = w.kind === "lair", up = 0.07; m.at(x, y + (flat ? 0 : 0.02), z, r() * TAU, 1, 1, 1, flat ? 0 : (r() - 0.5) * 0.5);
     for (let i = 0; i < n; i++) { const a = i / n * TAU, b = (i + 1) / n * TAU, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), i0 = R * 0.45, o0 = R * 0.86; m.quad(ca * i0, up, sa * i0, ca * o0, up, sa * o0, cb * o0, up, sb * o0, cb * i0, up, sb * i0, U.shade(c, 1.15), 0, -1, 0); m.quad(ca * o0, 0, sa * o0, cb * o0, 0, sb * o0, cb * o0, up, sb * o0, ca * o0, up, sa * o0, U.shade(c, 0.7), 0, up / 2, 0); m.quad(ca * i0, 0, sa * i0, cb * i0, 0, sb * i0, cb * i0, up, sb * i0, ca * i0, up, sa * i0, U.shade(c, 0.5), ca * R, up / 2, sa * R);
@@ -3837,7 +3843,7 @@ function prepareGL() {
     for (const p of w.props) { const glow = p.name === "crystal", cm = chunks.mesh(p.x, p.z, glow ? "glow" : "base"); cm.alpha = glow ? 255 : L3.Mesh.STONE; putModel(cm, p.name, p.x, p.y, p.z, p.yaw, p.s, p.tint ? tintTo(p.tint, glow ? 0.75 : 0.5) : null); cm.alpha = 255; }
     chunks.upload(g3, { light: stLight(st), shade: w.shade, sky: w.sky });
   } else prepareOver(g3);
-  GPU = { g3, chunks, den, airM: den ? new L3.Mesh(9000) : null, air: null, nodeCells: [], fxM: new L3.Mesh(12000), dotM: new L3.Mesh((PN + MN + 190 + (den ? DN : 0)) * 2), sky: null };
+  GPU = { g3, chunks, den, airM: den ? new L3.Mesh(9000) : null, air: null, nodeCells: [], fxM: new L3.Mesh(lushOn() ? 24000 : 12000), dotM: new L3.Mesh((PN + MN + 190 + (den ? DN : 0)) * 2), sky: null };
   GPU.fx = g3.upload(GPU.fxM, true); GPU.dot = g3.upload(GPU.dotM, true); if (den) GPU.air = g3.upload(GPU.airM, true);
   Object.assign(GRADE.under, UNDER0, den && den.D.grade);
   // a floor's nodes (ore, herbs, chests, urns, the gates): in a few meshes by place, built again when one changes
@@ -4548,22 +4554,25 @@ function fxWorld(m, t) {
     else if (te.kind === "wave" && te.cur) fxGround(m, te.x, te.z, Math.max(0, te.cur - 0.5), te.cur + 0.5, rC, gC, bC, 210, 127, 30);
     if (te.fall && !te.done) { const hgt = (1 - p) * 9; fxDisc(m, te.x, y + hgt, te.z, 0.6, 255, 160, 100, 220, 127, 6); }
   }
-  for (const g of G.rings) { const p = g.t / g.life, r = g.r + g.grow * p; col3(g.col); fxGround(m, g.x, g.z, Math.max(0, r - 0.28), r, cR, cG, cB, (1 - p) * 220 | 0, 127, 24); }
-  for (const tr of G.traps) fxRing(m, tr.x, gy(tr.x, tr.z) + 0.05, tr.z, 1.1, 1.3, 57, 255, 136, tr.armed > 0 ? 90 : 170 + (Math.sin(t * 8) * 60 | 0), 127, 14);
+  for (const g of G.rings) { const p = g.t / g.life, r = g.r + g.grow * p; col3(g.col); if (lush) { const a = (1 - p) * 200; fxBand(m, g.x, g.z, Math.max(0, r - 0.8), r, 0, a, cR, cG, cB, 127, 26); fxBand(m, g.x, g.z, r, r + 0.14, a, 0, cR, cG, cB, 127, 26); } else fxGround(m, g.x, g.z, Math.max(0, r - 0.28), r, cR, cG, cB, (1 - p) * 220 | 0, 127, 24); }
+  for (const tr of G.traps) if (lush) fxTrap(m, tr, t, G.tele.length ? 0.5 : 1); else fxRing(m, tr.x, gy(tr.x, tr.z) + 0.05, tr.z, 1.1, 1.3, 57, 255, 136, tr.armed > 0 ? 90 : 170 + (Math.sin(t * 8) * 60 | 0), 127, 14);
   // a melee swing: a crescent of light behind the blade, thin and faint where it began, wide and bright where it is; the
   // second comes back the other way, the third comes down from over the head
   if ((H.act === "atk" && H.combo !== 3 || H.act === "finish") && (S.kind === "blade" || S.kind === "axe")) { const p = H.at / H.dur; if (p > 0.3 && p < 0.85) { const K = KINDS[S.kind];
     fxSlash(m, H.x, H.y + 1.02, H.z, H.yaw, H.act === "finish" ? 2 : S.kind === "axe" ? (H.combo === 1 ? 0 : 3) : H.combo, K.arc, K.reach * (H.act === "finish" ? 1.35 : H.combo === 2 ? 1.12 : 1), clamp((p - 0.3) / 0.24, 0, 1), clamp((0.85 - p) / 0.3, 0, 1)); } }
   // a strike out of a dodge, or a lunge: a spear of light down the way it went
-  if (H.act === "atk" && H.combo === 3 && !(S.kind === "bow" || S.kind === "staff") || H.act === "Lunge") { const p = clamp(H.at / H.dur, 0, 1), a = p < 0.2 ? 0 : (1 - p) * 230 | 0, fx = Math.sin(H.yaw), fz = Math.cos(H.yaw), L0 = 2.2, L1 = 1.7 * Math.min(1, p * 2.4), y = H.y + 1;
+  if (H.act === "atk" && H.combo === 3 && !(S.kind === "bow" || S.kind === "staff") || H.act === "Lunge" && !lush) { const p = clamp(H.at / H.dur, 0, 1), a = p < 0.2 ? 0 : (1 - p) * 230 | 0, fx = Math.sin(H.yaw), fz = Math.cos(H.yaw), L0 = 2.2, L1 = 1.7 * Math.min(1, p * 2.4), y = H.y + 1;
     if (a) for (let k = 0; k < 2; k++) { const wx = k ? 0 : fz * 0.2, wy = k ? 0.2 : 0, wz = k ? 0 : -fx * 0.2, tx = H.x + fx * L1, tz = H.z + fz * L1, bx = H.x - fx * L0, bz = H.z - fz * L0;
       fxQuad(m, tx, y, tz, H.x + wx, y + wy, H.z + wz, bx, y, bz, H.x - wx, y - wy, H.z - wz, 190, 230, 255, a, 127); } }
   // sure of the next blow (after a slip): a cold light about the hands
   if (H.edge > 0) fxRing(m, H.x, H.y + 0.95, H.z, 0.55, 0.68, 138, 208, 255, 120 + (Math.sin(t * 16) * 60 | 0), 127, 14);
-  if (H.act === "Whirl") { const p = clamp(H.at / H.dur, 0, 1), sp = p * TAU * 1.6, a = Math.min(1, p * 6, (1 - p) * 4) * 210;   // (two edges going round, each with its tail)
+  if (H.act === "Whirl" && !lush) { const p = clamp(H.at / H.dur, 0, 1), sp = p * TAU * 1.6, a = Math.min(1, p * 6, (1 - p) * 4) * 210;   // (two edges going round, each with its tail)
     for (let b = 0; b < 2; b++) for (let k = 0; k < 18; k++) { const h = sp + b * PI - k * 0.12, q = 1 - k / 18; fxRing(m, H.x, H.y + 0.9, H.z, 3.12 - 0.95 * q, 3.15, 255, 236, 200, a * 0.62 * q * q | 0, 127, 1, h - 0.12, h); } }
   // what flies
   for (const s of G.shots) {
+    if (lush) { const c = s.from === "hero" ? s.kind === "fire" ? 0xff7a28 : 0x3ae8d0 : s.col || 0xffb080, bg = s.big ? 1.7 : 1, fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), ar = s.kind === "arrow", l = (ar ? 2.1 : 1.5) * bg;   // (a tail with no edge, and a bright head)
+      fxLine(m, s.x - fx * l, s.y, s.z - fz * l, s.x, s.y, s.z, 0.01, (ar ? 0.09 : 0.26) * bg, c, 0, 235, 127); fxLine(m, s.x - fx * l * 0.5, s.y, s.z - fz * l * 0.5, s.x + fx * 0.2, s.y, s.z + fz * 0.2, 0.01, (ar ? 0.04 : 0.12) * bg, mix(c, 0xffffff, 0.75), 0, 255, 127);
+      if (!ar) { fxFace(m, s.x, s.y, s.z, 0, 0.62 * bg, c, 190, c, 0, 127, 14, 1, 0.12, t * 3); fxFace(m, s.x, s.y, s.z, 0, 0.24 * bg, 0xffffff, 255, c, 120, 127, 10, 1); } continue; }
     col3(s.from === "hero" ? (s.kind === "fire" ? 0xff8a3a : 0xefe6d2) : s.col); const rC = cR, gC = cG, bC = cB, fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), bg = s.big ? 1.7 : 1, L = (s.kind === "arrow" ? 1.1 : 0.7) * bg * (s.big ? 1.6 : 1), wd = (s.kind === "arrow" ? 0.07 : 0.28) * bg;
     fxQuad(m, s.x - fz * wd, s.y, s.z + fx * wd, s.x + fz * wd, s.y, s.z - fx * wd, s.x + fz * wd - fx * L, s.y, s.z - fx * wd - fz * L, s.x - fz * wd - fx * L, s.y, s.z + fx * wd - fz * L, rC, gC, bC, 240, 127);
     if (s.kind !== "arrow") fxDisc(m, s.x, s.y, s.z, 0.32 * bg, rC, gC, bC, 255, 127, 6);
@@ -4678,6 +4687,109 @@ const LOOKS = {
   "Moths": { draw: fxMothWake, col: 0xff8a30, hi: 1.9, r0: 5, p0: 0.6, r1: 6, p1: 0.4, in: 1.6, shade: 0, up: false },
   "Sea": { draw: fxSea, col: 0x7ad4ff, hi: 2.4, r0: 12, p0: 0.5, r1: 13, p1: 0.9, in: 0, shade: 0.35, up: false, fl: [0, 0.12, 0.26] }
 };
+// ---- the first two abilities of each weapon, on a strong computer: pictures only, in a pool of their own (FXC), each drawn
+// from its own age. What they do, whom they reach and when is skill()'s and update()'s, and is the same on every look.
+// at: when it strikes (its own clock, as the ability's); end: when the last of it has gone; col, hi, reach, p: its lamp
+const CASTS = {
+  "Whirl": { at: 0.19, end: 1.0, draw: fxWhirl, col: 0xa070ff, hi: 1.2, reach: 8, p: 0.9 },
+  "Lunge": { at: 0.06, end: 0.85, draw: fxLunge, col: 0xa070ff, hi: 1.2, reach: 7, p: 0.8 },
+  "Cleave": { at: 0.25, end: 1.15, draw: fxCleave, col: 0xffb040, hi: 1, reach: 8, p: 1.1 },
+  "Warcry": { at: 0.2, end: 1.2, draw: fxWarcry, col: 0xffc060, hi: 1.6, reach: 10, p: 1.1 },
+  "Volley": { at: 0.25, end: 0.75, draw: fxVolley, col: 0x4af0d8, hi: 1.3, reach: 7, p: 0.8 },
+  "Snap": { at: 0, end: 0.8, draw: fxSnap, col: 0x50ffa0, hi: 0.6, reach: 5, p: 0.9 },
+  "Frost Ring": { at: 0.2, end: 1.7, draw: fxFrost, col: 0x8ad8ff, hi: 1.2, reach: 10, p: 1 },
+  "Blink": { at: 0, end: 0.7, draw: fxBlink, col: 0x6ac0ff, hi: 1.2, reach: 6, p: 0.9 }
+};
+// a ribbon of light through the points put in RB (x, y, z each), n of them: its head last, bright and wide, its tail nothing
+const RB = new Float32Array(3 * 40);
+function fxRibbon(m, n, wd, c, a, heart) {
+  for (let i = 0; i + 1 < n; i++) { const p = i * 3, u = i / (n - 1), v = (i + 1) / (n - 1), w0 = wd * Math.pow(u, 0.7), w1 = wd * Math.pow(v, 0.7) * (v > 0.96 ? 0.3 : 1);
+    fxLine(m, RB[p], RB[p + 1], RB[p + 2], RB[p + 3], RB[p + 4], RB[p + 5], w0, w1, c, a * u * u, a * v * v, 127); if (heart && u > 0.35) fxLine(m, RB[p], RB[p + 1], RB[p + 2], RB[p + 3], RB[p + 4], RB[p + 5], w0 * 0.36, w1 * 0.36, heart, a * (u - 0.35) * 1.3, a * (v - 0.35) * 1.3, 127); }
+}
+// a four-pointed star facing the eye, r long, turned by an
+function fxStar(m, x, y, z, r, c, heart, a, an) {
+  for (let i = 0; i < 4; i++) { const b = an + i * PI / 2, l = r * (i & 1 ? 0.55 : 1), cx = Math.cos(b) * l, sy = Math.sin(b) * l; fxLine(m, x, y, z, x + EYE[0] * cx + EYE[3] * sy, y + EYE[4] * sy, z + EYE[2] * cx + EYE[5] * sy, r * 0.1, 0.005, c, a, 0, 127); }
+  fxFace(m, x, y, z, 0, r * 0.34, heart, a, c, 0, 127, 12, 1);
+}
+// Whirl: three threads unwound about the delver, one over another, that fly out as it ends
+function fxWhirl(m, q, t, k) {
+  const a = q.t, go = clamp(a / 0.62, 0, 1), out = smooth(0.5, 1, a), al = Math.min(1, a * 9) * (1 - smooth(0.5, 1, a)) * k, sp = Math.min(a, 0.62) / 0.62 * TAU * 1.75 + out * 0.9, x = q.x, z = q.z, y = q.y; if (al <= 0.01) return;
+  fxDim(m, x, z, 0.4, 3.4 + out, 70 * al, 0, 0x140830, 22); fxBand(m, x, z, 1.2, 3 + out * 1.4, 0, 120 * al, 128, 78, 255, 127, 26); fxBand(m, x, z, 3 + out * 1.4, 3.3 + out * 1.6, 120 * al, 0, 200, 170, 255, 127, 26);
+  for (let r = 0; r < 3; r++) { const h0 = sp + r * TAU / 3, hy = y + 0.42 + r * 0.46, n = 15; for (let i = 0; i < n; i++) { const u = i / (n - 1), h = h0 - (1 - u) * 2.1, rr = (1.5 + 1.5 * u) * (0.55 + 0.45 * smooth(0, 0.25, go)) + out * 1.5; RB[i * 3] = x + Math.sin(h) * rr; RB[i * 3 + 1] = hy + Math.sin(h * 1.5 + r) * 0.16 + (1 - u) * 0.25; RB[i * 3 + 2] = z + Math.cos(h) * rr; } fxRibbon(m, n, 0.34, r === 1 ? 0xff5ab8 : 0x8a5aff, 255 * al, 0xfff0ff); }
+  if (a > q.at && a < q.at + 0.3) { const e = 1 - (a - q.at) / 0.3; fxFace(m, x, y + 0.9, z, 0, 2.6, 0xc0a0ff, 90 * e * k, 0x6030ff, 0, 127, 20, 0.6); }
+}
+// Lunge: a needle of light along the way gone, the thread it draws, and a star where it stops
+function fxLunge(m, q, t, k) {
+  const a = q.t, fx = Math.sin(q.yaw), fz = Math.cos(q.yaw), l = Math.sqrt(dist2(q.x, q.z, q.x1, q.z1)), e = 1 - smooth(0.2, 0.85, a), y = q.y + 0.95; if (l < 0.2) return;
+  fxSeam(m, q.x, q.z, q.x1, q.z1, 0.4, 1.5, 0x100626, 30 * e, 170 * e * k, 0, 8); fxSeam(m, q.x, q.z, q.x1, q.z1, 0.15, 0.75, 0x6a38ff, 0, 170 * e * k, 127, 8);
+  for (let i = 0; i < 7; i++) { const s = (i - 3) * 0.17, h = (hash1(q.seed + i) - 0.5) * 0.9, b = l * hash1(q.seed + i * 5) * 0.55, g = 1 - Math.abs(i - 3) / 4.4; fxLine(m, q.x + fx * b + fz * s, y + h, q.z + fz * b - fx * s, q.x1 + fz * s * 0.4, y + h * 0.4, q.z1 - fx * s * 0.4, 0.01, 0.07 * g + 0.02, i & 1 ? 0xff6ac0 : 0xa880ff, 0, 215 * e * g * k, 127); }
+  fxLine(m, q.x, y, q.z, q.x1 + fx * 0.9, y, q.z1 + fz * 0.9, 0.02, 0.24, 0x9a68ff, 0, 255 * e * k, 127); fxLine(m, q.x + fx * l * 0.4, y, q.z + fz * l * 0.4, q.x1 + fx * 1.2, y, q.z1 + fz * 1.2, 0.01, 0.09, 0xffffff, 0, 255 * e * k, 127);
+  if (a > 0.24 && a < 0.62) { const s = (a - 0.24) / 0.38; fxStar(m, q.x1 + fx * 1.1, y, q.z1 + fz * 1.1, 1.9 * (0.5 + s * 0.6), 0xb890ff, 0xffffff, 255 * (1 - s) * k, 0.4 + s * 0.5); }
+}
+// Cleave: a great crescent of gold brought round, and the ground split in a fan where it lands
+function fxCleave(m, q, t, k) {
+  const a = q.t, x = q.x, z = q.z, y = q.y, half = 1.4;
+  if (a < 0.62) { const sw = smooth(0.1, 0.32, a), al = Math.min(1, a * 8) * (1 - smooth(0.34, 0.62, a)) * k, n = 16; for (let ly = 0; ly < 2; ly++) { for (let i = 0; i < n; i++) { const u = i / (n - 1), h = q.yaw + half - (2 * half) * sw * u, rr = 3.3 - ly * 0.75 - (1 - u) * 0.5; RB[i * 3] = x + Math.sin(h) * rr; RB[i * 3 + 1] = y + 2.1 - 1.75 * sw * u; RB[i * 3 + 2] = z + Math.cos(h) * rr; } fxRibbon(m, n, ly ? 0.42 : 0.62, ly ? 0xff7a18 : 0xffb030, (ly ? 170 : 255) * al, ly ? 0 : 0xfff6d8); } }
+  const b = a - q.at; if (b < 0) return; const e = 1 - smooth(0.25, 0.9, b), go = clamp(b / 0.14, 0, 1), R1 = 3.9, o = 1 - Math.pow(1 - clamp(b / 0.3, 0, 1), 3);
+  fxDim(m, x, z, 0.8, R1, 0, 130 * e * k, 0x2a1004, 16, q.yaw - half, q.yaw + half); fxBand(m, x, z, 0.6, R1 * o, 0, 190 * e * e * k, 255, 128, 24, 127, 18, q.yaw - half, q.yaw + half); fxBand(m, x, z, R1 * o, R1 * o + 0.5, 190 * e * e * k, 0, 255, 170, 60, 127, 18, q.yaw - half, q.yaw + half);
+  for (let i = 0; i < 6; i++) fxCrack(m, x + Math.sin(q.yaw) * 0.7, z + Math.cos(q.yaw) * 0.7, q.yaw + (i - 2.5) * 0.44 + (hash1(q.seed + i) - 0.5) * 0.2, 2.5 + hash1(q.seed + i * 3) * 1.1, 0.13, go, 4, q.seed + i * 13, 255, 110 + 90 * e | 0, 20 + 60 * e * e | 0, 255 * e * k, 190 * e * k, i & 1);
+  if (b < 0.3) { const f = 1 - b / 0.3, px = x + Math.sin(q.yaw) * 2, pz = z + Math.cos(q.yaw) * 2; fxFace(m, px, y + 0.4, pz, 0, 2.3, 0xffe0a0, 210 * f * f * k, 0xff7a10, 0, 127, 18, 0.65); for (let i = 0; i < 5; i++) { const h = q.yaw + (i - 2) * 0.52, r = 2 + hash1(q.seed + i) * 1.5; fxColumn(m, x + Math.sin(h) * r, W.h(x + Math.sin(h) * r, z + Math.cos(h) * r), z + Math.cos(h) * r, 1.4 + 1.5 * f, 0.36, 255, 140, 34, 210 * f * LIT * k | 0, 127); } }
+}
+// Warcry: the shout goes out in rings with torn edges, over the ground and through the air, and gold stands up behind it
+function fxWarcry(m, q, t, k) {
+  const a = q.t - q.at * 0.6; if (a < 0) { fxFace(m, q.x, q.y + 1.2, q.z, 0.2, 1.7 - q.t * 6, 0xffd080, 0, 0xffa030, 130 * k, 127, 16, 1); return; }
+  for (let i = 0; i < 3; i++) { const d = a - i * 0.12; if (d <= 0 || d > 0.62) continue; const s = d / 0.62, R1 = 6.4 * (1 - Math.pow(1 - s, 2.2)), e = (1 - s) * (1 - i * 0.2); fxBand(m, q.x, q.z, Math.max(0, R1 - 1.3), R1, 0, 210 * e * k, 255, 150, 40, 127, 30); fxBand(m, q.x, q.z, R1, R1 + 0.16, 210 * e * k, 0, 255, 226, 160, 127, 30); fxFace(m, q.x, q.y + 1.3, q.z, R1 * 0.62, R1 * 0.7, 0xffb040, 0, 0xffd890, 90 * e * k, 127, 30, 0.8, 0.22, t * 4); fxFace(m, q.x, q.y + 1.3, q.z, R1 * 0.7, R1 * 0.78, 0xffd890, 90 * e * k, 0xff8a20, 0, 127, 30, 0.8, 0.3, t * 4); }
+  const e = 1 - smooth(0.1, 0.8, a); if (e > 0.01) { fxDim(m, q.x, q.z, 0, 4, 90 * e * k, 0, 0x2a1404, 20); for (let i = 0; i < 9; i++) { const h = i / 9 * TAU + q.seed, r = 1 + 2.7 * (1 - Math.pow(1 - clamp(a / 0.5, 0, 1), 2)), x = q.x + Math.sin(h) * r, z = q.z + Math.cos(h) * r; fxColumn(m, x, W.h(x, z), z, (1.3 + 1.6 * hash1(i + q.seed)) * (0.4 + e), 0.34, 255, 160, 50, 200 * e * LIT * k | 0, 127); } fxFace(m, q.x, q.y + 1.2, q.z, 0, 1.6, 0xffe8b8, 150 * e * e * k, 0xffa030, 0, 127, 18, 1); }
+}
+// Volley: light drawn in along the string, then seven bright lines let go
+function fxVolley(m, q, t, k) {
+  const fx = Math.sin(q.yaw), fz = Math.cos(q.yaw), y = q.y + 1.15, bx = q.x + fx * 0.6, bz = q.z + fz * 0.6;
+  if (q.t < q.at) { const g = q.t / q.at; for (let i = 0; i < 7; i++) { const h = q.yaw + (i - 3) * 0.3, r = 1.9 * (1 - g * 0.75); fxLine(m, bx + Math.sin(h) * r, y + Math.sin(i * 2.1) * 0.5 * (1 - g), bz + Math.cos(h) * r, bx, y, bz, 0.005, 0.05, 0x4af0d8, 0, 200 * g * k, 127); } fxFace(m, bx, y, bz, 0, 0.3 + 0.35 * g, 0xe8fffa, 200 * g * k, 0x20d0b8, 0, 127, 12, 1); return; }
+  const a = q.t - q.at, e = 1 - clamp(a / 0.45, 0, 1); fxDim(m, q.x, q.z, 0.3, 8, 150 * e * k, 0, 0x04201e, 12, q.yaw - 0.62, q.yaw + 0.62); fxFace(m, bx, y, bz, 0, 1, 0xb0fff0, 170 * e * e * k, 0x20c8b0, 0, 127, 16, 1); fxBand(m, q.x, q.z, 0.5, 2.4 + a * 9, 0, 210 * e * k, 20, 200, 176, 127, 16, q.yaw - 0.55, q.yaw + 0.55);
+  for (let i = -3; i <= 3; i++) { const h = q.yaw + i * 0.13, l0 = a * 9, l1 = Math.min(a * 28, 9) + 1.2, sx = Math.sin(h), cz = Math.cos(h); fxLine(m, q.x + sx * l0, y, q.z + cz * l0, q.x + sx * l1, y, q.z + cz * l1, 0.02, 0.16, 0x18c8b0, 0, 255 * e * k, 127); fxLine(m, q.x + sx * l0, y, q.z + cz * l0, q.x + sx * l1, y, q.z + cz * l1, 0.01, 0.05, 0xc8fff4, 0, 235 * e * k, 127); }
+}
+// the snare as it lies: a ring of thorns on the ground turning slowly, waiting; and as it springs: they close, and light goes up
+function fxThorns(m, x, z, r, close, a, t, c) {
+  const n = 9, S_ = m.s; for (let i = 0; i < n; i++) { const h = i / n * TAU + t * 0.4, r0 = r * (1 - close * 0.35), r1 = r0 - 0.5 - close * 0.3, up = 0.08 + close * 1.15, w = 0.09, ax = x + Math.sin(h - w) * r0, az = z + Math.cos(h - w) * r0, bx = x + Math.sin(h + w) * r0, bz = z + Math.cos(h + w) * r0, tx = x + Math.sin(h + 0.12) * Math.max(0.08, r1), tz = z + Math.cos(h + 0.12) * Math.max(0.08, r1);
+    fxTri(m, ax, W.h(ax, az) + 0.07, az, c, a, bx, W.h(bx, bz) + 0.07, bz, c, a, tx, W.h(tx, tz) + up, tz, 0xffffff, a, 127); }
+}
+function fxTrap(m, tr, t, k) {
+  const on = tr.armed <= 0, p = on ? 0.75 + 0.25 * Math.sin(t * 5) : 0.35; fxDim(m, tr.x, tr.z, 0, 1.6, 110 * k, 0, 0x04180e, 14); fxBand(m, tr.x, tr.z, 0.72, 1.12, 0, 210 * p * k, 40, 235, 130, 127, 24); fxBand(m, tr.x, tr.z, 1.12, 1.34, 210 * p * k, 0, 130, 255, 190, 127, 24); fxThorns(m, tr.x, tr.z, 1.16, 0, 220 * p * k, t, 0x39ff88);
+  if (on) fxBand(m, tr.x, tr.z, 0, 0.5, 90 * p * k, 0, 57, 255, 136, 127, 12);
+}
+function fxSnap(m, q, t, k) {
+  const a = q.t, c = smooth(0, 0.1, a), e = 1 - smooth(0.25, 0.8, a); fxThorns(m, q.x, q.z, 1.7, c, 255 * e * k, 0, 0x2ee080); fxThorns(m, q.x, q.z, 1.2, c, 200 * e * k, 0.9, 0x8affc0); fxBand(m, q.x, q.z, 0, 1 + a * 3.4, 0, 190 * e * k, 57, 255, 136, 127, 22); fxBand(m, q.x, q.z, 1 + a * 3.4, 1.4 + a * 3.6, 190 * e * k, 0, 160, 255, 210, 127, 22); fxColumn(m, q.x, W.h(q.x, q.z), q.z, 2.6, 0.6, 90, 255, 160, 200 * e * LIT * k | 0, 127);
+}
+// Frost Ring: the ground goes white from the delver out, ferns of ice across it, and a crown of ice stands at its edge
+function fxFrost(m, q, t, k) {
+  const x = q.x, z = q.z, y = q.y, b = q.t - q.at; if (b < 0) { const g = q.t / q.at; fxFace(m, x, y + 1.4, z, 0, 1.1 * (1.25 - g), 0xe8f8ff, 130 * g * k, 0x60b8ff, 0, 127, 18, 1); fxBand(m, x, z, 0.2, 2.4 * (1.2 - g), 0, 150 * g * k, 120, 200, 255, 127, 20); return; }
+  const o = 1 - Math.pow(1 - clamp(b / 0.32, 0, 1), 3), R1 = 5.5 * o, e = 1 - smooth(0.7, 1.5, b), f = 1 - clamp(b / 0.45, 0, 1), l0 = LIT;
+  LIT = 1; fxBand(m, x, z, 0, R1 * 0.8, 70 * e, 135 * e * k, 104, 158, 196, 0, 26); fxBand(m, x, z, R1 * 0.8, R1 + 0.3, 135 * e * k, 0, 160, 206, 234, 0, 26); LIT = l0;
+  fxBand(m, x, z, Math.max(0, R1 - 1.5), R1, 0, 235 * f * k, 110, 196, 255, 127, 30); fxBand(m, x, z, R1, R1 + 0.25, 235 * f * k, 0, 230, 248, 255, 127, 30);
+  for (let i = 0; i < 9; i++) { const h = (i + hash1(q.seed + i) * 0.5) / 9 * TAU; fxCrack(m, x + Math.sin(h) * 0.8, z + Math.cos(h) * 0.8, h, 3.6 + hash1(q.seed + i * 3) * 1, 0.09, o, 5, q.seed + i * 7, 150, 220, 255, 200 * e * k, 0, true); }
+  const n = 17; for (let i = 0; i < n; i++) { const h = (i + hash1(q.seed + i * 5) * 0.6) / n * TAU, r = 4.5 + hash1(q.seed + i * 9) * 0.9, d = b - 0.1 - hash1(i) * 0.08, up = d <= 0 ? 0 : Math.min(1, d / 0.1) * (1 - smooth(0.75 + hash1(i * 3) * 0.3, 1.35, d)); if (up <= 0.02) continue;
+    const px = x + Math.sin(h) * r, pz = z + Math.cos(h) * r, g = W.h(px, pz) - 0.05, hh = (0.85 + 1.15 * hash1(q.seed + i * 11)) * up, w = 0.17 + 0.1 * hash1(i * 7), tx = px + Math.sin(h) * hh * 0.42, tz = pz + Math.cos(h) * hh * 0.42, sx = Math.cos(h) * w, sz = -Math.sin(h) * w, ox = Math.sin(h) * w, oz = Math.cos(h) * w;
+    fxTri(m, px - sx, g, pz - sz, 0x4a90c8, 215, px + ox, g, pz + oz, 0x9ad4f4, 215, tx, g + hh, tz, 0xf4fcff, 240, 0); fxTri(m, px + sx, g, pz + sz, 0x5aa2d8, 215, px + ox, g, pz + oz, 0x9ad4f4, 215, tx, g + hh, tz, 0xf4fcff, 240, 0); fxTri(m, px - sx, g, pz - sz, 0x2e6aa4, 215, px + sx, g, pz + sz, 0x3a7ab4, 215, tx, g + hh, tz, 0xd0ecff, 235, 0); fxLine(m, px, g, pz, tx, g + hh, tz, w * 1.5, 0.02, 0x8ad4ff, 110 * k, 30 * k, 127); }
+  if (b < 1.1) for (let i = 0; i < 8; i++) { const h = i / 8 * TAU + q.seed, r = R1 * 0.75 + b * 0.5, px = x + Math.sin(h) * r, pz = z + Math.cos(h) * r, s = 0.7 + b * 0.9; fxFace(m, px, W.h(px, pz) + s * 0.4 + b * 0.3, pz, 0, s, 0xd8ecf8, 62 * (1 - b / 1.1), 0xd8ecf8, 0, 0, 10, 0.7); }
+}
+// Blink: a star folds up where the delver was, leaves three pale shapes on the way, and opens where they are
+function fxBlink(m, q, t, k) {
+  const a = q.t, y0 = W.h(q.x, q.z) + 1, y1 = W.h(q.x1, q.z1) + 1, e = 1 - clamp(a / 0.6, 0, 1), s = clamp(a / 0.25, 0, 1);
+  fxDim(m, q.x1, q.z1, 0, 2.8, 150 * e * k, 0, 0x061430, 18); fxDim(m, q.x, q.z, 0, 2.2, 130 * e * k, 0, 0x061430, 16); fxSeam(m, q.x, q.z, q.x1, q.z1, 0.3, 0.8, 0x2a70ff, 0, 200 * e * k, 127, 8);
+  if (s < 1) { fxStar(m, q.x, y0, q.z, 1.9 * (1 - s), 0x60b0ff, 0xffffff, 235 * (1 - s) * k, s * 1.2); fxBand(m, q.x, q.z, 1.7 * (1 - s), 1.9 * (1 - s) + 0.1, 0, 200 * (1 - s) * k, 110, 190, 255, 127, 18); }
+  for (let i = 0; i < 5; i++) { const u = (i + 0.5) / 5, x = q.x + (q.x1 - q.x) * u, z = q.z + (q.z1 - q.z) * u, g = W.h(x, z), al = 170 * clamp(e * 1.6 - (1 - u) * 0.7, 0, 1) * k; if (al > 2) { fxLine(m, x, g + 0.05, z, x, g + 1.1, z, 0.12, 0.3, 0x4a90ff, 0, al, 127); fxLine(m, x, g + 1.1, z, x, g + 2, z, 0.3, 0.05, 0x8ac8ff, al, 0, 127); } }
+  fxLine(m, q.x, y0, q.z, q.x1, y1, q.z1, 0.05, 0.34, 0x3a80ff, 0, 235 * e * k, 127); fxLine(m, q.x, y0, q.z, q.x1, y1, q.z1, 0.01, 0.06, 0xffffff, 0, 220 * e * k, 127);
+  const o = 1 - Math.pow(1 - clamp(a / 0.4, 0, 1), 2); fxStar(m, q.x1, y1 + 0.1, q.z1, 1.2 + o * 1.1, 0x70c0ff, 0xffffff, 255 * e * e * k, 0.785 - o * 0.6); fxBand(m, q.x1, q.z1, Math.max(0, o * 2.3 - 0.9), o * 2.3, 0, 210 * e * k, 100, 190, 255, 127, 24); fxBand(m, q.x1, q.z1, o * 2.3, o * 2.3 + 0.14, 210 * e * k, 0, 220, 242, 255, 127, 24);
+}
+function castsFx(m, t, warn) {
+  for (let i = 0; i < FXC.length; i++) { const q = FXC[i]; if (!q.on) continue; const C = CASTS[q.id], cap = m.cap; m.cap = Math.min(cap, m.n + 3300); if (q.id === "Whirl" && H.act === "Whirl") { q.x = H.x; q.z = H.z; q.y = H.y; } if (q.id === "Lunge" && H.act === "Lunge") { q.x1 = H.x; q.z1 = H.z; } C.draw(m, q, t, warn); if (m.n + 12 > m.cap) fxCut++; m.cap = cap; }
+  if (H.buff.cry > 0 && !H.dead) { const e = Math.min(1, H.buff.cry) * (0.7 + 0.3 * Math.sin(t * 4)) * warn; fxBand(m, H.x, H.z, 0.35, 0.95, 0, 120 * e, 255, 160, 50, 127, 18); fxBand(m, H.x, H.z, 0.95, 1.2, 120 * e, 0, 255, 200, 110, 127, 18); }   // (while the shout still rings in them)
+}
+function castSparks(q) {                              // (as it strikes)
+  const fx = Math.sin(q.yaw), fz = Math.cos(q.yaw); if (q.id === "Whirl") for (let i = 0; i < 6; i++) burst(q.x + Math.sin(i) * 2.4, q.y + 0.9, q.z + Math.cos(i) * 2.4, 4, i & 1 ? 0xff8ad0 : 0xb090ff, 4);
+  else if (q.id === "Cleave") { burst(q.x + fx * 2, q.y + 0.4, q.z + fz * 2, 26, 0xffb040, 6); burst(q.x + fx * 2.4, q.y + 0.3, q.z + fz * 2.4, 12, 0xc8b8a0, 4); } else if (q.id === "Warcry") burst(q.x, q.y + 0.6, q.z, 26, 0xffc860, 6);
+  else if (q.id === "Volley") burst(q.x + fx, q.y + 1.1, q.z + fz, 14, 0x8affe8, 4); else if (q.id === "Frost Ring") for (let i = 0; i < 9; i++) burst(q.x + Math.sin(i * 0.7) * 3.2, q.y + 0.4, q.z + Math.cos(i * 0.7) * 3.2, 4, i & 1 ? 0xffffff : 0x9adcff, 5); else if (q.id === "Snap") burst(q.x, q.y + 0.4, q.z, 18, 0x6affb0, 5);
+}
 // ---- the air of a hall, and fire and smoke everywhere, on a strong computer: soft shapes only (fxFace, fxLine, fxBand), in
 // a mesh of their own drawn before the rest, so a warning on the ground is always over them and never short of room
 // a flame, its foot at x y z: hh high, wd wide each side: tongues that lick, a bright heart, a glow about it (big: a fire's, not a candle's)
@@ -4709,7 +4821,7 @@ function denAir(m, t) {
   const sn = den.st.sun, sl = Math.sqrt(sn[0] * sn[0] + sn[1] * sn[1] + sn[2] * sn[2]), ux = sn[0] / sl, uy = sn[1] / sl, uz = sn[2] / sl, bc = mix(den.st.sunCol, 0xffffff, 0.25);
   for (const b of den.beams) { if (dist2(b[0], b[1], cam.tx, cam.tz) > reach * 1.3) continue; const y0 = L.at(b[0], b[1]) + 0.1, k = D.beam * b[4] * (0.86 + 0.14 * Math.sin(t * 0.5 + b[3])), T = 13;
     for (let i = 0; i < 3; i++) { const o = i ? (i - 1.5) * b[2] * 0.75 + Math.sin(t * 0.13 + b[3] + i) * 0.2 : 0, x = b[0] + EYE[0] * o, z = b[1] + EYE[2] * o, wd = b[2] * (i ? 0.38 : 1), a = (i ? 50 : 58) * k, mx = x + ux * T * 0.45, my = y0 + uy * T * 0.45, mz = z + uz * T * 0.45; fxLine(m, x, y0, z, mx, my, mz, wd, wd * 0.92, bc, a * 0.75, a, 127); fxLine(m, mx, my, mz, x + ux * T, y0 + uy * T, z + uz * T, wd * 0.92, wd * 0.8, bc, a, 0, 127); }
-    fxBand(m, b[0], b[1], 0, b[2] * 1.2, 56 * k, 0, bc >> 16 & 255, bc >> 8 & 255, bc & 255, 127, 14); }
+    fxBand(m, b[0], b[1], 0, b[2] * 1.2, 30 * k, 0, bc >> 16 & 255, bc >> 8 & 255, bc & 255, 127, 14); }
   // small flames and great ones, and a thread of smoke off the great
   for (const f of den.flames) { if (dist2(f[0], f[2], cam.tx, cam.tz) > reach || m.n + 1000 > m.cap) continue; fxFlame(m, f[0], f[1], f[2], f[3], f[4], f[5], t, f[6], f[7]); if (f[7]) fxSmoke(m, f[0], f[1] + f[3] * 0.9, f[2], 3.2, 0.2, 0.8, 0x4a4440, 70, 4, t, f[6], 0.3, 0.1); }
   // the drowned halls drip: a ring going out over a pool now and then
@@ -4728,10 +4840,12 @@ function denDots(m, t) {
     for (let q = 0; q < 9 && n < DN && m.n < m.cap; q++, n++) { const j = (hash1(i * 13 + q) * P.length / 2 | 0) * 2, p = (t * (0.16 + 0.14 * hash1(q * 7 + i)) + hash1(q + i * 5)) % 1, sw = Math.sin(t * 1.7 + q * 2.3 + p * 5) * 0.3 * p; S_[0] = P[j] + sw; S_[1] = W.land.at(P[j], P[j + 1]) + 0.05 + p * 2.8; S_[2] = P[j + 1] + sw * 0.6; m.v(D.ember >> 16 & 255, D.ember >> 8 & 255, D.ember & 255, 240 * (1 - p) * Math.min(1, p * 8) | 0, 127); } }
 }
 function artsFx(m, t) {
+  const all = m.cap; if (all > 12000) m.cap = all - 6000;   // (what's left is the warnings', whatever is thrown)
   eyeOn(); const R_ = rich(), warn = G.tele.length ? 0.45 : 1; LIT = R_ && save.opts.glow && E.rung.h >= 720 ? lushNow() ? W.over ? 0.4 : 0.46 : 0.52 : 1;   // (where the picture spreads what's bright, less is enough: or it all goes white)
   for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const cap = m.cap; m.cap = Math.min(cap, m.n + (R_ ? 3300 : 1000)); LOOKS[q.A.id].draw(m, q, t, R_, warn); if (m.n + 12 > m.cap) fxCut++; m.cap = cap; }
-  fxMoths(m, t, R_, warn);
+  fxMoths(m, t, R_, warn); if (lushNow()) castsFx(m, t, warn);
   if (lushNow()) { for (let i = 0; i < FXN; i++) if (FXA[i].on) fxDust(m, FXA[i]); fxTails(m); }
+  m.cap = all;
 }
 // one three-cornered piece, each corner its own colour and strength, turned so whoever is looking sees its face
 function fxTri(m, ax, ay, az, ca, aa, bx, by, bz, cb, ab, cx, cy, cz, cc, ac, add) {
@@ -4924,6 +5038,7 @@ function artsDots(m) {
 // the light of one, on stone that has lamps; and the breath the world holds while a great one is gathered
 function artsLamps(L) {
   for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const a = q.t - q.at, O = LOOKS[q.A.id]; if (!q.struck) L.add(q.x, q.y + O.hi, q.z, O.r0, O.col, O.p0 * q.t / q.at); else if (a < 0.9) L.add(q.cx, W.h(q.cx, q.cz) + 1.6, q.cz, O.r1, O.col, (lushNow() && W.over ? Math.min(1.1, O.p1 * 0.5) : O.p1) * (1 - a / 0.9)); }
+  for (let i = 0; i < FXC.length; i++) { const q = FXC[i]; if (!q.on) continue; const C = CASTS[q.id], a = q.t - q.at, k = a < 0 ? q.t / q.at * 0.5 : 1 - a / Math.max(0.3, (q.end - q.at) * 0.7); if (k > 0) L.add(q.id === "Lunge" || q.id === "Blink" ? q.x1 : q.x, q.y + C.hi, q.id === "Lunge" || q.id === "Blink" ? q.z1 : q.z, C.reach, C.col, C.p * k * (W.over ? 0.6 : 1)); }
   let n = 0; for (const q of MOTHS) if (q.on && q.age > 0 && n < 2) { n++; L.add(q.x, q.y, q.z, 5, 0xff8a30, q.st === 2 ? 0.8 * (1 - q.t / 0.45) : 0.32); }
 }
 function artShade() { for (let i = 0; i < FXN; i++) { const q = FXA[i], sh = q.on && !q.struck ? LOOKS[q.A.id].shade : 0; if (sh) return 1 - sh * smooth(0.1, 0.45, q.t) * (1 - smooth(0.9, 1, q.t / q.at)); } return 1; }   // (the delver, a dark figure before what they have called up)
@@ -6401,7 +6516,7 @@ const E = L3.game({
 if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() { return D; }, get W() { return W; }, get S() { return S; }, E, menu, opts: save.opts,
   hold: on => { heldStill = !!on; }, bar: () => BARW, fxN: () => { const n = fxTop; fxTop = 0; return n; }, fxCut: () => { const n = fxCut; fxCut = 0; return n; }, sim: (sec) => { const was = heldStill; heldStill = false; for (let i = 0, n = Math.round(sec * 60); i < n; i++) { SPENT = 0; update(1 / 60); } heldStill = was; return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
   growGrass: () => { const s = STREAM; for (let i = 0; i < 40000 && s; i++) { followLook(); s.update(E.g3, H.x, H.z); if (!s.turn && !s.job && !s.more && !s.dirty.length) break; } growGrass(E.g3, true); return [s && s.list.length, GRASS && GRASS.list.length]; }, castWord, openWay, WELLS, ENDING, tie, openDock, closeDock, DOCK, press: b => onButton(b, "press"), go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
-  killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI, ABIL, FXA, MOTHS, HAND, artIn, lairUp, fighting,
+  killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI, ABIL, FXA, FXC, FXC, MOTHS, HAND, artIn, lairUp, fighting,
   begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, lush: () => lushOn(), den: () => GPU && GPU.den, picture: () => { SPENT = 0; }, RESTS, rested, grow: () => { SPENT = 0; followLook(); STREAM.update(E.g3, H.x, H.z); growGrass(E.g3); return !!(STREAM.turn || STREAM.job || STREAM.more || STREAM.dirty.length || GRASS && (GRASS.job || GRASS.more || GRASS.dirty.length) || MOWN.length); }, optionTo: (k, v) => { save.opts[k] = v; optionChanged(k); }, grass: () => GRASS, nodeGone, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
   gainSkill, lightFire, toggleRide, bind, kinOf, lv, WR, EMBLEMS, packCount, packMax, openShop, shopDo: i => shopDo({ dataset: { i } }), SHOP: () => SHOP, master,
   moves: on => { MOVE.off = !on; return !MOVE.off; },
