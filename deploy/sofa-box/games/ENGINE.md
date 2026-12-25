@@ -363,7 +363,7 @@ for a "This box" screen. `Governor(ladder, rung, top, onChange)` keeps the frame
 - `grade({gain, curve, colour, warm, cool, edge})`: the picture so far, graded: brighter or darker, an S through its
   tones, richer or paler, its lights one way and its darks the other, darker towards the corners. One copy of the
   picture and one pass over it: for the upper rungs, after `bloom` and before anything is written on the screen.
-- **`deep({top, side, tile, relief, stain, shine, lamps})`**, each frame before the world is drawn (`deep(null)`: off): the
+- **`deep({top, side, tile, relief, stain, shine, lamps, clouds})`**, each frame before the world is drawn (`deep(null)`: off): the
   top look, for a desktop's GPU. The still world and what moves are lit a pixel at a time. `top` and `side` are reliefs
   from `g3.relief(kind)`, tiling pictures made in code when first wanted (about 0.15 s each on a laptop, so ask while the
   game loads): `"flags"`, `"rock"`, `"earth"`, `"turf"`, laid from above and from the sides, `tile` metres across.
@@ -373,6 +373,9 @@ for a "This box" screen. `Governor(ladder, rung, top, onChange)` keeps the frame
   `add(x, y, z, reach, colour, strength)` for anything that gives light, and the eight that matter most there are kept.
   Returns false where the GPU can't, and everything is drawn as it was. Kharrow asks for it at 720 lines and up on a
   desktop's GPU, with a switch in Graphics.
+  `clouds: {tex, x, z, size, dark}` adds the shadows of clouds going over all of it, ground, walls and bodies: `tex` is
+  `g3.picture(null, L3.Kit.clouds())` (one for the whole game), `x` and `z` how far they have drifted, in shares of the
+  picture (any number, it tiles), `size` how many metres it covers, `dark` how dark (0: none, and nothing is looked up).
 - `bloom({from, to, pure, power, size, wide})`: what's bright in the picture drawn so far, spread as light over it
   (lamps, fires, what's lit by itself). The picture is copied, what's bright in it (by its strongest colour, so a pure
   pink glows as a white would; with `pure`, only colours that pure, so skin and pale stone in the sun don't) kept at a
