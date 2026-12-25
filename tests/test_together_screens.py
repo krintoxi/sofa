@@ -213,6 +213,13 @@ class TwoScreens(unittest.TestCase):
             with open(out, "w") as f:
                 json.dump(cls.results, f, indent=2)
 
+    def setUp(self):
+        """Nothing watched yet: a video goes on from where the test before left it otherwise, perhaps near its end."""
+        for s in (self.one, self.two):
+            s.page.call("Page.navigate", {"url": self.base + "/client/manifest.webmanifest"})
+        time.sleep(0.5)                                  # (what the pages save as they go)
+        store.ex("DELETE FROM progress WHERE user_id IN (SELECT id FROM users WHERE name IN ('wt-one', 'wt-two'))")
+
     def report(self, name, value):
         type(self).results[name] = value
         print("together: %s %s" % (name, json.dumps(value)))
@@ -514,11 +521,7 @@ class TwoScreens(unittest.TestCase):
 
         # converted video that ran dry: Sofa holds it until some seconds are ready (here, none are until the page is told)
         one.v("location.hash = '#/play/' + encodeURIComponent(%s); 1" % json.dumps(self.packaged))
-        one.until("sofaPlayerState().at > 1 && !document.querySelector('#player video').paused")
-        one.v("sofaPlayerControl({cmd: 'seek', t: 20}); 1")                 # (it goes on from where it was last watched)
-        one.until("Math.abs(sofaPlayerState().at - 21) < 1 && !document.querySelector('#player video').paused")
-        time.sleep(8.5)                                                     # (a wait in its first 8 seconds is an ordinary one)
-        one.until("(v => !v.paused && !v.seeking && v.currentTime > 2)(document.querySelector('#player video'))")
+        one.until("sofaPlayerState().at > 9 && !document.querySelector('#player video').paused")    # (in its first 8 seconds, a wait is an ordinary one)
         one.v("(() => { const v = document.querySelector('#player video');"
               " Object.defineProperty(v, 'buffered', {configurable: true, get: () => ({length: 0})}); v.dispatchEvent(new Event('waiting')); })(); 1")
         self.assertEqual(one.v("[document.querySelector('#player video').paused, navigator.mediaSession.playbackState].join()"), "true,playing")
