@@ -680,7 +680,7 @@ const dist2 = (ax, az, bx, bz) => (ax - bx) * (ax - bx) + (az - bz) * (az - bz);
 
 // ---------------------------------------------------------------- what's kept on the box: three delvers and the options
 const SAVE = "wyrd";
-function freshSave() { return { v: 1, slots: [null, null, null], last: -1, opts: { picture: "auto", music: 6, sound: 8, numbers: 1, pixels: 1, aim: 1, glow: 1, cam: 0, view: "action", play: "auto", sight: 1, grass: 2, shade: 1, grade: 1, wind: 1, deep: 1, auto: 0 } }; }
+function freshSave() { return { v: 1, slots: [null, null, null], last: -1, opts: { picture: "auto", music: 6, sound: 8, numbers: 1, pixels: 1, aim: 1, glow: 1, cam: 0, view: "action", play: "auto", sight: 1, grass: 2, shade: 1, grade: 1, wind: 1, deep: 1, sky: 1, auto: 0 } }; }
 let save = freshSave();
 try { const j = JSON.parse(localStorage.getItem(SAVE) || "null"); if (j && j.v === 1) save = Object.assign(freshSave(), j, { opts: Object.assign(freshSave().opts, j.opts || {}) }); } catch (e) { /* a fresh start */ }
 save.opts.picture = ({ light: "low", rich: "high" })[save.opts.picture] || save.opts.picture;   // (the older pair, before the presets)
@@ -3214,7 +3214,7 @@ function landColour(w) {
 function lightOf(w, st) { st = st || w.st; return { sun: st.sun, sunCol: st.sunCol, amb: st.amb, ground: st.low, fog: st.fog, fogSun: st.fog, top: st.fog, horizon: st.fog, wrap: PAINT.wrap }; }   // (wrap: the bodies, softly lit as the world is)
 function prepare() {
   if (!W || !E.ready && !E.g3 && !E.flat) return;
-  freeGPU();
+  freeGPU(); SKYN.on = false;
   if (E.mode === "gl") prepareGL(); else prepareFlat();
   applyRung(); hudKey = "";
 }
@@ -3307,6 +3307,139 @@ if (ART) {
 }
 // the light a still mesh is lit by as it's built: a place's sun, sky and ground, and how it's painted on
 const stLight = st => ({ sun: st.sun, sunCol: st.sunCol, amb: st.amb, ground: st.low, wrap: PAINT.wrap, mottle: PAINT.mottle, warmth: PAINT.warmth, facet: PAINT.facet });
+// ---- the hours and the weather of the open country, on the fuller look of a strong computer (skyOn). Looks alone: nothing
+// in play asks what hour it is or whether it rains, and nothing here draws from the game's own luck.
+// The sun's light and the shade of what stands are laid into the land as each piece of it is made (stLight), so the sun
+// keeps its place and every piece is made at noon, whenever it is made. The hour is then a tint over what is drawn: how
+// the light that falls now stands to noon's, on level ground. What moves is lit by the hour's own light (GL.light).
+// HOURS: when (0 sunrise … 1 the next), the sun's or the moon's colour, the sky's light, what comes back off the ground,
+// the air, how much of the noon sky's picture, the low sun's and the night's shows, and how dark it is (0 to 1).
+const DAYLONG = 1500, SPELL = 170, HOURS = [
+  { at: 0, sun: 0xffb07c, amb: 0x8088c0, low: 0x4e3a3a, fog: 0xe6b49c, sky: [0, 1, 0], dark: 0.12, gain: 1.02, warm: [1.05, 0.99, 0.94], cool: [0.97, 0.96, 1.05] },
+  { at: 0.09, sun: 0xffd6a0, amb: 0x86a0d4, low: 0x58432f, fog: 0xc2cad2, sky: [0.75, 0.25, 0], dark: 0, gain: 1.02, warm: [1.03, 1, 0.96], cool: [0.99, 0.99, 1.02] },
+  { at: 0.2, sun: 0xffe2b0, amb: 0x86a4d8, low: 0x5a4632, fog: 0xa6c6e2, sky: [1, 0, 0], dark: 0, gain: 1, warm: [1, 1, 1], cool: [1, 1, 1] },
+  { at: 0.48, sun: 0xffe2b0, amb: 0x86a4d8, low: 0x5a4632, fog: 0xa6c6e2, sky: [1, 0, 0], dark: 0, gain: 1, warm: [1, 1, 1], cool: [1, 1, 1] },
+  { at: 0.58, sun: 0xffc888, amb: 0x8898cc, low: 0x5e4232, fog: 0xd0c2b4, sky: [0.55, 0.45, 0], dark: 0, gain: 1.03, warm: [1.04, 1, 0.94], cool: [0.99, 0.98, 1.03] },
+  { at: 0.67, sun: 0xff9a5c, amb: 0x7c74b4, low: 0x523634, fog: 0xe09a84, sky: [0, 1, 0], dark: 0.22, gain: 1.05, warm: [1.07, 0.98, 0.9], cool: [0.97, 0.93, 1.07] },
+  { at: 0.75, sun: 0x8a86c0, amb: 0x4a5496, low: 0x26243a, fog: 0x4e4a78, sky: [0, 0.3, 0.7], dark: 0.8, gain: 1.04, warm: [1.02, 0.99, 1], cool: [0.95, 0.96, 1.08] },
+  { at: 0.8, sun: 0x7a94d4, amb: 0x3e5090, low: 0x1e2236, fog: 0x232e54, sky: [0, 0, 1], dark: 1, gain: 1.05, warm: [1.02, 1, 1], cool: [0.93, 0.98, 1.08] },
+  { at: 0.94, sun: 0x7a94d4, amb: 0x3e5090, low: 0x1e2236, fog: 0x232e54, sky: [0, 0, 1], dark: 1, gain: 1.05, warm: [1.02, 1, 1], cool: [0.93, 0.98, 1.08] },
+  { at: 1, sun: 0xffb07c, amb: 0x8088c0, low: 0x4e3a3a, fog: 0xe6b49c, sky: [0, 1, 0], dark: 0.12, gain: 1.02, warm: [1.05, 0.99, 0.94], cool: [0.97, 0.96, 1.05] } ];
+// the weathers: how grey the sky, how strong the clouds' shadows, how much rain, how much mist, the wind (1: a fair day's)
+const SKIES = { clear: [0, 0.45, 0, 0, 1], fair: [0.12, 0.85, 0, 0, 1.15], grey: [0.8, 0.35, 0, 0.12, 1.3], rain: [1, 0.15, 1, 0.18, 1.9], mist: [0.4, 0.15, 0, 1, 0.5] };
+const LOTS = ["clear", "fair", "clear", "grey", "rain", "fair", "mist", "clear", "rain", "fair"];
+// each region's own way with it: how much more or less rain, the mist that always lies there, how much of its rain is ash
+const CLIME = { mead: [1, 0, 0], briar: [1.1, 0.08, 0], fen: [1.2, 0.42, 0], crag: [0.7, 0.05, 0], cinder: [0.9, 0.05, 1], wyrd: [0.8, 0.3, 0.25] };
+const NOON = HOURS[2], NOSKY = /[#&]sky=0/.test(location.hash), SKYTEST = /[#&]test/.test(location.hash);
+const SKYN = { on: false, pin: null, p: 0, dark: 0, grey: 0, clouds: 0, rain: 0, mist: 0, wind: 1, ash: 0, wet: 0, hush: 0, tint: [1, 1, 1], pics: [1, 0, 0], sun: 0, amb: 0, low: 0, fog: 0, far: 1, clime: [1, 0, 0], drops: 0, puffs: 0,
+  grade: { gain: 1, curve: 0.3, colour: 1, warm: [1, 1, 1], cool: [1, 1, 1], edge: 0.3 }, light: { sunCol: 0, amb: 0, ground: 0, fog: 0, fogSun: 0, near: 0, far: 0 }, was: [0, 0, 0, 0, 1] };
+// (under #test it's noon and clear, and all as it was before there were hours, until a test asks for one: WY.sky)
+const skyOn = () => !NOSKY && !!W && W.over && save.opts.sky !== 0 && (!SKYTEST || !!SKYN.pin) && lushOn();
+function spellAt(i, seed) { return SKIES[i < 2 ? "clear" : LOTS[Math.floor(hash1(i * 3.7 + (seed % 977) * 1.3) * LOTS.length)]]; }   // (a new delver's first minutes are fair)
+const greyed = (c, k) => { const l = (c >> 16 & 255) * 0.3 + (c >> 8 & 255) * 0.55 + (c & 255) * 0.15; return mix(c, Math.min(255, l * 0.98) << 16 | Math.min(255, l) << 8 | Math.min(255, l * 1.06), k); };
+const lvl = (sun, amb, low, s) => { const a = amb >> s & 255, g = low >> s & 255; return (g + (a - g) * 0.88) + (sun >> s & 255) * 0.86; };   // (the light on ground that's nearly level, by one of its colours)
+// what hour and weather it is at time T (the delver's own played time: it stops with the game), into SKYN. dt: 0 at once
+function skyStep(T, x, z, dt) {
+  const N = SKYN, pin = N.pin && N.pin.live ? null : N.pin, p = N.p = pin ? pin.p : (T / DAYLONG + 0.07) % 1; let i = 0; while (i < HOURS.length - 2 && HOURS[i + 1].at <= p) i++;
+  const a = HOURS[i], b = HOURS[i + 1], k = smooth(a.at, b.at, p), C = CLIME[REGIONS[W.region(x, z)].id] || CLIME.mead, ease = dt ? Math.min(1, dt * 0.35) : 1;
+  for (let j = 0; j < 3; j++) { N.clime[j] += (C[j] - N.clime[j]) * ease; N.pics[j] = a.sky[j] + (b.sky[j] - a.sky[j]) * k; }
+  N.dark = a.dark + (b.dark - a.dark) * k;
+  let blow = G.tele.length > 0; for (let j = 0; j < G.foes.length && !blow; j++) blow = G.foes[j].seen && G.foes[j].st === "wind"; N.hush = dt ? blow ? Math.min(1, N.hush + dt * 9) : Math.max(0, N.hush - dt * 1.6) : blow ? 1 : 0;   // (what's in the air thins while a blow is coming, a foe's or a lair's)
+  const w = N.was; if (pin) { const q = SKIES[pin.kind] || SKIES.clear; for (let j = 0; j < 5; j++) w[j] = q[j]; }
+  else { const n = T / SPELL, s = Math.floor(n), f = smooth(0, 0.3, n - s), q0 = spellAt(s - 1, D.seed | 0), q1 = spellAt(s, D.seed | 0); for (let j = 0; j < 5; j++) w[j] = q0[j] + (q1[j] - q0[j]) * f; }
+  const early = pin ? 0 : smooth(0.93, 1, p) + 1 - smooth(0, 0.1, p);   // (mist lies at daybreak, and goes as the sun climbs)
+  N.rain = clamp(w[2] * N.clime[0], 0, 1); N.ash = N.clime[2]; N.mist = clamp(w[3] + N.clime[1] + early * 0.3, 0, 1); N.grey = w[0]; N.clouds = w[1] * (1 - 0.75 * N.dark); N.wind = w[4];
+  const wet = N.rain * (1 - N.ash); N.wet += (wet - N.wet) * (dt ? 1 - Math.exp(-dt / (wet > N.wet ? 9 : 45)) : 1);   // (the ground is wet a while after)
+  // the light: the hour's, greyed and dimmed by the cloud over it, against noon's
+  const g = N.grey, S = greyed(mix(a.sun, b.sun, k), g * 0.7), A = greyed(mix(a.amb, b.amb, k), g * 0.5), L = mix(a.low, b.low, k), dim = 1 - 0.42 * g * (1 - 0.45 * N.dark);
+  N.sun = U.shade(S, dim); N.amb = U.shade(A, 1 + 0.04 * g); N.low = L; const damp = 1 - 0.16 * N.wet;
+  for (let j = 0; j < 3; j++) { const s = 16 - j * 8; N.tint[j] = lvl(N.sun, N.amb, N.low, s) / lvl(NOON.sun, NOON.amb, NOON.low, s) * damp; }
+  const F = AIRNOW.fog, h = mix(a.fog, b.fog, k), day = 1 - N.dark;   // (a region's own air still tells, as it stands to the noon it was mixed for: all of it at noon, a third of it in a low sun or at night)
+  let c = 0; for (let j = 0; j < 3; j++) { const s = 16 - j * 8, v = (h >> s & 255) * (1 + (0.33 + 0.67 * N.pics[0]) * ((F >> s & 255) / Math.max(1, NOON.fog >> s & 255) - 1)); c |= Math.min(255, Math.round(v)) << s; }
+  N.fog = mix(c, U.mix(0x2a3040, 0xa4aeb8, day), clamp(g * 0.55 + N.mist * 0.3, 0, 0.8)); N.far = AIRNOW.far * (1 - 0.2 * N.rain) * (1 - 0.34 * N.mist);
+  const G0 = AIRNOW.grade, q = N.grade; q.gain = G0.gain * (a.gain + (b.gain - a.gain) * k); q.curve = G0.curve * (1 - 0.25 * g); q.colour = G0.colour * (1 - 0.14 * g - 0.08 * N.mist); q.edge = G0.edge + 0.1 * N.dark;
+  for (let j = 0; j < 3; j++) { q.warm[j] = G0.warm[j] * (a.warm[j] + (b.warm[j] - a.warm[j]) * k); q.cool[j] = G0.cool[j] * (a.cool[j] + (b.cool[j] - a.cool[j]) * k); }
+}
+// what paint takes from the hour: smoke, dust and the like, which nothing lights
+// (the clouds' shadows go over the land with the wind, one picture of them kept: nothing where the engine has none)
+let CLOUDTEST = null;                                // (#test: clouds held where a test wants them)
+const OVERCLOUD = { tex: null, g3: null, x: 0, z: 0, size: 95, dark: 0 };
+function cloudsNow(g3, t) { const C = OVERCLOUD; if (!L3.Kit.clouds) return null; if (C.g3 !== g3) { C.g3 = g3; C.tex = g3.picture(null, L3.Kit.clouds()); } C.x = t * 0.0065; C.z = t * 0.0024; C.dark = 0.5 * SKYN.clouds; if (CLOUDTEST) { C.x = CLOUDTEST.x || 0; C.z = CLOUDTEST.z || 0; C.dark = CLOUDTEST.dark; } return C; }
+const inHour = c => { if (!SKYN.on || !W.over) return c; const t = SKYN.tint; return Math.min(255, (c >> 16 & 255) * t[0]) << 16 | Math.min(255, (c >> 8 & 255) * t[1]) << 8 | Math.min(255, (c & 255) * t[2]); };
+const darkNow = () => SKYN.on && W.over ? SKYN.dark : 0;
+// the skies, painted once each and kept: noon's is the place's own (GPU.sky); a low sun's, the night's and a grey one's
+const SKYPICS = { g3: null, p: [null, null, null] };
+function skyPic(g3, i) {
+  const K = SKYPICS; if (K.g3 !== g3) { K.g3 = g3; K.p.fill(null); } if (K.p[i]) return K.p[i];
+  const az = Math.atan2(TOWN.sun[0], TOWN.sun[2]), S = SKY, R1 = S.ridges, wide = Math.min(E.probe.maxTex || 2048, 2048), hills = (a, b) => R1.map((r, j) => Object.assign({}, r, { col: j ? b : a }));
+  const o = i === 0 ? { top: 0x41589e, mid: 0xc48eae, horizon: 0xffbc84, haze: 0xf4c0a0, sun: { az, el: 0.34, size: 0.17, col: 0xfff4d6, low: 0xffc078, glow: 0xffa060, halo: 1.25 }, clouds: { n: 20, col: 0x9a6c94, lit: 0xffc49c, hi: 0.55, len: 0.85 }, stars: 0, ridges: hills(0x9a7490, 0x7a5a7c) }
+    : i === 1 ? { top: 0x060a1e, mid: 0x142450, horizon: 0x2c3c6c, haze: 0x26325a, sun: { az, el: 0.62, size: 0.1, col: 0xf4f7ff, low: 0xd8e2f8, glow: 0x7c94d0, halo: 0.55 }, clouds: { n: 13, col: 0x18244a, lit: 0x5a70a8, hi: 0.5, len: 0.9, a: "90" }, stars: 520, ridges: hills(0x1a2648, 0x121a36) }
+      : { top: 0x74808c, mid: 0x8c98a4, horizon: 0xaab4bc, haze: 0xacb6be, sun: null, clouds: { n: 46, col: 0x77828e, lit: 0x9aa4ae, lo: 0.02, hi: 1.2, len: 1.1 }, stars: 0, ridges: hills(0x8c98a4, 0x788490) };
+  return K.p[i] = g3.picture(L3.Kit.sky(Object.assign({}, S, o, { w: wide, h: 256 })), { round: true });
+}
+// painted while a place loads, or a menu is open, and not in the middle of an evening: also when the box may yet climb to the look
+function skiesAhead(g3) {
+  if (!W || !W.over || E.mode !== "gl" || !g3) return; const top = E.gov && E.ladder()[E.gov.top], may = !NOSKY && !LUSHOFF && !HANDHELD && !SKYTEST && save.opts.sky !== 0 && save.opts.deep !== 0 && E.probe.family === "desktop" && top && top.look === 1 && top.h >= 720;
+  if (may || skyOn()) for (let i = 0; i < 3; i++) skyPic(g3, i);
+}
+// the sky as it is now: one picture over another, each as much of it as shows; the grey one last, as light as the hour
+function skyDraw(g3, turn) {
+  const gl = g3.gl, N = SKYN, P = N.pics, T = g3.tint, t0 = T[0], t1 = T[1], t2 = T[2]; let sum = 0;
+  const lay = (tex, k) => { if (k <= 0.004 || !tex) return; sum += k; const a = k / sum; if (a < 0.999) { gl.enable(gl.BLEND); gl.blendColor(0, 0, 0, a); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); } g3.dome(tex, turn); if (a < 0.999) gl.disable(gl.BLEND); };
+  lay(GPU.sky, P[0]); if (P[1] > 0.004) lay(skyPic(g3, 0), P[1]); if (P[2] > 0.004) lay(skyPic(g3, 1), P[2]);
+  const g = N.grey * 0.94; if (g > 0.004) { const F = N.fog; g3.shine(t0 * (F >> 16 & 255) / 0xac, t1 * (F >> 8 & 255) / 0xb6, t2 * (F & 255) / 0xbe);   // (its haze is the air's own colour, so there's no edge where the land goes into it)
+    sum = g < 1 ? g * (1 / g - 1) : 0; lay(skyPic(g3, 2), g); g3.shine(t0, t1, t2); }
+}
+function skyLight(g3, sk) {
+  const N = SKYN, L = N.light, r = rich() ? 1 : 0; N.on = true; L.sunCol = N.sun; L.amb = N.amb; L.ground = N.low; L.fog = N.fog; L.fogSun = mix(N.fog, N.sun, 0.34 * (1 - N.grey) * (1 - 0.6 * N.dark));
+  const plain = FOGD.near[r] * AIRNOW.far * sk; L.near = Math.max(Math.min(plain, 25), FOGD.near[r] * N.far * sk * (1 - 0.45 * N.mist)); L.far = Math.max(L.near + 22, FOGD.far[r] * N.far * sk); g3.light(L);   // (it never closes in on the delver, who's some 17 m from the eye: what thins with the air is the warnings too)
+}
+function skyRest(g3) { SKYN.on = false; AIRNOW.at[0] = 1e9; if (W && !(GPU && GPU.den)) g3.light(lightOf(W, W.st)); }   // (all as it was: the hour's light given back)
+// What falls and what lies in the air, in a mesh of its own, drawn before the abilities and the warnings. Rain: streaks
+// that stay where they fall as the eye goes by, and rings where they land; in the Cinderreach, ash. Mist: wide soft patches
+// over the low ground, each at its own place, their heights asked once; laid as four thin sheets one above another (two
+// further off), so what stands in it fades up out of it and isn't cut across where a sheet meets it.
+const MISTY = [[0.32, 0.3, 0.5], [0.55, 0.27, 0], [0.85, 0.24, 0.5], [1.2, 0.19, 0]];   // (how high; its share of the mist near by, and far off)
+const FOGS = Array.from({ length: 49 }, () => ({ i: 1e9, j: 1e9, x: 0, z: 0, r: 0, k: 0, s: 0, y: new Float32Array(25) }));
+function fogPatch(i, j) {
+  const q = FOGS[((i % 7 + 7) % 7) * 7 + (j % 7 + 7) % 7]; if (q.i === i && q.j === j && q.w === W) return q; q.i = i; q.j = j; q.w = W; const s = q.s = hash1(i * 7.3 + j * 13.9 + 5) * 97;
+  q.x = (i + 0.5 + (hash1(s) - 0.5) * 0.7) * 9; q.z = (j + 0.5 + (hash1(s + 3) - 0.5) * 0.7) * 9; q.r = 5.5 + hash1(s + 5) * 3.5; const low = W.h(q.x, q.z); q.k = (0.45 + 0.55 * hash1(s + 9)) * (1 - 0.7 * smooth(1.5, 5, low)); q.y[0] = low;
+  for (let a = 0; a < 12; a++) for (let r = 0; r < 2; r++) { const d = q.r * (r ? 1 : 0.5), an = a / 12 * TAU; q.y[1 + a + r * 12] = Math.min(W.h(q.x + Math.cos(an) * d, q.z + Math.sin(an) * d), low + 1.6); }
+  return q;
+}
+function skyAir(m, t, warn) {
+  const N = SKYN, S_ = m.s, W_ = W; m.n = 0; eyeOn(); LIT = 1; const cx = cam.tx, cz = cam.tz; N.puffs = N.drops = 0;
+  if (N.mist > 0.02) { const c = mix(N.fog, U.mix(0x5a6a98, 0xf4f6fa, 1 - N.dark), 0.4), mr = c >> 16 & 255, mg = c >> 8 & 255, mb = c & 255, i0 = Math.floor(cx / 9), j0 = Math.floor(cz / 9);
+    for (let i = i0 - 3; i <= i0 + 3; i++) for (let j = j0 - 3; j <= j0 + 3; j++) { const q = fogPatch(i, j), away = Math.hypot(q.x - cx, q.z - cz), far = smooth(9, 15, away), all = 114 * N.mist * q.k * warn * (0.8 + 0.2 * Math.sin(t * 0.23 + q.s)) * (1 - smooth(20, 29, away)); if (all < 2) continue; N.puffs++; let up = 0, a = 0;
+      const at = (r, n, al) => { n %= 12; const an = n / 12 * TAU, d = r ? q.r * (r > 1 ? 1 : 0.5) : 0, x = q.x + Math.cos(an) * d + Math.sin(t * 0.09 + q.s) * 0.9, z = q.z + Math.sin(an) * d + Math.cos(t * 0.07 + q.s) * 0.9, h = dist2(x, z, H.x, H.z); S_[0] = x; S_[1] = q.y[r ? 1 + n + (r - 1) * 12 : 0] + up; S_[2] = z; m.v(mr, mg, mb, al * (0.3 + 0.7 * Math.min(1, h * 0.05)) | 0, 0); };
+      for (const l of MISTY) { up = l[0]; a = all * (l[1] + (l[2] - l[1]) * far); if (a < 0.7 || m.n + 108 > m.cap) continue; for (let n = 0; n < 12; n++) { at(0, 0, a); at(1, n + 1, a * 0.6); at(1, n, a * 0.6); at(1, n, a * 0.6); at(1, n + 1, a * 0.6); at(2, n + 1, 0); at(1, n, a * 0.6); at(2, n + 1, 0); at(2, n, 0); } } } }
+  const wet = N.rain * (1 - N.ash), ash = N.rain * N.ash, wrap = (v, c, s) => c + (((v - c) % s) + s) % s - s / 2;
+  if (N.wet > 0.04) for (let i = Math.floor(cx / 7) - 2; i <= Math.floor(cx / 7) + 2; i++) for (let j = Math.floor(cz / 7) - 2; j <= Math.floor(cz / 7) + 2; j++) puddle(m, i, j, t, warn);
+  if (wet > 0.03) { const n = 600 * wet * (CALM ? 0.5 : 1) | 0, c = mix(inHour(0xdce8f6), 0xe8f0fa, 0.3), R_ = 24, slant = 0.1 + 0.05 * N.wind, y0 = H.y - 1.5; N.drops = n;
+    for (let i = 0; i < n; i++) { const s = hash1(i * 1.7 + 3), y = 12 * (1 - (t * (1.35 + s * 0.35) + hash1(i * 2.9)) % 1), x = wrap(hash1(i * 5.1) * R_, cx, R_) + y * slant, z = wrap(hash1(i * 7.7 + 1) * R_, cz, R_) + y * slant * 0.4, l = 0.6 + s * 0.7; fxLine(m, x + l * slant, y0 + y + l, z + l * slant * 0.4, x, y0 + y, z, 0.012, 0.024, c, 40 * warn, (130 + 80 * s) * warn, 0); }
+    for (let i = 0, k = 60 * wet | 0; i < k; i++) { const u = t * 2.1 + hash1(i * 3.3) * 9, e = u % 1, q = Math.floor(u) * 13.7 + i, x = cx + (hash1(q) - 0.5) * 18, z = cz + (hash1(q + 0.5) - 0.5) * 18, r = 0.06 + e * 0.24; if (m.n + 36 > m.cap) break; fxBand(m, x, z, r * 0.5, r, 0, 210 * (1 - e) * warn, c >> 16 & 255, c >> 8 & 255, c & 255, 0, 6); } }
+  if (ash > 0.03) { const n = 220 * ash | 0; N.drops += n; for (let i = 0; i < n && m.n + 12 <= m.cap; i++) { const s = hash1(i * 1.9 + 2), y = 8 * (1 - (t * (0.09 + s * 0.05) + hash1(i * 3.1)) % 1), x = wrap(hash1(i * 4.7) * 22 + t * 0.5 + Math.sin(t * 0.6 + i) * 0.5, cx, 22), z = wrap(hash1(i * 6.1 + 2) * 22 + Math.cos(t * 0.5 + i * 2) * 0.5, cz, 22), hot = i % 8 === 0; fxFace(m, x, H.y - 0.6 + y, z, 0, 0.06 + s * 0.09, hot ? 0xffa050 : inHour(0xd8ccc2), (hot ? 250 : 235) * Math.min(1, y) * warn, hot ? 0xff5a1a : inHour(0xb8aca4), 60, hot ? 127 : 0, 4, 1); } }
+}
+// standing water, where the ground is nearly level: the sky's own colour in it, brighter where the light comes from, its
+// edge ragged and soft, and drops going out in rings while it rains. Each lies where it always lies, and dries last
+const PUDDLES = Array.from({ length: 25 }, () => ({ i: 1e9, j: 1e9, w: null, x: 0, z: 0, r: 0, s: 0, y: new Float32Array(29), e: new Float32Array(14) }));
+function puddle(m, i, j, t, warn) {
+  const q = PUDDLES[((i % 5 + 5) % 5) * 5 + (j % 5 + 5) % 5], g = W.on || W.h; if (q.i !== i || q.j !== j || q.w !== W) { q.i = i; q.j = j; q.w = W; const s = q.s = hash1(i * 5.9 + j * 17.3 + 2) * 83; q.x = (i + 0.2 + 0.6 * hash1(s)) * 7; q.z = (j + 0.2 + 0.6 * hash1(s + 1)) * 7; q.r = 0; let lo = 1e9, hi = -1e9; const r = 0.7 + hash1(s + 2) * 1.1;
+    for (let k = 0; k < 14; k++) { const a = k / 14 * TAU; q.e[k] = r * (0.78 + 0.22 * Math.sin(a * 2 + s) + 0.16 * Math.sin(a * 3 + s * 2)); for (let u = 0; u < 2; u++) { const d = q.e[k] * (u ? 1 : 0.7), y = q.y[1 + k + u * 14] = g(q.x + Math.cos(a) * d, q.z + Math.sin(a) * d); if (y < lo) lo = y; if (y > hi) hi = y; } }
+    q.y[0] = g(q.x, q.z); if (hi - lo < 0.34 && hash1(s + 4) < 0.75) q.r = r; }
+  if (!q.r) return; const N = SKYN, S_ = m.s, d2 = dist2(q.x, q.z, cam.tx, cam.tz), a = Math.min(1, N.wet * 1.3) * warn * (1 - smooth(120, 235, d2)); if (d2 > 235 || m.n + 126 > m.cap) return;   // (gone before the last of the cells asked for ends)
+  const sky = mix(N.fog, mix(0x7c98c0, 0x1c2a58, N.dark), 0.3), deep = inHour(0x2c3c40), f = 170 * a;
+  const at = (k, u, al) => { k %= 14; const an = k / 14 * TAU, d = u ? q.e[k] * (u > 1 ? 1 : 0.7) : 0, cs = Math.cos(an) * d, sn = Math.sin(an) * d, c = mix(deep, sky, smooth(-0.7, 1, (cs * EYE[6] + sn * EYE[7]) / q.r) * 0.62 + 0.08 * Math.sin(t * 1.4 + k * 2 + q.s)); S_[0] = q.x + cs; S_[1] = q.y[u ? 1 + k + (u - 1) * 14 : 0] + 0.12; S_[2] = q.z + sn; m.v(c >> 16 & 255, c >> 8 & 255, c & 255, al | 0, 0); };
+  for (let k = 0; k < 14; k++) { at(0, 0, f); at(k + 1, 1, f * 0.9); at(k, 1, f * 0.9); at(k, 1, f * 0.9); at(k + 1, 1, f * 0.9); at(k + 1, 2, 0); at(k, 1, f * 0.9); at(k + 1, 2, 0); at(k, 2, 0); }
+  for (let k = 0; k < 2 && m.n + 24 <= m.cap; k++) { const o = (k - 0.4) * q.r * 0.5, l = q.r * (0.34 - k * 0.1), sw = Math.sin(t * 0.8 + q.s + k * 2) * 0.06, x = q.x + EYE[6] * (o + sw) , z = q.z + EYE[7] * (o + sw); fxSeam(m, x - EYE[0] * l, z - EYE[2] * l, x, z, 0.008, 0.045, U.shade(sky, 1.25), 0, 150 * a, 0, 1); fxSeam(m, x, z, x + EYE[0] * l, z + EYE[2] * l, 0.045, 0.008, U.shade(sky, 1.25), 150 * a, 0, 0, 1); }   // (a glint or two along it)
+  if (N.rain * (1 - N.ash) > 0.05) for (let k = 0; k < 3 && m.n + 60 <= m.cap; k++) { const u = t * (1.3 + k * 0.2) + hash1(q.s + k) * 7, e = u % 1, h = Math.floor(u) * 3.1 + k + q.s, an = hash1(h) * TAU, d = hash1(h + 0.3) * q.r * 0.5, r = 0.04 + e * 0.34; fxBand(m, q.x + Math.cos(an) * d, q.z + Math.sin(an) * d, r * 0.8, r, 0, 190 * (1 - e) * a, 236, 244, 252, 0, 10); }
+}
+// the rain's own sound, soft, as loud as Sounds is set: one voice, made when it first rains and quiet when it doesn't
+let RAINS = null, rainV = -1;
+function rainHeard() {
+  if (!synth.ac || E.demo) return; const v = SKYN.on && W.over && state === "play" && !menu.at ? SKYN.rain * (1 - SKYN.ash) * 0.055 : 0; if (!RAINS) { if (!v) return; RAINS = synth.drone("noise"); if (!RAINS) return; }
+  if (Math.abs(v - rainV) > 0.002 || !v && rainV) { rainV = v; RAINS.set(0, 1500 + 900 * SKYN.rain, v); }
+}
 const BLOOM = { hold: 0.9, from: 0.9, to: 0.985, pure: [0.3, 0.56], power: 0.85, size: 0.25, wide: 0.55 };   // (only what's a light of its own: a lamp, a lit line. What's lit is held under `hold`, so skin and leaves in the sun never glow)
 const TPL = new Map(), NOGPU = { upload: () => null, free() {} };
 const GIVES = { tuft: 0.45, bloom: 0.34, grass: 0.6, fern: 0.75, reeds: 1.7, bramble: 0.8 };   // what gives way to the wind, and the height at which it gives most (Mesh.sway)
@@ -3867,6 +4000,7 @@ function prepareGL() {
   if (chunks) for (const nd of w.nodes) nd.cell = GPU.cellOf(nd);
   buildNodeCells();
   if (w.kind === "town") GPU.sky = g3.picture(L3.Kit.sky(Object.assign({}, SKY, { w: Math.min(E.probe.maxTex || 2048, 2048), h: 256, sun: Object.assign({ az: Math.atan2(st.sun[0], st.sun[2]) }, SKY.sun) })), { round: true });
+  skiesAhead(g3);
   g3.light(lightOf(w, st)); AIRNOW.at[0] = 1e9;
   g3.warm(["still", "move", "fx", "fxDots", "ui", "dome"]);
   if (rich()) g3.warm(["bright", "blur", "glowAdd"]);
@@ -4375,9 +4509,10 @@ function deepLook(g3, w, t) {
   if (!deepOn()) { g3.deep(null); return false; }
   const o = DEEP.o, m = w.over ? null : MADEOF[floorStratum(w.fi)] || MADEOF[0], L = DEEP.L.from(H.x, H.y + 1, H.z), fl = 0.92 + 0.08 * Math.sin(t * 9.1) * Math.sin(t * 5.3);
   o.top = deepTex(g3, m ? m[0] : "turf"); o.side = deepTex(g3, m ? m[1] : "rock"); o.shine = m ? m[2] : 0.08; o.relief = m ? 1.15 : 0.6; o.stain = m ? 0.5 : 0.26; o.tile = m ? 3.4 : 2.6; o.lamps = L;
+  const hour = SKYN.on && w.over, dk = hour ? SKYN.dark : 0; o.clouds = hour ? cloudsNow(g3, t) : null; if (hour) { o.shine += 0.85 * SKYN.wet; o.stain += 0.12 * SKYN.wet; if (dk > 0.02) L.add(H.x - EYE[6] * 0.7 + EYE[0] * 0.4, H.y + 2.1, H.z - EYE[7] * 0.7 + EYE[2] * 0.4, 9, 0xffc88c, 0.95 * dk * fl); }   // (rain leaves a shine; a lantern's lit at dusk, on the side we see)
   const den = GPU.den; if (m) L.add(H.x + Math.sin(H.yaw) * 0.5, H.y + 1.9, H.z + Math.cos(H.yaw) * 0.5, 9.5, 0xffd2a0, (den ? 0.42 : 0.5) * fl);
   if (den) denLamps(L, w, den, t);
-  else for (let i = 0; i < w.lamps.length; i++) { const q = w.lamps[i]; if (dist2(q[0], q[2], H.x, H.z) < 900) L.add(q[0], q[1], q[2], 8, w.st.glow || 0xffc27a, w.over ? 0.35 * fl : 0.8); }
+  else for (let i = 0; i < w.lamps.length; i++) { const q = w.lamps[i]; if (dist2(q[0], q[2], H.x, H.z) < 900) L.add(q[0], q[1], q[2], 8, w.st.glow || 0xffc27a, w.over ? (0.35 + 0.75 * dk) * fl : 0.8); }
   if (!den) for (let i = 0; i < w.nodes.length; i++) { const nd = w.nodes[i]; if (dist2(nd.x, nd.z, H.x, H.z) <= 900) nodeLamp(nd, w, fl, lampAdd); }
   for (let i = 0; i < G.shots.length; i++) { const q = G.shots[i]; if (q.kind !== "arrow") L.add(q.x, q.y + (w.h(q.x, q.z) || 0), q.z, q.big ? 7 : 5, q.from === "hero" ? 0xff9a4a : q.col || 0xffb080, 1.3); }
   artsLamps(L);
@@ -4385,24 +4520,28 @@ function deepLook(g3, w, t) {
   return g3.deep(o);
 }
 let fxTop = 0, fxCut = 0;                                       // (the most see-through corners in one picture so far: the mesh holds 12,000, and what's past that isn't drawn)
+let skyT = 0;
 function drawGL(now) {
   SPENT = 0;
   const g3 = E.g3, w = W, R_ = E.rung, sk = SIGHTK[save.opts.sight], far = (w.kind === "town" ? (rich() ? 86 : 60) : 52) * sk, t = G.t, glowOn = save.opts.glow && R_.look === 1 && R_.h >= 720;
-  g3.hold(glowOn ? BLOOM.hold : 0); g3.wind(t, rich() && w.over && save.opts.wind ? 0.09 : 0);
-  if (w.over && airAt(w, cam.tx, cam.tz)) g3.light({ fog: AIRNOW.fog, fogSun: AIRNOW.fog, near: FOGD.near[rich() ? 1 : 0] * AIRNOW.far * sk, far: FOGD.far[rich() ? 1 : 0] * AIRNOW.far * sk });
+  g3.hold(glowOn ? BLOOM.hold : 0); g3.wind(t, rich() && w.over && save.opts.wind ? 0.09 * (SKYN.on ? 0.6 + 0.4 * SKYN.wind : 1) : 0);
+  const hour = skyOn(); if (hour) { airAt(w, cam.tx, cam.tz); skyStep(D.time || 0, cam.tx, cam.tz, SKYN.on && t >= skyT ? clamp(t - skyT, 1e-6, 0.25) : 0); skyT = t; skyLight(g3, sk); } else if (SKYN.on) skyRest(g3);
+  if (!hour && w.over && airAt(w, cam.tx, cam.tz)) g3.light({ fog: AIRNOW.fog, fogSun: AIRNOW.fog, near: FOGD.near[rich() ? 1 : 0] * AIRNOW.far * sk, far: FOGD.far[rich() ? 1 : 0] * AIRNOW.far * sk });
   caveAir(g3); artsShine(g3);
   L3.begin(E, cam, SHOW && !SHOW.game ? 0.5 : cam.near || 0.5, far + 30);
   // the shadows of what moves, on the fuller look in the open country: the sun's picture of them first (the still world's own are laid on the ground)
   const deep = deepLook(g3, w, t);
-  if (rich() && (w.over || deep) && save.opts.shade && g3.shadows({ sun: w.st.sun, x: cam.tx, y: w.h(cam.tx, cam.tz), z: cam.tz, reach: 22, size: R_.h >= 1080 ? 1024 : 512 })) { movers(g3, t, true, CAST); g3.shadowsDone(); }
+  if (rich() && (w.over || deep) && save.opts.shade && g3.shadows({ sun: w.st.sun, x: cam.tx, y: w.h(cam.tx, cam.tz), z: cam.tz, reach: 22, size: R_.h >= 1080 ? 1024 : 512 })) { movers(g3, t, true, CAST); g3.shadowsDone(); if (hour) g3.sh.k *= (1 - 0.75 * SKYN.grey) * (1 - 0.45 * SKYN.dark); }
   else g3.shadows(null);
-  if (GPU.sky) g3.dome(GPU.sky, t * 0.0004);
+  if (hour && GPU.sky) { skyDraw(g3, t * 0.0004); const T = g3.tint, N = SKYN.tint; g3.shine(T[0] * N[0], T[1] * N[1], T[2] * N[2]); }
+  else if (GPU.sky) g3.dome(GPU.sky, t * 0.0004);
   if (GPU.chunks) { if (SEE < far) GPU.chunks.draw(g3, cam.x, cam.z, SEE, R_.detail == null ? 1 : Math.max(0.55, R_.detail)); else GPU.chunks.draw(g3, cam.tx, cam.tz, far, R_.detail == null ? 1 : Math.max(0.55, R_.detail)); }
   else if (STREAM) { STREAM.draw(g3, cam.tx, cam.tz, far); if (GRASS && w.over) GRASS.draw(g3, cam.tx, cam.tz, 40); }
   for (const c of GPU.nodeCells) if (c.h && g3.sees(c.h.x, c.h.y, c.h.z, c.h.r + 2) && (SEE === Infinity || dist2(c.h.x, c.h.z, cam.x, cam.z) < (SEE + c.h.r) * (SEE + c.h.r))) g3.still(c.h);
   movers(g3, t, false, DRAW);
   // everything see-through, in one mesh
   if (GPU.den && lushNow()) { denAir(GPU.airM, t); g3.fx(GPU.air, GPU.airM); }
+  if (hour) { if (!GPU.airM) { GPU.airM = new L3.Mesh(24000); GPU.air = g3.upload(GPU.airM, true); } skyAir(GPU.airM, t, 1 - 0.55 * SKYN.hush); if (GPU.airM.n) g3.fx(GPU.air, GPU.airM); }
   const m = GPU.fxM; m.n = 0;
   fxWorld(m, t);
   if (m.n > fxTop) fxTop = m.n;
@@ -4411,7 +4550,7 @@ function drawGL(now) {
   const cores = d.n; if (lushNow()) halos(d, cores);
   if (d.n) g3.fx(GPU.dot, d, 0.11, 0, cores); if (d.n > cores) g3.fx(GPU.dot, null, 0.62, cores, d.n - cores);
   if (glowOn) g3.bloom(BLOOM);
-  if (rich() && save.opts.glow && save.opts.grade) g3.grade(w.over ? AIRNOW.grade : GRADE.under);
+  if (rich() && save.opts.glow && save.opts.grade) { if (hour) g3.grade(SKYN.grade); else g3.grade(w.over ? AIRNOW.grade : GRADE.under); }
 }
 // Everything that moves, each as a mesh and its place, to fn(h, M, r, g, b, glow, rim, through): the townsfolk, the foes,
 // what you ride, your pet, fires, the delver. cast: for the sun's picture of them (GL.shadows): every one near the eye,
@@ -4834,19 +4973,19 @@ function castSparks(q) {                              // (as it strikes)
 // a mesh of their own drawn before the rest, so a warning on the ground is always over them and never short of room
 // a flame, its foot at x y z: hh high, wd wide each side: tongues that lick, a bright heart, a glow about it (big: a fire's, not a candle's)
 function fxFlame(m, x, y, z, hh, wd, col, t, seed, big) {
-  const day = W.over, ad = day ? 40 : 127, hot = day ? mix(col, 0xff5a10, 0.35) : col;   // (out in the sun it's mostly paint: light on light would go white)
+  const day = W.over, dk = darkNow(), ad = day ? 40 + 87 * dk | 0 : 127, hot = day ? mix(col, 0xff5a10, 0.35 * (1 - dk)) : col, thick = day ? 400 - 165 * dk : 235;   // (out in the sun it's mostly paint: light on light would go white)
   const pale = mix(col, 0xfff4d0, 0.72), n = big ? 4 : 1, K = big ? 4 : 2, fl = 0.86 + 0.14 * Math.sin(t * 11 + seed * 7) * Math.sin(t * 6.3 + seed);
   fxFace(m, x, y + hh * 0.42, z, 0, hh * (big ? 1.5 : 1.9), col, (big ? day ? 26 : 60 : 74) * fl, col, 0, 127, big ? 14 : 7, 1);
   for (let q = 0; q < n; q++) {
     const ph = t * (3.1 + q * 0.7) + q * 2.1 + seed, off = big ? (q - 1.5) * wd * 0.42 : 0, tall = hh * (big ? 0.62 + 0.38 * Math.abs(Math.sin(ph * 0.8 + q)) : 0.9 + 0.1 * Math.sin(ph * 2)) * (q === 1 || q === 2 ? 1 : 0.72);
     let px = x + EYE[0] * off, py = y, pz = z + EYE[2] * off;
     for (let i = 1; i <= K; i++) { const u = i / K, v = (i - 1) / K, sw = Math.sin(ph * 1.7 - u * 3.4) * wd * 0.55 * u, nx = x + EYE[0] * (off * (1 - u * 0.7) + sw), ny = y + tall * u, nz = z + EYE[2] * (off * (1 - u * 0.7) + sw), w0 = wd * (0.62 + 0.38 * Math.sin(Math.min(1, v * 1.6) * PI)) * (1 - v * v), w1 = wd * (0.62 + 0.38 * Math.sin(Math.min(1, u * 1.6) * PI)) * (1 - u * u) + 0.004;
-      fxLine(m, px, py, pz, nx, ny, nz, w0, w1, hot, (day ? 400 : 235) * (1 - v * 0.55), (day ? 400 : 235) * (1 - u) * 0.8, ad); if (u <= 0.76 || !big) fxLine(m, px, py, pz, nx, ny, nz, w0 * 0.45, w1 * 0.4, pale, 245 * (1 - v * 0.5), 215 * (1 - u), ad); px = nx; py = ny; pz = nz; }
+      fxLine(m, px, py, pz, nx, ny, nz, w0, w1, hot, thick * (1 - v * 0.55), thick * (1 - u) * 0.8, ad); if (u <= 0.76 || !big) fxLine(m, px, py, pz, nx, ny, nz, w0 * 0.45, w1 * 0.4, pale, 245 * (1 - v * 0.5), 215 * (1 - u), ad); px = nx; py = ny; pz = nz; }
   }
 }
 // smoke, or steam, going up from there: n soft puffs one after another, each growing, turning and thinning; dx, dz: the wind
 function fxSmoke(m, x, y, z, up, r0, r1, col, a, n, t, seed, dx, dz) {
-  const lit = mix(col, 0xfff0dc, 0.28);
+  col = inHour(col); const lit = mix(col, inHour(0xfff0dc), 0.28);
   for (let k = 0; k < n; k++) { const p = (t * 0.2 + k / n + seed * 0.37) % 1, al = Math.min(255, a * Math.min(1, p * 16) * (1 - p) * (1 - p)), r = r0 + (r1 - r0) * Math.sqrt(p), w = Math.sin(t * 0.8 + k * 1.9 + seed) * 0.16 * p, px = x + p * dx + w, py = y + p * up, pz = z + p * dz + w * 0.5;
     fxFace(m, px, py, pz, 0, r, col, al, col, 0, 0, 10, 0.92, r * 0.16, t * 0.5 + k); fxFace(m, px + r * 0.22, py + r * 0.3, pz - r * 0.1, 0, r * 0.62, lit, al * 0.6, lit, 0, 0, 8, 0.95); }
 }
@@ -5167,7 +5306,7 @@ function fxTails(m) {
     fxTri(m, x + rx, y + ry, z + rz, PC[i], a, x - rx, y - ry, z - rz, PC[i], a, bx, by, bz, PC[i], 0, 127); fxTri(m, x + ux, y + uy, z + uz, PC[i], a, x - ux, y - uy, z - uz, PC[i], a, bx, by, bz, PC[i], 0, 127); }
 }
 function fxDust(m, q) {
-  const a = q.t - q.at; if (!q.struck || a > 1.5 || q.A.shape === "moths") return; const r0 = q.A.shape === "line" ? 0.8 : (q.A.r || 3) * 0.55, n = q.A.great ? 16 : 9, go = 1 - Math.exp(-a * 3.2), al = (1 - a / 1.5) * Math.min(1, a * 14), g = U.shade(W.over ? REGIONS[W.region(q.cx, q.cz)].ground[1] : W.st.ground[1], 1.35), c = mix(g, 0xc8b090, 0.6);
+  const a = q.t - q.at; if (!q.struck || a > 1.5 || q.A.shape === "moths") return; const r0 = q.A.shape === "line" ? 0.8 : (q.A.r || 3) * 0.55, n = q.A.great ? 16 : 9, go = 1 - Math.exp(-a * 3.2), al = (1 - a / 1.5) * Math.min(1, a * 14), g = U.shade(W.over ? REGIONS[W.region(q.cx, q.cz)].ground[1] : W.st.ground[1], 1.35), c = inHour(mix(g, 0xc8b090, 0.6));
   for (let i = 0; i < n; i++) { const an = i / n * TAU + hash1(q.seed + i) * 0.7, r = r0 * (0.5 + go * (0.7 + 0.5 * hash1(i * 3 + q.seed))), x = q.cx + Math.sin(an) * r, z = q.cz + Math.cos(an) * r, s = 0.35 + go * (0.7 + 0.5 * hash1(i * 7)), y = W.h(x, z) + s * 0.55 + a * 0.35;
     fxFace(m, x, y, z, 0, s, c, 70 * al, c, 0, 0, 10, 0.75); }
 }
@@ -5177,11 +5316,12 @@ function dotsWorld(m, t) {
     for (let q = 0; q < 5 && m.n < m.cap; q++) { const ph = (t * 0.9 + q * 0.21 + i * 0.4) % 1; S_[0] = nd.x + Math.sin(q * 2.3 + t) * 0.3 * ph; S_[1] = nd.y + 0.5 + ph * 2.2; S_[2] = nd.z + Math.cos(q * 1.9 + t) * 0.3 * ph; m.v((c >> 16) & 255, (c >> 8) & 255, c & 255, (1 - ph) * 255 | 0, 127); } }
   { const hb = BODIES.get(heroKey), st = hb && hb.style; if (hb && hb.an && !pendingWorld) dotsMastery(m, t, hb.an[heroPose()] || hb.an.idle0, st.mantle, st.relic); }
   for (let i = 0; i < PN && m.n < m.cap; i++) if (PL[i] > 0) { const c = PC[i]; S_[0] = PX[i]; S_[1] = PY[i]; S_[2] = PZ[i]; m.v((c >> 16) & 255, (c >> 8) & 255, c & 255, clamp(PL[i] * 400, 0, 255) | 0, 127); }
-  const mc = W.over ? REGIONS[G.reg || 0].motes : W.st.motes, r = (mc >> 16) & 255, g = (mc >> 8) & 255, b = mc & 255, A = 30;
+  const mc = W.over ? REGIONS[G.reg || 0].motes : W.st.motes, r = (mc >> 16) & 255, g = (mc >> 8) & 255, b = mc & 255, A = 30, fly = darkNow() > 0.6 && (G.reg || 0) < 3, dry = SKYN.on && W.over ? 1 - 0.9 * SKYN.wet : 1;   // (after dark, over grass, fireflies; and none of it in the rain)
   for (let i = 0; i < MN && m.n < m.cap; i++) {
     const x = cam.tx + ((((MX[i] * A * 2 + Math.sin(t * 0.3 + i) * 2 + t * 0.4) % (A * 2)) + A * 2) % (A * 2)) - A, z = cam.tz + ((((MZ[i] * A * 2 + Math.cos(t * 0.27 + i) * 2) % (A * 2)) + A * 2) % (A * 2)) - A;
     S_[0] = x; S_[2] = z; S_[1] = W.h(x, z) + 0.5 + ((MY[i] * 6 + t * (0.2 + MS[i] * 0.4)) % 6);
-    m.v(r, g, b, (90 + 120 * Math.abs(Math.sin(t * (1 + MS[i]) + i))) | 0, 127);
+    if (fly) { const u = Math.max(0, Math.sin(t * (0.7 + MS[i]) + i * 1.7)); m.v(198, 255, 122, (40 + 215 * u * u) * dry | 0, 127); continue; }
+    m.v(r, g, b, (90 + 120 * Math.abs(Math.sin(t * (1 + MS[i]) + i))) * dry | 0, 127);
   }
 }
 
@@ -5797,6 +5937,7 @@ const GFX_OPTS = [
   { k: "grass", name: "Grass", vals: [2, 1, 0], names: { 0: "None", 1: "Some", 2: "Full" } },
   { k: "shade", name: "Shadows of what moves", vals: [1, 0], names: { 1: "On", 0: "Off" } },
   { k: "deep", name: "Stone, lamps and shine", vals: [1, 0], names: { 1: "On", 0: "Off" } },
+  { k: "sky", name: "Hours and weather", vals: [1, 0], names: { 1: "On", 0: "Always noon" } },
   { k: "glow", name: "Glow", vals: [1, 0], names: { 1: "On", 0: "Off" } },
   { k: "grade", name: "Colour grade", vals: [1, 0], names: { 1: "On", 0: "Off" } },
   { k: "wind", name: "Wind", vals: [1, 0], names: { 1: "On", 0: "Off" } },
@@ -5889,7 +6030,7 @@ function closeMenu() { menu.hide(); state = D && D !== GHOST ? "play" : state; p
 function optionChanged(k) {
   store(); if (k === "picture" || k === "deep") rested(); if (k === "music" || k === "sound") volumes(); if (k === "picture") E.setPicture(); if (k === "pixels") E.resize(); if (k === "cam") CAM.to(save.opts.cam / 2); if (k === "view" || k === "play") hints();
   if (k === "grass" && rich() || k === "deep" && !LUSHOFF && rich() && E.rung.h >= 720 && E.probe.family === "desktop") prepare();   // (the grass is grown as the ground is built, and the ground is finer with the deep look)
-  if (k === "sight") applyRung();
+  if (k === "sight") applyRung(); if (k === "sky" || k === "deep") skiesAhead(E.g3);
   if (menu.at === "graphics") gfxNow();
 }
 function gfxNow() {                                   // what the box holds now, under the Graphics screen
@@ -6526,6 +6667,7 @@ function update(dt) {
   updateDock(dt);
   if (menu.at && (menu.at !== focusAt || menu.i !== focusI)) { focusAt = menu.at; focusI = menu.i; const it = menu.items()[menu.i]; if (it && it.scrollIntoView) it.scrollIntoView({ block: "nearest" }); }
   if (menu.at) { THREAD.t += dt; if (THREAD.t > 0.5) tie(); }   // (the page's font come late, a touch bar put in: it's found its place again)
+  rainHeard();
   if (state !== "play" && !E.demo) { if (state === "title" && H) { H.act = null; } return; }
   updateWorldChange(dt);
   if (pendingWorld) return;
@@ -6560,7 +6702,7 @@ if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() 
   hold: on => { heldStill = !!on; }, bar: () => BARW, fxN: () => { const n = fxTop; fxTop = 0; return n; }, fxCut: () => { const n = fxCut; fxCut = 0; return n; }, sim: (sec) => { const was = heldStill; heldStill = false; for (let i = 0, n = Math.round(sec * 60); i < n; i++) { SPENT = 0; update(1 / 60); } heldStill = was; return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
   growGrass: () => { const s = STREAM; for (let i = 0; i < 40000 && s; i++) { followLook(); s.update(E.g3, H.x, H.z); if (!s.turn && !s.job && !s.more && !s.dirty.length) break; } growGrass(E.g3, true); return [s && s.list.length, GRASS && GRASS.list.length]; }, castWord, openWay, WELLS, ENDING, tie, openDock, closeDock, DOCK, press: b => onButton(b, "press"), go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
   killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI, ABIL, FXA, FXC, FXC, MOTHS, HAND, artIn, lairUp, fighting,
-  begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, lush: () => lushOn(), den: () => GPU && GPU.den, hurt: heroHurt, furnish: () => { const m = new L3.Mesh(4096), g = new L3.Mesh(256), den = denPlan(W); den.laid = []; den.spires = []; furnish(W, den, { mesh: (x, z, l) => l === "glow" ? g : m }, denColour(W, den)); return { m, g, den }; }, luck: n => { R = rng(n); }, under: () => JSON.stringify(GRADE.under), looks: () => LAMPSNOW(), airN: () => GPU.airM ? [GPU.airM.n, GPU.airM.cap] : null, picture: () => { SPENT = 0; }, RESTS, rested, grow: () => { SPENT = 0; followLook(); STREAM.update(E.g3, H.x, H.z); growGrass(E.g3); return !!(STREAM.turn || STREAM.job || STREAM.more || STREAM.dirty.length || GRASS && (GRASS.job || GRASS.more || GRASS.dirty.length) || MOWN.length); }, optionTo: (k, v) => { save.opts[k] = v; optionChanged(k); }, grass: () => GRASS, nodeGone, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
+  begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, lush: () => lushOn(), den: () => GPU && GPU.den, hurt: heroHurt, furnish: () => { const m = new L3.Mesh(4096), g = new L3.Mesh(256), den = denPlan(W); den.laid = []; den.spires = []; furnish(W, den, { mesh: (x, z, l) => l === "glow" ? g : m }, denColour(W, den)); return { m, g, den }; }, luck: n => { R = rng(n); }, under: () => JSON.stringify(GRADE.under), looks: () => LAMPSNOW(), sky: (p, kind) => { SKYN.pin = p == null ? null : p === "live" ? { live: true } : { p, kind: kind || "clear" }; SKYN.on = false; return SKYN; }, skyAt: (T, seed) => { const on = SKYN.pin, was = D.seed; SKYN.pin = null; D.seed = seed == null ? was : seed; skyStep(T, H.x, H.z, 0); SKYN.pin = on; D.seed = was; return { p: SKYN.p, dark: SKYN.dark, rain: SKYN.rain, mist: SKYN.mist, grey: SKYN.grey, wind: SKYN.wind, tint: SKYN.tint.slice() }; }, airNow: () => AIRNOW, skyNow: () => SKYN, rainVol: () => RAINS ? rainV : -1, sound: () => synth.start(), clouds: o => { CLOUDTEST = o; }, drawNow: () => drawGL(performance.now()), airMesh: () => GPU.airM, SKYPICS, FOGS, airN: () => GPU.airM ? [GPU.airM.n, GPU.airM.cap] : null, picture: () => { SPENT = 0; }, RESTS, rested, grow: () => { SPENT = 0; followLook(); STREAM.update(E.g3, H.x, H.z); growGrass(E.g3); return !!(STREAM.turn || STREAM.job || STREAM.more || STREAM.dirty.length || GRASS && (GRASS.job || GRASS.more || GRASS.dirty.length) || MOWN.length); }, optionTo: (k, v) => { save.opts[k] = v; optionChanged(k); }, grass: () => GRASS, nodeGone, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
   gainSkill, lightFire, toggleRide, bind, kinOf, lv, WR, EMBLEMS, packCount, packMax, openShop, shopDo: i => shopDo({ dataset: { i } }), SHOP: () => SHOP, master,
   moves: on => { MOVE.off = !on; return !MOVE.off; },
   bodies: () => { const o = { bodies: BODIES.size, gl: 0, sprites: 0, heroes: 0, heroGl: 0, moved: 0, queued: BAKES.length };   // (what's baked: GL meshes, 2D sets of eight pictures)

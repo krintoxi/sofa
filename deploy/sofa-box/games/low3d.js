@@ -455,7 +455,13 @@ precision highp float;
 uniform vec3 uEye; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb; uniform vec3 uGround; uniform vec2 uWrap;
 uniform vec4 uDeep;                                  // a pattern's share of a metre, how deep the relief, how strong the stain, how much shine
 uniform vec4 uLampAt[8]; uniform vec3 uLampCol[8]; uniform float uLamps;
+uniform sampler2D uCloudTex; uniform vec4 uCloud;    // the clouds' shadows: how far they've drifted, their share of a metre, how dark (0: none)
 varying vec3 vP; varying vec4 vN;
+// how much of the light gets by the clouds here: they lie along the sun's way, so a shadow goes up a wall as it goes over the ground
+float cloudsOver(vec3 p) {
+  if (uCloud.w <= 0.0) return 1.0; vec2 q = (p.xz - uSun.xz * (p.y / max(uSun.y, 0.2))) * uCloud.z + uCloud.xy;
+  return 1.0 - uCloud.w * smoothstep(0.42, 0.68, texture2D(uCloudTex, q).r * 0.72 + texture2D(uCloudTex, q * 3.0 + 0.37).r * 0.28);
+}
 vec3 lightOn(vec3 n) { return mix(uGround, uAmb, 0.5 + 0.5 * n.y) + uSunCol * max((dot(n, uSun) + uWrap.x) * uWrap.y, 0.0); }
 vec3 lampsOn(vec3 p, vec3 n, vec3 e, vec3 own, float shine) {
   vec3 sum = vec3(0.0);
@@ -519,7 +525,7 @@ uniform sampler2D uTopTex; uniform sampler2D uSideTex; varying float vOwn;
 void main() {
   vec3 c = vCol;
 #ifdef DEEP
-  vec3 n = normalize(vN.xyz), e_ = normalize(uEye - vP);
+  vec3 n = normalize(vN.xyz), e_ = normalize(uEye - vP); float sky_ = cloudsOver(vP);
   if (vN.w > 0.5) {
     vec3 w = abs(n); w = w * w * w * w; w /= w.x + w.y + w.z; vec3 q = vP * uDeep.x;
     float st = step(1.5, vN.w);
@@ -528,11 +534,11 @@ void main() {
     float near = 1.0 - 0.75 * vFog.a;                 // (far off, the relief is let go: it would only shimmer)
     vec3 bump = vec3(ta.x, 0.0, ta.y) * w.y + vec3(tb.x, tb.y, 0.0) * w.z + vec3(0.0, td.y, td.x) * w.x, n2 = normalize(n - bump * uDeep.y * near * (1.0 - 0.45 * st));
     vec3 l0 = lightOn(n), own = c / max(l0, vec3(0.16));
-    c *= clamp(lightOn(n2) / max(l0, vec3(0.05)), 0.35, 2.2);
+    c *= clamp(lightOn(n2) / max(l0, vec3(0.05)), 0.35, 2.2) * sky_;
     c *= 1.0 + ((m.a - 0.5) * 1.3 + (wide.a - 0.5) * 0.9) * uDeep.z; c *= mix(1.0, 0.62 + 0.62 * m.b, near * min(1.0, uDeep.y));   // (stained; and dark in the cracks)
     vec3 h = normalize(uSun + e_); float s = max(dot(n2, h), 0.0); s = pow(s, 24.0) * uDeep.w * m.b;
-    c += uSunCol * s * 0.35 + lampsOn(vP, n2, e_, min(own, vec3(1.2)) * (0.55 + 0.6 * m.b), uDeep.w * m.b);
-  } else c += lampsOn(vP, n, e_, min(c / max(lightOn(n), vec3(0.2)), vec3(1.0)), 0.0) * (1.0 - vOwn);
+    c += uSunCol * (s * 0.35 * sky_) + lampsOn(vP, n2, e_, min(own, vec3(1.2)) * (0.55 + 0.6 * m.b), uDeep.w * m.b);
+  } else c = c * mix(sky_, 1.0, vOwn) + lampsOn(vP, n, e_, min(c / max(lightOn(n), vec3(0.2)), vec3(1.0)), 0.0) * (1.0 - vOwn);
 #endif
 #ifdef SHADE
   vec2 e = min(vLS.xy, 1.0 - vLS.xy);
@@ -587,7 +593,7 @@ const MOVE_FS = `
 uniform float uCap; varying vec3 vCol; varying vec4 vFog; varying float vRim;
 void main() {
   vec3 n = normalize(vN.xyz), e = normalize(uEye - vP), h = normalize(uSun + e); float rim = clamp(1.0 - dot(n, e), 0.0, 1.0), s = pow(max(dot(n, h), 0.0), 20.0);
-  vec3 lit = vCol * lightOn(n) + uAmb * (rim * rim * vRim) + uSunCol * s * 0.12 + lampsOn(vP, n, e, vCol, 0.1);
+  vec3 lit = vCol * lightOn(n) * cloudsOver(vP) + uAmb * (rim * rim * vRim) + uSunCol * s * 0.12 + lampsOn(vP, n, e, vCol, 0.1);
   gl_FragColor = vec4(mix(mix(min(lit, vec3(uCap)), vCol, vN.w), vFog.rgb, vFog.a), 1.0);
 }`;
 // The same two for a body that stands between two of its shapes (GL.body): both are given, and how far it is from one to
@@ -1030,7 +1036,7 @@ GL.prototype = {
     if (u.uWind) gl.uniform3f(u.uWind, this.windT || 0, this.windy || 0, this.windG || 1.6);
     if (u.uLVP) { const S = this.sh; gl.uniformMatrix4fv(u.uLVP, false, S.lvp); gl.uniform4f(u.uShadeK, S.dark, 1 / S.size, S.bias, S.k); gl.uniform1i(u.uShadeTex, 2); }
     if (u.uLamps) { const d = this.dp, l = d.lamps; gl.uniform1f(u.uLamps, l ? l.n : 0); if (l && l.n) { gl.uniform4fv(u["uLampAt[0]"], l.at); gl.uniform3fv(u["uLampCol[0]"], l.col); }
-      if (u.uDeep) gl.uniform4fv(u.uDeep, d.k); if (u.uTopTex) gl.uniform1i(u.uTopTex, 3); if (u.uSideTex) gl.uniform1i(u.uSideTex, 4); }
+      if (u.uDeep) gl.uniform4fv(u.uDeep, d.k); if (u.uTopTex) gl.uniform1i(u.uTopTex, 3); if (u.uSideTex) gl.uniform1i(u.uSideTex, 4); if (u.uCloud) gl.uniform4fv(u.uCloud, d.c); if (u.uCloudTex) gl.uniform1i(u.uCloudTex, 6); }
     if (u.uCoat) gl.uniform1i(u.uCoat, 5);
     if (u.uFogCol) gl.uniform3fv(u.uFogCol, L.fogCol);
     if (u.uSun) gl.uniform3fv(u.uSun, L.sun);
@@ -1198,13 +1204,15 @@ GL.prototype = {
   // The deep look, from now on (until deep(null)): the still world and what moves are lit a pixel at a time (see DEEP_FS).
   // o {top, side: the relief of level ground and of what stands (GL.relief), tile: how many metres a pattern covers (3),
   // relief: how deep it looks (1.2), stain: how much its colour varies (0.35), shine: how smooth it's worn (0.25),
-  // lamps: a Lamps}. For a GPU with room to spare: a pixel costs several times what it does without. Call it each frame
+  // lamps: a Lamps, clouds: {tex: GL.picture(null, Kit.clouds()), x, z: how far they've drifted (shares of the picture), size:
+  // how many metres it covers (90), dark: 0 to 1}: their shadows, going over all of it but what's a light of its own}. For a GPU with room to spare: a pixel costs several times what it does without. Call it each frame
   // before the world is drawn. False when this GPU can't (then everything is drawn as it was).
   deep(o) {
     const gl = this.gl; if (!o) { if (this.dp) { this.dp = null; this.frame++; } return false; }
     if (!this.prog("stillDeep") || !this.prog("moveDeep")) { this.dp = null; return false; }
-    const d = this.dpK || (this.dpK = { k: new Float32Array(4), lamps: null }), k = d.k; this.dp = d; d.lamps = o.lamps || null;
+    const d = this.dpK || (this.dpK = { k: new Float32Array(4), c: new Float32Array(4), lamps: null }), k = d.k, C = o.clouds, c = d.c; this.dp = d; d.lamps = o.lamps || null;
     k[0] = 1 / (o.tile || 3); k[1] = o.relief == null ? 1.2 : o.relief; k[2] = o.stain == null ? 0.35 : o.stain; k[3] = o.shine == null ? 0.25 : o.shine;
+    c[3] = C && C.tex && C.dark > 0 ? Math.min(1, C.dark) : 0; if (c[3]) { c[0] = C.x % 1 || 0; c[1] = C.z % 1 || 0; c[2] = 1 / (C.size || 90); gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, C.tex); }
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, o.top); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, o.side || o.top); gl.activeTexture(gl.TEXTURE0);
     this.frame++; return true;
   },
@@ -2648,6 +2656,14 @@ const Kit = {
   // ripples for the water (GL.water's det): n × n and the same at every edge. Red and green: two nets of thin bright
   // lines (the edges between cells scattered over the picture: light on a ruffled surface, as cartoons draw it), drawn
   // over each other and drifting apart; blue: broad soft swells. Returns what GL.picture takes: {data: [bytes, n, n]…}
+  // clouds from under, for GL.deep's shadows: soft, tiling, thick where it's bright. Returns what GL.picture takes
+  clouds(n, seed) {
+    n = n || 128; const rnd = U.rand(seed || 19), B = new Uint8Array(n * n * 4), T = [3, 6, 12, 24].map(k => new Float32Array(k * k).map(() => rnd())); let lo = 9, hi = -9; const F = new Float32Array(n * n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { let s = 0, w = 0.5; for (const A of T) { const k = Math.sqrt(A.length), u = x / n * k, v = y / n * k, i = u | 0, j = v | 0, a = u - i, b = v - j, p = a * a * (3 - 2 * a), q = b * b * (3 - 2 * b), i1 = (i + 1) % k, j1 = (j + 1) % k;
+      s += w * ((A[j * k + i] * (1 - p) + A[j * k + i1] * p) * (1 - q) + (A[j1 * k + i] * (1 - p) + A[j1 * k + i1] * p) * q); w *= 0.5; } F[y * n + x] = s; lo = Math.min(lo, s); hi = Math.max(hi, s); }
+    for (let i = 0; i < F.length; i++) { B[i * 4] = B[i * 4 + 1] = B[i * 4 + 2] = Math.round((F[i] - lo) / (hi - lo) * 255); B[i * 4 + 3] = 255; }
+    return { data: [B, n, n], mip: true, repeat: true };
+  },
   // a tiling relief for GL.deep, made here from numbers: red and green which way each point leans, blue how high it
   // stands (dark in the cracks), alpha its stain. kind: "flags" (worn paving, no two stones alike), "rock" (broken faces
   // and ledges), "earth" (trodden soil with pebbles in it), "turf" (tussocks)
