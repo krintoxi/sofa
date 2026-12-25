@@ -3749,6 +3749,26 @@ M.reset(); out.reset = x(M.to(P.a, "new", 9, 0.1));
         self.assertEqual(out["reset"], 0)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_lettering_in_many_colours_without_a_gpu(self):
+        """UI's 2D way keeps the lettering in each colour it's asked for: a frame of thirty colours makes them once, not every
+        frame, a colour that changes all the time doesn't pile up, and what's kept fits the sheet's size: 40, 38 and, twice
+        as high with accents, 19. A busy picture may have twice that, and it's let go once the pictures are quiet again."""
+        out = self.node(r"""
+let made = 0, inked = 0; const ctx = () => new Proxy({ canvas: { width: 640, height: 360 } }, { get: (o, k) => k in o ? o[k] : () => ({ addColorStop() {} }), set: (o, k, v) => { o[k] = v; return true; } });
+document.createElement = () => { made++; const g = ctx(); return { width: 0, height: 0, getContext: () => (inked++, g) }; }; const C = ctx(), frame = (u, cols) => { u.begin(640, 360); for (const c of cols) u.quad(0, 0, 8, 0, 8, 8, 0, 8, 0, 0, 6, 8, c, 1); u.show(null, C); };
+const some = (n, from) => Array.from({ length: n }, (_, i) => (from || 0) + i * 0x010203 + 1);
+for (const [name, sh] of [["plain", 0], ["face", 256], ["accents", 512]]) { const u = new L3.UI(); u.gl = false; if (sh) { u.sw = 512; u.sh = sh; } frame(u, [1]); const o = out[name] = [], at = inked;
+  for (let f = 0; f < 50; f++) frame(u, some(30)); o.push(inked - at, u.tints.size);                         // (thirty colours: 29 more are coloured, once)
+  const m2 = made, i2 = inked; let top = 0; for (let f = 0; f < 400; f++) { frame(u, some(12).concat(0x800000 + f)); if (f > 1) top = Math.max(top, u.tints.size); } o.push(made - m2 <= 45, inked - i2, top);   // (one new colour a picture is one more coloured)
+  top = 0; for (let f = 0; f < 3; f++) { frame(u, some(100, 0x400000)); top = Math.max(top, u.tints.size); } o.push(top);                // (a hundred at once: never over twice the number)
+  frame(u, some(35, 0x200000)); for (let f = 0; f < 3; f++) frame(u, some(5, 0x200000)); o.push(u.tints.size); }                           // (quiet again, and no new colour asked for)
+""")
+        self.assertEqual({k: v[:4] for k, v in out.items()}, {k: [29, 30, True, 400] for k in ("plain", "face", "accents")})
+        self.assertEqual({k: v[4] for k, v in out.items()}, {"plain": 40, "face": 38, "accents": 19})
+        for k, most in (("plain", 40), ("face", 38), ("accents", 19)):
+            self.assertLessEqual(out[k][5], most * 2, k); self.assertLessEqual(out[k][6], most, k)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_a_model_with_shapes(self):
         """Low3D's Model and the packer together: a lopsided box from the Blender side's data comes back where it was, facing
         out, shaded round where it's gentle and sharp where it isn't; finer, it still has no gap in it; and a body goes from
