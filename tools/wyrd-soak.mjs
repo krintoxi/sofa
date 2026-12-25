@@ -6,7 +6,7 @@
      node tools/wyrd-soak.mjs --root ../sofa-main/deploy/sofa-box     # another checkout: before and after
      node tools/wyrd-soak.mjs --look 0                     # the light look of the 3D game (else its fullest, held); --flat is the 2D one
      node tools/wyrd-soak.mjs --real 1                     # a minute of the clock, the game playing itself (#demo); 45 for a long one
-     node tools/wyrd-soak.mjs --real 15 --at walk          # …or out in the open country, round and round through its regions
+     node tools/wyrd-soak.mjs --real 15 --at walk          # …or out in the open country, round and round through its regions (set down further on where something stops it)
      node tools/wyrd-soak.mjs --real 1 --at pause --rest   # …or left on a menu (title, pause), as it is once nobody's touched it
 
    It serves the games from this checkout and starts a Chrome of its own (headless, its own profile, closed and removed
@@ -137,7 +137,7 @@ try {
     // left on its own by the clock: ten looks over the while, each with how busy the page's thread was since the last.
     // --rest: the menu as it is once nobody's touched it for a good while (it should be doing next to nothing)
     if (AT === "pause") await ev("WY.begin(); WY.menu.show('pause'); 1");
-    if (AT === "walk") await ev("WY.begin(); WY.menu.hide(); WY.level(30); " + HOLD + "WY.goto(150, 0); WY.AI.on = true; WY.AI.walk = [0, 1]; setInterval(() => { const H = WY.H, r = Math.hypot(H.x, H.z) || 1, R = 150 + 60 * Math.sin(performance.now() / 90000), k = Math.max(-0.6, Math.min(0.6, (R - r) / 20)); let x = -H.z / r + H.x / r * k, z = H.x / r + H.z / r * k; const l = Math.hypot(x, z); WY.AI.walk = [x / l, z / l]; WY.H.hp = WY.S.hpMax; if (WY.H.dead) WY.play(0); window.__went = (window.__went || 0) + (window.__at ? Math.hypot(H.x - __at[0], H.z - __at[1]) : 0); window.__at = [H.x, H.z]; }, 500); 1");
+    if (AT === "walk") await ev("WY.begin(); WY.menu.hide(); WY.level(30); " + HOLD + "WY.goto(150, 0); WY.AI.on = true; WY.AI.walk = [0, 1]; setInterval(() => { const H = WY.H, r = Math.hypot(H.x, H.z) || 1, R = 150 + 60 * Math.sin(performance.now() / 90000), k = Math.max(-0.6, Math.min(0.6, (R - r) / 20)); let x = -H.z / r + H.x / r * k, z = H.x / r + H.z / r * k; const l = Math.hypot(x, z); WY.AI.walk = [x / l, z / l]; WY.H.hp = WY.S.hpMax; if (WY.H.dead) WY.play(0); const d = window.__at ? Math.hypot(H.x - __at[0], H.z - __at[1]) : 9; window.__went = (window.__went || 0) + (d < 9 ? d : 0); window.__held = d < 0.5 ? (window.__held || 0) + 1 : 0; if (window.__held > 3) { const g = Math.atan2(H.z, H.x) + 0.08; WY.goto(Math.cos(g) * R, Math.sin(g) * R); window.__held = 0; } window.__at = [H.x, H.z]; }, 500); 1");
     if (args.includes("--rest")) await ev("WY.idle ? WY.idle(700) : 0");
     const cpu = async () => (await c.send("Performance.getMetrics")).metrics.find(m => m.name === "TaskDuration").value, N = Math.max(4, Math.min(10, Math.round(REAL * 4))), every = REAL * 60000 / N;
     await sleep(3000); await look("start"); let c0 = await cpu(), at = Date.now();
