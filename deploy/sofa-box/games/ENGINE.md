@@ -682,7 +682,8 @@ const pale = g3.body(b); g3.wear(pale, paleCoat);                           // a
   with a picture whose sides aren't powers of two or are more than the GPU takes: then it stays in its paint, which every
   model should have. `wear(b, null)` puts the paint back. An engine from before this has no `wear`, and its `can("coat")` is false.
 - The picture is the surface's own colour, with no light or shade in it. The body's shade, its own light, and `moved()`'s
-  r g b, glow and rim go on top as they do on paint; `tint` and `paint` don't show under a picture.
+  r g b, glow and rim go on top as they do on paint; `tint` and `paint` don't show under a picture. (With `hold` on the plain look a
+  picture is held a pixel at a time, paint a corner at a time: up to 11 steps of 255 lighter where the light meets the limit.)
 - A coat belongs to the handle, a picture to the game. Let go of one with `unpicture`, not `deleteTexture`: whoever still wears it is
   drawn in their paint. `hold` a pack that's being worn.
 - The picture's first row is v = 0. In Blender v runs up: `uvs` wants 1 - v (see tools/low3d-models.py), and the picture isn't

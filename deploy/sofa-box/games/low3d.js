@@ -600,7 +600,8 @@ function between(vs) {
 // And for a body in a coat (GL.wear): its colour is read from a picture, a pixel at a time. The corner sends the light that
 // falls on it, its shade in it (vCol), the sky's light on its edge and the most any of it may be (vEdge), and what isn't lit:
 // the tint, and how much is its own light (vOwn). The pixel does with them what MOVE_VS does for a painted body: a picture of
-// one colour looks as that paint does (but where a light shade would take the paint past white: paint stops there, a coat doesn't).
+// one colour looks as that paint does (but where a light shade would take the paint past white: paint stops there, a coat doesn't;
+// and under hold() on the plain look, which stops paint a corner at a time and a coat a pixel at a time: a little lighter at that edge).
 function coated(vs) {
   return between(vs).replace("attribute vec4 aCol;", "attribute vec4 aCol; attribute vec2 aCoat; varying vec2 vCoat;\n#ifndef DEEP\nvarying vec4 vEdge; varying vec4 vOwn;\n#endif")
     .replace("vec3 c = aCol.rgb * uTint.rgb;", "vec3 c = uTint.rgb * (aCol.a * 1.275); vCoat = aCoat;")   // (the shade a corner: 200 is as painted)
