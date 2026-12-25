@@ -12,7 +12,7 @@ from tests.test_box_speed import chrome
 TOOLS = """window.S = WY.stream(); window.g3 = WY.E.g3; window.print = m => { let h = 2166136261; const b = m.u8, n = m.n * 20; for (let i = 0; i < n; i++) h = Math.imul(h ^ b[i], 16777619); return m.n + ":" + (h >>> 0); };
   /* one place made again. tick: what each look at the clock adds, in milliseconds (0: it never runs out of time, so it's made whole; 9: a slice for every place it may stop); between: other work, as the game does some between two slices */
   window.again = (T, c, tick, between) => { let steps = 0, out = 0; const up = g3.upload, now = performance.now; let t = now.call(performance); g3.upload = m => { if (m === T.base) out = print(m); return up.call(g3, m); };
-    performance.now = () => (t += tick); try { c.state = 0; while (!T.work(g3, c, !tick)) { steps++; if (between) between(steps); } } finally { delete performance.now; g3.upload = up; } return [out, steps]; };
+    performance.now = () => (t += tick); try { c.state = 0; WY.picture(); while (!T.work(g3, c, !tick)) { WY.picture(); steps++; if (between) between(steps); } } finally { delete performance.now; g3.upload = up; } return [out, steps]; };
   window.calm = () => { WY.growGrass(); const T = WY.grass(); return T && T.list.length; };
   window.blades = (T, c) => { again(T, c, 0); const m = T.base, a = []; for (let i = 0; i < m.n; i++) a.push([m.f[i * 5], m.f[i * 5 + 1], m.f[i * 5 + 2]]); return a; }; 1"""
 
