@@ -62,13 +62,13 @@ function crispOn(g) {
 }
 // What this computer is (the engine's own look at it and its test, kept once for every game): how sharp, and how rich
 function measure() {
-  if (!E2) return;
-  const p = window.Low3D.probe(), BOX = "sofa:box", small = p.family === "pi3" || p.software || p.family === "none" || (p.memory && p.memory <= 1 && /arm/.test(p.arch || ""));
+  if (!E2) { FXQ = Math.min(FXQ, FXM); return; }
+  const p = window.Low3D.probe(), BOX = "sofa:box", small = /^pi/.test(p.family) || p.software || p.family === "none" || (p.memory && p.memory <= 1 && /arm/.test(p.arch || ""));
   const go = b => {
     const pl = E2.plan(p, b, SLOW, E2.TIERS), top = E2.TIERS[pl.top].name, at = E2.TIERS[pl.rung].name;
-    most = SMOOTH === "pixel" || (small && SMOOTH !== "smooth") ? 0 : at === "light" || (b && b.cpu * SLOW > 60) ? 1.2e6 : 3.4e6;
-    FXM = FXH ? Math.max(2, +FXH) : top === "rich" && !small && !richNo ? 3 : 2; if (FXH) FXQ = +FXH; else if (OPT.fx === 1 || (OPT.fx === 0 && (FXQ > 2 || (at === "rich" && fxNew)))) FXQ = FXM;
-    fit();
+    most = SMOOTH === "pixel" || (small && SMOOTH !== "smooth") ? 0 : at === "light" || (b && b.cpu * SLOW > 60) ? 1.2e6 : 3.4e6; if (!SMOOTH) most = Math.min(most, mostOK);
+    FXM = FXH ? Math.max(2, +FXH) : (richTop = top === "rich" && !small ? 3 : 2) === 3 && !richNo ? 3 : 2; if (FXH) FXQ = +FXH; else if (OPT.fx === 1 || (OPT.fx === 0 && (FXQ > 2 || (at === "rich" && fxNew)))) FXQ = FXM;
+    fit(); if (!FXH && !DEMO) saveOpts();
   };
   let had = null; try { had = JSON.parse(lsGet(BOX) || "null"); } catch (e) { /* tested again */ }
   if (had && had.key === p.key && had.bench) go(had.bench);
@@ -183,12 +183,6 @@ function scaled(src, k) { const c = mk(src.width * k, src.height * k), g = g2(c)
 function sway(rows, from, to, dx) {     // rows from..to moved sideways by dx
   return rows.map((r, i) => i < from || i > to ? r : dx > 0 ? ".".repeat(dx) + r.slice(0, r.length - dx) : r.slice(-dx) + ".".repeat(-dx));
 }
-// A creature: its frames facing right and left, white ones for the flash when it's hit, and a red one for its wind-up
-function sset(frames, over, k) {
-  const r = [], l = [];
-  for (let i = 0; i < frames.length; i++) { let c = spr(frames[i], over); if (k > 1) c = scaled(c, k); r.push(c); l.push(flipped(c)); }
-  return { r, l, wr: whiteOf(r[0]), wl: whiteOf(l[0]), rr: whiteOf(r[0], "#ff6a5a"), rl: whiteOf(l[0], "#ff6a5a"), w: r[0].width, h: r[0].height };
-}
 // the ghost moth; a hook on a chain
 Object.assign(SPR, {
 
@@ -241,7 +235,7 @@ function flBell() {
   p.turn(8, 2, r, a, { sag: 1, f: (u, j, s) => j === 3 || j === 8 ? s - 2 : j === 9 ? s + 1 : (j > 3 && j < 8 && u > -0.2 && u < 0.1) ? s - 2 : s }).box(6, 0, 4, 1, a[8]).px(6, 1, a[7]).px(9, 1, a[5]).box(7, 14, 2, 1, a[6]).px(7, 14, a[9]); return p.ink().cv();
 }
 // ==== the figures ====
-const FIGS = (() => {
+const figsCode = () => {
 // ---------------------------------------------------------------- the figures' pen
 // A figure is drawn in shades, not colours: every pixel is a ramp (which stuff) and a shade 0..4 (how lit), and which
 // part it belongs to. The ink round it, the lines where one part passes before another, the white of a blow and the blue
@@ -1589,7 +1583,6 @@ const HEROJ = {                                      //  hip       chest      he
   roll1: [3, -7.4, -1, -7, -4, -7, 1, -12, 0, -11, 4, -11, 6.4, -9, 2.6],                // on the shoulders: the boots coming round
   dash: [2, -10, 6, -15, 10, -22, 13, -13, -4, -15, 9, 0, -9, -2, 0.05]              // a charge, leaning far forward
 };
-const heroJt = p => { const a = HEROJ[p] || J[p]; return { hx: a[0], hy: a[1], cx: a[2], cy: a[3], nx: a[4], ny: a[5], fx: a[6], fy: a[7], bx: a[8], by: a[9], lx: a[10], ly: a[11], kx: a[12], ky: a[13], w: a[14], p }; };
 // a colour made no darker than m: soot and black hair must still have a shape in the dark
 function heLift(h, m) { const c = hex3(h), l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11, k = l < m ? m / l : 1; return "#" + c.map(v => clampB(v * k * 0.8 + (k > 1 ? m * 0.2 : v * 0.2)).toString(16).padStart(2, "0")).join(""); }
 
@@ -1823,34 +1816,72 @@ function heroFig(L, G) {
 }
 Object.assign(J, HEROJ); POSES.push("roll0", "roll1", "dash");
 return { FIG, Pen, rampOf, POSES, jt, heroFig, weaponPic };
-})();
+};
+const FIGS = figsCode();
 // ==== end of the figures ====
 
 // ---------------------------------------------------------------- the figures at work
 // Each creature is a drawing (above) in twelve poses. A pose is made into a picture the first time it's wanted, for each
-// way it faces, trimmed to what's drawn (ox, oy: where that sits from the feet), and copied after that. warm() makes a
-// floor's ahead of time. How it's coloured: 0 as it is, 1 white (struck), 2 red (about to strike), 3 its shadow, 4 a shade.
+// way it faces, trimmed to what's drawn (ox, oy: where that sits from the feet), and copied after that. Drawing one takes
+// a Pi a tenth of a second at worst, so they are made ahead by a helper on another of its cores (see HAND), and warm()
+// says which. How it's coloured: 0 as it is, 1 white (struck), 2 red (about to strike), 3 its shadow, 4 a shade.
 const PIDLE = 0, PWALK = 2, PWIND = 6, PSTRIKE = 7, PFOLLOW = 8, PHURT = 9, PCAST = 10, PROLL = 12, PDASH = 14;
-const PENS = {}, TINT = [null, null, "rgba(255,84,60,0.5)", "#000", "rgba(26,8,46,0.82)", "#3a3446"];
-function FigSet(D, k, rage) { this.D = D; this.k = k || 1; this.rage = !!rage; this.pics = []; this.R = [null].concat(D.ramps.map(FIGS.rampOf)); this.a = {}; }
+const TINT = [null, "rgba(255,246,232,0.84)", "rgba(255,84,60,0.5)", "#000", "rgba(26,8,46,0.82)", "#3a3446"];
+// one pose, as pixels: used here and by the helper, so it leans on nothing but what it's given
+function figPixels(FG, PENS, D, R, k, rage, pose, left, empty) {
+  const id = (D.big ? "b" : "s") + k; let F = PENS[id];
+  if (!F) { const w = Math.ceil((D.big ? 112 : 64) * k), h = Math.ceil((D.big ? 92 : 52) * k); F = PENS[id] = new FG.Pen(w, h, Math.round(w / 2), Math.round((D.big ? 84 : 44) * k)); F.u = new Uint32Array(w * h); }
+  const w = F.w, h = F.h, Q = F.R; F.k = k; F.rag = 0; F.rage = rage; F.clear(left ? -1 : 1); D.draw(F, FG.jt(FG.POSES[pose]), !!empty);
+  let x0 = w, y0 = h, x1 = -1, y1 = -1; for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) if (Q[i]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  x0 = Math.max(0, x0 - 1); y0 = Math.max(0, y0 - 1); x1 = Math.min(w - 1, x1 + 1); y1 = Math.min(h - 1, y1 + 1); if (x1 < x0) { x0 = y0 = 0; x1 = y1 = 1; }
+  F.u.fill(0); F.out(F.u, w, 0, 0, R, 0); const W = x1 - x0 + 1, H = y1 - y0 + 1, u = new Uint32Array(W * H); for (let y = 0; y < H; y++) u.set(F.u.subarray((y + y0) * w + x0, (y + y0) * w + x0 + W), y * W);
+  return { w: W, h: H, ox: x0 - F.ax, oy: y0 - F.ay, u };
+}
+const PENS = {};
+// who: the drawing's name, or the look and gear of a Wickbearer (so the helper can find or make the same drawing)
+function FigSet(who, k, rage) { const D = typeof who === "string" ? FIGS.FIG[who] : FIGS.heroFig(who[0], who[1]); this.who = who; this.D = D; this.k = k || 1; this.rage = !!rage; this.pics = []; this.asked = []; this.R = [null].concat(D.ramps.map(FIGS.rampOf)); this.a = {}; }
 FigSet.prototype = {
   fig: true,
+  // the picture to draw now: this pose, or one like it for the moment the helper takes over this one
   pic(pose, left, mode, empty) {
-    const key = ((pose * 2 + left) * 6 + mode) * 2 + (empty ? 1 : 0); return this.pics[key] || (this.pics[key] = mode > 1 ? this.tint(this.pic(pose, left, 0, empty), TINT[mode], mode > 2 && mode !== 4) : this.make(pose, left, mode, empty));
+    const e = empty ? 1 : 0, at = (pose * 2 + left) * 2 + e, key = at * 6 + mode, had = this.pics[key]; if (had) return had;
+    if (mode) { const b = this.pic(pose, left, 0, e), k2 = b.at * 6 + mode; return this.pics[k2] || (this.pics[k2] = this.tint(b, TINT[mode], mode === 3 || mode === 5)); }
+    if (HAND.on) { const like = this.like(pose, left, e); if (like) { HAND.ask(this, at, true); return like; } }
+    return this.sure(pose, left, e);
   },
-  make(pose, left, mode, empty) {
-    const k = this.k, big = this.D.big, id0 = (big ? "b" : "s") + k; let Q = PENS[id0];
-    if (!Q) { const w = Math.ceil((big ? 112 : 64) * k), h = Math.ceil((big ? 92 : 52) * k), c = mk(w, h), g = c.getContext("2d"), id = g.createImageData(w, h); Q = PENS[id0] = { F: new FIGS.Pen(w, h, Math.round(w / 2), Math.round((big ? 84 : 44) * k)), id, u: new Uint32Array(id.data.buffer) }; }
-    const F = Q.F, w = F.w, h = F.h, R = F.R; F.k = k; F.rag = 0; F.rage = this.rage; F.clear(left ? -1 : 1); this.D.draw(F, FIGS.jt(FIGS.POSES[pose]), !!empty);
-    let x0 = w, y0 = h, x1 = -1, y1 = -1; for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) if (R[i]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-    x0 = Math.max(0, x0 - 1); y0 = Math.max(0, y0 - 1); x1 = Math.min(w - 1, x1 + 1); y1 = Math.min(h - 1, y1 + 1); if (x1 < x0) { x0 = y0 = 0; x1 = y1 = 1; }
-    Q.u.fill(0); F.out(Q.u, w, 0, 0, this.R, mode); const c = mk(x1 - x0 + 1, y1 - y0 + 1); c.getContext("2d").putImageData(Q.id, -x0, -y0, x0, y0, c.width, c.height); c.ox = x0 - F.ax; c.oy = y0 - F.ay; return c;
-  },
-  tint(p, col, flat) { const c = mk(p.width, p.height), g = g2(c); g.drawImage(p, 0, 0); g.globalCompositeOperation = flat ? "source-in" : "source-atop"; g.fillStyle = col; g.fillRect(0, 0, c.width, c.height); c.ox = p.ox; c.oy = p.oy; return c; },
+  sure(pose, left, e) { const at = (pose * 2 + left) * 2 + e; return this.pics[at * 6] || this.keep(at, figPixels(FIGS, PENS, this.D, this.R, this.k, this.rage, pose, left, e)); },
+  like(pose, left, e) { const P = this.pics, o = pose ^ 1; let c = P[((o * 2 + left) * 2 + e) * 6]; for (let p = 0; !c && p < 15; p++) c = P[((p * 2 + left) * 2 + e) * 6]; return c; },
+  keep(at, q) { const c = mk(q.w, q.h); c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(q.u.buffer), q.w, q.h), 0, 0); c.ox = q.ox; c.oy = q.oy; c.at = at; return (this.pics[at * 6] = c); },
+  tint(p, col, flat) { const c = mk(p.width, p.height), g = g2(c); g.drawImage(p, 0, 0); g.globalCompositeOperation = flat ? "source-in" : "source-atop"; g.fillStyle = col; g.fillRect(0, 0, c.width, c.height); c.ox = p.ox; c.oy = p.oy; c.at = p.at; return c; },
   // (what the menus and a few others ask of any picture set: standing, breathing, its size, its outline)
-  two(l, m) { const k = l * 2 + m; return this.a[k] || (this.a[k] = [this.pic(0, l, m), this.pic(1, l, m)]); },
-  get r() { return this.two(0, 0); }, get l() { return this.two(1, 0); }, get wr() { return this.pic(PHURT, 0, 1); }, get wl() { return this.pic(PHURT, 1, 1); }, get rr() { return this.pic(PWIND, 0, 2); }, get rl() { return this.pic(PWIND, 1, 2); },
-  get w() { return this.pic(0, 0, 0).width; }, get h() { return this.pic(0, 0, 0).height; }, get sil() { return this.pic(0, 0, 5); }
+  two(l) { return this.a[l] || (this.a[l] = [this.sure(0, l, 0), this.sure(1, l, 0)]); },
+  get r() { return this.two(0); }, get l() { return this.two(1); }, get w() { return this.sure(0, 0, 0).width; }, get h() { return this.sure(0, 0, 0).height; }, get sil() { this.sure(0, 0, 0); return this.pic(0, 0, 5); }
+};
+// The helper: the drawings' own code again, on another core. It's asked for one picture after another, two at a time so that
+// what's wanted now can go ahead of what's wanted later. A browser that won't have it draws them here (warmStep).
+const HAND = {
+  on: false, wait: true, w: null, out: [], first: [], n: 0, tries: 0,
+  start() {
+    if (typeof Worker !== "function" || this.tries > 1) { this.on = this.wait = false; return; }
+    const src = "const FG=(" + figsCode + ")(),PENS={},KEPT=new Map();" + figPixels + ";onmessage=e=>{const q=e.data;let S=KEPT.get(q.key);if(!S){if(KEPT.size>60)KEPT.clear();const D=typeof q.who==='string'?FG.FIG[q.who]:FG.heroFig(q.who[0],q.who[1]);S={D,R:[null].concat(D.ramps.map(FG.rampOf))};KEPT.set(q.key,S);}" +
+      "const p=q.at>>2,r=figPixels(FG,PENS,S.D,S.R,q.k,q.rage,p,(q.at>>1)&1,q.at&1);r.id=q.id;postMessage(r,[r.u.buffer]);};postMessage(0);";
+    const bad = () => { if (this.w) this.w.terminate(); this.w = null; this.on = false; for (const o of this.out) o.set.asked[o.at] = 0; this.out.length = 0; this.first.length = 0; this.tries++; this.start(); };
+    try {
+      const url = this.tries ? "data:text/javascript;charset=utf-8," + encodeURIComponent(src) : URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+      this.w = new Worker(url); this.w.onerror = bad; this.w.onmessage = e => { if (!this.tries) URL.revokeObjectURL(url); this.w.onmessage = m => this.got(m.data); this.on = true; this.wait = false; this.pump(); };
+    } catch (e) { this.tries++; this.start(); }
+  },
+  ask(set, at, now) { if (set.asked[at] || set.pics[at * 6]) return; if (now) { set.asked[at] = 1; this.first.push(set, at); this.pump(); } },
+  got(q) { const i = this.out.findIndex(o => o.id === q.id); if (i < 0) return; const o = this.out[i]; this.out.splice(i, 1); if (!o.set.pics[o.at * 6]) o.set.keep(o.at, q); this.pump(); },
+  send(set, at) { set.asked[at] = 1; const o = { id: ++this.n, set, at }; this.out.push(o); this.w.postMessage({ id: o.id, key: set.key || (set.key = JSON.stringify(set.who)), who: set.who, k: set.k, rage: set.rage, at }); },
+  pump() {
+    while (this.on && this.out.length < 2) {
+      if (this.first.length) { const set = this.first.shift(), at = this.first.shift(); if (!set.pics[at * 6]) this.send(set, at); continue; }
+      while (warmAt < WARM.length && (WARM[warmAt].pics[WARM[warmAt + 1] * 6] || WARM[warmAt].asked[WARM[warmAt + 1]])) warmAt += 2;
+      if (warmAt >= WARM.length) { WARM.length = 0; warmAt = 0; return; }
+      this.send(WARM[warmAt], WARM[warmAt + 1]); warmAt += 2;
+    }
+  }
 };
 function drawFig(set, x, y, face, pose, mode, empty) { const c = set.pic(pose, face < 0 ? 1 : 0, mode || 0, empty); ctx.drawImage(c, Math.round(x) + c.ox, Math.round(y) + c.oy + 1); }
 // a body's shadow in the richest look: its own outline laid along the ground, away from the light (lx, ly)
@@ -1858,21 +1889,36 @@ function castFig(set, x, y, face, pose, lx, ly, empty) {
   let dx = x - lx, dy = y - ly; const d = Math.sqrt(dx * dx + dy * dy) || 1, c = set.pic(pose, face < 0 ? 1 : 0, 3, empty), n = 0.35 + Math.min(0.75, d / 110); dx = dx / d * n; dy = dy / d * n * 0.7; if (dy > -0.14 && dy < 0.14) dy = dy < 0 ? -0.14 : 0.14;
   ctx.globalAlpha = 0.4 * clamp(1.5 - d / 130, 0, 1); if (ctx.globalAlpha > 0.02) { ctx.setTransform(1, 0, -dx, -dy, Math.round(x), Math.round(y)); ctx.drawImage(c, c.ox, c.oy); ctx.setTransform(1, 0, 0, 1, 0, 0); } ctx.globalAlpha = 1;
 }
+// What will be wanted soon, the soonest first: every pose, both ways, of each creature. The list is made afresh for each floor
+// (what's made already is passed over), so nothing asked for is ever lost.
 const WARM = []; let warmAt = 0;
-// (what will be wanted soon: every pose, both ways, of each creature; made a few at a time: see warmStep)
-function warm(names) { for (const n of names) { const s = S[n]; if (!s || !s.fig || s.warmed) continue; s.warmed = true; for (let p = 0; p < 12; p++) for (let l = 0; l < 2; l++) WARM.push(s, p, l); } }
-function warmStep(ms) {
-  if (warmAt >= WARM.length) return; const t = performance.now();
-  do { const s = WARM[warmAt]; s.pic(WARM[warmAt + 1], WARM[warmAt + 2], 0); warmAt += 3; } while (warmAt < WARM.length && performance.now() - t < ms);
+function warmSet(s) { if (s && s.fig) for (let p = 0; p < 12; p++) for (let l = 0; l < 2; l++) if (!s.pics[(p * 2 + l) * 12]) WARM.push(s, (p * 2 + l) * 2); }
+function warmHero(s) { if (s && s.fig) for (let p = 0; p < 15; p++) for (let l = 0; l < 2; l++) { const a = (p * 2 + l) * 2; if (!s.pics[a * 6]) WARM.push(s, a); if (p >= PWIND && p <= PFOLLOW && !s.pics[(a + 1) * 6]) WARM.push(s, a + 1); } }
+function warmFor(d) {                 // d: the floor you're on, or about to go to
+  WARM.length = 0; warmAt = 0; const z = zoneOf(Math.max(1, Math.min(FINAL, d))), B = BOSSES[z], boss = d > 0 && isBossFloor(d);
+  for (const Q of PL) if (Q) { const k = cur; use(PL.indexOf(Q)); warmHero(heroDoll()); use(k); if (Q.mount >= 0) warmSet(mountSet(Q.mount)); }
+  const zone1 = q => { for (const t of ZONES[q].mon) warmSet(S[MT[t].spr]); if (q === 0) warmSet(S.ooze); if (q === 3) warmSet(S.thrall); };
+  if (boss) { warmSet(S[B.spr]); warmSet(S[MT[B.minion].spr]); warmSet(S[B.spr + "3"]); }
+  zone1(z); if (!boss) { warmSet(S[B.spr]); warmSet(S[MT[B.minion].spr]); warmSet(S[B.spr + "3"]); } if (z + 1 < NZ) zone1(z + 1);
+  if (HAND.on) HAND.pump();
+}
+function firstLook(d) {                // one picture each way of whatever stands on this floor, so that none is met undrawn
+  const of = new Set(ZONES[zoneOf(d)].mon.map(t => S[MT[t].spr])); if (isBossFloor(d)) of.add(S[BOSSES[zoneOf(d)].spr + "3"]);
+  for (let i = 0; i < NM; i++) if (MON[i].on) of.add(MON[i].spr);
+  of.forEach(q => { if (q && q.fig) { q.sure(0, 0, 0); q.sure(0, 1, 0); if (q.k !== 1) warmSet(q); } });      // (a champion's own size, too)
+  if (HAND.on) HAND.pump();
+}
+function warmStep(ms) {               // (without the helper: made here, a little at a time)
+  if (HAND.on || (HAND.wait && ms < 10) || warmAt >= WARM.length) return; const t = performance.now();
+  do { const s = WARM[warmAt], a = WARM[warmAt + 1]; warmAt += 2; if (!s.pics[a * 6]) s.sure(a >> 2, (a >> 1) & 1, a & 1); } while (warmAt < WARM.length && performance.now() - t < ms);
   if (warmAt >= WARM.length) { WARM.length = 0; warmAt = 0; }
 }
-function warmZone(z) { warm(ZONES[z].mon.map(t => MT[t].spr)); if (z === 0) warm(["ooze"]); if (z === 3) warm(["thrall"]); }
 // the pictures the game knows by the old names
 function buildFigs() {
   const F = FIGS.FIG, as = { oozeBig: "ooze", ooze: "oozeling" };
   for (const n of ["mire", "ghoul", "moth", "acolyte", "brute", "lantern", "hound", "cinderHound", "sentinel", "boneSentinel", "toad", "worm", "mound", "oozeBig", "ooze", "cantor", "thrall", "wisp", "wraith", "hookfiend", "sporeMother", "pod", "thief",
-    "elder", "chandler", "smith", "huntress", "famRat", "famMoth", "famWisp", "famToad"]) { const D = F[as[n] || n]; if (D) S[n] = new FigSet(D); }
-  for (const B of BOSSES) if (F[B.spr]) { S[B.spr] = new FigSet(F[B.spr]); S[B.spr + "3"] = new FigSet(F[B.spr], 1, true); }
+    "elder", "chandler", "smith", "huntress", "famRat", "famMoth", "famWisp", "famToad"]) { if (F[as[n] || n]) S[n] = new FigSet(as[n] || n); }
+  for (const B of BOSSES) if (F[B.spr]) { S[B.spr] = new FigSet(B.spr); S[B.spr + "3"] = new FigSet(B.spr, 1, true); }
 }
 // a weapon in the hand, drawn at each of 32 angles when it's first needed; the hand is at the middle
 const WPNS = new Map();
@@ -1902,24 +1948,15 @@ function buildSprites() {
   S.ic.rootbark = spr(SPR.mail, { g: "#2e5a2a", G: "#6e9a48" });
 }
 
-// ---------------------------------------------------------------- the Wickbearer, drawn in layers
+// ---------------------------------------------------------------- the Wickbearer
 // Body and face, hair or what's worn on the head, the armour (or the class's own clothes), a cape for relics and
 // sets, the weapon in hand, and an outline round it all. Put together once each time the gear or the look changes,
 // then copied like any other picture.
-const DW = 22, DH = 29;               // (about how big the Wickbearer stands)
+const DH = 29;               // (about how big the Wickbearer stands)
 const SETCOL = ["#f2c14e", "#b06ad0", "#6e9a48", "#e2d49c", "#4a2468"];
 function shade(hex, k) {            // a colour, lighter (k > 1) or darker (k < 1)
   const n = parseInt(hex.slice(1), 16), f = v => Math.max(0, Math.min(255, Math.round(v * k)));
   return "#" + ((1 << 24) | (f(n >> 16 & 255) << 16) | (f(n >> 8 & 255) << 8) | f(n & 255)).toString(16).slice(1);
-}
-function outline(c) {                // a dark line round everything drawn: pixel art's edge, made for us
-  const g = c.getContext("2d"), id = g.getImageData(0, 0, c.width, c.height), u = new Uint32Array(id.data.buffer), w = c.width, h = c.height, out = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (u[y * w + x] >>> 24) continue;
-    if ((x > 0 && u[y * w + x - 1] >>> 24) || (x < w - 1 && u[y * w + x + 1] >>> 24) || (y > 0 && u[(y - 1) * w + x] >>> 24) || (y < h - 1 && u[(y + 1) * w + x] >>> 24)) out[y * w + x] = 1;
-  }
-  for (let i = 0; i < w * h; i++) if (out[i]) u[i] = 0xff140b0d;
-  g.putImageData(id, 0, 0);
 }
 // L: the look {skin, hair, hairC, mark, cloth}; G: the gear {cls, arm, armR, set, head, headR, mask, wpn, wpnR, up, uq}: see heroFig
 // (each Wickbearer keeps its own doll: P.dollSet, made again when P.dollDirty, which recalc() sets when the gear changes)
@@ -1934,15 +1971,15 @@ function heroDoll() {           // the Wickbearer as worn now
   P.dollDirty = false;
   const G = gearKey(), L = P.look, key = JSON.stringify(G) + JSON.stringify(L);
   if (key === P.dollKey && P.dollSet) return P.dollSet;
-  P.dollSet = new FigSet(FIGS.heroFig(L, G)); P.dollSet.G = G; P.dollSet.steel = G.wpnR === R_UNIQUE && G.uq >= 0 ? UNIQ[G.uq].steel : G.wpnR === R_SET && G.set >= 0 ? SETCOL[G.set] : null;
+  P.dollSet = new FigSet([Object.assign({}, L), G]); P.dollSet.G = G; P.dollSet.steel = G.wpnR === R_UNIQUE && G.uq >= 0 ? UNIQ[G.uq].steel : G.wpnR === R_SET && G.set >= 0 ? SETCOL[G.set] : null;
   P.dollKey = key; return P.dollSet;
 }
 function previewDoll(cls, L, k) {   // for the screens that show a Wickbearer who isn't playing yet: k times as big, and as fine
-  return new FigSet(FIGS.heroFig(L, { cls, arm: -1, armR: -1, set: -1, head: -1, headR: -1, mask: false, wpn: CLS[cls].wb, wpnR: 0, up: 0, uq: -1 }), k);
+  return new FigSet([Object.assign({}, L), { cls, arm: -1, armR: -1, set: -1, head: -1, headR: -1, mask: false, wpn: CLS[cls].wb, wpnR: 0, up: 0, uq: -1 }], k);
 }
 const DEFLOOK = [{ skin: 1, hair: 0, hairC: 1, mark: 1, cloth: 0 }, { skin: 2, hair: 1, hairC: 4, mark: 0, cloth: 1 }, { skin: 0, hair: 4, hairC: 0, mark: 3, cloth: 2 }];
 const mountSets = [];
-function mountSet(i) { return mountSets[i] || (mountSets[i] = new FigSet(FIGS.FIG["mount" + i])); }
+function mountSet(i) { return mountSets[i] || (mountSets[i] = new FigSet("mount" + i)); }
 
 // ---------------------------------------------------------------- wood and ore to gather, and what they make
 function buildNodes() {
@@ -3017,11 +3054,6 @@ function addInt(k, x, y, r, label) { INT.push({ k, x, y, r, prompt: T_A + " " + 
 let U32 = null, IDW = 0;
 function hexc(h) { const n = parseInt(h.slice(1), 16); return (0xff000000 | (n & 255) << 16 | (n >> 8 & 255) << 8 | n >> 16) >>> 0; }
 function pset(x, y, c) { U32[y * IDW + x] = c; }
-function prect(x, y, w, h, c) { for (let j = y; j < y + h; j++) { let o = j * IDW + x; for (let i = 0; i < w; i++) U32[o++] = c; } }
-function pmul(x, y, f) {
-  const o = y * IDW + x, c = U32[o];
-  U32[o] = (0xff000000 | Math.min(255, ((c >> 16) & 255) * f) << 16 | Math.min(255, ((c >> 8) & 255) * f) << 8 | Math.min(255, (c & 255) * f)) >>> 0;
-}
 // The ground of the six zones. Each is its own place: its floor's pattern (fl: what the floor is made of, dark to light), its walls (wall, and cap for
 // their tops), and what grows, hangs and burns there (a, b, c). liq: the pools' four colours (the map uses the second); glow: the pools' light.
 const THEMES = [
@@ -3443,7 +3475,7 @@ function populate(rooms, start, end, d, boss, R) {
 // how a floor lies: over it, every four pixels, how far from the walls (wear: the middle of a way is trodden pale) and two slow noises
 // (FLA: puddles, wax, heat; FLB: moss, rust, sheen). Both lean towards the walls, where nobody walks
 const FLW = new Float32Array(MAXW * MAXH * 16), FLA = new Float32Array(MAXW * MAXH * 16), FLB = new Float32Array(MAXW * MAXH * 16), FLD = new Uint8Array(MAXW * MAXH);
-const FL_LEAN = [[0.02, 0.1], [0.12, 0.02], [0.02, 0.1], [-0.02, 0.06], [0, 0.08], [0.02, 0.12]], FL_DX = [0, 1, 0, -1], FL_DY = [-1, 0, 1, 0];
+const FL_LEAN = [[0.02, 0.1], [0.12, 0.02], [0.02, 0.1], [-0.02, 0.06], [0, 0.08], [0.02, 0.12]];
 let flX0 = 0, flY0 = 0, flX1 = 0, flY1 = 0, flFeat = null, flPieces = [];
 const flGroundT = t => t !== T_WALL && t !== T_CRACK && t !== T_POOL;
 function flFields() {
@@ -4531,7 +4563,7 @@ function drawStrikes() {
 const NXD = 8, XD = [];
 for (let i = 0; i < NXD; i++) XD.push({ on: false, sk: 0, n: 0, t: 0, s: "", off: 0, pl: 0 });
 const SKC = [C_GREEN, C_CYAN, C_ORANGE, C_PINK, C_PURP], SKP = [PC_MIRE, PC_CYAN, PC_ORANGE, PC_PINK, PC_LILAC], SKHEX = ["#7fd36a", "#7ad8f0", "#ee8a3a", "#f48fb1", "#c79bff"];
-let SKIC = null, xpN = 0, trkSk = -1, trkI = -1, trkT = 0, trkS = "", trkS2 = "", trkLv = -1, trkX = -1, trkF = 0, trkPl = 0;
+let SKIC = null, xpN = 0, trkSk = -1, trkI = -1, trkT = 0, trkS = "", trkLv = -1, trkX = -1, trkF = 0, trkPl = 0;
 function xpDrop(sk, n) {
   n = Math.round(n); if (n <= 0 || !P) return;
   for (let i = 0; i < NXD; i++) { const e = XD[i]; if (e.on && e.sk === sk && e.pl === cur && e.t < 0.3) { e.n += n; e.s = "+" + e.n; return; } }    // (a burst of gains: one drop)
@@ -4545,7 +4577,6 @@ function updXP(dt) {
   xpN = 0; if (trkT > 0) trkT -= dt;
   for (let i = 0; i < NXD; i++) { const e = XD[i]; if (!e.on) continue; e.t += dt; if (e.t > 2.2) e.on = false; else xpN++; }
 }
-function xpY0() { return VH - 66; }          // (low on the right, above what you can do: clear of banners and the map)
 // (where XP rises: above what you can do; on a touch screen that corner is the thumbs', so under the map)
 const huXpX = pl => PL[1] && pl === 0 ? 150 : VW - 78, huXpY = () => !PL[1] && TPad && TPad.on ? 90 : VH - 63;
 function drawXPDrops() {          // (with two: the first's rise over their own skills, the second's over theirs)
@@ -4571,7 +4602,7 @@ function drawTracker() {            // the skill you're training: its picture, i
   hudDone(p); ctx.globalAlpha = 1; use(keep);
 }
 // a streak of kills, each soon after the last: XP for the lot at the end
-let chainK = 0, chainT = 0, chainPop = 0, chainS = "", champM = null, zid = 0, inChain = false;
+let chainK = 0, chainT = 0, chainPop = 0, champM = null, zid = 0, inChain = false;
 function endStreak() {
   if (chainK >= 3) {
     const b = Math.round(chainK * chainK * 0.4 * xpMul(Math.max(1, depth)));
@@ -4620,7 +4651,7 @@ function newPlayer(cls) {
   return { cls, lvl: 1, xp: 0, gold: 20, deepest: 1, bosses: 0, won: false, belt: [3, 2, 1], sel: 0, eq: [null, null, null, null, null], pack: [], stash: [],
     tal: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], quests: [], qn: 0, time: 0, kills: 0, slot: 0,
     x: 0, y: 0, r: 5, ang: 0, fx: 1, fy: 0, face: 1, walk: 0, hp: 1, mhp: 1, mp: 1, mmp: 1, arm: 0, lo: 1, hi: 2, power: 1, crit: 5, critD: 80,
-    spdPct: 0, leech: 0, leechP: 0, regen: 0, aspd: 0, wspd: 1, atkCD: 0, swing: 0, swingAng: 0, swingT: 0.16, castT: 0, combo: 0, comboT: 0, blow: 0, lunT: 0, lunX: 0, lunY: 0, dodgeCD: 0, dashT: 0, dvx: 0, dvy: 0, inv: 0, hurt: 0,
+    spdPct: 0, leech: 0, leechP: 0, regen: 0, aspd: 0, wspd: 1, atkCD: 0, swing: 0, swingAng: 0, swingT: 0.16, castT: 0, rollA: false, gatherW: false, combo: 0, comboT: 0, blow: 0, lunT: 0, lunX: 0, lunY: 0, dodgeCD: 0, dashT: 0, dvx: 0, dvy: 0, inv: 0, hurt: 0,
     cd: [0, 0, 0], roarT: 0, blessT: 0, sure: false, stepId: 1, stepping: false, charging: false, ashT: 0, dead: false, tx: -1, ty: -1, talked: 0,
     reach: 20, arc: 2, block: 0, thorns: 0, cdr: 0, cost: 0, find: 0, goldP: 0, lampK: 1, dodgeK: 1, B: {}, setN: [0, 0, 0, 0, 0],
     undyingUsed: false, fleeT: 0, blows: 0, shadeT: 0, shadeX: 0, shadeY: 0, slowT: 0, armor: 1,
@@ -4811,7 +4842,7 @@ function spawnMon(t, x, y, elite) {
 function applyEl(m, e) { if (e === EL_SWIFT) m.spd *= 1.35; if (e === EL_WARD) { m.wardMax = m.ward = Math.round(m.mhp * 0.4); } }
 const elName = m => m.el ? ELN[m.el] + (m.el2 ? " " + DOT + " " + ELN[m.el2] : "") : "";
 function bigSet(name) {           // a champion's picture: half as big again and drawn as fine, made the first time one comes
-  const k = name + "_2"; return S[k] || (S[k] = new FigSet(S[name].D, 1.6));
+  const k = name + "_2"; return S[k] || (S[k] = new FigSet(S[name].who, 1.6));
 }
 function makeChampion(m) {
   m.elite = true; m.champ = true; m.mhp = m.hp = Math.round(m.mhp * 6); m.dmg *= 1.5; m.xp *= 8; m.r += 2;
@@ -5475,7 +5506,7 @@ function lastStand(m) {
   ARENA.t = Math.min(ARENA.t, 0.8);
 }
 const ELN = ["", "SWIFT", "BURNING", "UNDYING", "FROSTBOUND", "BLOODTHIRSTY", "STORMCALLED", "WARDED"];
-const ELC = [C_W, C_GREEN, C_ORANGE, C_PURP, C_CYAN, C_RED, C_BLUE, C_GOLD], ELP = [PC_WHITE, PC_MIRE, PC_ORANGE, PC_PURP, PC_CYAN, PC_RED, PC_WHITE, PC_GOLD];
+const ELP = [PC_WHITE, PC_MIRE, PC_ORANGE, PC_PURP, PC_CYAN, PC_RED, PC_WHITE, PC_GOLD];
 function hitMon(m, dmg, crit, kx, ky, kb, quiet, fireHit) {
   const so = SPON, sx = SPX, sy = SPY; SPON = true; SPX = m.x; SPY = m.y;
   hitMon0(m, dmg, crit, kx, ky, kb, quiet, fireHit); SPON = so; SPX = sx; SPY = sy;
@@ -5549,7 +5580,7 @@ function killMon(m) {
   if (m.kind === K_SPORE) hazard(m.x, m.y, 20, 4, m.dmg * 0.5, HZ_POISON, true);
   if (hasEl(m, EL_FROST)) ring(m.x, m.y - 4, 30, 0.4, PC_CYAN);
   eachP(() => { gainXP(Math.round(m.xp * OMXP[omen + 1])); famKill(); }); P.kills++; if (omen === 4) maybeRise(m);
-  if (m.kind !== K_BOSS && m.t !== MT_THRALL) { chainK++; chainT = 2.4; chainPop = 0.25; if (chainK >= 3) chainS = chainK + " IN A ROW"; }
+  if (m.kind !== K_BOSS && m.t !== MT_THRALL) { chainK++; chainT = 2.4; chainPop = 0.25; }
   if (bon("uq6") && ++P.heartN % 8 === 0) {        // the Heartseeker Band
     const h = Math.round(P.mhp * 0.2); P.hp = Math.min(P.mhp, P.hp + h); ftext(P.x, P.y - 32, "+" + h, C_PINK, true); sfx(SND_POTION);
     for (let k = 0; k < 14; k++) part(P.x + rr(-8, 8), P.y - rr(4, 16), rr(-20, 20), -rr(20, 50), 0.8, PC_PINK, 1, false);
@@ -5801,9 +5832,9 @@ function meleeArc(mult, reach, arc, kb, heavy) {
 }
 // The third blow breaks a light creature's stride, and what it was about to do: once, then not again for a while
 function stagger(m) {
-  if (m.kind === K_PROP || m.kind === K_BOSS || m.kind === K_SLAM || m.kind === K_BOMB || m.kind === K_POD || m.stagT > 0) return;
+  if (m.kind === K_PROP || m.kind === K_BOSS || m.kind === K_SLAM || m.kind === K_BOMB || m.kind === K_POD || m.kind === K_THIEF || m.stagT > 0) return;
   if (m.kind === K_SHIELD && m.stun <= 0) return;
-  m.stagT = 2.4; m.stun = Math.max(m.stun, 0.22); if (m.st === 1) { m.st = 0; m.cd = Math.max(m.cd, 0.4); }
+  m.stagT = 2.4; m.stun = Math.max(m.stun, 0.22); if (m.kind === K_MIRROR ? m.st === 2 : m.st === 1 || (m.kind === K_HOOK && m.st === 4)) { m.st = 0; m.cd = Math.max(m.cd, 0.4); }
 }
 // Three blows, one after another: two quick ones, and a third that's slower, wider and heavier. Together they take as
 // long and do as much as three of the old ones. Left alone a moment, it starts from the first again.
@@ -5986,6 +6017,7 @@ function updatePlayer(dt) {
   }
   if (P.dashT > 0) {
     const K = IN[seatN].kept; for (let a = A_A; a <= A_RT; a++) if (K[a] > 0) K[a] = KEEP;      // (pressed in a roll: answered as it ends)
+    if (hit[A_A]) P.rollA = true;
     P.dashT -= dt; moveEnt(P, P.dvx * dt, P.dvy * dt);
     part(P.x + rr(-3, 3), P.y - rr(2, 10), 0, 0, 0.3, P.stepping ? PC_PURP : P.charging ? PC_GOLD : PC_GREY, 1, false);
     if (bon("rollFire") && !P.stepping && !P.charging && rnd() < dt * 18) hazard(P.x, P.y, 9, 2, P.lo * P.power * 0.5, HZ_FIRE, false);
@@ -6001,11 +6033,11 @@ function updatePlayer(dt) {
     return;
   }
   if (hit[A_L3]) toggleMount();
+  moveVec();
   if (P.gather) {                        // at work on a root or a vein: anything else stops it
     updateGather(dt);
     if (P.gather) { if (hit[A_START] || hit[A_SEL]) P.gather = null; return; }
   }
-  moveVec();
   const mv = MX * MX + MY * MY;
   if (mv > 0.04) { P.ang = Math.atan2(MY, MX); P.fx = Math.cos(P.ang); P.fy = Math.sin(P.ang); P.walk += dt * 9 * Math.sqrt(mv); }
   if (padRX * padRX + padRY * padRY > 0.25) { P.ang = Math.atan2(padRY, padRX); P.fx = Math.cos(P.ang); P.fy = Math.sin(P.ang); }
@@ -6023,9 +6055,10 @@ function updatePlayer(dt) {
     const ti = tidx(P.x, P.y);
     if (tiles[ti] === T_SPIKE && spikeState(ti % MW, (ti / MW) | 0) === 2 && P.inv <= 0) { hurt(4 + depth * 1.5); sfx(SND_SPIKE); P.inv = 0.5; }
   }
+  if (!want(A_A)) P.rollA = false;          // (asked for in a roll: it uses what the roll ended at, or strikes)
   findInt();
   if (P.curInt === REVINT) { /* (A is held for the fallen one: see revives) */ }
-  else if (hit[A_A] && P.curInt) { took(A_A); interact(P.curInt); return; }
+  else if ((hit[A_A] || P.rollA) && P.curInt) { P.rollA = false; took(A_A); interact(P.curInt); return; }
   if (want(A_B) && P.dodgeCD <= 0) dodge();
   if ((held[A_A] || want(A_A)) && P.atkCD <= 0 && P.dashT <= 0 && P.curInt !== REVINT) attack();
   if (!isTown) {
@@ -6033,8 +6066,8 @@ function updatePlayer(dt) {
     if (held[A_Y] || want(A_Y)) useSkill(1);
     if (held[A_RT] || want(A_RT)) { if (skillReady(2)) useSkill(2); else if (hit[A_RT]) toast(CLS[P.cls].sk[2].name + " COMES AT LEVEL " + CLS[P.cls].sk[2].lv, C_GREY); }
   }
-  if (hit[A_LB]) { P.sel = (P.sel + 2) % 3; sfx(SND_MENU); }
-  if (hit[A_RB]) { P.sel = (P.sel + 1) % 3; sfx(SND_MENU); }
+  if (want(A_LB)) { took(A_LB); P.sel = (P.sel + 2) % 3; sfx(SND_MENU); }
+  if (want(A_RB)) { took(A_RB); P.sel = (P.sel + 1) % 3; sfx(SND_MENU); }
   if (want(A_LT)) { took(A_LT); useBelt(); }
 }
 function findInt() {
@@ -6095,13 +6128,13 @@ function startGather(n) {
   if (P.slv[sk] < req) { toast("YOU NEED " + SKN[sk] + " " + req + " FOR " + nodeName(n), C_GREY); sfx(SND_DENY); return; }
   if (n.left <= 0) { toast(n.town ? "THE TREE NEEDS A REST" : "NOTHING LEFT TO TAKE HERE", C_GREY); sfx(SND_DENY); return; }
   if (P.riding) dismount(true);
-  P.gather = n; P.gatherT = 0; P.swing = 0;
+  P.gather = n; P.gatherT = 0; P.gatherW = true; P.swing = 0;      // (gatherW: still walking up as it began)
   const tool = n.kind ? P.pick : P.axe; P.gatherDur = 1.9 / (1 + 0.3 * tool + 0.012 * P.slv[sk]); P.strokeT = 0;
   P.ang = Math.atan2(n.y - 14 - P.y, n.x - P.x); P.fx = Math.cos(P.ang); P.fy = Math.sin(P.ang); P.face = n.x < P.x ? -1 : 1;
 }
 function updateGather(dt) {
   const n = P.gather; if (!n) return;
-  if (MX * MX + MY * MY > 0.04 || hit[A_B]) { P.gather = null; return; }
+  const mv = MX * MX + MY * MY > 0.04; if (!mv) P.gatherW = false; if ((mv && !P.gatherW) || hit[A_B]) { P.gather = null; return; }
   P.gatherT += dt;
   P.strokeT -= dt;
   if (P.strokeT <= 0) {           // a stroke: chips and sparks fly
@@ -6297,7 +6330,7 @@ function updVault(dt) {
 }
 function drawCage() {
   const x = Math.round(VLT.cx - camX), y = Math.round(VLT.cy - camY), set = S[FAMS[VLT.cage].spr];
-  drawSet(set, x, y - 3 + Math.round(Math.sin(gameTime * 3) * 1.5), 1, ((gameTime * 8) | 0) & 1, 0);
+  drawSet(set, x, y + 5 + Math.round(Math.sin(gameTime * 3) * 1.5), 1, ((gameTime * 8) | 0) & 1, 0);
   ctx.fillStyle = "#2a2633"; ctx.fillRect(x - 9, y - 18, 18, 2); ctx.fillRect(x - 9, y, 18, 2);
   ctx.fillStyle = "#6a6478"; for (let k = 0; k < 5; k++) ctx.fillRect(x - 9 + k * 4 + (k === 4 ? 1 : 0), y - 17, 1, 17); ctx.fillRect(x - 9, y - 18, 18, 1); ctx.fillRect(x - 1, y - 21, 2, 3);
 }
@@ -6457,7 +6490,7 @@ function goFloor(d) {
     }
     famPlace(); FAM.dig = 0;
   }
-  WARM.length = 0; warmAt = 0; warmZone(zone); if (isBossFloor(d)) { const B = BOSSES[zone]; warm([MT[B.minion].spr, B.spr, B.spr + "3"]); } warmStep(FXM === 3 ? 120 : 700);      // (while the dark is closed)
+  warmFor(d); firstLook(d); warmStep(FXM === 3 ? 250 : isBossFloor(d) ? 1500 : 700);      // (while the dark is closed)
   use(0); computeFOV(); buildFlow(); for (let w = 0; w < NPL; w++) if (PL[w]) { PL[w].tx = (PL[w].x / TS) | 0; PL[w].ty = (PL[w].y / TS) | 0; }
   banner("FLOOR " + d, omen >= 0 ? "OMEN: " + OMENS[omen].n : ZONES[zone].name + (isBossFloor(d) ? ": ITS GUARDIAN WAITS" : ""));
   if (omen >= 0) toast(OMENS[omen].d, OMENS[omen].c);
@@ -6472,7 +6505,7 @@ function goTown() {
     P.x = 20 * TS + (w ? 16 : 0); P.y = 15 * TS + 8; P.dashT = 0; P.ashT = 0; P.hp = P.mhp; P.mp = P.mmp; P.dead = false; P.ang = -Math.PI / 2; P.fx = 0; P.fy = -1;
     P.shadeT = 0; P.qkT = 0; P.gather = null; P.tx = -1; famPlace(); restock(); refreshQuests();
   }
-  use(0); computeFOV();
+  use(0); computeFOV(); warmFor(P.deepest);
   camSnap = true; irisOpen(); setEcho();
   banner("WICKHOLLOW", "THE VILLAGE OVER THE WELL"); playSong(MUS_TOWN); saveAll(); mode = M_PLAY; dirty = true;
 }
@@ -6515,7 +6548,7 @@ function openJoin(j) {
   joinPad = j; joining = true; IN[1].pad = j; IN[1].prev.set(PB[j]); joinAsk = -1; joinAskT = 0;
   readSlots(); joinSel = (PL[0].slot + 1) % NSLOTS; freeze(); mode = M_JOIN; menuSeat = 1; dirty = true; sfx(SND_OK);
 }
-function cancelJoin() { joining = false; if (!PL[1]) IN[1].pad = -1; joinPad = -1; menuSeat = 0; mode = M_PLAY; dirty = true; sfx(SND_MENU); }
+function cancelJoin() { joining = false; if (!PL[1]) IN[1].pad = -1; joinPad = -1; menuSeat = 0; useIn(0); mode = M_PLAY; dirty = true; sfx(SND_MENU); }
 function coopScale(k) {                  // the foes on this floor, tougher (or not) for two
   for (let i = 0; i < NM; i++) { const m = MON[i]; if (!m.on || m.kind === K_PROP) continue; m.mhp = Math.max(1, Math.round(m.mhp * k)); m.hp = Math.max(1, Math.round(m.hp * k)); }
 }
@@ -6565,11 +6598,11 @@ function drawJoin() {
     ctext(ctx, "SAVE " + (i + 1), x + 72, y + 8, sel ? C_CYAN : C_GREY);
     if (!s) { ctext(ctx, "EMPTY", x + 72, y + 80, C_DARK, 2); ctext(ctx, "A NEW WICKBEARER", x + 72, y + 104, C_GREY); continue; }
     const step = sel && !mine ? PWALK + (((gameTime * 6) | 0) & 3) : PIDLE;
-    ctx.drawImage(S.shadowB, x + 72 - 18, y + 74, 36, 6); drawFig(slotDolls[i], x + 72, y + 77, 1, step, 0);
+    ctx.drawImage(S.shadowB, x + 72 - 18, y + 82, 36, 6); drawFig(slotDolls[i], x + 72, y + 85, 1, step, 0);
     if (s.name) ctext(ctx, s.name, x + 72, y + 20, mine ? C_GOLD : C_CYAN);
-    ctext(ctx, "LEVEL " + s.lvl + " " + CLS[s.cls].name, x + 72, y + 86, C_W);
-    ctext(ctx, "DEEPEST FLOOR " + s.deepest, x + 72, y + 100, C_GREY);
-    if (mine) { ctext(ctx, "PLAYING NOW", x + 72, y + 130, C_GOLD); ctext(ctx, "CHOOSE TO PLAY THEM", x + 72, y + 150, C_GREY); ctext(ctx, "WITH THIS CONTROLLER", x + 72, y + 160, C_GREY); }
+    ctext(ctx, "LEVEL " + s.lvl + " " + CLS[s.cls].name, x + 72, y + 94, C_W);
+    ctext(ctx, "DEEPEST FLOOR " + s.deepest, x + 72, y + 108, C_GREY);
+    if (mine) { ctext(ctx, "PLAYING NOW", x + 72, y + 138, C_GOLD); ctext(ctx, "CHOOSE TO PLAY THEM", x + 72, y + 158, C_GREY); ctext(ctx, "WITH THIS CONTROLLER", x + 72, y + 168, C_GREY); }
   }
   hints(T_MOVE + " CHOOSE   " + T_OK + " JOIN   " + T_BACK + " NOT NOW");
 }
@@ -6579,7 +6612,7 @@ const INTRO = ["YOU ANSWERED THE BELL. GOOD. I AM MARROW, THE LAST LAMPWARDEN OF
   "FOR THREE HUNDRED WINTERS THE GREAT WICK BURNED AT THE BOTTOM OF OUR WELL, AND ITS LIGHT KEPT THE GLOAM DOWN IN THE DEEP.",
   "THIS AUTUMN IT GUTTERED OUT. NOW THE GLOAM CLIMBS THE SHAFT, AND THINGS CLIMB WITH IT.",
   "GO DOWN. FIND WHAT CHOKED OUR FIRE AND PUT IT OUT. HESK SELLS TONICS AT HIS STALL, VESK MENDS AND SHARPENS AT HER FORGE, AND THE NOTICE BOARD HAS WORK FOR YOU.",
-  "AND THE DEEP HAS MORE THAN MONSTERS. CUT ITS ROOTS AND MINE ITS VEINS, AND VESK WILL HELP YOU MAKE THINGS OF THEM. YSOLDE BY THE SOUTH PATH WANTS HUNTERS, TOO."];
+  "AND THE DEEP HAS MORE THAN MONSTERS. CUT ITS ROOTS AND MINE ITS VEINS, AND VESK WILL HAND YOU MAKE THINGS OF THEM. YSOLDE BY THE SOUTH PATH WANTS HUNTERS, TOO."];
 const VICTORY = ["THE GLOAMHEART SHUDDERS AND GOES STILL. FAR ABOVE, A WARM WIND RISES UP THE SHAFT.",
   "THE GREAT WICK CATCHES AGAIN. WICKHOLLOW WILL HAVE ITS LIGHT.",
   "BUT THE STAIRS STILL GO DOWN, WICKBEARER. BELOW THE HEART, ECHOES OF WHAT YOU SLEW STIR AGAIN. THE DEEPER FLOORS ARE YOURS, IF YOU WANT THEM."];
@@ -6746,7 +6779,7 @@ function loadOpts() {
     if (o && typeof o === "object") {
       if (o.sfx >= 0 && o.sfx <= 10) OPT.sfx = o.sfx | 0; if (o.mus >= 0 && o.mus <= 10) OPT.mus = o.mus | 0;
       OPT.shake = o.shake !== false; OPT.rumble = o.rumble !== false; OPT.minimap = o.minimap !== false;
-      richNo = !!o.richNo; fxNew = o.richNo === undefined;
+      richNo = !!o.richNo; if (o.most >= 0) mostOK = o.most; fxNew = o.richNo === undefined;
       OPT.fx = o.fx >= 0 && o.fx <= 2 ? o.fx | 0 : 0; FXQ = OPT.fx === 2 ? 0 : OPT.fx === 1 ? 2 : o.fxq >= 0 && o.fxq <= 3 ? o.fxq | 0 : 2;
       lastSlot = clamp(o.last | 0, 0, NSLOTS - 1); migrated = !!o.migrated;
     } else {
@@ -6756,7 +6789,7 @@ function loadOpts() {
   } catch (e) { /* defaults */ }
 }
 function saveOpts() { if (!DEMO) saveOpts0(); }
-function saveOpts0() { lsSet(OPTS, JSON.stringify({ sfx: OPT.sfx, mus: OPT.mus, shake: OPT.shake, rumble: OPT.rumble, minimap: OPT.minimap, fx: OPT.fx, fxq: FXQ, richNo, last: lastSlot, migrated })); }
+function saveOpts0() { lsSet(OPTS, JSON.stringify({ sfx: OPT.sfx, mus: OPT.mus, shake: OPT.shake, rumble: OPT.rumble, minimap: OPT.minimap, fx: OPT.fx, fxq: FXQ, richNo, most: mostOK, last: lastSlot, migrated })); }
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden || !P || mode === M_TITLE || mode === M_CLASS || mode === M_SLOTS) return;
   saveAll();
@@ -6845,7 +6878,7 @@ function camUpdate(MWp, MHp) {
   camFX = fit(camFX, MWp, VW); camFY = fit(camFY, MHp, VH);
 }
 // The effects governor: it watches how often frames come late, and on a box that can't keep up it sheds the
-// extras (FXQ 3: the richest look, only on a computer the engine's test finds quick, see rich(); 2: all of the rest; 1: fewer motes and glows; 0: no coloured light, half the particles, no shadows under the
+// extras (FXQ 3: the richest look, only on a computer the engine's test finds quick, see measure(); 2: all of the rest; 1: fewer motes and glows; 0: no coloured light, half the particles, no shadows under the
 // crowd). It judges each second: one in eight frames late, or one in sixteen two seconds running, and it steps down
 // (a third late, and it doesn't wait for the second's end; one slow moment alone doesn't do it); eight good seconds
 // and it tries a step up again, but never to a level that ran late twice. It remembers where it settled. Options
@@ -6856,18 +6889,25 @@ function camUpdate(MWp, MHp) {
 // the extras stay as held, and the frames still go to 30 if they must.)
 let FXQ = 2, govT = 0, govN = 0, govLate = 0, govGood = 0, govWarn = 0, baseDT = 1 / 60, pSkip = 0;
 let half = false, paceGood = 0, paceFail = 0, workAvg = 0;
-const govFail = [0, 0, 0, 0]; let richNo = false, fxNew = true;      // (richNo: the richest look ran late here twice: not tried again. fxNew: never been measured)
+const govFail = [0, 0, 0, 0]; let richNo = false, richTop = 2, mostOK = 9e6, fxNew = true;      // (richNo: the richest look ran late here twice: not tried again. fxNew: never been measured. richTop: what the test alone would allow. mostOK: the most pixels that kept time)
+// a picture too big for the graphics chip: fewer pixels, before any of the light goes (never less than the plain 480x270)
+function easeSharp() {
+  if (K <= 1 || SMOOTH) return false; const k = K;
+  for (const n of [1.2e6, 0.6e6, 0]) if (n < most) { most = mostOK = n; fit(); if (K < k) break; }
+  saveOpts(); return K < k;
+}
 function govern(dt) {
   if (OPT.fx === 1) FXQ = FXM; else if (OPT.fx === 2) FXQ = 0;
-  if (mode !== M_PLAY || document.hidden || irisFn || !(dt > 0) || dt > 0.25) return;
+  if (mode !== M_PLAY || document.hidden || irisFn || !(dt > 0) || dt > 0.25 || (FXM === 3 && !HAND.on && WARM.length)) return;     // (nor while pictures are being made in the frame's own time)
   const want = half ? baseDT * 2 : baseDT;          // (the frame's interval: one refresh, or two at 30)
   govN++; if (dt > want + baseDT * 0.6) govLate++; govT += dt;
-  const auto = OPT.fx === 0, quick = govT >= 0.5 && govLate > govN * 0.33 && ((auto && FXQ > 0) || !half);
+  const auto = OPT.fx === 0, quick = govT >= 0.5 && govLate > govN * 0.33 && ((auto && FXQ > 0) || !half || (K > 1 && !SMOOTH));
   if (govT < 1 && !quick) return;
   const late = govLate / govN; govT = 0; govN = 0; govLate = 0;
   const warn = late > 0.06; govWarn = warn ? govWarn + 1 : 0;
   if (quick || late > 0.12 || govWarn >= 2) {
-    if (auto && FXQ > 0) { govFail[FXQ]++; if (FXQ === 3 && govFail[3] > 1) { richNo = true; FXM = 2; } FXQ--; saveOpts(); }
+    if (FXQ < 3 && easeSharp()) { /* that may be enough */ }
+    else if (auto && FXQ > 0) { govFail[FXQ]++; if (FXQ === 3 && govFail[3] > 1) { richNo = true; FXM = 2; } FXQ--; saveOpts(); }
     else if (!half) { half = true; paceFail++; paceGood = 0; }
     govGood = 0; govWarn = 0;
   } else if (late < 0.02) {
@@ -7185,7 +7225,7 @@ const RAMB = [[40, 54, 80], [70, 50, 36], [38, 60, 44], [30, 62, 72], [78, 42, 3
 const RMIST = ["#7a9ac8", "#c8a070", "#80b078", "#70b8c0", "#c87850", "#a070d0"], RTOWNM = "#8a96d0";
 const LC = { lamp: [255, 208, 148], torch: [255, 150, 66], gold: [255, 206, 104], cold: [110, 200, 255], red: [255, 88, 42], green: [130, 220, 84], teal: [84, 214, 198],
   violet: [158, 92, 255], pink: [255, 96, 170], sky: [170, 196, 255], white: [255, 246, 226] };
-const LCK = Object.keys(LC), GLOWS = {}, LKC = { warm: "torch", warmS: "torch", warmB: "torch", cold: "cold", violet: "violet", sky: "sky", red: "red", green: "green", teal: "teal", gold: "gold", pink: "pink" };
+const GLOWS = {}, LKC = { warm: "torch", warmS: "torch", warmB: "torch", cold: "cold", violet: "violet", sky: "sky", red: "red", green: "green", teal: "teal", gold: "gold", pink: "pink" };
 let SH = null, rBase = null, rBaseFor = null, rFan = null, rFX = 1e9, rFY = 1e9, rFR = 0, floorN = 0, mistC = [], bloomC = null, bloomG = null;
 const NRL = 128, rlX = new Float32Array(NRL), rlY = new Float32Array(NRL), rlR = new Float32Array(NRL), rlA = new Float32Array(NRL), rlG = new Float32Array(NRL), rlC = new Array(NRL).fill("lamp");
 let rlN = 0;
@@ -7442,7 +7482,7 @@ function drawPlayer() {
   }
   if (P.dashT > 0 && P.stepping) ctx.globalAlpha = 0.6;
   if (P.inv > 0.5 && P.dashT <= 0 && (((gameTime * 12) | 0) & 1)) ctx.globalAlpha = 0.5;       // (unbroken: flickering)
-  drawFig(set, x, y - lift, P.face, pose, P.hurt > 0.11 ? 1 : 0, empty);
+  drawFig(set, x, y - lift, P.face, pose, P.hurt > 0.13 ? 1 : 0, empty);
   ctx.globalAlpha = 1;
   const G = set.G;                         // relics smoulder; a set's pieces shine in its colour
   if (G.armR === R_RELIC && rnd() < 0.08) part(P.x + rr(-5, 5), P.y - lift - rr(6, 16), 0, -14, 0.5, PC_EMBER, 1, false);
@@ -7784,7 +7824,8 @@ function hudBelt(side) {          // the board's first task and the hunt, the be
   }
   hudDone(p);
   // the task in words: they slide in when it's new, or the floor is, and go
-  const t = gameTime - H.wT; if (t < 0 || t >= 4 || !(q || hl)) return;
+  if (PL[1] && toasts[2].t > 0 && gameTime - H.wT < 4) H.wT = gameTime;      // (two playing: the words wait for a message to go)
+  const t = gameTime - H.wT; if (t < 0 || t >= 4 || (PL[1] && toasts[2].t > 0) || !(q || hl)) return;
   const both = q && hl ? 1 : 0, ww = Math.max(q ? textW(H.qS) : 0, hl ? textW(H.hS) : 0) + 40, h = both ? 23 : 12, wx = side === 2 ? VW - ww + 10 : -8, wy = thumbs ? ty + 23 : ty - h - 2;
   const a = t < 0.3 ? t / 0.3 : t > 3.6 ? (4 - t) / 0.4 : 1, dx = t < 0.3 ? Math.round(-24 * (1 - a) * (1 - a)) : 0;
   ctx.globalAlpha = a; ctx.translate(dx, 0);
@@ -7809,7 +7850,7 @@ function hudPlace(coop) {         // where you are: the well's shaft with a mark
   const mm = OPT.minimap && mmC, H = hsOf(P), thumbs = TPad && TPad.on, top = coop ? 49 : 0, fy = coop ? top + 5 : 18, rx = VW - 7, mx = rx - MW, wx = mm ? mx - 19 : VW - 17, wy = mm ? fy - 3 : fy - 2, dy = depth ? 8 + Math.min(FINAL - 1, depth - 1) * 2 : 3, om = omen >= 0 && !isTown ? omen : -1, hint = isTown && !thumbs;
   if (!coop && P.gold !== H.gold) { H.gold = P.gold; H.goldS = "" + P.gold; }
   sg(depth); sg(coop ? -1 : P.gold); sg(om); sg(mm ? 1 : 0); sg(MW); sg(hint ? scheme : -1); sg(Math.min(FINAL, P.deepest));
-  const nw = textW(WS.depS), gw = coop ? 0 : textW(H.goldS) + 16, x0 = Math.min(wx - 8 - nw, VW - gw, hint ? VW - 80 : VW), y1 = Math.max(wy + 58, mm ? fy + MH + 4 : 0), low = mm && !isTown ? fy + MH : wy + 53;
+  const nw = textW(WS.depS), gw = coop ? 0 : textW(H.goldS) + 16, x0 = Math.min(wx - 8 - nw, VW - gw, hint ? VW - (textW(T_START) + U.hold.width + textW(T_SEL) + U.bag.width + 17) : VW), y1 = Math.max(wy + 58, mm ? fy + MH + 4 : 0), low = mm && !isTown ? fy + MH : wy + (om >= 0 ? 61 : 53);
   const p = hudPanel("W", x0, top, VW - x0, Math.max(y1, om >= 0 ? low + 12 : 0, hint ? low + 18 : 0) - top);
   if (p.redraw) {
     if (!coop) { ctx.drawImage(U.coin, VW - 12, 4); stext(ctx, H.goldS, VW - 15 - textW(H.goldS), 5, C_GOLD); }
@@ -7881,7 +7922,7 @@ function drawHUD() {
   else if (champM && champM.on && champM.awake) huFoe(champM, 1, fy);
   else if (target && targetT > 0 && target.on) huFoe(target, 0, fy); else foe = false;
   // (messages: low, over the belt and the skills, out of the fight; the newest nearest the edge)
-  const mx = thumbs ? 212 : VW / 2, my = coop ? VH - 64 : VH - (joinAskT > 0 ? 61 : 41), mw = coop ? 200 : thumbs ? 220 : 290;
+  const mx = thumbs ? 212 : VW / 2, my = coop ? VH - 64 : VH - (joinAskT > 0 ? 61 : 41), mw = coop ? 200 : thumbs ? 220 : 230;
   let mh = 0; if (toasts[2].t > 0) mh = huMsg(0, toasts[2], mx, my, mw) + 1; if (toasts[1].t > 0) huMsg(1, toasts[1], mx, my - mh, mw);
   drawTracker(); drawXPDrops(); drawStreak();
   if (bannerT > 0) huBanner(foe && fy ? 62 : 36);
@@ -8125,14 +8166,14 @@ function drawSlots() {
     ctext(ctx, "SAVE " + (i + 1), x + 72, y + 8, sel ? C_GOLD : C_GREY);
     if (!s) { ctext(ctx, "EMPTY", x + 72, y + 80, C_DARK, 2); ctext(ctx, "A NEW WICKBEARER", x + 72, y + 104, C_GREY); continue; }
     const step = sel ? PWALK + (((gameTime * 6) | 0) & 3) : PIDLE;
-    ctx.drawImage(S.shadowB, x + 72 - 18, y + 74, 36, 6); drawFig(slotDolls[i], x + 72, y + 77, 1, step, 0);
+    ctx.drawImage(S.shadowB, x + 72 - 18, y + 82, 36, 6); drawFig(slotDolls[i], x + 72, y + 85, 1, step, 0);
     if (s.name) ctext(ctx, s.name, x + 72, y + 20, C_GOLD);
-    ctext(ctx, "LEVEL " + s.lvl + " " + CLS[s.cls].name, x + 72, y + 86, C_W);
-    ctext(ctx, "DEEPEST FLOOR " + s.deepest, x + 72, y + 100, C_GREY);
+    ctext(ctx, "LEVEL " + s.lvl + " " + CLS[s.cls].name, x + 72, y + 94, C_W);
+    ctext(ctx, "DEEPEST FLOOR " + s.deepest, x + 72, y + 108, C_GREY);
     let nb = 0; for (let b = 0; b < NZ; b++) if (s.bosses & (1 << b)) nb++;
-    ctext(ctx, nb + " OF " + NZ + " GUARDIANS FALLEN", x + 72, y + 112, C_GREY);
-    ctext(ctx, (s.gold | 0) + " GOLD" + DOT + fmtTime(s.time), x + 72, y + 124, C_GOLD);
-    if (s.won) ctext(ctx, "THE WICK BURNS", x + 72, y + 140, C_ORANGE);
+    ctext(ctx, nb + " OF " + NZ + " GUARDIANS FALLEN", x + 72, y + 120, C_GREY);
+    ctext(ctx, (s.gold | 0) + " GOLD" + DOT + fmtTime(s.time), x + 72, y + 132, C_GOLD);
+    if (s.won) ctext(ctx, "THE WICK BURNS", x + 72, y + 148, C_ORANGE);
     if (s.was1) ctext(ctx, "FROM THE FIRST GLOAMWELL", x + 72, y + 176, C_PURP);
   }
   if (slotArm >= 0) cstext(ctx, T_X + " AGAIN TO FORGET THIS WICKBEARER FOR GOOD", VW / 2, 238, C_RED);
@@ -8153,7 +8194,7 @@ function drawClass() {
     const c = CLS[i], x = 18 + i * 150, y = 32, sel = i === clsSel; trRow(x, y, 144, 214, i);
     panel(x, y, 144, 214); if (sel) { ctx.fillStyle = "#f2c14e"; ctx.fillRect(x, y, 144, 2); ctx.fillRect(x, y + 212, 144, 2); }
     const step = sel ? PWALK + (((gameTime * 6) | 0) & 3) : PIDLE;
-    if (!classDolls[i]) classDolls[i] = previewDoll(i, DEFLOOK[i], 2);
+    if (!classDolls[i]) classDolls[i] = previewDoll(i, DEFLOOK[i], 1.7);
     ctx.drawImage(S.shadowB, x + 72 - 18, y + 52, 36, 6); drawFig(classDolls[i], x + 72, y + 55, 1, step, 0);
     ctext(ctx, c.name, x + 72, y + 60, sel ? C_GOLD : C_W);
     for (let k = 0; k < c.bl.length; k++) ctext(ctx, c.bl[k], x + 72, y + 71 + k * 9, C_GREY);
@@ -8234,7 +8275,7 @@ function updOpts() {
     case 2: OPT.shake = !OPT.shake; if (OPT.shake) shake(0.3, 3); sfx(SND_MENU); break;
     case 3: OPT.rumble = !OPT.rumble; if (OPT.rumble) rumble(0.5, 200); sfx(SND_MENU); break;
     case 4: OPT.minimap = !OPT.minimap; sfx(SND_MENU); break;
-    case 5: OPT.fx = (OPT.fx + (dir > 0 ? 1 : 2)) % 3; FXQ = OPT.fx === 2 ? 0 : OPT.fx === 1 ? FXM : 2; govFail.fill(0); half = false; paceFail = 0; sfx(SND_MENU); break;   // (and 60 a second tried again)
+    case 5: OPT.fx = (OPT.fx + (dir > 0 ? 1 : 2)) % 3; richNo = false; FXM = FXH ? FXM : richTop; if (mostOK < 9e6) { mostOK = 9e6; measure(); } FXQ = OPT.fx === 2 ? 0 : OPT.fx === 1 ? FXM : 2; govFail.fill(0); half = false; paceFail = 0; sfx(SND_MENU); break;   // (and 60 a second tried again)
     case 6: TPad.tilt(!TPad.wanted()).then(() => { dirty = true; }); sfx(SND_MENU); break;   // (TILT, where it's there)
   }
   saveOpts();
@@ -8394,7 +8435,7 @@ function updTalents() {
 }
 function drawTalents() {
   const c = CLS[P.cls]; text(ctx, "TALENTS", 24, 14, C_GOLD, 2);
-  rtext(ctx, talentPts() + " TO SPEND", 196, 16, talentPts() ? C_GOLD : C_GREY);
+  rtext(ctx, talentPts() + " LEFT", 166, 16, talentPts() ? C_GOLD : C_GREY);
   for (let b = 0; b < 3; b++) {
     const x = 24 + b * 146;
     ctext(ctx, c.br[b] + " (" + branchPts(b) + ")", x + 68, 32, C_PURP);
@@ -8768,7 +8809,7 @@ function drawSkillsTab() {
   text(ctx, "WOOD, ORE AND BARS, BY KIND", 250, 110, C_DARK);
   // the stable
   text(ctx, "STABLE " + P.mounts.length + "/" + MOUNTS.length, 250, 124, C_GREY);
-  if (!P.mounts.length) { const w = wrap("NO MOUNTS YET. THE GUARDIANS SOMETIMES LEAVE ONE; YSOLDE TRADES A WICKHOUND FOR HUNT MARKS; VESK CAN HELP YOU MAKE A ROOTBACK'S SADDLE.", 200); for (let k = 0; k < w.length; k++) text(ctx, w[k], 250, 138 + k * 10, C_DARK); }
+  if (!P.mounts.length) { const w = wrap("NO MOUNTS YET. THE GUARDIANS SOMETIMES LEAVE ONE; YSOLDE TRADES A WICKHOUND FOR HUNT MARKS; VESK CAN HAND YOU MAKE A ROOTBACK'S SADDLE.", 200); for (let k = 0; k < w.length; k++) text(ctx, w[k], 250, 138 + k * 10, C_DARK); }
   for (let i = 0; i < P.mounts.length; i++) {
     const m = P.mounts[i], x = 250 + (i % 4) * 52, y = 136 + ((i / 4) | 0) * 34, sel = i === skSel % P.mounts.length, ms = mountSet(m);
     ctx.fillStyle = sel ? "#3a3048" : "#1d1726"; ctx.fillRect(x, y, 48, 30); if (P.mount === m) { ctx.fillStyle = "#f2c14e"; ctx.fillRect(x, y + 29, 48, 1); }
@@ -9110,7 +9151,7 @@ function frame(now) {
         case M_OPTS: drawOpts(); break; case M_HUNT: drawHunt(); break; case M_JOIN: drawJoin(); break;
       }
   }
-  if (mode !== M_PLAY || isTown || FXM === 3) { if (mode === M_TITLE && !WARM.length) warmZone(0); warmStep(1.5); }       // (the rest a little at a time, where a frame can spare it)
+  if (mode !== M_PLAY || isTown || FXM === 3) { warmStep(1.5); }       // (the rest a little at a time, where a frame can spare it)
   if (mode === M_SMITH && xpN > 0) drawXPDrops();
   // (a touch screen: in play, the game's controls; on the screens whose rows are tapped, none at all, so no button lies
   // over a row (X on the saves would let one go); on the rest, the stick, OK, BACK and the pages)
@@ -9142,7 +9183,7 @@ function init() {
   for (const A of [WOOD, ORE]) for (const t of A) { t.pc = pcolHex(t.col); t.pd = pcolHex(t.dark); }
   SKIC = [S.ic.hatchet, S.ic.pick, S.ic.hammer, S.ic.claw, S.ic.sabre];
   S.drip = flDrip(); S.bell = flBell(); S.candle = flCandle();
-  buildFigs();
+  buildFigs(); HAND.start(); warmFor(1);
   S.gem = []; const GT = [SPR.gem0, SPR.gem1, SPR.gem2];
   for (let k = 0; k < GEMS.length; k++) for (let gr = 0; gr < 3; gr++) S.gem.push(spr(GT[gr], { c: GEMS[k].c, C: GEMS[k].d, w: "#ffffff" }));
   for (let r = 8; r <= 112; r += 8) hole(r);
@@ -9166,9 +9207,9 @@ function init() {
   if (/(^|[#&])test\b/.test(location.hash)) window.GW = { get P() { return P; }, get mode() { return mode; }, get depth() { return depth; }, RAN, ranLine,
     govern, get half() { return half; }, get FXQ() { return FXQ; }, pace: (h, work) => { half = h; paceFail = 0; paceGood = 0; govT = govN = govLate = 0; if (work != null) workAvg = work; }, MON, PJ, HZ, RG, DR, CLS, MT, BOSSES, SETS,
     goFloor, goTown, gainXP, genItem, genSetPiece, recalc, interact: k => { const it = INT.find(e => e.k === k); if (it) { P.x = it.x; P.y = it.y + 4; interact(it); } return !!it; },
-    get bossM() { return bossM; }, heroOnScreen: () => { const r = cv.getBoundingClientRect(), k = r.width / VW; return [Math.round(r.left + (P.x - camX) * k), Math.round(r.top + (P.y - camY) * k)]; }, tileAt: (tx, ty) => solidAt(tx, ty), computeFOV: () => { computeFOV(); P.tx = -1; }, get INT() { return INT; }, setMode: m => { mode = m; dirty = true; }, M: { M_PLAY, M_GEAR, M_SHOP, M_SMITH, M_BOARD, M_STASH, M_SHRINE, M_OPTS, M_SLOTS, M_TITLE, M_DEAD },
+    get bossM() { return bossM; }, heroOnScreen: () => { const r = cv.getBoundingClientRect(), k = r.width / VW; return [Math.round(r.left + (P.x - camX) * k), Math.round(r.top + (P.y - camY) * k)]; }, tileAt: (tx, ty) => solidAt(tx, ty), computeFOV: () => { computeFOV(); P.tx = -1; }, get INT() { return INT; }, setMode: m => { mode = m; dirty = true; }, M: { M_TITLE, M_CLASS, M_HELP, M_PLAY, M_PAUSE, M_GEAR, M_SHOP, M_MAP, M_TALK, M_DEAD, M_WELL, M_SLOTS, M_SMITH, M_BOARD, M_STASH, M_SHRINE, M_OPTS, M_CREATE, M_NAME, M_HUNT, M_JOIN },
     save, readSlot, questTick, newGame: c => { newGame(c, 0); mode = M_PLAY; dirty = true; }, genUnique, makeChampion, xpDrop, skillXP, UNIQ, get champM() { return champM; }, FX, XD, validItem, get OPT() { return OPT; }, spawnMon: (t, x, y, e) => spawnMon(t, x, y, e), get mus() { return mus.song; }, get AC() { return AC && AC.state; },
-    FIGS, S, MOUNTS, get FXM() { return FXM; }, GEMS, FAMS, VLT, gainFam, breakVault, setGem, fuseGem, lpulse, get FXQ() { return FXQ; }, get omen() { return omen; }, get FAM() { return FAM; }, RS, returnGems,
+    FIGS, HAND, WARM, S, MOUNTS, startCreator, talk, allow: n => { most = n; fit(); }, get FXM() { return FXM; }, GEMS, FAMS, VLT, gainFam, breakVault, setGem, fuseGem, lpulse, get FXQ() { return FXQ; }, get omen() { return omen; }, get FAM() { return FAM; }, RS, returnGems,
     goFloorOmen: (d, o) => { omenForce = o; goFloor(d); return omen; }, vaultFloor: d => { for (let k = 0; k < 40; k++) { goFloor(d); if (VLT.on) return true; } return false; },
     tile: (tx, ty) => tiles[ty * MW + tx], get irisK() { return irisK; }, get camFX() { return camFX; },
     ARENA, ENTR, SWM, STK, endIntro, PL, IN, get cur() { return cur; }, get p1Pad() { return p1Pad; }, use, leave, openJoin, joinWith, loadPlayer, makePlayer, revive, coopScale, get joinAskT() { return joinAskT; }, get menuSeat() { return menuSeat; },
