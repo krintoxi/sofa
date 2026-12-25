@@ -6,6 +6,17 @@ has its own numbers and list: [deploy/sofa-box/CHANGES.md](deploy/sofa-box/CHANG
 A change to Sofa's code (`sofa/`, `client/`, `sofa.py`) gets a new version: raise `__version__`, add a section
 here, then `python3 tools/sofa-version.py` (a test checks it was done).
 
+## 1.5.71 (2026-12-25)
+
+- **Watching together, a pause is a pause.** When the one who steers paused with headphones, a keyboard's media keys or the system's
+  own controls, the video could play straight on, on every screen: with Sofa's page behind another tab, or while the video waited
+  for data or was skipping. Now the room pauses and plays with them. On a screen that doesn't steer, the room still goes on.
+- **Media keys are the video's while a video is open.** Sofa's music player had them, so with a video on they did nothing to it, in a
+  room or alone.
+- **A paused room stays paused after a skip.** In a converted or repackaged video, skipping to a part Sofa hadn't made yet could
+  start it playing again for everyone. And each screen in a room asks for a part like that once: on a computer that takes a few
+  seconds to make it, each asked for it three times or more, and played for a moment every time one came.
+
 ## 1.5.70 (2026-12-24)
 
 - **The remote keeps to its row in the player.** In TV mode, Right from the sound button jumped up to the seek bar instead of going

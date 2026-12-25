@@ -35,6 +35,20 @@ SAMPLER = """(() => {
   return 1;
 })()"""
 
+# What a browser does with a media key, the buttons on headphones or the system's own controls: a page's own handler for
+# that action if it has one, or else the video or music that plays is paused, or the one paused plays (the Media Session
+# standard; DevTools has no way to press the real thing). Put in before the page's own code, to see which handlers it sets.
+MEDIA_KEYS = """(() => {
+  const set = MediaSession.prototype.setActionHandler, own = {};
+  MediaSession.prototype.setActionHandler = function (action, f) { own[action] = f; return set.call(this, action, f); };
+  window.__mediaKey = (action, more) => {
+    if (own[action]) { own[action](Object.assign({ action }, more)); return 'the page'; }
+    const v = document.querySelector('#player video');
+    if (action === 'pause') v.pause(); else if (action === 'play') v.play();
+    return 'the browser';
+  };
+})()"""
+
 
 def make_video(path, seconds, args):
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -63,6 +77,13 @@ class Screen:
         except AssertionError:                          # (a busy computer: Chrome slow to open its first tab)
             self.page = Page(self.port, "about:blank")
         self.page.call("Page.enable")
+        self.page.call("Page.addScriptToEvaluateOnNewDocument", {"source": MEDIA_KEYS})
+
+    def media_key(self, action, **more):
+        return self.v("__mediaKey(%s, %s)" % (json.dumps(action), json.dumps(more)))
+
+    def paused(self):
+        return self.v("document.querySelector('#player video').paused")
 
     def sign_in(self, who):
         p = self.page
@@ -191,6 +212,13 @@ class TwoScreens(unittest.TestCase):
         if out:
             with open(out, "w") as f:
                 json.dump(cls.results, f, indent=2)
+
+    def setUp(self):
+        """Nothing watched yet: a video goes on from where the test before left it otherwise, perhaps near its end."""
+        for s in (self.one, self.two):
+            s.page.call("Page.navigate", {"url": self.base + "/client/manifest.webmanifest"})
+        time.sleep(0.5)                                  # (what the pages save as they go)
+        store.ex("DELETE FROM progress WHERE user_id IN (SELECT id FROM users WHERE name IN ('wt-one', 'wt-two'))")
 
     def report(self, name, value):
         type(self).results[name] = value
@@ -342,6 +370,174 @@ class TwoScreens(unittest.TestCase):
         two.until("sofaPlayerState().room && sofaPlayerState().room.members === 1 && sofaPlayerState().room.host", 15)
         self.advancing(two)
         two.v("sofaPlayerControl({cmd: 'stop'}); 1")
+
+    def room_stops(self, code, why):
+        """Both screens and the room stop, and stay stopped (each screen looks at the room four times a second)."""
+        end = time.time() + 6
+        while time.time() < end and not (self.one.paused() and self.two.paused() and together._rooms[code]["paused"]):
+            time.sleep(0.1)
+        time.sleep(1.2)
+        self.assertEqual((together._rooms[code]["paused"], self.one.paused(), self.two.paused()), (True, True, True),
+                         "%s: (the room, the host, the other screen) paused" % why)
+
+    def room_plays(self, code, why):
+        end = time.time() + 10
+        while time.time() < end and (self.one.paused() or self.two.paused() or together._rooms[code]["paused"]):
+            time.sleep(0.1)
+        time.sleep(1.2)
+        self.assertEqual((together._rooms[code]["paused"], self.one.paused(), self.two.paused()), (False, False, False),
+                         "%s: (the room, the host, the other screen) paused" % why)
+
+    def test_a_pause_from_outside_the_page(self):
+        """Headphones, a keyboard's media keys, the system's own controls: on the screen that steers, the room pauses and
+        plays with them, whatever that screen is doing just then. On one that doesn't steer, the room goes on."""
+        one, two = self.one, self.two
+        code = self.start_room(self.film)
+        self.join(code)
+        for s in (one, two):
+            s.until("document.querySelector('#player video').readyState === 4")
+        time.sleep(2)
+        pause_itself = "document.querySelector('#player video').pause(); 1"
+
+        with self.subTest("a media key"):
+            one.media_key("pause")
+            self.room_stops(code, "a media key")
+            one.media_key("play")
+            self.room_plays(code, "a media key")
+            self.assertTrue(one.v("document.querySelector('#music').paused"))
+        with self.subTest("the browser pauses the video itself"):
+            one.v(pause_itself)
+            self.room_stops(code, "the video itself paused")
+            one.v("sofaPlayerControl({cmd: 'resume'}); 1")
+            self.room_plays(code, "resumed")
+
+        with self.subTest("a media key, with the page behind another tab"):
+            one.v("Object.defineProperty(document, 'hidden', {configurable: true, get: () => true}); 1")
+            one.media_key("pause")
+            try:
+                self.room_stops(code, "a media key, the page behind another tab")
+            finally:
+                one.v("delete document.hidden; 1")
+            one.media_key("play")
+            self.room_plays(code, "a media key")
+        one.v("if (document.querySelector('#player video').paused) sofaPlayerControl({cmd: 'resume'}); 1")
+        self.room_plays(code, "resumed")
+
+        # while the video waits for its data: a skip to a part whose data Sofa holds back for now
+        real, go = web.Handler.media_get, threading.Event()
+
+        def held(handler, path, qs):
+            go.wait(30)
+            return real(handler, path, qs)
+        for how, press in (("a media key", lambda: one.media_key("pause")), ("the video itself paused", lambda: one.v(pause_itself))):
+            with self.subTest("waiting for its data: " + how):
+                go.clear()
+                with mock.patch.object(web.Handler, "media_get", held):
+                    try:
+                        one.v("(() => { const b = document.querySelector('#player video').buffered;"         # past what it has
+                              " sofaPlayerControl({cmd: 'seek', t: b.end(b.length - 1) + 25}); })(); 1")
+                        time.sleep(1.5)
+                        self.assertLess(one.v("document.querySelector('#player video').readyState"), 3)
+                        self.assertFalse(together._rooms[code]["paused"], "waiting for data isn't a pause")
+                        press()
+                        self.room_stops(code, "waiting for its data, " + how)
+                    finally:
+                        go.set()
+                self.room_stops(code, "its data came, " + how)
+            one.v("if (document.querySelector('#player video').paused) sofaPlayerControl({cmd: 'resume'}); 1")
+            self.room_plays(code, "resumed")
+
+        with self.subTest("a screen that doesn't steer"):
+            self.assertFalse(two.v("sofaPlayerState().room.everyone"))
+            for press in (lambda: two.media_key("pause"), lambda: two.v(pause_itself)):
+                press()
+                self.room_plays(code, "a screen that doesn't steer")
+        two.v("sofaPlayerControl({cmd: 'stop'}); 1")
+        one.v("sofaPlayerControl({cmd: 'stop'}); 1")
+
+    def test_a_pause_while_a_converted_skip_loads(self):
+        """A skip in a repackaged video past what's been made: Sofa takes a moment to start again there. A pause pressed in
+        that moment holds, and so does one from before the skip: the new part starting isn't somebody pressing play."""
+        one, two = self.one, self.two
+        code = self.start_room(self.packaged)
+        self.join(code)
+        real, slow, asked = media.hls_start, threading.Event(), []
+
+        def later(*args, **kw):
+            asked.append(args[3])                                   # (who for)
+            slow.set()
+            time.sleep(2.5)
+            return real(*args, **kw)
+        with mock.patch.object(media, "hls_start", later):
+            with self.subTest("paused while it loads"):
+                at = one.v("sofaPlayerState().at") + 80
+                one.v("sofaPlayerControl({cmd: 'seek', t: %f}); 1" % at)
+                self.assertTrue(slow.wait(5))
+                self.assertFalse(together._rooms[code]["paused"])
+                one.media_key("pause")
+                one.until("!document.querySelector('#player video').seeking && Math.abs(sofaPlayerState().at - %f) < 3" % at)
+                time.sleep(3)
+                self.room_stops(code, "paused while the skip loads")
+            one.v("if (document.querySelector('#player video').paused) sofaPlayerControl({cmd: 'resume'}); 1")
+            self.room_plays(code, "resumed")
+            one.v("sofaPlayerControl({cmd: 'pause'}); 1")
+            self.room_stops(code, "paused")
+            slow.clear()
+            del asked[:]
+            at = one.v("sofaPlayerState().at") + 80
+            one.v("sofaPlayerControl({cmd: 'seek', t: %f}); 1" % at)
+            self.assertTrue(slow.wait(5))
+            for s in (one, two):                                    # (there, and its picture ready)
+                s.until("Math.abs(sofaPlayerState().at - %f) < 1 && document.querySelector('#player video').readyState >= 2" % at)
+            self.room_stops(code, "a skip while paused")
+            time.sleep(3)
+            self.room_stops(code, "a while after a skip while paused")
+            self.assertEqual(sorted(asked), ["wt-one", "wt-two"], "each screen asks for the new part once")
+        two.v("sofaPlayerControl({cmd: 'stop'}); 1")
+        one.v("sofaPlayerControl({cmd: 'stop'}); 1")
+
+    def test_media_keys_without_a_room(self):
+        """The keys are the video's while one is open, also in the wait for a few seconds of converted video; the music
+        doesn't start under it; and a remote whose key reaches both the page and the browser counts once."""
+        one = self.one
+        one.go("/")
+        one.v("location.hash = '#/play/' + encodeURIComponent(%s); 1" % json.dumps(self.film))
+        one.until("sofaPlayerState().at > 2 && !document.querySelector('#player video').paused")
+        paused = "document.querySelector('#player video').paused"
+        self.assertEqual(one.media_key("pause"), "the page")
+        self.assertTrue(one.paused())
+        one.media_key("pause")                                              # (twice: still paused)
+        self.assertTrue(one.paused())
+        one.media_key("play")
+        one.until("!" + paused, 5)
+        for action in ("nexttrack", "previoustrack"):
+            one.media_key(action)
+        one.media_key("seekto", seekTime=1)
+        time.sleep(0.5)
+        self.assertTrue(one.v("document.querySelector('#music').paused"))
+        self.assertFalse(one.paused())
+        one.v("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'MediaPlayPause', bubbles: true})); __mediaKey('play'); 1")
+        time.sleep(0.4)
+        self.assertTrue(one.paused(), "one press of a remote paused and played")
+        time.sleep(0.5)
+        one.v("__mediaKey('play'); document.dispatchEvent(new KeyboardEvent('keydown', {key: 'MediaPlayPause', bubbles: true})); 1")
+        time.sleep(0.4)
+        self.assertFalse(one.paused(), "one press of a remote, the other way round, played and paused")
+        one.v("sofaPlayerControl({cmd: 'stop'}); 1")
+
+        # converted video that ran dry: Sofa holds it until some seconds are ready (here, none are until the page is told)
+        one.v("location.hash = '#/play/' + encodeURIComponent(%s); 1" % json.dumps(self.packaged))
+        one.until("sofaPlayerState().at > 9 && !document.querySelector('#player video').paused")    # (in its first 8 seconds, a wait is an ordinary one)
+        one.v("(() => { const v = document.querySelector('#player video');"
+              " Object.defineProperty(v, 'buffered', {configurable: true, get: () => ({length: 0})}); v.dispatchEvent(new Event('waiting')); })(); 1")
+        self.assertEqual(one.v("[document.querySelector('#player video').paused, navigator.mediaSession.playbackState].join()"), "true,playing")
+        one.media_key("pause")
+        one.v("delete document.querySelector('#player video').buffered; 1")
+        time.sleep(1.5)
+        self.assertTrue(one.paused(), "paused in the wait, and it played on")
+        one.media_key("play")
+        one.until("!" + paused, 5)
+        one.v("sofaPlayerControl({cmd: 'stop'}); 1")
 
     def test_slow_answers_dont_set_the_clock(self):
         """The joining screen's first answers about Sofa's clock come back 2 seconds late (a busy computer, a slow
