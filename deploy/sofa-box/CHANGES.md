@@ -9,6 +9,27 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.159
+
+**Kharrow: caves worth going down into, and abilities worth throwing.** On a computer with a graphics chip of its own, at 720 lines and
+up. A Sofa Box on a Raspberry Pi, a phone and a tablet keep the picture and the speed they had.
+
+- **Every cave has a floor of its own.** Moss, roots and toadstools in the Verdant Reach; still pools that drip, shells and weed in the
+  Drowned Deep; bones and candles in the Bone Halls; threads of light among the caps of the Fungal Dark; cogs, plates and molten cracks in
+  the Rustfall Forge; ash, black glass and embers before the Ashen Throne; petals and thorn roots in the Thornhollow.
+- **Dark with light in it.** Shafts of light with dust turning in them, mist along the ground, candles, glowing cracks, and rocks with
+  moss or ash on their backs. Each depth has its own light and its own colours.
+- **The first eight abilities are drawn in full:** Whirl, Lunge, Cleave, Warcry, Volley, Snare, Frost Ring and Blink. What they do hasn't
+  changed. Arrows and bolts leave a soft tail.
+- **Flames lick and smoke drifts,** in the caves, at your own fires and over Brinkstead's chimneys.
+- It's the same cave either way: every rock, foe, chest and seam of ore is where it was. In a lair nothing on the floor stands up, so
+  the red that warns you is always plain to see. Options, Graphics, "Stone, lamps and shine" turns it off.
+
+**On every box, the words fit.** On a Raspberry Pi and without a graphics chip, a long notice ran off the screen, the keys under the bar were
+bigger than their plates, and the demo's title ran into the purse and the place's name. They no longer do.
+
+**On every box, a great ability no longer hangs in the air** when a lunge lands just as it ends.
+
 ## 1.1.158
 
 **Creatures in finer coats.** Our 3D engine can now draw a moving creature in the colours of a picture, with grain, rust and
