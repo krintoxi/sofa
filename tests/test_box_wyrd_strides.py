@@ -73,7 +73,7 @@ class WyrdStrides(unittest.TestCase):
                     self.drawn()                                               # (the camera there with the delver first, or no foe is in view)
                     seen.append(self.p.value(self.BODIES % off))
                 self.assertGreater(seen[0][0], 1000)
-                self.assertGreater(seen[0][3], 5, seen)
+                self.assertGreater(seen[0][3], 11, seen)
                 self.assertEqual(seen[0][2], seen[1][2])
                 self.assertEqual(seen[0][4:], [False, False])
                 if strong:
@@ -115,6 +115,10 @@ class WyrdStrides(unittest.TestCase):
         r = self.p.value("""(() => { const S = WY.strides, at = [0, 0, 0]; WY.H.inv = 1e6; WY.G.foes.length = 0; let lo = 9, hi = -9; WY.AI.on = true; WY.AI.walk = [0, 1]; for (let i = 0; i < 60; i++) { WY.sim(1 / 30); WY.picture(); WY.drawNow(); if (S.hero.go.v < 2) continue; S.RIG.where("footR", at); lo = Math.min(lo, at[2]); hi = Math.max(hi, at[2]); } return [WY.G.t < 60, lo, hi]; })()""")
         self.assertTrue(r[0])
         self.assertGreater(r[2] - r[1], 0.6, r)
+        # and what they ride: nothing it was easing from in the last place is held to
+        r = self.p.value("(() => { const R = WY.strides.ridden; R.shows = { fam: 'walk', a: 'idle0', c: 'idle0', k: 0, pa: 'idle0', pc: 'idle0', pk: 0, t0: 590, ease: 0.1 }; R.showsIn = null; WY.D.kin.ride = 'strider'; WY.H.ride = true; for (let i = 0; i < 6; i++) { WY.sim(1 / 30); WY.picture(); WY.drawNow(); } const t = R.shows && R.shows.t0; WY.H.ride = false; WY.D.kin.ride = null; return [t, WY.G.t]; })()")
+        self.assertIsNotNone(r[0])
+        self.assertLessEqual(r[0], r[1])
 
     def test_a_mastery_bow_is_held_ready(self):
         """as an ordinary bow is: upright, and still, however fast its owner runs"""
@@ -124,6 +128,17 @@ class WyrdStrides(unittest.TestCase):
         self.assertGreater(min(r[0][2], r[1][2]), 15, r)
         self.assertGreater(r[0][1] - r[0][0], 0.15, r)                          # (an empty hand swings)
         self.assertLess(r[1][1] - r[1][0], 0.12, r)
+
+    def test_a_mastery_weapons_lights_go_on_moving(self):
+        """as they do where its body is drawn a mesh a pose"""
+        self.open()
+        r = self.p.value("""(() => { const S = WY.strides, st = WY.heroBody().style, g3 = WY.E.g3, up = g3.update, seen = [], n = []; WY.G.foes.length = 0; WY.AI.on = false; const b = WY.heroBody();
+          for (const kind of ["blade", "axe", "bow", "staff"]) { st.relic = { look: "signal", kind, col: 0x4ae8ff, size: 1 }; if (b.mh) g3.free(b.mh); b.skin = b.lit = b.mh = null; WY.sim(1 / 30); WY.picture(); WY.drawNow(); n.push([b.skin.mesh.n, b.lit.mesh.n, b.skin.mesh.cap - b.lit.mesh.cap]); }
+          g3.update = function (a, m, ...q) { const b = S.body(); if (b && a === b.mh) seen.push(m === b.lit.mesh ? 1 : 0); return up.call(this, a, m, ...q); }; for (let i = 0; i < 30; i++) { WY.sim(1 / 30); WY.picture(); WY.drawNow(); } g3.update = up; g3.free(b.mh); st.relic = null; b.skin = b.lit = b.mh = null; return [seen, n]; })()""")
+        self.assertEqual(set(r[0]), {0, 1}, r)
+        self.assertGreater(sum(1 for a, b in zip(r[0], r[0][1:]) if a != b), 3, r)
+        for plain, lit, room in r[1]:                                          # (the two fit the same room on the card)
+            self.assertEqual((plain, room), (lit, 0), r[1])
 
     def test_bodies_are_dim_in_the_shade(self):
         self.open(at=(-7, 24))
