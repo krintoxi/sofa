@@ -4211,11 +4211,14 @@ const STRIDES = { off: false }, striding = () => !STRIDES.off && lushNow();   //
 // how a body is going, kept with it: brought up to the moment being drawn, once however often it's drawn, and by
 // nothing when no time has passed. f, s: its speed ahead and to its left, for its size; v: both; ph: how far through its
 // stride (0 to 1: the right foot comes down at 0); push: gathering speed or losing it; bank: into a turn; shade: how deep in shade
+// (which place this is, as a number: a body keeps that and not the place itself)
+let PLACEN = 0, PLACEG = null;
+const placeNow = () => { if (PLACEG !== G) { PLACEG = G; PLACEN++; } return PLACEN; };
 const newGo = () => ({ t: -9, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, f: 0, s: 0, v: 0, ph: 0, push: 0, turn: 0, bank: 0, tilt: 0, tiltT: -9, shade: -1 });
 const strideLen = v => 0.8 + 0.44 * Math.min(v, 9);
 function going(q, x, z, yaw, size, len, held) {   // (held: hanging on a blow, as it was)
-  const g = q.go || (q.go = newGo()), dt = G.t - g.t; if (dt === 0 && g.w === W) return g;
-  const dx = x - g.x, dz = z - g.z, far = dt < 0 || dt > 0.25 || g.w !== W || dx * dx + dz * dz > 9 * size * size; g.t = G.t; g.x = x; g.z = z; g.w = W;
+  const g = q.go || (q.go = newGo()), dt = G.t - g.t; if (dt === 0 && g.w === placeNow()) return g;
+  const dx = x - g.x, dz = z - g.z, far = dt < 0 || dt > 0.25 || g.w !== placeNow() || dx * dx + dz * dz > 9 * size * size; g.t = G.t; g.x = x; g.z = z; g.w = PLACEN;
   if (far) { g.yaw = yaw; g.vx = g.vz = g.f = g.s = g.v = g.push = g.turn = g.bank = 0; g.shade = -1; return g; }
   if (held) { g.held = true; g.yaw = yaw; return g; } g.held = false;
   const k = 1 - Math.exp(-dt * 18), j = 1 - Math.exp(-dt * 9), f0 = g.f, sn = Math.sin(yaw), cs = Math.cos(yaw);
@@ -4301,7 +4304,7 @@ function heroMoves(hb, hp) {
     if (MOVE.g3 !== E.g3) MOVE.mv.reset();
     MOVE.b = hb; MOVE.key = heroKey; MOVE.g3 = E.g3; MOVE.at = -1;   // (posed before it's drawn, even in the same moment)
   }
-  if (live && MOVE.in !== G) { MOVE.in = G; MOVE.mv.reset(); MOVE.at = -1; }   // (a new place, and its clock from nothing: what was being eased from is over)
+  if (live && MOVE.in !== placeNow()) { MOVE.in = PLACEN; MOVE.mv.reset(); MOVE.at = -1; }   // (a new place, and its clock from nothing: what was being eased from is over)
   if (MOVE.at === G.t) return hb.mh;                 // (drawn twice a frame on the fuller look: once for its shadow)
   const M_ = MOVE.mv, T = M_.P, act = H.act, clip = !H.dead && !workOf() && !(SHOW && SHOW.pose) && CLIPS[act === "atk" ? S.kind + H.combo : act === "finish" ? "finish" : act], bowUp = !st.tool && (st.relic ? st.relic.kind === "bow" && st.relic.look === "signal" : st.weapon === "bow"); let fam, ease = 0;
   if (clip) { M_.clip(clip, POSES, H.dur ? clamp(H.at / H.dur, 0, 1) : 0); fam = act + H.combo + H.swing; ease = 0.07; if (H.step > 0) { if (live) stepLegs(T, g, GAIT, H.step * 0.85, standing(H.x, H.y, H.z, H.yaw, 1)); else legsOf(T, H.walkT * 2, H.step * 0.85); } }
@@ -4414,7 +4417,7 @@ function bodyMoves(q, b, shows) {
   if (!b.skin) b.skin = RIG.bind(m => buildBody(m, st, "idle0", 1, 0), st.fine ? st.fine * 6144 : 2048);
   if (b.usedAt !== FRAME) { b.usedAt = FRAME; b.used = 0; }
   const M_ = q.moves || (q.moves = new L3.Moves()), pool = b.pool || (b.pool = []);
-  if (striding() && q.movesIn !== G) { q.movesIn = G; M_.reset(); }
+  if (striding() && q.movesIn !== placeNow()) { q.movesIn = PLACEN; M_.reset(); }
   RIG.pose(shows(q, M_), 1, st.bulk || 1); b.skin.pose();
   const h = pool[b.used] || (pool[b.used] = E.g3.upload(b.skin.mesh, true)); b.used++; E.g3.update(h, b.skin.mesh);
   q.movedAt = FRAME; return (q.movedAs = h);
@@ -4709,7 +4712,7 @@ function movers(g3, t, cast, fn) {
   const sway = (hb.style.mantle || hb.style.relic) && ((t * 5) & 1);
   let rideY = 0;
   if (H.ride && D.kin.ride) { const c = kinOf(D.kin.ride), b = modelBody(c.model, c.tint), g = model(c.model); rideY = (g.y0 + g.h) * c.size * 0.72 - 0.75;
-    if (live && RIDDEN.showsIn !== G) { RIDDEN.showsIn = G; RIDDEN.shows = null; }   // (a new place: its legs start afresh)
+    if (live && RIDDEN.showsIn !== placeNow()) { RIDDEN.showsIn = PLACEN; RIDDEN.shows = null; }   // (a new place: its legs start afresh)
     if (live) paced(going(RIDDEN, H.x, H.z, H.yaw, c.size), c.model);
     if (!pendingWorld) fn(b.lively ? kinShows(RIDDEN, b, c, H.act === "walk", H.walkT * 2.4) : b.h.idle0, matOf(MAT, H.x, H.y, H.z, H.yaw, c.size, b.lively ? 1 : 1 + (H.act === "walk" ? Math.sin(t * 14) * 0.05 : 0)), ...shaded(live && !cast ? RIDDEN.go : null, H.x, H.z), 0, 0.5); }
   if (D.kin.pet && G.pet && !pendingWorld) { const c = kinOf(D.kin.pet), b = modelBody(c.model, c.tint), q = G.pet, py = w.h(q.x, q.z) + (c.fly ? c.fly + Math.sin(t * 3) * 0.15 : 0);

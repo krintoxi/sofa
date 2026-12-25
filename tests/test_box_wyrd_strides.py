@@ -85,9 +85,10 @@ class WyrdStrides(unittest.TestCase):
     def test_a_picture_with_no_step_in_it_changes_nothing(self):
         """nor does drawing one twice, as the fuller look does for the sun's picture of what moves"""
         self.open()
-        r = self.p.value("""(() => { WY.AI.on = true; WY.AI.walk = [0, 1]; for (let i = 0; i < 20; i++) { WY.sim(1 / 30); WY.picture(); WY.drawNow(); } const s = () => JSON.stringify([WY.strides.hero.go, WY.G.foes.map(f => f.go && f.go.ph)], (k, v) => k === "w" ? 0 : v), a = s(); for (let i = 0; i < 9; i++) { WY.picture(); WY.drawNow(); } return [a === s(), WY.strides.hero.go.v]; })()""")
+        r = self.p.value("""(() => { WY.AI.on = true; WY.AI.walk = [0, 1]; for (let i = 0; i < 20; i++) { WY.sim(1 / 30); WY.picture(); WY.drawNow(); } const s = () => JSON.stringify([WY.strides.hero.go, WY.G.foes.map(f => f.go && f.go.ph)]), a = s(); for (let i = 0; i < 9; i++) { WY.picture(); WY.drawNow(); } return [a === s(), WY.strides.hero.go.v]; })()""")
         self.assertTrue(r[0])
         self.assertGreater(r[1], 4)
+        self.assertLess(self.p.value("JSON.stringify(WY.strides.hero.go).length"), 700)   # (a few numbers, and no more hung on every foe)
 
     def test_no_jump_from_one_picture_to_the_next(self):
         """standing, off at a run, round about, a blow struck in the middle of a turn, and to a stop: nothing leaps, as it's placed in the world"""
