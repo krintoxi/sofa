@@ -240,15 +240,15 @@ class WyrdSkills(unittest.TestCase):
         self.assertTrue(r["out"]["6"][0] or r["out"]["6"][1], r)               # the mount keeps its word out of a fight
 
     def test_the_letters_never_come_back_over_the_pictures(self):
-        """pad.js sets its buttons out afresh once a second, letters and all, whenever it's asked and a second has gone. The game asks as it
+        """pad.js works out where its buttons go once a second, whenever it's asked and a second has gone. The game asks as it
         draws its pictures, the engine again as it draws the buttons: here the second is always up between the two, and what's
         drawn still has no letter over a picture"""
         self.open("phone")
         self.p.value(AXE)
-        r = self.p.value("""(async () => { axe(); const T = SofaPad.touch, frame = T.frame, draw = T.draw, out = { drawn: 0, afresh: 0, letters: 0 }; let on = true, asked = 0, last = T.ctl;
+        r = self.p.value("""(async () => { axe(); const T = SofaPad.touch, frame = T.frame, draw = T.draw, out = { drawn: 0, afresh: 0, letters: 0 }; let on = true, asked = 0;
           const early = () => { asked = 0; T.placedAt = performance.now() - 960; if (on) requestAnimationFrame(early); }; requestAnimationFrame(early);
           T.frame = c => { if (asked++) T.placedAt -= 60; return frame.call(T, c); };
-          T.draw = (...a) => { out.drawn++; if (T.ctl !== last) { last = T.ctl; out.afresh++; } if (T.ctl.some(c => [0, 1, 2, 3, 5].includes(c.i) && c.label)) out.letters++; return draw.apply(T, a); };
+          T.draw = (...a) => { out.drawn++; if (performance.now() - T.placedAt < 500) out.afresh++; if (T.ctl.some(c => [0, 1, 2, 3, 5].includes(c.i) && c.label)) out.letters++; return draw.apply(T, a); };
           for (let i = 0; i < 100 && out.drawn < 12; i++) await new Promise(r => setTimeout(r, 100)); on = false; T.frame = frame; T.draw = draw; return out; })()""")
         self.assertGreaterEqual(r["drawn"], 12, r)
         self.assertGreater(r["afresh"], 5, r)
