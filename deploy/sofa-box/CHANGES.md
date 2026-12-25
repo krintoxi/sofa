@@ -9,6 +9,23 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.161
+
+**Gloamwell, made over.** The same well, the same twenty-four floors and your own saves; how it answers, how it hits and how it looks
+are new.
+
+- **It answers at once.** A press made during a roll, a blow or the moment a hit lands is kept for a fifth of a second and done as soon as
+  it can be. A roll cuts a blow short.
+- **Blows with weight.** Three make a round, by holding the button as before or pressing it: two quick ones, each the other way, and a wide
+  heavy third that stops a light creature in the middle of what it was about to do. You step into a blow, and what's hit flinches and is
+  pushed back. Over a whole round you strike as hard and as fast as before.
+- **Everyone is drawn anew,** in twelve poses: the three Wickbearers in the armour and with the weapon they wear, every creature, the six
+  guardians with a second look for their last stand, the villagers, the familiars and the eight mounts. You can see a blow coming in how
+  its owner stands.
+- **On a computer, a phone or a tablet that can take it:** letters that are smooth at any size, light in the torches' own colours that
+  stops at walls and pillars, shadows that fall away from the nearest torch, mist, and a blade that leaves its light behind.
+- **A Sofa Box on a Raspberry Pi** gets the drawings and the controls, and keeps its plain light and letters and the frame rate it had.
+
 ## 1.1.159
 
 **Kharrow: caves worth going down into, and abilities worth throwing.** On a computer with a graphics chip of its own, at 720 lines and

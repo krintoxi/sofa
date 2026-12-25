@@ -5035,8 +5035,9 @@ function meleeArc(mult, reach, arc, kb, heavy) {
   for (let i = 0; i < NM; i++) {
     const m = MON[i]; if (!m.on || m.under) continue;
     const dx = m.x - P.x, dy = m.y - P.y, d = Math.sqrt(dx * dx + dy * dy) || 0.01;
-    if (d > reach + m.r + 3) continue;
-    if (d > m.r + 6 && (dx * P.fx + dy * P.fy) / d < ca) continue;
+    const wide = Math.max(m.r, Math.min(m.r + 7, m.spr.w * 0.35));      // (a blade that's seen to touch a broad creature does)
+    if (d > reach + wide + 3) continue;
+    if (d > wide + 6 && (dx * P.fx + dy * P.fy) / d < ca) continue;
     hitMon(m, roll(mult), lastCrit, dx / d, dy / d, kb); any = true;
     if (heavy && m.on) stagger(m);
   }
@@ -6462,7 +6463,7 @@ function richLights(fr) {
   if (isTown) for (let i = 0; i < LAMPS.length; i++) { const l = LAMPS[i], c = l.k === 1 ? "violet" : l.k === 3 ? "red" : "torch"; lit(l.x, l.y, l.k === 1 ? 46 + 6 * Math.sin(gameTime * 1.3) : l.k === 2 ? 15 : 34, 0, c, (l.k === 2 ? 0.5 : 0.42) * flameAt(i)); }
   else {
     for (let k = 0; k < torchN; k++) if (seen[torchY[k] * MW + torchX[k]]) lit(torchX[k] * TS + 8, torchY[k] * TS + 6, 34, 0, "torch", 0.5 * flameAt(k));
-    if (seen[tidx(ropeX, ropeY)]) lit(ropeX, ropeY - 6, 34, 0, "sky", 0.28);
+    if (seen[tidx(ropeX, ropeY)]) lit(ropeX, ropeY - 6, 34, 0, "sky", 0.13);
     const gl = zone === 2 ? "green" : zone === 3 ? "teal" : zone === 4 ? "red" : "violet";
     for (let k = 0; k < glN; k++) if (seen[tidx(glX[k], glY[k])]) lit(glX[k], glY[k], 13, 0, gl, 0.4 + 0.12 * Math.sin(gameTime * 1.6 + k));
     const lq = LKC[THEMES[zone].glow]; if (lq) for (let k = 0; k < atN; k += 2) if (atK[k] === T_POOL && seen[atY[k] * MW + atX[k]]) lit(atX[k] * TS + 8, atY[k] * TS + 8, 24, 0, lq, (zone === 4 ? 0.3 : 0.16) + 0.05 * Math.sin(gameTime * 1.2 + k));

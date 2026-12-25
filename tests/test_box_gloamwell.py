@@ -91,6 +91,14 @@ class Gloamwell(unittest.TestCase):
             return { ghoul: go(1), brute: go(4) };""")
         self.assertEqual(got, {"ghoul": [0, 1], "brute": [1, 1]})
 
+    def test_a_blade_reaches_what_it_is_seen_to_touch(self):
+        """A broad creature is struck at the edge of its picture, not only near its middle; no creature is harder to reach."""
+        got = self.play(self.ALONE.replace("CLS", "0") + """
+            const far = t => { let best = 0; for (let d = 10; d < 60; d++) { const m = GW.spawnMon(t, P.x + d, P.y, false); m.hp = m.mhp = 1e6; m.stun = 9; P.combo = 0; P.comboT = 0; P.atkCD = 0; P.swing = 0; P.ang = 0; P.fx = 1; P.fy = 0; const x = P.x; tap("KeyJ", 1); if (m.hp < 1e6) best = d; m.on = false; step(3); P.x = x; } return best; };
+            return { brute: far(4), ghoul: far(1), reach: P.reach, r: [GW.MT[4].r, GW.MT[1].r] };""")
+        self.assertGreaterEqual(got["brute"], got["reach"] + got["r"][0] + 7)
+        self.assertGreaterEqual(got["ghoul"], got["reach"] + got["r"][1])
+
     def test_every_creature_has_a_drawing_that_fits(self):
         """Every creature, guardian, person, familiar and mount is a drawing of the game's own in twelve poses, both ways
         it can face, inside its box."""
