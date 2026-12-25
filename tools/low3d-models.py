@@ -330,7 +330,7 @@ def pack_shapes(name, g):
         size = max(max(abs(x) for x in d), 1e-6)
         b += struct.pack("<f", size) + struct.pack("<%db" % len(d), *(round(x / size * 127) for x in d))
     uv = {}
-    if g.get("uvs"):
+    if g.get("uvs") is not None:
         b += places(name, tris, g["uvs"], len(pts)); uv = {"uv": 1}
     return {"n": name, "v": 2, **uv, "k": g["crease"], "s": [g["first"]] + list(g["shapes"]), "c": [list(c) for c in g["colours"]],
             "box": [round(x, 5) for x in lo + span], "d": base64.b64encode(bytes(b)).decode()}

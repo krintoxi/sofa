@@ -600,7 +600,7 @@ function between(vs) {
 // And for a body in a coat (GL.wear): its colour is read from a picture, a pixel at a time. The corner sends the light that
 // falls on it, its shade in it (vCol), the sky's light on its edge and the most any of it may be (vEdge), and what isn't lit:
 // the tint, and how much is its own light (vOwn). The pixel does with them what MOVE_VS does for a painted body: a picture of
-// one colour looks just as that paint does.
+// one colour looks as that paint does (but where a light shade would take the paint past white: paint stops there, a coat doesn't).
 function coated(vs) {
   return between(vs).replace("attribute vec4 aCol;", "attribute vec4 aCol; attribute vec2 aCoat; varying vec2 vCoat;\n#ifndef DEEP\nvarying vec4 vEdge; varying vec4 vOwn;\n#endif")
     .replace("vec3 c = aCol.rgb * uTint.rgb;", "vec3 c = uTint.rgb * (aCol.a * 1.275); vCoat = aCoat;")   // (the shade a corner: 200 is as painted)
@@ -896,9 +896,12 @@ GL.prototype = {
     h.coat = t && !t.gone && h.two.pic && this.coats() && this.wearable(t) ? coat : null; return !!h.coat;
   },
   wearable(t) {                                      // (a picture kept at smaller sizes is black unless its sides are powers of two; so is one too big)
-    const w = t.w, h = t.h; if (!w || !h) return true;   // (one not made by picture(): taken as it is)
+    const w = t.w, h = t.h; if (w == null) return true;   // (one not made here: taken as it is)
     if (this.maxTex == null) this.maxTex = this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) || 2048;
-    return w <= this.maxTex && h <= this.maxTex && (!t.mip || !(w & w - 1) && !(h & h - 1));
+    return w > 0 && h > 0 && w <= this.maxTex && h <= this.maxTex && (!t.mip || !(w & w - 1) && !(h & h - 1));
+  },
+  sized(t, i, mip) {                                 // (what wearable() asks: an <img>'s own size, not the one it's shown at; none while it's still loading)
+    if (t) { t.w = i.naturalWidth == null ? i.width : i.naturalWidth; t.h = i.naturalHeight == null ? i.height : i.naturalHeight; t.mip = !!mip; } return t;
   },
   unpicture(t) { if (t && !t.gone) { t.gone = true; this.gl.deleteTexture(t); } },
   stand(h, a, b, k) {
@@ -984,7 +987,7 @@ GL.prototype = {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     if (mip) { gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST); }
     else gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    return t;
+    return this.sized(t, canvasOrImage, mip);
   },
   // a frame: the camera (eye, target), the field of view (radians, up and down), near and far; clears the screen, or only
   // rect: [x, y, w, h] of it from its top left, in pixels (one view of a split screen: begin() each view in turn)
@@ -1104,8 +1107,7 @@ GL.prototype = {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, o.nearest ? gl.NEAREST : gl.LINEAR);
     if (o.mip) { gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST); }
     else gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, o.nearest ? gl.NEAREST : gl.LINEAR);
-    if (t) { t.w = o.data ? o.data[1] : canvas.width; t.h = o.data ? o.data[2] : canvas.height; t.mip = !!(o.mip || o.repeat || o.round); }   // (what wear() asks)
-    return t;
+    return this.sized(t, o.data ? { width: o.data[1], height: o.data[2] } : canvas, o.mip || o.repeat || o.round);
   },
   // from now on (until off, or the next begin): mirror images, under the water. Draw the dome, the still world and the
   // moving things again after it, then the water over them.
@@ -2109,10 +2111,10 @@ Model.prototype = {
       for (const q of e) { const u = q[2] * 3, v = t * 3; if (F[u] * F[v] + F[u + 1] * F[v + 1] + F[u + 2] * F[v + 2] >= cos) { up[root(q[0])] = root(one[0]); up[root(q[1])] = root(one[1]); } }
       e.push(one);
     }
-    const num = new Map(), pv = [], ix = new Uint16Array(n); for (let i = 0; i < n; i++) { const r = root(i); let u = num.get(r); if (u == null) { num.set(r, u = pv.length); pv.push(T[i]); } ix[i] = u; }
+    const num = new Map(), pv = [], ix = new (n > 65535 ? Uint32Array : Uint16Array)(n); for (let i = 0; i < n; i++) { const r = root(i); let u = num.get(r); if (u == null) { num.set(r, u = pv.length); pv.push(T[i]); } ix[i] = u; }
     const plain = this.tops[0] || (this.tops[0] = { ix, pv, col: this.C, ma: [], mb: [], mc: [], nu: pv.length }); if (!fine) return plain;
     // (an edge the surface goes on over is the same two shared points from both sides; a sharp one isn't, and its middle stays on the line, so both sides still meet)
-    const uses = new Map(), ma = [], mb = [], mc = [], mid = new Map(), ix2 = new Uint16Array(n * 4), col = new Uint8Array(nt * 4), id = (a, b) => Math.min(a, b) * 65536 + Math.max(a, b);
+    const uses = new Map(), ma = [], mb = [], mc = [], mid = new Map(), ix2 = new (n * 4 > 65535 ? Uint32Array : Uint16Array)(n * 4), col = new Uint8Array(nt * 4), id = (a, b) => Math.min(a, b) * 4194304 + Math.max(a, b);   // (a body of many thousands of triangles has more shared points than 16 bits count)
     for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) { const e = id(ix[t * 3 + k], ix[t * 3 + (k + 1) % 3]); uses.set(e, (uses.get(e) || 0) + 1); }
     const half = (a, b) => { const e = id(a, b); let m = mid.get(e); if (m == null) { mid.set(e, m = pv.length + ma.length); ma.push(a); mb.push(b); mc.push(uses.get(e) === 2 ? 1 : 0); } return m; };
     for (let t = 0; t < nt; t++) { const a = ix[t * 3], b = ix[t * 3 + 1], c = ix[t * 3 + 2], d = half(a, b), e = half(b, c), f = half(c, a); ix2.set([a, d, f, d, b, e, f, e, c, d, e, f], t * 12); col.fill(this.C[t], t * 4, t * 4 + 4); }

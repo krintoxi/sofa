@@ -3995,6 +3995,8 @@ out.round = [false, true].map(fine => { const g = gpu(true).g3, M = new L3.Model
         whole, more = (base64.b64decode(m["d"]) for m in (plain, worn))
         self.assertNotIn("uv", plain); self.assertEqual({k: v for k, v in worn.items() if k not in ("uv", "d")}, {k: v for k, v in plain.items() if k != "d"})
         self.assertTrue(more.startswith(whole) and worn["uv"] == 1)                # (an engine from before this reads the same painted model)
+        # (sixteen points' places, 84 bits, and the sixteen corners that differ from their point's: six at each end, four on the seam)
+        self.assertEqual(len(more) - len(whole), 16 * 4 + 11 + 16 * 4)
         far = [[k * 0.01, (k % 7) * 0.1, (k % 5) * 0.1] for k in range(300)]; strip = [[k, k + 1, k + 2, 0] for k in range(298)]
         own = [[((t * 3 + k) * 37 % 1000) / 999 for k in range(6)] for t in range(298)]          # (no two triangles agree: every corner is on a seam)
         big = packer.pack_shapes("b", {"first": "a", "crease": 0, "colours": [[1, 2, 3, 0]], "points": far, "shade": [1] * 300, "tris": strip, "shapes": {}, "uvs": own})
@@ -4012,9 +4014,30 @@ out.two = [...at.values()].filter(v => v.size > 1).map(v => [...v].map(q => +q.s
         self.assertEqual(len(out["two"]), 15)                                      # (and those to its two ends, where every triangle has a place of its own)
         a, b, c = (out["first"][i:i + 2] for i in (0, 2, 4)); mid = lambda p, q: [p[0] + q[0] >> 1, p[1] + q[1] >> 1]
         self.assertEqual(out["order"], a + mid(a, b) + mid(c, a) + mid(a, b))
-        for bad, says in ((uvs[:-1], "six numbers"), ([u[:4] for u in uvs], "six numbers"), ([[0, 0, 0, 0, 0, 1.01]] + uvs[1:], "outside")):
+        for bad, says in ((uvs[:-1], "six numbers"), ([u[:4] for u in uvs], "six numbers"), ([[0, 0, 0, 0, 0, 1.01]] + uvs[1:], "outside"), ([], "six numbers")):
             with self.assertRaisesRegex(ValueError, says):
                 packer.pack_shapes("m", dict(g, uvs=bad))
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_body_of_many_thousands(self):
+        """A model with more shared points than 16 bits count (every triangle its own way up: three points each) stands where it
+        was made, corner for corner, and each middle of the fuller look is between its own two ends."""
+        packer, _, _ = self.seamed()
+        n = 23000; seed = 7; pts = []
+        for k in range(900):
+            row = []
+            for _ in range(3):
+                seed = (seed * 1103515245 + 12345) % 2147483648; row.append(seed / 2147483648)
+            pts.append(row)
+        tris = [[k % 900, (k * 7 + 1 + k // 900) % 900, (k * 13 + 5 + k // 700) % 900, 0] for k in range(n)]; tris = [t for t in tris if len(set(t[:3])) == 3]
+        m = packer.pack_shapes("m", {"first": "a", "crease": 0.001, "colours": [[9, 8, 7, 0]], "points": pts, "shade": [1] * 900, "tris": tris, "shapes": {}})
+        out = self.node(r"""
+const M = new L3.Model(B.m), T = M.T, P = M.P; for (const fine of [false, true]) { const top = M.top(fine), g = M.set("a", fine), ix = top.ix; let far = 0; const at = (u, k) => g.p[u * 3 + k];
+  if (!fine) for (let i = 0; i < T.length; i++) for (let k = 0; k < 3; k++) far = Math.max(far, Math.abs(at(ix[i], k) - P[T[i] * 3 + k]));
+  else for (let t = 0; t < T.length; t += 3) for (const [c, a, b] of [[0, 0, 0], [1, 0, 1], [5, 1, 2], [2, 2, 0], [8, 2, 2]]) for (let k = 0; k < 3; k++) far = Math.max(far, Math.abs(at(ix[t * 4 + c], k) - (P[T[t + a] * 3 + k] + P[T[t + b] * 3 + k]) / 2));
+  out[fine ? "fine" : "plain"] = [top.nu > 65535, far < 0.001, ix.length]; }
+""", {"m": m})
+        self.assertEqual(out, {"plain": [True, True, len(tris) * 3], "fine": [True, True, len(tris) * 12]})
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_a_body_that_wears_a_picture(self):
@@ -4041,6 +4064,9 @@ for (const vaos of [true, false]) for (const fine of [false, true]) {
 const M = new L3.Model(B.worn), way = (refuse, q, w, h, m) => { const R = gpu(true, refuse, Object.assign({}, ask, q)), g = R.g3, b = g.body(m || M, {}), ok = [g.can("coat"), g.wear(b, { colour: sq(g, w || 64, h) })]; R.draws.length = 0; g.deep(deep); g.moved(b, I); g.deep(null); g.moved(b, I); return ok.concat(R.draws.map(d => "aCoat" in d.p.loc)); };
 out.ways = { fine: way(), noCoat: way(x => /aCoat/.test(x)), noDeepCoat: way(x => /^#define DEEP[^]*aCoat/.test(x)), player: way(null, { MAX_VARYING_VECTORS: 0 }), odd: way(null, {}, 100, 64), big: way(null, {}, 8192), noPlaces: way(null, {}, 64, 64, new L3.Model(B.plain)) };
 const R = gpu(true, null, ask), g = R.g3, b = g.body(M, {}); out.none = [g.wear(null, {}), g.wear(b), g.wear(b, {}), g.wear(g.upload(new L3.Mesh(3)), { colour: sq(g, 64) }), g.wear(b, { colour: {} })]; g.unpicture(null);
+const img = (w, h, n) => ({ width: w, height: h, naturalWidth: n[0], naturalHeight: n[1] }); out.sizes = [[{ width: 0, height: 0 }, { mip: true }], [{ width: 0, height: 64 }, {}], [img(128, 64, [300, 200]), { mip: true }], [img(100, 100, [256, 256]), { mip: true }], [img(64, 64, [0, 0]), {}], [{ width: 64, height: 100 }, { mip: true }], [{ width: 100, height: 64 }, { repeat: true }], [{ width: 100, height: 64 }, {}]].map(([c, o]) => g.wear(b, { colour: g.picture(c, o) }));
+out.sizes.push(g.wear(b, { colour: g.texture({ width: 100, height: 64 }, true) }), g.wear(b, { colour: g.texture({ width: 64, height: 64 }, true) })); g.moved(b, I); out.unit = [R.unit, "aCoat" in R.draws[R.draws.length - 1].p.loc];
+{ const e = g.body(new L3.Model(B.edged), {}); g.moved(e, I); const d = R.draws[R.draws.length - 1]; out.edged = [...new Set(Array.from({ length: e.n }, (_, c) => corner(d, c).c[3]))]; }   // (lit flat: its shades aren't used, on paint or in a coat)
 const p = g.body(new L3.Model(B.plain), {}); R.draws.length = 0; g.moved(p, I); const d = R.draws[0]; out.plain = [p.two.pic, p.two.buf.d.length === p.n * 36, corner(d, 0).c[3], 5 in d.a, d.p.s.some(x => /coat/i.test(x.x))];
 // what a player that carries the engine's calls goes by: the places once, before the body's first piece, its corners counted; and a picture let go of says so
 { const R = gpu(true, null, ask), g = R.g3, log = []; for (const k of ["coords", "part"]) { const f = g[k]; g[k] = function (s, x, y) { log.push([k, s.n, (k === "coords" ? x : y) instanceof Uint8Array, k === "coords" ? x.length : 0]); return f.apply(this, arguments); }; }
@@ -4048,8 +4074,8 @@ const p = g.body(new L3.Model(B.plain), {}); R.draws.length = 0; g.moved(p, I); 
 // each change made to the movers' shader took
 const vs = g.prog("coat").p.s[0].x, fs = g.prog("coat").p.s[1].x, dv = g.prog("coatDeep").p.s[0].x, df = g.prog("coatDeep").p.s[1].x;
 out.text = [vs, dv].map(x => ["attribute vec2 aCoat;", "uTint.rgb * (aCol.a * 1.275); vCoat = aCoat;", "vOwn = vec4(c, max(uTint.a, aNor.w));", "vec4(facing(), 0.0)"].every(q => x.split(q).length === 2) && !x.includes("aCol.rgb") && !x.includes("vCol = mix("));
-out.text.push(["varying vec3 vCol;", "vec3 own = vCol * texture2D(uCoat, vCoat).rgb;", "lampsOn(vP, n, e, own, 0.1)", "own * lightOn(n)", "vec3(uCap)), own, vN.w)"].every(q => df.split(q).length === 2), fs.includes("texture2D(uCoat, vCoat)"));
-""", {"worn": packer.pack_shapes("m", dict(g, uvs=uvs)), "plain": packer.pack_shapes("m", g)})
+out.text.push(["varying vec3 vCol;", "vec3 own = vCol * texture2D(uCoat, vCoat).rgb;", "lampsOn(vP, n, e, own, 0.1)", "own * lightOn(n)", "vec3(uCap)), own, vN.w)"].every(q => df.split(q).length === 2), ["texture2D(uCoat, vCoat)", "min(t * vCol + vEdge.rgb, vec3(vEdge.a))", "t * vOwn.rgb, vOwn.a)", "vFog.rgb, vFog.a), 1.0)"].every(q => fs.split(q).length === 2), vs.includes("vEdge = vec4(uAmb * (rim * uRim), uCap); vCol = lit - vEdge.rgb;"));
+""", {"worn": packer.pack_shapes("m", dict(g, uvs=uvs)), "plain": packer.pack_shapes("m", g), "edged": packer.pack_shapes("m", dict(g, crease=0, uvs=uvs))})
         self.assertEqual(out["bad"], [])
         for way, o in out["v"].items():
             self.assertEqual([o["sent"], o["wear"], o["still"]], [True, [True] * 3, True], way)
@@ -4064,7 +4090,9 @@ out.text.push(["varying vec3 vCol;", "vec3 own = vCol * texture2D(uCoat, vCoat).
         self.assertEqual(out["none"], [False, False, False, False, True])
         self.assertEqual(out["plain"], [None, True, 255, False, False])
         self.assertEqual(out["seam"], [["coords", "part", "part", "part"], True, True, True, True])
-        self.assertEqual(out["text"], [True] * 4)
+        self.assertEqual(out["text"], [True] * 5)
+        self.assertEqual(out["sizes"], [False, False, False, True, False, False, False, True, False, True])   # (nothing in it yet; its own size, not the one it's shown at; sides that aren't powers of two only where nothing asks for them)
+        self.assertEqual([out["unit"], out["edged"]], [[0, True], [200]])
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_the_deep_looks_reliefs_and_lamps(self):

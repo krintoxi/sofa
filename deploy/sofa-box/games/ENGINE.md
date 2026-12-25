@@ -668,14 +668,14 @@ in place of its paint: grain, rust and writing that no triangle is small enough 
 way, one draw as before; without the picture it's drawn in its paint, so nothing waits for one.
 
 ```js
-const b = g3.body(model, {}); while (g3.sendShape(b)) {}                    // as before; its places go up with it
-if (g3.can("coat")) coats.load("latch-512.bin").then(([c]) => g3.wear(b, c));  // till it comes: its paint
-g3.stand(b, "walk1", "walk2", 0.4); g3.moved(b, M, 1, 1, 1, 0, 0.35);       // nothing else changes, nor does g3.caster
-const pale = g3.body(b); g3.wear(pale, paleCoat);                           // another of the same body, in another picture
 // the pictures, from the game's files: made once each, let go of when others have been wanted since (a .webp inside: see Packs)
 const coats = new L3.Packs({ keep: 4, close: c => g3.unpicture(c.colour), open: async bytes => {
   const i = await createImageBitmap(new Blob([bytes]), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
   const c = { colour: g3.picture(i, { mip: true }) }; i.close(); return c; } });
+const b = g3.body(model, {}); while (g3.sendShape(b)) {}                    // as before; its places go up with it
+if (g3.can("coat")) coats.load("latch-512.bin").then(([c]) => g3.wear(b, c));  // till it comes: its paint
+g3.stand(b, "walk1", "walk2", 0.4); g3.moved(b, M, 1, 1, 1, 0, 0.35);       // nothing else changes, nor does g3.caster
+const pale = g3.body(b); g3.wear(pale, paleCoat);                           // another of the same body, in another picture
 ```
 
 - `wear` says whether the body will be drawn in the picture. It won't on a GPU that can't, with a model that has no places, or
