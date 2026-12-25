@@ -6,6 +6,8 @@
 </style></head><body>
 <canvas id="c" width="480" height="270"></canvas>
 <script src="../pad.js"></script>
+<script src="../low3d.js"></script>
+<script src="../low2d.js"></script>
 <script>/* touch: a phone's or tablet's controls, drawn on the picture (pad.js, SofaPad.touch; ENGINE.md, "Touch") */
 SofaPad.touch.layout({ stick: "stick", buttons: [["a", "ATTACK"], ["b", "ROLL"], ["x", "SKILL"], ["y", "SKILL"], ["rt", "SKILL"], ["lt", "DRINK"], ["rb", "BELT"]], top: [["select", "GEAR"]], tilt: "xy",
   sets: { menu: { buttons: [["a", "OK"], ["b", "BACK"], ["lb", "PAGE"], ["rb", "PAGE"]], top: [], pause: false } } });
@@ -25,6 +27,12 @@ const VW = 480, VH = 270, TS = 16;
 const cv = document.getElementById("c"), ctx0 = cv.getContext("2d", { alpha: false });
 let ctx = ctx0, ctxMain = ctx0;       // (ctx: where drawing goes now; the HUD's small pictures borrow it, see hudPanel)
 let dirty = true;
+// The game's own numbers are always 480 by 270. Where there's room the canvas has K of its pixels to each of them, so
+// the letters, the bars and the lights are drawn sharp; the world is drawn at 480 by 270 on a canvas of its own (low),
+// moved up once a frame. On a Pi 3, or without the engine, K is 1 and everything goes straight onto the canvas.
+const E2 = window.Low2D && window.Low3D ? window.Low2D : null, INK = E2 ? new E2.Ink() : null;
+const SMOOTH = (location.hash.match(/letters=(smooth|pixel)/) || [])[1] || null, FXH = (location.hash.match(/fx=([0-3])\b/) || [])[1];
+let K = 1, SC = 1, most = 0, FXM = 2, low = null, lowG = null, lowFX = 0, lowFY = 0;      // (most: the canvas's pixels at most; FXM: the richest look this computer may have)
 function fit() {
   // (measured with the picture folded away: on a phone held upright its own width would widen the page; Low2D's G.fit)
   cv.style.width = cv.style.height = "0px";
@@ -32,7 +40,39 @@ function fit() {
   const s = Math.min(iw / VW, innerHeight / VH), w = Math.round(VW * s), h = Math.round(VH * s);
   cv.style.width = w + "px"; cv.style.height = h + "px";
   cv.style.left = ((iw - w) >> 1) + "px"; cv.style.top = ((innerHeight - h) >> 1) + "px";
-  ctx.imageSmoothingEnabled = false; dirty = true;
+  SC = s * (devicePixelRatio || 1); sharpen(); ctx0.imageSmoothingEnabled = false; dirty = true;
+}
+function sharpen() {
+  const k = E2 && most ? E2.inkFor(SC, VW, VH, most) || 1 : 1; if (k === K) return;
+  K = k; cv.width = Math.round(VW * K); cv.height = Math.round(VH * K); ctx0.imageSmoothingEnabled = false; crispOn(ctx0);
+  INK.size(K > 1 ? K : 0); frozen.width = cv.width; frozen.height = cv.height; HUDP = {}; buildBadges();
+  if (P && mapSeen && mode !== M_PLAY && mode !== M_TITLE && mode !== M_CLASS && mode !== M_SLOTS) freeze();     // (a menu's picture of the game behind it)
+  dirty = true;
+}
+// a context whose units are the game's, K of its pixels to each (whole pixels, where K isn't a whole number)
+function crispOn(g) {
+  delete g.fillRect; delete g.drawImage; g.K = K; g.setTransform(K, 0, 0, K, 0, 0); if (K === Math.round(K)) return;
+  const fill = g.fillRect, draw = g.drawImage, k = K, R = v => Math.round(v * k) / k;
+  g.fillRect = function (x, y, w, h) { const a = R(x), b = R(y); fill.call(g, a, b, R(x + w) - a, R(y + h) - b); };
+  g.drawImage = function (c, x, y, w, h, X, Y, W, H) {
+    if (arguments.length > 5) { const a = R(X), b = R(Y); draw.call(g, c, x, y, w, h, a, b, R(X + W) - a, R(Y + H) - b); return; }
+    if (w == null) { w = c.width; h = c.height; }
+    const a = R(x), b = R(y); draw.call(g, c, a, b, R(x + w) - a, R(y + h) - b);
+  };
+}
+// What this computer is (the engine's own look at it and its test, kept once for every game): how sharp, and how rich
+function measure() {
+  if (!E2) return;
+  const p = window.Low3D.probe(), BOX = "sofa:box", small = p.family === "pi3" || p.software || p.family === "none" || (p.memory && p.memory <= 1 && /arm/.test(p.arch || ""));
+  const go = b => {
+    const pl = E2.plan(p, b, SLOW, E2.TIERS), top = E2.TIERS[pl.top].name, at = E2.TIERS[pl.rung].name;
+    most = SMOOTH === "pixel" || (small && SMOOTH !== "smooth") ? 0 : at === "light" || (b && b.cpu * SLOW > 60) ? 1.2e6 : 3.4e6;
+    FXM = FXH ? Math.max(2, +FXH) : top === "rich" && !small && !richNo ? 3 : 2; if (FXH) FXQ = +FXH; else if (OPT.fx === 1 || (OPT.fx === 0 && (FXQ > 2 || (at === "rich" && fxNew)))) FXQ = FXM;
+    fit();
+  };
+  let had = null; try { had = JSON.parse(lsGet(BOX) || "null"); } catch (e) { /* tested again */ }
+  if (had && had.key === p.key && had.bench) go(had.bench);
+  else window.Low3D.bench(null, b => { if (!DEMO) lsSet(BOX, JSON.stringify({ key: p.key, bench: b })); go(b); });
 }
 const rnd = Math.random, ri = n => (rnd() * n) | 0, rr = (a, b) => a + rnd() * (b - a);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -613,17 +653,26 @@ function circleBadge(fill, code, col) {
   const c = mk(9, 9), g = g2(c); g.fillStyle = fill;
   const R = ["..xxxxx..", ".xxxxxxx.", "xxxxxxxxx", "xxxxxxxxx", "xxxxxxxxx", "xxxxxxxxx", "xxxxxxxxx", ".xxxxxxx.", "..xxxxx.."];
   for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) if (R[y][x] === "x") g.fillRect(x, y, 1, 1);
-  const i = GI[code]; glyph(g, code, (9 - (i >= 0 ? GW[i] : 3)) >> 1, 1, col); return c;
+  const i = GI[code]; glyph(g, code, (9 - (i >= 0 ? GW[i] : 3)) >> 1, 1, col); return sharpBadge(c, fill, code === 32 ? "" : String.fromCharCode(code), col, null, true);
 }
 function rectBadge(label, fill, col, edge) {
   let w = 0; for (let i = 0; i < label.length; i++) { const k = GI[label.charCodeAt(i)]; w += (k >= 0 ? GW[k] : 3) + 1; }
   const c = mk(w + 3, 9), g = g2(c); g.fillStyle = fill; g.fillRect(1, 0, w + 1, 9); g.fillRect(0, 1, w + 3, 7);
   if (edge) { g.fillStyle = edge; g.fillRect(1, 8, w + 1, 1); }
   let x = 2; for (let i = 0; i < label.length; i++) x += glyph(g, label.charCodeAt(i), x, 1, col) + 1;
-  return c;
+  return sharpBadge(c, fill, label, col, edge, false);
 }
 function stickBadge() {
   const c = circleBadge("#4a4458", 32, C_W), g = g2(c); g.fillStyle = "#9a94a8"; g.fillRect(3, 3, 3, 3); g.fillStyle = "#ece8f4"; g.fillRect(4, 4, 1, 1); return c;
+}
+// the same badge drawn sharp: a round button or a key's cap, its letter in the smooth strokes
+function sharpBadge(b, fill, label, col, edge, round) {
+  if (K <= 1) return b;
+  const c = mk(Math.ceil(b.width * K), Math.ceil(b.height * K)), g = g2(c), w = b.width, h = b.height; g.setTransform(K, 0, 0, K, 0, 0); g.K = K;
+  if (round) { g.fillStyle = shade(fill, 0.6); g.beginPath(); g.arc(4.5, 4.5, 4.5, 0, 6.2832); g.fill(); g.fillStyle = fill; g.beginPath(); g.arc(4.5, 4.2, 4.1, 0, 6.2832); g.fill(); }
+  else { const cap = (y0, h0, col2) => { const r = 1.8; g.fillStyle = col2; g.beginPath(); g.moveTo(r, y0); g.lineTo(w - r, y0); g.quadraticCurveTo(w, y0, w, y0 + r); g.lineTo(w, y0 + h0 - r); g.quadraticCurveTo(w, y0 + h0, w - r, y0 + h0); g.lineTo(r, y0 + h0); g.quadraticCurveTo(0, y0 + h0, 0, y0 + h0 - r); g.lineTo(0, y0 + r); g.quadraticCurveTo(0, y0, r, y0); g.fill(); }; cap(0, h, edge || shade(fill, 0.6)); cap(0, h - 1, fill); }
+  if (label) inkText(g, label, round ? (9 - textW(label)) / 2 : 2, 1, col, 1); else { g.fillStyle = "#9a94a8"; g.beginPath(); g.arc(4.5, 4.2, 2.2, 0, 6.2832); g.fill(); g.fillStyle = "#ece8f4"; g.beginPath(); g.arc(4.1, 3.8, 0.9, 0, 6.2832); g.fill(); }
+  b.hi = c; return b;
 }
 function buildBadges() {
   const sh = (l) => rectBadge(l, "#4a4458", C_W), key = (l) => rectBadge(l, "#d8d4e0", C_BLACK, "#8e88a0");
@@ -664,7 +713,26 @@ function txImg(s, col, sc, sh) {
   glyphs(g, s, 0, sc, col, sc);
   c.tw = tw; c.adv = tw + sc; a[k] = c; txcN++; return c;
 }
-function text(g, s, x, y, col, sc) { sc = sc || 1; if (!s) return x; const c = txImg(s, col, sc, false); g.drawImage(c, x, y - sc); return x + c.adv; }
+// Smooth letters, where the picture is sharp (K): the engine's strokes, on the same 5 by 7 grid, so no line is longer or
+// shorter than it was. The signs it lacks are drawn from their pixels, and the buttons are drawn round.
+const INKC = [], INKN = new Int16Array(256).fill(-2), INKAS = { 3: "\x19", 4: "\x1a", 5: "\x18", 7: "\x16", 2: "\u2192" };
+function inkText(g, s, x, y, col, sc) {
+  const k = K, ic = INKC[col] === undefined ? INKC[col] = E2.font.colour(FC[col]) : INKC[col], bs = BADGE[scheme], Y = Math.round(y * k);
+  for (let i = 0; i < s.length; i++) {
+    let c = s.charCodeAt(i);
+    if (c >= 0x80 && c <= 0x8d) { const b = bs[c - 0x80]; g.drawImage(b.hi || b, x, y - sc, b.width * sc, b.height * sc); x += (b.width + 2) * sc; continue; }
+    if (c >= 97 && c <= 122) c -= 32;
+    const q = c === 32 ? -1 : GI[c]; if (q < 0) { x += 4 * sc; continue; }
+    let n = INKN[c]; if (n === -2) { const a = INKAS[c] || (c < 0x10 ? null : String.fromCharCode(c)); n = INKN[c] = a ? E2.font.GI[E2.font.code(a, 0)] : -1; }
+    const r = n >= 0 ? INK.letter(n, ic, sc) : null;
+    if (r) g.drawImage(r.c, r.x, r.y, r.w, r.h, (Math.round(x * k) - r.m) / k, (Y - r.m) / k, r.w / k, r.h / k);
+    else g.drawImage(ATL[col], q * 6 + GX[q], 0, GW[q], 7, x, y, GW[q] * sc, 7 * sc);
+    x += (GW[q] + 1) * sc;
+  }
+  return x;
+}
+const inkOn = g => K > 1 && g.K === K;
+function text(g, s, x, y, col, sc) { sc = sc || 1; if (!s) return x; if (inkOn(g)) return inkText(g, s, x, y, col, sc); const c = txImg(s, col, sc, false); g.drawImage(c, x, y - sc); return x + c.adv; }
 function textW(s, sc) {
   sc = sc || 1; let w = 0; const bs = BADGE[scheme];
   for (let i = 0; i < s.length; i++) {
@@ -675,12 +743,12 @@ function textW(s, sc) {
   }
   return w - sc;
 }
-function stext(g, s, x, y, col, sc) { sc = sc || 1; if (!s) return x; const c = txImg(s, col, sc, true); g.drawImage(c, x, y - sc); return x + c.adv; }
-function ctext(g, s, cx, y, col, sc) { sc = sc || 1; if (!s) return cx; const c = txImg(s, col, sc, false), x = Math.round(cx - c.tw / 2); g.drawImage(c, x, y - sc); return x + c.adv; }
-function cstext(g, s, cx, y, col, sc) { sc = sc || 1; if (!s) return cx; const c = txImg(s, col, sc, true), x = Math.round(cx - c.tw / 2); g.drawImage(c, x, y - sc); return x + c.adv; }
+function stext(g, s, x, y, col, sc) { sc = sc || 1; if (!s) return x; if (inkOn(g)) { inkText(g, s, x + sc, y + sc, C_BLACK, sc); return inkText(g, s, x, y, col, sc); } const c = txImg(s, col, sc, true); g.drawImage(c, x, y - sc); return x + c.adv; }
+function ctext(g, s, cx, y, col, sc) { sc = sc || 1; if (!s) return cx; if (inkOn(g)) return inkText(g, s, Math.round(cx - textW(s, sc) / 2), y, col, sc); const c = txImg(s, col, sc, false), x = Math.round(cx - c.tw / 2); g.drawImage(c, x, y - sc); return x + c.adv; }
+function cstext(g, s, cx, y, col, sc) { sc = sc || 1; if (!s) return cx; if (inkOn(g)) return stext(g, s, Math.round(cx - textW(s, sc) / 2), y, col, sc); const c = txImg(s, col, sc, true), x = Math.round(cx - c.tw / 2); g.drawImage(c, x, y - sc); return x + c.adv; }
 // a number on a bar: a dark line all round it, so it reads on the full part and on the empty one
 function btext(g, s, cx, y) { ctext(g, s, cx - 1, y, C_BLACK); ctext(g, s, cx + 1, y, C_BLACK); ctext(g, s, cx, y - 1, C_BLACK); ctext(g, s, cx, y + 1, C_BLACK); ctext(g, s, cx, y, C_W); }
-function rtext(g, s, rx, y, col) { if (!s) return rx; const c = txImg(s, col, 1, false); g.drawImage(c, rx - c.tw, y - 1); return rx - c.tw + c.adv; }
+function rtext(g, s, rx, y, col) { if (!s) return rx; if (inkOn(g)) return inkText(g, s, rx - textW(s), y, col, 1); const c = txImg(s, col, 1, false); g.drawImage(c, rx - c.tw, y - 1); return rx - c.tw + c.adv; }
 function wrap(s, maxW) {
   const words = s.split(" "), out = []; let line = "";
   for (let i = 0; i < words.length; i++) { const t = line ? line + " " + words[i] : words[i]; if (textW(t) > maxW && line) { out.push(line); line = words[i]; } else line = t; }
@@ -740,7 +808,7 @@ function buildFog() {
 // Both run LPAD of their pixels past the floor's edges, so a shake never looks past them.
 const LPAD = 16;
 let fogBig = null, fogBG = null, fogLS = 0, fogAll = true, fovX0 = 0, fovY0 = 0, fovX1 = 0, fovY1 = 0, fogPX0 = 0, fogPY0 = 0, fogPX1 = 0, fogPY1 = 0, fogQ = -1;
-function bakeLight() { bakeLight1(2); bakeLight1(4); fogAll = true; }
+function bakeLight() { floorN++; bakeLight1(2); bakeLight1(4); fogAll = true; }
 function bakeLight1(k) {
   const W = Math.ceil(MW * TS / k) + LPAD * 2, H = Math.ceil(MH * TS / k) + LPAD * 2;
   let B = LSTAT[k]; if (!B || B.c.width !== W || B.c.height !== H) { const c = mk(W, H); B = LSTAT[k] = { c, g: c.getContext("2d") }; }
@@ -768,7 +836,11 @@ const kbHeld = new Uint8Array(NA), kbHit = new Uint8Array(NA), kbT = new Float64
 // has its own buttons held and pressed (hit), its menu repeats, its sticks and its move; held, hit and nav are the
 // current seat's (useIn), so all the game's code reads "the buttons" as before.
 const IN = [0, 1].map(() => ({ held: new Uint8Array(NA), prev: new Uint8Array(NA), hit: new Uint8Array(NA), nav: new Uint8Array(4), repT: new Float32Array(4),
-  padHeld: new Uint8Array(NA), MX: 0, MY: 0, ax: 0, ay: 0, rx: 0, ry: 0, pad: -1, sch: SCH_KB, lostT: 0 }));
+  padHeld: new Uint8Array(NA), MX: 0, MY: 0, ax: 0, ay: 0, rx: 0, ry: 0, pad: -1, sch: SCH_KB, lostT: 0, kept: new Float32Array(NA) }));
+// In play a press is kept for KEEP seconds if it can't be answered yet (in a roll, between two blows), and answered as
+// soon as it can: want(a) asks for one, took(a) uses it up. The time stands still while a blow holds the world.
+const KEEP = 0.2;
+const want = a => IN[seatN].kept[a] > 0, took = a => { IN[seatN].kept[a] = 0; };
 let held = IN[0].held, hit = IN[0].hit, nav = IN[0].nav, seatN = 0;
 // buttons for up, down, left, right, A, B, X, Y, LB, RB, LT, RT, Start, Select, by place: the standard mapping, an
 // Xbox-like pad the browser doesn't know, and the generic USB kind (buttons 1-4 top, right, bottom, left)
@@ -897,7 +969,7 @@ addEventListener("blur", () => { kbHeld.fill(0); for (const k in keyAct) keyAct[
 // controller works the menus.
 function inGame() { return !!PL[0] && mode !== M_TITLE && mode !== M_SLOTS && !(mode === M_CLASS && !joining) && !(mode === M_CREATE && !joining) && !(mode === M_NAME && !joining) && !((mode === M_HELP || mode === M_OPTS) && (mode === M_HELP ? helpBack : optBack) === M_TITLE); }
 function readInput(now, dt) {
-  if (DEMO) { demoInput(dt); useIn(seatN); return; }        // (playing by itself: no controller or key does anything)
+  if (DEMO) { demoInput(dt); IN[0].kept.set(IN[0].hit); useIn(seatN); return; }        // (playing by itself: no controller or key does anything)
   pollPads(now); drainKeys(now);
   if (tqN) { kbHit[TQ[tqH]] = 1; tqH = (tqH + 1) % TQN; tqN--; }   // (a tap on a menu's row: the presses that reach it, a frame each)
   if (TPad && TPad.on && IN[0].sch === SCH_KB) setScheme(SCH_XBOX, 0);   // (the touch controls show A, B, X, Y: so does the HUD)
@@ -924,6 +996,10 @@ function readInput(now, dt) {
       I.nav[a] = I.hit[a];
       if (I.padHeld[a]) { I.repT[a] += dt; if (I.repT[a] > 0.38) { I.repT[a] -= 0.11; I.nav[a] = 1; } } else I.repT[a] = 0;
     }
+  }
+  for (let s = 0; s < 2; s++) {
+    const I = IN[s], K = I.kept; if (mode !== M_PLAY || irisFn || ENTR.on) { K.fill(0); continue; }
+    for (let a = A_A; a <= A_RT; a++) { if (I.hit[a]) K[a] = KEEP; else if (K[a] > 0 && hitStop <= 0) K[a] -= dt; }
   }
   kbHit.fill(0); padFresh = false;
   freePads(now, dt, game);
@@ -2191,6 +2267,16 @@ function toast(s, c) { toasts[0].s = toasts[1].s; toasts[0].c = toasts[1].c; toa
 let bannerA = "", bannerB = "", bannerT = 0, shakeT = 0, shakeM = 0, target = null, targetT = 0, camX = 0, camY = 0, gameTime = 0, hitStop = 0, flashT = 0, flashC = "#fff",
   dustT = 0, pulseT = 0;
 function banner(a, b) { bannerA = a; bannerB = b || ""; bannerT = 2.6; }
+let knX = 0, knY = 0, knVX = 0, knVY = 0, stopRest = 0;
+function knock(x, y, k) { if (!OPT.shake) return; knVX = clamp(knVX + x * k * 40, -220, 220); knVY = clamp(knVY + y * k * 40, -220, 220); }
+function updKnock(dt) {            // (real time: it moves while the blow holds the world)
+  if (stopRest > 0) stopRest -= dt;
+  if (!knX && !knY && !knVX && !knVY) return; dt = Math.min(dt, 0.034);
+  for (let h = dt / 2, i = 0; i < 2; i++) { knVX += (-520 * knX - 34 * knVX) * h; knVY += (-520 * knY - 34 * knVY) * h; knX += knVX * h; knY += knVY * h; }
+  if (Math.abs(knX) + Math.abs(knY) < 0.05 && Math.abs(knVX) + Math.abs(knVY) < 2) knX = knY = knVX = knVY = 0;
+}
+// a blow's hold: short, and not one on top of another (a crowd, or two on the sofa, would crawl)
+function hold(t) { if (stopRest > 0 && t < 0.05) return; stop(t); stopRest = t + 0.1; }
 function shake(t, m) { if (!OPT.shake) return; if (t > shakeT) shakeT = t; if (m > shakeM) shakeM = m; }
 function stop(t) { if (t > hitStop) hitStop = t; }            // a moment's stillness when a big blow lands
 function flash(t, c) { flashT = t; flashC = c; }
@@ -2401,7 +2487,7 @@ function newPlayer(cls) {
   return { cls, lvl: 1, xp: 0, gold: 20, deepest: 1, bosses: 0, won: false, belt: [3, 2, 1], sel: 0, eq: [null, null, null, null, null], pack: [], stash: [],
     tal: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], quests: [], qn: 0, time: 0, kills: 0, slot: 0,
     x: 0, y: 0, r: 5, ang: 0, fx: 1, fy: 0, face: 1, walk: 0, hp: 1, mhp: 1, mp: 1, mmp: 1, arm: 0, lo: 1, hi: 2, power: 1, crit: 5, critD: 80,
-    spdPct: 0, leech: 0, leechP: 0, regen: 0, aspd: 0, wspd: 1, atkCD: 0, swing: 0, swingAng: 0, swingT: 0.16, dodgeCD: 0, dashT: 0, dvx: 0, dvy: 0, inv: 0, hurt: 0,
+    spdPct: 0, leech: 0, leechP: 0, regen: 0, aspd: 0, wspd: 1, atkCD: 0, swing: 0, swingAng: 0, swingT: 0.16, combo: 0, comboT: 0, blow: 0, lunT: 0, lunX: 0, lunY: 0, dodgeCD: 0, dashT: 0, dvx: 0, dvy: 0, inv: 0, hurt: 0,
     cd: [0, 0, 0], roarT: 0, blessT: 0, sure: false, stepId: 1, stepping: false, charging: false, ashT: 0, dead: false, tx: -1, ty: -1, talked: 0,
     reach: 20, arc: 2, block: 0, thorns: 0, cdr: 0, cost: 0, find: 0, goldP: 0, lampK: 1, dodgeK: 1, B: {}, setN: [0, 0, 0, 0, 0],
     undyingUsed: false, fleeT: 0, blows: 0, shadeT: 0, shadeX: 0, shadeY: 0, slowT: 0, armor: 1,
@@ -2579,7 +2665,7 @@ function spawnMon(t, x, y, elite) {
   m.mhp = m.hp = Math.round(T.hp * hpMul(d) * (elite ? 2.6 : 1)); m.dmg = T.dmg * dmgMul(d) * (elite ? 1.35 : 1);
   m.spd = T.spd * (elite ? 1.1 : 1) * rr(0.92, 1.08); m.xp = Math.round(T.xp * xpMul(d) * (elite ? 3 : 1));
   m.cd = rr(0.2, 1); m.awake = false; m.face = rnd() < 0.5 ? -1 : 1; m.anim = rnd() * 5; m.elite = !!elite;
-  m.ph = rnd() * 6; m.spr = S[T.spr]; m.sd = rnd() < 0.5 ? -1 : 1; m.fly = T.fly || 0; m.blood = T.blood; m.angle = m.face < 0 ? Math.PI : 0;
+  m.flinch = 0; m.stagT = 0; m.ph = rnd() * 6; m.spr = S[T.spr]; m.sd = rnd() < 0.5 ? -1 : 1; m.fly = T.fly || 0; m.blood = T.blood; m.angle = m.face < 0 ? Math.PI : 0;
   if (elite && T.kind !== K_PROP) {         // an elite's power (deeper down, any of seven; past the eighth floor, sometimes two)
     m.el = 1 + ri(d >= 3 ? NEL - 1 : 3); if (d >= 9 && rnd() < 0.5) { do m.el2 = 1 + ri(NEL - 1); while (m.el2 === m.el); }
     applyEl(m, m.el); if (m.el2) applyEl(m, m.el2); m.elS = elName(m);
@@ -2676,7 +2762,7 @@ function updateMonsters(dt) {
     if (d2 > 440 * 440 || m.intro) continue;
     awakeIdx[awakeN++] = i;
     const d = Math.sqrt(d2) || 0.01, ux = dx / d, uy = dy / d;
-    m.hit -= dt; m.cd -= dt; m.anim += dt;
+    m.hit -= dt; m.cd -= dt; m.anim += dt; if (m.flinch > 0) m.flinch -= dt; if (m.stagT > 0) m.stagT -= dt;
     // what eats at it: fire, poison, a mark
     if (m.burnT > 0 || m.poisT > 0) {
       m.tick += dt;
@@ -3294,7 +3380,8 @@ function hitMon0(m, dmg, crit, kx, ky, kb, quiet, fireHit) {
     fx(FX_STAR, m.x - kx * 4, m.y - 8 - ky * 3, crit ? 1 : 0, 0, crit ? 0.22 : 0.15, 0, null);
     if (m.kind === K_SPORE) for (let k = 0; k < 4; k++) part(m.x + rr(-6, 6), m.y - rr(4, 14), rr(-20, 20), -rr(10, 30), 0.7, PC_PINK, 1, false);
     if (P.leech > 0 || P.leechP > 0) P.hp = Math.min(P.mhp, P.hp + P.leech + d * P.leechP / 100);
-    if (crit) { stop(0.05); ring(m.x, m.y - 6, 16, 0.2, PC_WHITE); lpulse(m.x, m.y - 8, 24, 0.16, "warm"); sfx(SND_CRIT); if (bon("critHeal")) P.hp = Math.min(P.mhp, P.hp + P.mhp * 0.02); }
+    if (kb > 0) { m.flinch = 0.16; hold(crit ? 0.05 : 0.016); knock(kx, ky, crit ? 1.5 : 0.7); }
+    if (crit) { ring(m.x, m.y - 6, 16, 0.2, PC_WHITE); lpulse(m.x, m.y - 8, 24, 0.16, "warm"); sfx(SND_CRIT); if (bon("critHeal")) P.hp = Math.min(P.mhp, P.hp + P.mhp * 0.02); }
     else sfx(SND_HIT);
     if (bon("poison") && !fireHit) { m.pois = Math.max(m.pois, d * bon("poison") / 100 / 3); m.poisT = 3; }
     if (bon("chillP") && rnd() * 100 < bon("chillP")) { const was = m.chill > 0; chill(m, 1.6); if (!was) sparks(m.x, m.y - 8, 5, PC_BLUE, -1.57, 1.4, 45); }     // (sapphires)
@@ -3323,6 +3410,7 @@ function killMon(m) {
   }
   m.on = false; if (target === m) target = null;
   if (m.kind === K_POD) { burst(m.x, m.y - 4, 10, PC_MIRE, 40, 0.4); sfx(SND_SPLIT); eachP(() => gainXP(m.xp)); return; }     // (popped before it burst: harmless)
+  if (m.kind !== K_BOSS) hold(m.elite || m.champ ? 0.09 : 0.035);
   if (m.kind === K_MIRROR) burst(m.x, m.y - 8, 26, PC_PURP, 70, 0.7, 2); else if (m.kind !== K_BOSS) shatter(m);
   burst(m.x, m.y - 6, m.kind === K_BOSS ? 14 : 7, m.blood, 60, 0.6, 2); stain(m.x, m.y, STAIN[m.blood], m.kind === K_BOSS ? 30 : 7);
   if (m.kind === K_DIM) { flash(0.12, "#e0f4ff"); ring(m.x, m.y - 8, 34, 0.4, PC_LILAC); sfx(SND_BLINK); }
@@ -3444,7 +3532,7 @@ function updateProj(dt) {
       if (rnd() < 0.4) part(p.x, p.y - 8, 0, 0, 0.35, PC_LILAC, 1, false);
     }
     if (p.life <= 0 || shotBlocked(p.x, p.y)) { p.on = false; burst(p.x, p.y - 8, 4, p.kind === PJ_EMBER || p.kind === PJ_FIRE ? PC_ORANGE : p.kind === PJ_COLD ? PC_CYAN : p.kind === PJ_ORB ? PC_PURP : PC_GREY, 30, 0.3); continue; }
-    if ((p.kind === PJ_EMBER || p.kind === PJ_FIRE) && rnd() < (FXQ === 2 ? 0.6 : 0.25)) part(p.x, p.y - 8, rr(-8, 8), rr(-8, 8), 0.3, rnd() < 0.5 ? PC_ORANGE : PC_GOLD, 1, false);
+    if ((p.kind === PJ_EMBER || p.kind === PJ_FIRE) && rnd() < (FXQ > 1 ? 0.6 : 0.25)) part(p.x, p.y - 8, rr(-8, 8), rr(-8, 8), 0.3, rnd() < 0.5 ? PC_ORANGE : PC_GOLD, 1, false);
     if (p.foe) {
       for (let w = 0; w < NPL; w++) {
         const Q = PL[w]; if (!Q || Q.dead) continue;
@@ -3566,7 +3654,7 @@ function aimAssist(range, maxAng) {
   return best;
 }
 function swingAt(ang, t) { P.swing = t; P.swingT = t; P.swingAng = ang; }
-function meleeArc(mult, reach, arc, kb) {
+function meleeArc(mult, reach, arc, kb, heavy) {
   const ca = Math.cos(arc / 2); let any = false;
   for (let i = 0; i < NM; i++) {
     const m = MON[i]; if (!m.on || m.under) continue;
@@ -3574,14 +3662,31 @@ function meleeArc(mult, reach, arc, kb) {
     if (d > reach + m.r + 3) continue;
     if (d > m.r + 6 && (dx * P.fx + dy * P.fy) / d < ca) continue;
     hitMon(m, roll(mult), lastCrit, dx / d, dy / d, kb); any = true;
+    if (heavy && m.on) stagger(m);
   }
   return any;
 }
+// The third blow breaks a light creature's stride, and what it was about to do: once, then not again for a while
+function stagger(m) {
+  if (m.kind === K_PROP || m.kind === K_BOSS || m.kind === K_SLAM || m.kind === K_BOMB || m.kind === K_POD || m.stagT > 0) return;
+  if (m.kind === K_SHIELD && m.stun <= 0) return;
+  m.stagT = 2.4; m.stun = Math.max(m.stun, 0.22); if (m.st === 1) { m.st = 0; m.cd = Math.max(m.cd, 0.4); }
+}
+// Three blows, one after another: two quick ones, and a third that's slower, wider and heavier. Together they take as
+// long and do as much as three of the old ones. Left alone a moment, it starts from the first again.
+const BLOWS = [{ m: 0.88, t: 0.92, kb: 60, r: 0, a: 1 }, { m: 0.88, t: 0.92, kb: 60, r: 0, a: 1 }, { m: 1.24, t: 1.16, kb: 130, r: 3, a: 1.15 }];
 function attack() {
   if (P.riding && !dismount(false)) return;
-  aimAssist(P.reach + 30, 1.0);
-  P.atkCD = CLS[P.cls].atk * P.wspd / (1 + P.aspd / 100); swingAt(P.ang, Math.min(0.2, Math.max(0.12, P.atkCD * 0.45))); sfx(SND_SWING);
-  let any = meleeArc(1, P.reach, P.arc, 70);
+  took(A_A);
+  const near = aimAssist(P.reach + 30, 1.0), n = P.comboT > 0 ? P.combo : 0, B = BLOWS[n], heavy = n === 2, cd = CLS[P.cls].atk * P.wspd / (1 + P.aspd / 100);
+  P.blow = n; P.combo = (n + 1) % 3; P.atkCD = cd * B.t; P.comboT = P.atkCD + 0.45;
+  swingAt(P.ang, Math.min(heavy ? 0.24 : 0.2, Math.max(0.12, P.atkCD * 0.45))); sfx(SND_SWING);
+  if (near) {                            // a short step in, when what you aim at is just out of reach
+    const d = Math.sqrt((near.x - P.x) * (near.x - P.x) + (near.y - P.y) * (near.y - P.y)) - near.r - P.r;
+    if (d > 4 && tiles[tidx(P.x + P.fx * 9, P.y + P.fy * 9)] !== T_SPIKE) { const v = Math.min(heavy ? 130 : 90, d / 0.07); P.lunT = 0.07; P.lunX = P.fx * v; P.lunY = P.fy * v; }
+  }
+  let any = meleeArc(B.m, P.reach + B.r, P.arc * B.a, B.kb, heavy);
+  if (any && heavy) { hold(0.05); knock(P.fx, P.fy, 1.6); ring(P.x + P.fx * 16, P.y + P.fy * 12 - 4, 18, 0.2, PC_WHITE); rumble(0.25, 70); }
   if (VLT.on && !VLT.open && !isTown) { const ex = VLT.x - P.x, ey = VLT.y + 10 - P.y; if (ex * ex + ey * ey < (P.reach + 14) * (P.reach + 14)) breakVault(); }
   if (any && bon("fifth") && ++P.blows % 5 === 0) { meleeArc(1, P.reach, P.arc, 40); ftext(P.x, P.y - 24, "TWICE!", C_ORANGE); }
   if (any && bon("uq1") && ++P.bellN % 4 === 0) {      // the Quiet Bell tolls
@@ -3592,6 +3697,7 @@ function attack() {
 function dodge() {
   let x = MX, y = MY; const l = Math.sqrt(x * x + y * y);
   if (l < 0.2) { x = P.fx; y = P.fy; } else { x /= l; y /= l; }
+  took(A_B); P.swing = 0; P.lunT = 0;                      // (a roll cuts a blow short)
   P.dashT = 0.2; P.dvx = x * 230; P.dvy = y * 230; P.inv = 0.26; P.dodgeCD = 0.75 * P.dodgeK; P.stepping = false; P.charging = false; sfx(SND_STEP);
   if (bon("flare")) {                    // the Ashcaller's flare: fire bursts out where the roll starts
     for (let i = 0; i < NM; i++) { const m = MON[i]; if (!m.on || m.kind === K_PROP || m.under) continue; const dx = m.x - P.x, dy = m.y - P.y, d = Math.sqrt(dx * dx + dy * dy) || 1; if (d < 36 + m.r) hitMon(m, roll(0.7), lastCrit, dx / d, dy / d, 120, false, true); }
@@ -3611,7 +3717,7 @@ function useSkill(i) {
   if (P.riding && !dismount(false)) return;
   const cost = skCost(i);
   if (P.mp < cost) { if (hit[SKB[i]]) { toast("NOT ENOUGH WICK", C_ORANGE); sfx(SND_DENY); } return; }
-  P.mp -= cost; P.cd[i] = skCD(i);
+  took(SKB[i]); P.mp -= cost; P.cd[i] = skCD(i);
   switch (sk.id) {
     case "slam": {
       aimAssist(50, 1.3); const ca = Math.cos(1.3), mult = 1.5 * (1 + bon("sk0") / 100), stun = 1.4 + 0.3 * P.tal[5];
@@ -3728,7 +3834,7 @@ function openMenu(m) { freeze(); mode = m; dirty = true; sfx(SND_OK); }
 const spikeState = (tx, ty) => { const ph = (gameTime * 0.55 + ((tx * 7 + ty * 13) % 10) / 10) % 1; return ph < 0.62 ? 0 : ph < 0.8 ? 1 : 2; };
 function updatePlayer(dt) {
   const c = CLS[P.cls];
-  P.atkCD -= dt; P.dodgeCD -= dt; P.inv -= dt; P.hurt -= dt; P.swing -= dt; P.cd[0] -= dt; P.cd[1] -= dt; P.cd[2] -= dt; P.roarT -= dt; P.blessT -= dt;
+  P.atkCD -= dt; P.dodgeCD -= dt; P.inv -= dt; P.hurt -= dt; P.swing -= dt; P.comboT -= dt; P.cd[0] -= dt; P.cd[1] -= dt; P.cd[2] -= dt; P.roarT -= dt; P.blessT -= dt;
   P.fleeT -= dt; P.slowT -= dt; P.time += dt; if (P.wardT > 0) P.wardT -= dt;
   if (P.famNewsT > 0 && (P.famNewsT -= dt) <= 0) famBanner(P.famNews);
   if (P.mountNewsT > 0 && (P.mountNewsT -= dt) <= 0) mountBanner(P.mountNews);
@@ -3746,6 +3852,7 @@ function updatePlayer(dt) {
     if (P.ashT <= 0) goTown(); return;
   }
   if (P.dashT > 0) {
+    const K = IN[seatN].kept; for (let a = A_A; a <= A_RT; a++) if (K[a] > 0) K[a] = KEEP;      // (pressed in a roll: answered as it ends)
     P.dashT -= dt; moveEnt(P, P.dvx * dt, P.dvy * dt);
     part(P.x + rr(-3, 3), P.y - rr(2, 10), 0, 0, 0.3, P.stepping ? PC_PURP : P.charging ? PC_GOLD : PC_GREY, 1, false);
     if (bon("rollFire") && !P.stepping && !P.charging && rnd() < dt * 18) hazard(P.x, P.y, 9, 2, P.lo * P.power * 0.5, HZ_FIRE, false);
@@ -3770,8 +3877,9 @@ function updatePlayer(dt) {
   if (mv > 0.04) { P.ang = Math.atan2(MY, MX); P.fx = Math.cos(P.ang); P.fy = Math.sin(P.ang); P.walk += dt * 9 * Math.sqrt(mv); }
   if (padRX * padRX + padRY * padRY > 0.25) { P.ang = Math.atan2(padRY, padRX); P.fx = Math.cos(P.ang); P.fy = Math.sin(P.ang); }
   if (Math.abs(P.fx) > 0.15) P.face = P.fx < 0 ? -1 : 1;
-  const sp = c.spd * (1 + P.spdPct / 100) * (P.swing > 0 ? 0.55 : 1) * (P.slowT > 0 && !P.fly ? 0.55 : 1) * (P.fleeT > 0 ? 1.3 : 1) * mountSpeed();
+  const sp = c.spd * (1 + P.spdPct / 100) * (P.swing > 0 ? (P.blow === 2 ? 0.55 : 0.7) : 1) * (P.slowT > 0 && !P.fly ? 0.55 : 1) * (P.fleeT > 0 ? 1.3 : 1) * mountSpeed();
   moveEnt(P, MX * sp * dt, MY * sp * dt);
+  if (P.lunT > 0) { P.lunT -= dt; moveEnt(P, P.lunX * dt, P.lunY * dt); }
   for (let i = 0; i < NM; i++) { const m = MON[i]; if (m.on && m.kind === K_PROP) pushOut(P, m.x, m.y - 2, m.r); }
   if (BRZ.on) pushOut(P, BRZ.x, BRZ.y - 2, 6);
   if (ARENA.on && ARENA.b === 1) for (let i = 0; i < ARENA.pts.length; i++) pushOut(P, ARENA.pts[i].x, ARENA.pts[i].y - 2, 6);
@@ -3784,17 +3892,17 @@ function updatePlayer(dt) {
   }
   findInt();
   if (P.curInt === REVINT) { /* (A is held for the fallen one: see revives) */ }
-  else if (hit[A_A] && P.curInt) { interact(P.curInt); return; }
-  else if (held[A_A] && P.atkCD <= 0) attack();
-  if (hit[A_B] && P.dodgeCD <= 0) dodge();
+  else if (hit[A_A] && P.curInt) { took(A_A); interact(P.curInt); return; }
+  if (want(A_B) && P.dodgeCD <= 0) dodge();
+  if ((held[A_A] || want(A_A)) && P.atkCD <= 0 && P.dashT <= 0 && P.curInt !== REVINT) attack();
   if (!isTown) {
-    if (held[A_X]) useSkill(0);
-    if (held[A_Y]) useSkill(1);
-    if (held[A_RT]) { if (skillReady(2)) useSkill(2); else if (hit[A_RT]) toast(CLS[P.cls].sk[2].name + " COMES AT LEVEL " + CLS[P.cls].sk[2].lv, C_GREY); }
+    if (held[A_X] || want(A_X)) useSkill(0);
+    if (held[A_Y] || want(A_Y)) useSkill(1);
+    if (held[A_RT] || want(A_RT)) { if (skillReady(2)) useSkill(2); else if (hit[A_RT]) toast(CLS[P.cls].sk[2].name + " COMES AT LEVEL " + CLS[P.cls].sk[2].lv, C_GREY); }
   }
   if (hit[A_LB]) { P.sel = (P.sel + 2) % 3; sfx(SND_MENU); }
   if (hit[A_RB]) { P.sel = (P.sel + 1) % 3; sfx(SND_MENU); }
-  if (hit[A_LT]) useBelt();
+  if (want(A_LT)) { took(A_LT); useBelt(); }
 }
 function findInt() {
   P.curInt = null; let bd = 1e9;
@@ -4316,7 +4424,7 @@ function updJoin() {
   }
 }
 function drawJoin() {
-  ctx.drawImage(frozen, 0, 0); dim(0.82);
+  ctx.drawImage(frozen, 0, 0, VW, VH); dim(0.82);
   cstext(ctx, "A SECOND WICKBEARER", VW / 2, 10, C_CYAN, 2);
   for (let i = 0; i < NSLOTS; i++) {
     const s = slotInfo[i], x = 18 + i * 150, y = 32, sel = i === joinSel, mine = i === PL[0].slot;
@@ -4505,7 +4613,8 @@ function loadOpts() {
     if (o && typeof o === "object") {
       if (o.sfx >= 0 && o.sfx <= 10) OPT.sfx = o.sfx | 0; if (o.mus >= 0 && o.mus <= 10) OPT.mus = o.mus | 0;
       OPT.shake = o.shake !== false; OPT.rumble = o.rumble !== false; OPT.minimap = o.minimap !== false;
-      OPT.fx = o.fx >= 0 && o.fx <= 2 ? o.fx | 0 : 0; FXQ = OPT.fx === 2 ? 0 : OPT.fx === 1 ? 2 : o.fxq >= 0 && o.fxq <= 2 ? o.fxq | 0 : 2;
+      richNo = !!o.richNo; fxNew = o.richNo === undefined;
+      OPT.fx = o.fx >= 0 && o.fx <= 2 ? o.fx | 0 : 0; FXQ = OPT.fx === 2 ? 0 : OPT.fx === 1 ? 2 : o.fxq >= 0 && o.fxq <= 3 ? o.fxq | 0 : 2;
       lastSlot = clamp(o.last | 0, 0, NSLOTS - 1); migrated = !!o.migrated;
     } else {
       const old = JSON.parse(lsGet(OLDOPTS) || "{}");
@@ -4514,7 +4623,7 @@ function loadOpts() {
   } catch (e) { /* defaults */ }
 }
 function saveOpts() { if (!DEMO) saveOpts0(); }
-function saveOpts0() { lsSet(OPTS, JSON.stringify({ sfx: OPT.sfx, mus: OPT.mus, shake: OPT.shake, rumble: OPT.rumble, minimap: OPT.minimap, fx: OPT.fx, fxq: FXQ, last: lastSlot, migrated })); }
+function saveOpts0() { lsSet(OPTS, JSON.stringify({ sfx: OPT.sfx, mus: OPT.mus, shake: OPT.shake, rumble: OPT.rumble, minimap: OPT.minimap, fx: OPT.fx, fxq: FXQ, richNo, last: lastSlot, migrated })); }
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden || !P || mode === M_TITLE || mode === M_CLASS || mode === M_SLOTS) return;
   saveAll();
@@ -4528,7 +4637,7 @@ const M_TITLE = 0, M_CLASS = 1, M_HELP = 2, M_PLAY = 3, M_PAUSE = 4, M_GEAR = 5,
 let mode = M_TITLE;
 const frozen = mk(VW, VH), gFrozen = g2(frozen);
 let freezing = false;
-function freeze() { if (P && mapSeen) { freezing = true; drawWorld(); drawHUD(); freezing = false; } gFrozen.drawImage(cv, 0, 0); }
+function freeze() { if (P && mapSeen) { freezing = true; drawWorld(); drawHUD(); freezing = false; } gFrozen.imageSmoothingEnabled = false; gFrozen.drawImage(cv, 0, 0); }
 const DL = new Int16Array(NM + 16), DY = new Float32Array(NM + 16);
 let AMB_S = [], TOWN_AMB = "rgb(6,4,18)";
 // the small map in the corner: a pixel a tile, painted as you see it
@@ -4603,7 +4712,7 @@ function camUpdate(MWp, MHp) {
   camFX = fit(camFX, MWp, VW); camFY = fit(camFY, MHp, VH);
 }
 // The effects governor: it watches how often frames come late, and on a box that can't keep up it sheds the
-// extras (FXQ 2: all of it; 1: fewer motes and glows; 0: no coloured light, half the particles, no shadows under the
+// extras (FXQ 3: the richest look, only on a computer the engine's test finds quick, see rich(); 2: all of the rest; 1: fewer motes and glows; 0: no coloured light, half the particles, no shadows under the
 // crowd). It judges each second: one in eight frames late, or one in sixteen two seconds running, and it steps down
 // (a third late, and it doesn't wait for the second's end; one slow moment alone doesn't do it); eight good seconds
 // and it tries a step up again, but never to a level that ran late twice. It remembers where it settled. Options
@@ -4614,9 +4723,9 @@ function camUpdate(MWp, MHp) {
 // the extras stay as held, and the frames still go to 30 if they must.)
 let FXQ = 2, govT = 0, govN = 0, govLate = 0, govGood = 0, govWarn = 0, baseDT = 1 / 60, pSkip = 0;
 let half = false, paceGood = 0, paceFail = 0, workAvg = 0;
-const govFail = [0, 0, 0];
+const govFail = [0, 0, 0, 0]; let richNo = false, fxNew = true;      // (richNo: the richest look ran late here twice: not tried again. fxNew: never been measured)
 function govern(dt) {
-  if (OPT.fx === 1) FXQ = 2; else if (OPT.fx === 2) FXQ = 0;
+  if (OPT.fx === 1) FXQ = FXM; else if (OPT.fx === 2) FXQ = 0;
   if (mode !== M_PLAY || document.hidden || irisFn || !(dt > 0) || dt > 0.25) return;
   const want = half ? baseDT * 2 : baseDT;          // (the frame's interval: one refresh, or two at 30)
   govN++; if (dt > want + baseDT * 0.6) govLate++; govT += dt;
@@ -4625,12 +4734,12 @@ function govern(dt) {
   const late = govLate / govN; govT = 0; govN = 0; govLate = 0;
   const warn = late > 0.06; govWarn = warn ? govWarn + 1 : 0;
   if (quick || late > 0.12 || govWarn >= 2) {
-    if (auto && FXQ > 0) { govFail[FXQ]++; FXQ--; saveOpts(); }
+    if (auto && FXQ > 0) { govFail[FXQ]++; if (FXQ === 3 && govFail[3] > 1) { richNo = true; FXM = 2; } FXQ--; saveOpts(); }
     else if (!half) { half = true; paceFail++; paceGood = 0; }
     govGood = 0; govWarn = 0;
   } else if (late < 0.02) {
     if (half) { if (workAvg < baseDT * 1000 * 0.45 && paceFail < 2) { if (++paceGood >= 8) { half = false; paceGood = 0; govGood = 0; } } else paceGood = 0; }
-    else if (auto && ++govGood >= 8 && FXQ < 2 && govFail[FXQ + 1] < 2) { FXQ++; govGood = 0; saveOpts(); }
+    else if (auto && ++govGood >= 8 && FXQ < FXM && (FXQ < 2 || workAvg < baseDT * 350) && govFail[FXQ + 1] < 2) { FXQ++; govGood = 0; saveOpts(); }
   } else { govGood = 0; paceGood = 0; }
 }
 // How it ran, in one line, for the box's report (a page's console errors are what "Send a report" keeps of a page: the
@@ -4680,8 +4789,13 @@ function updLP(dt) { for (let i = 0; i < NLP; i++) { const q = LP[i]; if (q.on &
 function drawWorld() {
   const keepP = cur; use(0);
   let sx = 0, sy = 0; if (shakeT > 0) { sx = (rnd() * 2 - 1) * shakeM; sy = (rnd() * 2 - 1) * shakeM; }
-  const MWp = MW * TS, MHp = MH * TS;
-  camUpdate(MWp, MHp); camX = Math.round(camFX + sx); camY = Math.round(camFY + sy);
+  const MWp = MW * TS, MHp = MH * TS, rich = FXQ === 3, up = rich || K > 1, out = ctx;
+  camUpdate(MWp, MHp); camX = Math.round(camFX + sx + knX); camY = Math.round(camFY + sy + knY);
+  if (up) {                          // (the world on its own canvas, a little bigger than the view: the richest look moves by parts of a pixel)
+    if (!low) { low = mk(VW + 2, VH + 2); lowG = g2(low); } ctx = lowG; lowFX = lowFY = 0;
+    if (rich) { const cx = camFX + sx + knX, cy = camFY + sy + knY; camX = Math.floor(cx); camY = Math.floor(cy); lowFX = Math.round((cx - camX) * K) / K; lowFY = Math.round((cy - camY) * K) / K; }
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, VW + 2, VH + 2);
+  }
   let srcX = camX, srcY = camY, dx = 0, dy = 0, w = VW, h = VH;
   if (srcX < 0) { dx = -srcX; w += srcX; srcX = 0; } if (srcY < 0) { dy = -srcY; h += srcY; srcY = 0; }
   if (srcX + w > MWp) w = MWp - srcX; if (srcY + h > MHp) h = MHp - srcY;
@@ -4726,7 +4840,7 @@ function drawWorld() {
     const g = RG[i]; if (!g.on) continue;
     const n = Math.min(64, 12 + (g.r | 0)) >> (FXQ || g.dmg ? 0 : 1), col = PCOL[g.col];      // (the light setting: half the dots, but never on a wave)
     if (g.dmg) { dots(g.x - camX, g.y - camY, g.r, n, col, 0, g.gap, g.gw); dots(g.x - camX, g.y - camY, g.r - 2, n, "#ece8f4", 0.05, g.gap, g.gw); }
-    else { ctx.globalAlpha = clamp(1 - g.t / g.life, 0, 1); dots(g.x - camX, g.y - camY, g.r, n, col, 0, 0, 0); ctx.globalAlpha = 1; }
+    else if (!rich) { ctx.globalAlpha = clamp(1 - g.t / g.life, 0, 1); dots(g.x - camX, g.y - camY, g.r, n, col, 0, 0, 0); ctx.globalAlpha = 1; }
   }
   // warnings on the ground: where a blow will fall
   for (let i = 0; i < NM; i++) {
@@ -4804,13 +4918,19 @@ function drawWorld() {
     if (p.kind === PJ_GLOB) { ctx.drawImage(S.shadow, Math.round(p.x - camX - 6), Math.round(p.y - camY - 2)); ctx.drawImage(img, Math.round(p.x - camX - 2), Math.round(p.y - 8 - p.z - camY)); }
     else ctx.drawImage(img, Math.round(p.x - camX - img.width / 2), Math.round(p.y - 8 - camY - img.height / 2));
   }
-  drawParts();
+  drawParts(rich ? 1 : 0);
   if (ARENA.on && ARENA.b === 2) drawSwarms(fr);
-  drawLight(fr);
+  if (!rich) drawLight(fr);
+  if (up) {
+    ctx = out; ctx.setTransform(K, 0, 0, K, -lowFX * K, -lowFY * K); ctx.drawImage(low, 0, 0);
+    if (rich) { richLight(ctx, fr); richRings(ctx); drawParts(2); richTrails(ctx); }
+  }
   drawFX();
+  if (rich) { richBloom(ctx); ctx.setTransform(K, 0, 0, K, -lowFX * K, -lowFY * K); }
   // numbers, and what OK does here
   for (let i = 0; i < NFT; i++) { const f = FT[i]; if (!f.on) continue; cstext(ctx, f.s, f.x - camX, Math.round(f.y - camY), f.col, f.big ? 2 : 1); }
   if (mode === M_PLAY && !freezing) for (let i = 0; i < NPL; i++) { const Q = PL[i], it = Q && !Q.dead && Q.curInt; if (it) cstext(ctx, it.prompt, it.x - camX, Math.round(it.y - camY - 30 - (PL[1] && PL[0].curInt === PL[1].curInt && i ? 10 : 0)), PL[1] ? PLC[i] : C_W); }
+  if (up) ctx.setTransform(K, 0, 0, K, 0, 0);
   if (flashT > 0) { ctx.globalAlpha = clamp(flashT * 2, 0, 0.6); ctx.fillStyle = flashC; ctx.fillRect(0, 0, VW, VH); ctx.globalAlpha = 1; }
   if (joinAskT > 0 && !PL[1] && mode === M_PLAY && !freezing) {      // a free controller's been pressed: it can join
     const t = T_A + " OR " + T_START + " ON THE OTHER CONTROLLER: A SECOND WICKBEARER JOINS"; useIn(1); scheme = padSch[joinAsk] === undefined ? SCH_XBOX : padSch[joinAsk];
@@ -4857,7 +4977,7 @@ function drawLight(fr) {
   }
   if (!isTown) {
     if (BRZ.on && BRZ.lit) holeAt(BRZ.x, BRZ.y - 12, 44 + flick);
-    for (let i = 0, n = FXQ === 2 ? 24 : FXQ ? 14 : 8; i < NHZ && n > 0; i++) {        // (a floor afire: the first few light it)
+    for (let i = 0, n = FXQ > 1 ? 24 : FXQ ? 14 : 8; i < NHZ && n > 0; i++) {        // (a floor afire: the first few light it)
       const z = HZ[i]; if (!z.on || z.tick < 0 || (z.kind !== HZ_FIRE && z.kind !== HZ_GLOAM) || z.x < camX - 20 || z.x > camX + VW + 20 || z.y < camY - 20 || z.y > camY + VH + 20) continue;
       holeAt(z.x, z.y - 4, z.kind === HZ_FIRE ? 12 : 10); n--;
     }
@@ -4865,7 +4985,7 @@ function drawLight(fr) {
       if (ARENA.b === 1) for (let i = 0; i < ARENA.pts.length; i++) { const c = ARENA.pts[i]; if (c.lit) holeAt(c.x, c.y - 30, c.fl > 0 ? 30 : 22); }
       if (ARENA.b === 2) for (let i = 0; i < NSW; i++) { const w = SWM[i]; if (w.on) holeAt(w.x, w.y - 8, 9); }
     }
-    for (let i = 0, n = FXQ === 2 ? 32 : FXQ ? 16 : 8; i < NPJ && n > 0; i++) {      // (a guardian's hundred orbs: the first few light the way)
+    for (let i = 0, n = FXQ > 1 ? 32 : FXQ ? 16 : 8; i < NPJ && n > 0; i++) {      // (a guardian's hundred orbs: the first few light the way)
       const p = PJ[i]; if (!p.on || p.kind === PJ_KNIFE || p.kind === PJ_GLOB || p.x < camX - 20 || p.x > camX + VW + 20 || p.y < camY - 10 || p.y > camY + VH + 30) continue;
       holeAt(p.x, p.y - 8, p.kind === PJ_EMBER || p.kind === PJ_FIRE ? 14 : 9); n--;
     }
@@ -4897,7 +5017,7 @@ function drawLight(fr) {
     }
     const gg = zone === 2 ? L.green : zone === 3 ? L.teal : zone === 4 ? L.red : L.violet;
     if (FXQ > 1) for (let k = 0; k < glN; k++) { const x = glX[k], y = glY[k]; if (x > camX - 10 && x < camX + VW + 10 && y > camY - 10 && y < camY + VH + 10 && seen[tidx(x, y)]) glowAt(gg, x, y); }
-    for (let i = 0, n = FXQ === 2 ? 20 : 10; i < NHZ && n > 0; i++) {
+    for (let i = 0, n = FXQ > 1 ? 20 : 10; i < NHZ && n > 0; i++) {
       const z = HZ[i]; if (!z.on || z.tick < 0 || (z.kind !== HZ_FIRE && z.kind !== HZ_GLOAM) || z.x < camX - 20 || z.x > camX + VW + 20 || z.y < camY - 20 || z.y > camY + VH + 20) continue;
       glowAt(z.kind === HZ_FIRE ? L.red : L.pink, z.x, z.y - 4); n--;
     }
@@ -4915,6 +5035,147 @@ function drawLight(fr) {
     ctx.globalAlpha = 1;
   }
   ctx.globalCompositeOperation = "source-over";
+}
+// ---------------------------------------------------------------- the richest look (FXQ 3): the light itself, in colour
+// The dark isn't black with holes in it: it has the zone's own colour, and every light is added to it in its colour, in a
+// picture of the light at half size that the world is then multiplied by (Low2D's Shade). The lamp's light and the
+// torches' stop at walls and pillars, so they throw real shadows. After it: glow, mist that shows where light falls,
+// sparks that shine, blades that leave light behind them. Only quick computers get it (measure); the others keep the
+// looks above, which cost what they always did.
+const RAMB = [[40, 54, 80], [70, 50, 36], [38, 60, 44], [30, 62, 72], [78, 42, 32], [62, 36, 82]], RTOWN = [70, 84, 138], RBLOOD = [92, 28, 34];
+const RMIST = ["#7a9ac8", "#c8a070", "#80b078", "#70b8c0", "#c87850", "#a070d0"], RTOWNM = "#8a96d0";
+const LC = { lamp: [255, 208, 148], torch: [255, 150, 66], gold: [255, 206, 104], cold: [110, 200, 255], red: [255, 88, 42], green: [130, 220, 84], teal: [84, 214, 198],
+  violet: [158, 92, 255], pink: [255, 96, 170], sky: [170, 196, 255], white: [255, 246, 226] };
+const LCK = Object.keys(LC), GLOWS = {}, LKC = { warm: "torch", warmS: "torch", warmB: "torch", cold: "cold", violet: "violet", sky: "sky", red: "red", green: "green", teal: "teal", gold: "gold", pink: "pink" };
+let SH = null, rBase = null, rBaseFor = null, rFan = null, rFX = 1e9, rFY = 1e9, rFR = 0, floorN = 0, mistC = [], bloomC = null, bloomG = null;
+const NRL = 128, rlX = new Float32Array(NRL), rlY = new Float32Array(NRL), rlR = new Float32Array(NRL), rlA = new Float32Array(NRL), rlG = new Float32Array(NRL), rlC = new Array(NRL).fill("lamp");
+let rlN = 0;
+const cssOf = (c, a) => "rgba(" + c.join() + "," + a + ")";
+// a soft round light, made once a colour and drawn at any size
+function softGlow(k) {
+  let c = GLOWS[k]; if (c) return c;
+  c = GLOWS[k] = mk(96, 96); const g = c.getContext("2d"), f = g.createRadialGradient(48, 48, 0, 48, 48, 48);
+  for (const [p, a] of [[0, 1], [0.12, 0.9], [0.3, 0.6], [0.5, 0.32], [0.72, 0.11], [0.88, 0.03], [1, 0]]) f.addColorStop(p, cssOf(LC[k], a));
+  g.fillStyle = f; g.fillRect(0, 0, 96, 96); return c;
+}
+const darkStop = (x, y) => { if (x < 0 || y < 0 || x >= MW * TS || y >= MH * TS) return true; const t = tiles[tidx(x, y)]; return t === T_WALL || t === T_CRACK; };
+const lampStop = (x, y) => { if (darkStop(x, y)) return true; if (tiles[tidx(x, y)] !== T_PILLAR) return false; const px = x % TS - 8, py = y % TS - 9; return px * px + py * py < 26; };
+// a floor's still light: its colour of dark, then the torches, the pools, the fungus, the rope's daylight, the village's lamps
+function richBase() {
+  if (rBaseFor === floorN && rBase) return; rBaseFor = floorN; rFX = 1e9;
+  const a = isTown ? RTOWN : omen === 1 ? RBLOOD : RAMB[zone];
+  rBase = SH.bake(rBase, MW * TS, MH * TS, "rgb(" + a.join() + ")", g => {
+    const at = (x, y, r, k, c, sh) => E2.pool(g, x, y, sh ? E2.fan(x, y, 0, Math.PI, r, lampStop, 15, 96) : null, r, LC[c], k);
+    if (isTown) { for (let i = 0; i < LAMPS.length; i++) { const l = LAMPS[i]; at(l.x, l.y + (l.k ? 0 : 6), l.k === 1 ? 74 : l.k === 2 ? 34 : l.k === 3 ? 50 : 82, 0.95, l.k === 1 ? "violet" : l.k === 3 ? "red" : "torch"); } return; }
+    for (let i = 0; i < torchN; i++) at(torchX[i] * TS + 8, torchY[i] * TS + 18, 92, 0.95, "torch", true);
+    if (FNT.on) at(FNT.x, FNT.y - 6, 48, 0.8, "cold");
+    at(ropeX, ropeY, 58, 0.75, "sky");
+    const lq = LKC[THEMES[zone].glow]; if (lq) for (let i = 0; i < atN; i++) if (atK[i] === T_POOL) at(atX[i] * TS + 8, atY[i] * TS + 8, zone === 4 ? 40 : 28, zone === 4 ? 0.42 : 0.24, lq);
+    const gl = zone === 2 ? "green" : zone === 3 ? "teal" : zone === 4 ? "red" : "violet"; for (let i = 0; i < glN; i++) at(glX[i], glY[i], 24, 0.5, gl);
+  });
+}
+// a light this frame: where, how far, how strong, its colour, and how much of it glows on the air
+function lit(x, y, r, a, c, glow) {
+  if (rlN >= NRL || x < camX - r || x > camX + VW + r || y < camY - r || y > camY + VH + r) return;
+  const i = rlN++; rlX[i] = x; rlY[i] = y; rlR[i] = r; rlA[i] = a; rlC[i] = c; rlG[i] = glow || 0;
+}
+function richLights(fr) {
+  rlN = 0; const fl = 0.95 + 0.05 * Math.sin(gameTime * 11) + 0.03 * Math.sin(gameTime * 23.7);
+  const flameAt = i => 0.9 + 0.1 * Math.sin(gameTime * 9 + i * 1.7) * Math.sin(gameTime * 5.3 + i);
+  if (isTown) for (let i = 0; i < LAMPS.length; i++) { const l = LAMPS[i], c = l.k === 1 ? "violet" : l.k === 3 ? "red" : "torch"; lit(l.x, l.y, l.k === 1 ? 46 + 6 * Math.sin(gameTime * 1.3) : l.k === 2 ? 15 : 34, 0, c, (l.k === 2 ? 0.5 : 0.42) * flameAt(i)); }
+  else {
+    for (let k = 0; k < torchN; k++) if (seen[torchY[k] * MW + torchX[k]]) lit(torchX[k] * TS + 8, torchY[k] * TS + 6, 34, 0, "torch", 0.5 * flameAt(k));
+    if (seen[tidx(ropeX, ropeY)]) lit(ropeX, ropeY - 6, 34, 0, "sky", 0.28);
+    const gl = zone === 2 ? "green" : zone === 3 ? "teal" : zone === 4 ? "red" : "violet";
+    for (let k = 0; k < glN; k++) if (seen[tidx(glX[k], glY[k])]) lit(glX[k], glY[k], 13, 0, gl, 0.4 + 0.12 * Math.sin(gameTime * 1.6 + k));
+    const lq = LKC[THEMES[zone].glow]; if (lq) for (let k = 0; k < atN; k += 2) if (atK[k] === T_POOL && seen[atY[k] * MW + atX[k]]) lit(atX[k] * TS + 8, atY[k] * TS + 8, 24, 0, lq, (zone === 4 ? 0.3 : 0.16) + 0.05 * Math.sin(gameTime * 1.2 + k));
+    if (BRZ.on && BRZ.lit) lit(BRZ.x, BRZ.y - 12, 104, 0.95 * fl, "gold", 0.5);
+    for (let i = 0; i < NHZ; i++) { const z = HZ[i]; if (z.on && z.tick >= 0 && (z.kind === HZ_FIRE || z.kind === HZ_GLOAM)) lit(z.x, z.y - 4, z.r * 3.2, 0.7 * Math.min(1, z.t * 2), z.kind === HZ_FIRE ? "red" : "violet", 0.42 * flameAt(i) * Math.min(1, z.t * 2)); }
+    if (ARENA.on && ARENA.b === 1) for (let i = 0; i < ARENA.pts.length; i++) { const c = ARENA.pts[i]; if (c.lit) lit(c.x, c.y - 28, c.fl > 0 ? 88 : 62, 0.8 * flameAt(i), "torch", c.fl > 0 ? 0.6 : 0.4); }
+    if (ARENA.on && ARENA.b === 2) for (let i = 0; i < NSW; i++) { const w = SWM[i]; if (w.on) lit(w.x, w.y - 8, 26, 0.5, "violet", 0.25); }
+    for (let i = 0; i < NPJ; i++) {
+      const p = PJ[i]; if (!p.on || p.kind === PJ_KNIFE || p.kind === PJ_GLOB) continue;
+      const c = p.kind === PJ_EMBER ? "torch" : p.kind === PJ_FIRE ? "red" : p.kind === PJ_COLD ? "cold" : p.kind === PJ_MOTH ? "violet" : "pink"; lit(p.x, p.y - 8, p.kind === PJ_EMBER ? 46 : 34, 0.75, c, 0.55);
+    }
+    if (bossM && bossM.on && bossM.awake) lit(bossM.x, bossM.y - 18 - (bossM.intro ? bossM.ilift : 0), bossM.intro ? 70 + 40 * clamp(ENTR.t / 0.8, 0, 1) : 84, 0.55, ["green", "torch", "violet", "teal", "red", "pink"][bossM.boss] || "violet", 0.12);
+    for (let i = 0; i < NDR; i++) { const d = DR[i]; if (d.on && d.kind === 2 && d.item.r >= R_RARE && visS[tidx(d.x, d.y)] === visStamp) lit(d.x, d.y - 8, d.item.r === R_UNIQUE ? 46 : 26, 0.5, d.item.r === R_UNIQUE ? "pink" : "gold", 0.35); }
+    if (VLT.on && VLT.cage >= 0 && seen[tidx(VLT.cx, VLT.cy)]) lit(VLT.cx, VLT.cy - 8, 60, 0.7, "gold", 0.35);
+    for (let i = 0; i < NFX; i++) { const f = FX[i]; if (f.on && f.t >= 0 && (f.k === FX_BOLT || f.k === FX_SKY)) lit(f.a, f.b, 90, 1, "cold", 0.5); }
+  }
+  for (let w = 0; w < NPL; w++) {
+    const Q = PL[w]; if (!Q || Q.dead) continue;
+    if (Q.fam >= 0 && FAMS[Q.fam].light) lit(FAMO[w].x, FAMO[w].y - 12, FAMS[Q.fam].light * 2, 0.6, Q.fam === 2 ? "torch" : "gold", 0.35);
+    if (Q.blessT > 0) lit(Q.x, Q.y - 10, 26, 0.3, "gold", 0.22);
+  }
+  for (let i = 0; i < NLP; i++) { const q = LP[i]; if (q.on) { const t = 1 - q.t / q.life; lit(q.x, q.y, q.r * (0.9 + 0.9 * t), t, q.g ? LKC[q.g] || "white" : "white", q.g ? 0.55 * t : 0.2 * t); } }
+}
+function lampReach(Q) {               // (as the lamp's hole in the plainer looks)
+  let l = 66 * Q.lampK * (isTown ? 1.5 : 1); if (dustT > 0) l *= 0.55; if (pulseT > 0) l *= 0.55 + 0.45 * (1 - pulseT / 1.5); if (eclipseT > 0) l *= 1 - 0.68 * clamp(Math.min((3.4 - eclipseT) / 0.3, eclipseT / 0.4), 0, 1);
+  if (Q.dimD < 110) l *= 0.42 + 0.58 * clamp((Q.dimD - 20) / 90, 0, 1); if (omen === 0 && !isTown) l *= 0.72; if (Q.dead) l *= PL[1] ? 0.45 : 1; return l;
+}
+function buildMist() {                // two soft banks of mist, without a seam, that drift at their own pace
+  for (let n = 0; n < 2; n++) {
+    const N = 128, c = mk(N, N), g = c.getContext("2d"), id = g.createImageData(N, N), R = mulberry(91 + n), T = new Float32Array(1024); for (let i = 0; i < 1024; i++) T[i] = R();
+    const at = (x, y, m, o) => { const q = N / m, u = x / q, v = y / q, a = Math.floor(u), b = Math.floor(v), p = u - a, r = v - b, s = p * p * (3 - 2 * p), t = r * r * (3 - 2 * r), V = (i, j) => T[((j % m) * 31 + (i % m) + o) & 1023]; return (V(a, b) * (1 - s) + V(a + 1, b) * s) * (1 - t) + (V(a, b + 1) * (1 - s) + V(a + 1, b + 1) * s) * t; };
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const v = at(x, y, 4, 0) * 0.55 + at(x, y, 8, 211) * 0.3 + at(x, y, 16, 503) * 0.15, i = (y * N + x) * 4; id.data[i] = id.data[i + 1] = id.data[i + 2] = 255; id.data[i + 3] = clamp((v - 0.42) * 3.2, 0, 1) * 255; }
+    g.putImageData(id, 0, 0); mistC.push({ src: c, tint: null, c: mk(N, N) });
+  }
+}
+function drawMist(g) {
+  if (!mistC.length) buildMist(); const col = isTown ? RTOWNM : RMIST[zone];
+  g.imageSmoothingEnabled = true;
+  for (let n = 0; n < 2; n++) {
+    const m = mistC[n]; if (m.tint !== col) { m.tint = col; const q = m.c.getContext("2d"); q.globalCompositeOperation = "copy"; q.drawImage(m.src, 0, 0); q.globalCompositeOperation = "source-in"; q.fillStyle = col; q.fillRect(0, 0, 128, 128); }
+    const S = n ? 420 : 300, sp = n ? 9 : -6, par = n ? 1.15 : 1; let ox = (camX * par + gameTime * sp) % S, oy = (camY * par + gameTime * 2.5) % S; if (ox < 0) ox += S; if (oy < 0) oy += S;
+    g.globalAlpha = (isTown ? 0.1 : 0.17) * (n ? 0.8 : 1);
+    for (let y = -oy; y < VH + 2; y += S) for (let x = -ox; x < VW + 2; x += S) g.drawImage(m.c, x, y, S, S);
+  }
+  g.globalAlpha = 1; g.imageSmoothingEnabled = false;
+}
+// the world (low) goes up onto the picture, is lit, and what shines goes over it
+function richLight(g, fr) {
+  if (!SH) SH = new E2.Shade({ w: VW + 2, h: VH + 2 });
+  richBase(); richLights(fr); drawMist(g);
+  const q = SH.begin(rBase, camX, camY, "#000"); q.imageSmoothingEnabled = true;
+  for (let w = 0; w < NPL; w++) {        // each Wickbearer's lamp, stopped by the walls
+    const Q = PL[w] || (w ? null : P); if (!Q) continue; const r = lampReach(Q) * 1.9, x = Q.x, y = Q.y - 3, k = 0.96 + 0.04 * Math.sin(gameTime * 11);
+    let F = null; if (!isTown) { if (w === 0) { if (!rFan || Math.abs(x - rFX) + Math.abs(y - rFY) > 0.7 || Math.abs(r - rFR) > 3) { rFX = x; rFY = y; rFR = r; rFan = E2.fan(x, y, 0, Math.PI, r, lampStop, 15, 160); } F = rFan; } else F = E2.fan(x, y, 0, Math.PI, r, lampStop, 15, 120); }
+    E2.pool(q, x, y, F, Math.round(r / 4) * 4, LC.lamp, k); E2.pool(q, x, y, F, Math.round(r / 10) * 4, LC.lamp, 0.45 * k);
+  }
+  for (let i = 0; i < rlN; i++) if (rlA[i] > 0) { q.globalAlpha = Math.min(1, rlA[i]); const r = rlR[i]; q.drawImage(softGlow(rlC[i]), rlX[i] - r, rlY[i] - r, r * 2, r * 2); }
+  q.globalAlpha = 1;
+  if (!isTown && fogC) { LS = 2; updateFog(); q.setTransform(1, 0, 0, 1, 0, 0); q.globalCompositeOperation = "source-over"; q.drawImage(fogBig, -(camX >> 1) - LPAD, -(camY >> 1) - LPAD); }
+  SH.end(g);
+  g.imageSmoothingEnabled = true; g.globalCompositeOperation = "lighter";
+  for (let i = 0; i < rlN; i++) if (rlG[i] > 0) { g.globalAlpha = Math.min(1, rlG[i]); const r = rlR[i] * 0.8; g.drawImage(softGlow(rlC[i]), rlX[i] - camX - r, rlY[i] - camY - r, r * 2, r * 2); }
+  g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; g.imageSmoothingEnabled = false;
+}
+// what is bright spreads a little: the picture made small, squared (only the bright is left), and added back softly
+function richBloom(g) {
+  if (!bloomC) { bloomC = mk(120, 68); bloomG = bloomC.getContext("2d"); }
+  const b = bloomG; b.globalCompositeOperation = "copy"; b.imageSmoothingEnabled = true; b.drawImage(cv, 0, 0, 120, 68); b.globalCompositeOperation = "multiply"; b.drawImage(bloomC, 0, 0);
+  g.setTransform(K, 0, 0, K, 0, 0); g.globalCompositeOperation = "lighter"; g.imageSmoothingEnabled = true; g.globalAlpha = 0.4; g.drawImage(bloomC, 0, 0, VW, VH); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; g.imageSmoothingEnabled = false;
+  E2.corners(g, VW, VH, 0.5);
+}
+// a blade's light: a crescent that follows it and thins out behind (kept as it's drawn with the hero, shown after the light)
+const RT = []; for (let i = 0; i < 4; i++) RT.push({ on: false, x: 0, y: 0, a0: 0, arc: 0, p: 0, rad: 0, c: 0, h: 0 });
+function richTrails(g) {
+  for (let i = 0; i < 4; i++) {
+    const t = RT[i]; if (!t.on) continue; t.on = false; const T = TRAILC[t.c] || TRAILC[0], end = Math.min(1, t.p * 1.25), tail = Math.max(0, end - 0.75), fade = t.p < 0.7 ? 1 : (1 - t.p) / 0.3, N = 18;
+    g.globalCompositeOperation = "lighter";
+    for (let pass = 0; pass < 3; pass++) {
+      const wide = [9, 5.5, 2][pass] * (t.h ? 1.35 : 1); g.globalAlpha = clamp([0.3, 0.6, 0.95][pass] * fade, 0, 1); g.fillStyle = pass === 2 ? T[0] : pass ? T[1] : T[2]; g.beginPath();
+      for (let k = 0; k <= N; k++) { const a = t.a0 + t.arc * (tail + (end - tail) * k / N), r = t.rad + 2; if (k) g.lineTo(t.x + Math.cos(a) * r, t.y + Math.sin(a) * r * 0.8); else g.moveTo(t.x + Math.cos(a) * r, t.y + Math.sin(a) * r * 0.8); }
+      for (let k = N; k >= 0; k--) { const u = k / N, a = t.a0 + t.arc * (tail + (end - tail) * u), r = t.rad + 2 - wide * Math.pow(u, 0.8); g.lineTo(t.x + Math.cos(a) * r, t.y + Math.sin(a) * r * 0.8); }
+      g.closePath(); g.fill();
+    }
+    g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+  }
+}
+function richRings(g) {               // a blow's shock: a ring of light on the ground, thinning as it opens
+  g.globalCompositeOperation = "lighter";
+  for (let i = 0; i < NRG; i++) { const q = RG[i]; if (!q.on || q.dmg) continue; const k = clamp(1 - q.t / q.life, 0, 1); g.globalAlpha = 0.75 * k; g.strokeStyle = PCOL[q.col]; g.lineWidth = 0.6 + 2.6 * k; g.beginPath(); g.ellipse(q.x - camX, q.y - camY, q.r, q.r * 0.75, 0, 0, 6.2832); g.stroke(); }
+  g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
 }
 let shC = null, shG = null;
 function drawShade(m, x, y) {      // the mirror shade: you, in shadow
@@ -4971,7 +5232,8 @@ const TRAILC = [["#ffffff", "#d8deea", "#5a5468"], ["#fff0a8", "#ff8a3a", "#c830
 const UQP = [PC_EMBER, PC_TEAL, PC_CYAN, PC_LILAC];
 function swingTrail(x, y, a0, arc, prog, rad, tc) {
   const T = TRAILC[tc] || TRAILC[0], end = Math.min(1, prog * 1.15);
-  for (let k = 0; k <= 14; k += FXQ === 2 ? 1 : 2) {          // (a box that can't keep up: half the steps)
+  if (FXQ === 3) { for (let i = 0; i < 4; i++) if (!RT[i].on) { const q = RT[i]; q.on = true; q.x = x; q.y = y; q.a0 = a0; q.arc = arc; q.p = prog; q.rad = rad; q.c = tc; q.h = P.blow === 2; break; } }
+  else for (let k = 0; k <= 14; k += FXQ > 1 ? 1 : 2) {          // (a box that can't keep up: half the steps)
     const t = k / 14 * end, aa = a0 + arc * t, c = Math.cos(aa), s = Math.sin(aa) * 0.8, age = end - t;
     ctx.fillStyle = T[2]; ctx.fillRect(Math.round(x + c * (rad - 4)), Math.round(y + s * (rad - 4)), 1, 1);
     ctx.fillStyle = T[1]; const w = age < 0.3 ? 2 : 1; ctx.fillRect(Math.round(x + c * (rad - 2)), Math.round(y + s * (rad - 2)), w, w);
@@ -5037,7 +5299,9 @@ function drawPlayer() {
   }
 }
 const pOrd = new Int16Array(NP), pCnt = new Int32Array(256);
-function drawParts() {            // a colour at a time (setting a colour costs as much as a dot): counted, then drawn in order
+// (in the richest look those that shine go over the light, where they are to a part of a pixel; the rest are lit like the world)
+const SHINE = [1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 1];
+function drawParts(which) {            // a colour at a time (setting a colour costs as much as a dot): counted, then drawn in order
   pCnt.fill(0); let n = 0;
   const x0 = camX - 2, x1 = camX + VW, y0 = camY - 2, y1 = camY + VH;
   for (let i = 0; i < NP; i++) { if (pL[i] <= 0 || pX[i] < x0 || pX[i] > x1 || pY[i] < y0 || pY[i] > y1) continue; pCnt[pC[i]]++; n++; }
@@ -5048,6 +5312,8 @@ function drawParts() {            // a colour at a time (setting a colour costs 
   for (let c = 0, k = 0; c < nc && k < n; c++) {
     const e = pCnt[c]; if (e === k) continue;
     ctx.fillStyle = PCOL[c];
+    if (which && (which === 2) !== !!SHINE[c]) { k = e; continue; }
+    if (which === 2) { for (; k < e; k++) { const i = pOrd[k]; ctx.globalAlpha = Math.min(1, pL[i] * 5); ctx.fillRect(pX[i] - camX, pY[i] - camY, pS[i], pS[i]); } ctx.globalAlpha = 1; continue; }
     for (; k < e; k++) { const i = pOrd[k]; ctx.fillRect(Math.round(pX[i] - camX), Math.round(pY[i] - camY), pS[i], pS[i]); }
   }
 }
@@ -5072,21 +5338,21 @@ function slot(x, y, icon, frameCol) {
 // The HUD is kept in a few small pictures, each drawn again only when something it shows has changed (sig: what
 // it showed, as numbers). A frame copies those instead of drawing a hundred letters and boxes; what moves every
 // frame (cooldowns, the map's blinking dot, a foe's bar, the messages) is drawn over them as before.
-const HUDP = {}, SG = new Float64Array(32);
+let HUDP = {}; const SG = new Float64Array(32);
 let sgN = 0, icN = 0;
 const sg = v => { SG[sgN++] = v; };
 const icId = im => im ? im.icId || (im.icId = ++icN) : 0;
 function hudPanel(id, x, y, w, h) {
   let p = HUDP[id];
   w = Math.max(1, Math.ceil(w)); h = Math.max(1, Math.ceil(h));
-  if (!p || p.c.width !== w || p.c.height !== h) { const c = mk(w, h); p = HUDP[id] = { c, g: g2(c), x: -1e4, y: -1e4, sig: new Float64Array(32), n: -1, redraw: true }; }
+  if (!p || p.w !== w || p.h !== h) { const c = mk(Math.ceil(w * K), Math.ceil(h * K)), g = g2(c); if (K > 1) crispOn(g); p = HUDP[id] = { c, g, w, h, x: -1e4, y: -1e4, sig: new Float64Array(32), n: -1, redraw: true }; }
   if (p.x !== x || p.y !== y) { p.x = x; p.y = y; p.n = -1; }
   let same = p.n === sgN; for (let i = 0; i < sgN && same; i++) if (p.sig[i] !== SG[i]) same = false;
   p.redraw = !same;
-  if (!same) { p.n = sgN; for (let i = 0; i < sgN; i++) p.sig[i] = SG[i]; p.g.setTransform(1, 0, 0, 1, -x, -y); p.g.clearRect(x, y, p.c.width, p.c.height); ctxMain = ctx; ctx = p.g; }
+  if (!same) { p.n = sgN; for (let i = 0; i < sgN; i++) p.sig[i] = SG[i]; p.g.setTransform(K, 0, 0, K, -Math.round(x * K), -Math.round(y * K)); p.g.clearRect(x - 1, y - 1, w + 2, h + 2); ctxMain = ctx; ctx = p.g; }
   sgN = 0; return p;
 }
-function hudDone(p) { if (p.redraw) ctx = ctxMain; ctx.drawImage(p.c, p.x, p.y); }
+function hudDone(p) { if (p.redraw) ctx = ctxMain; if (K === 1) ctx.drawImage(p.c, p.x, p.y); else ctx.drawImage(p.c, p.x, p.y, p.c.width / K, p.c.height / K); }
 // One Wickbearer's part of the HUD. side 0: alone (bars top left, belt bottom left, skills bottom right); with two
 // on the sofa, side 1 is the first's half (left) and side 2 the second's (right), each with its own bars, belt and skills.
 function hudBars(side) {
@@ -5392,7 +5658,7 @@ const HELP = [[T_MOVE, "WALK"], [T_A, "ATTACK, OR TALK AND USE WHAT'S NEAR"], [T
   [T_RT, "A THIRD SKILL, FROM LEVEL 5"], [T_LB + " " + T_RB, "PICK FROM YOUR BELT"], [T_LT, "DRINK OR USE IT"], [T_L3, "RIDE YOUR MOUNT, OR GET DOWN"], [T_SEL, "GEAR, TALENTS, SKILLS, TASKS"], [T_START, "MENU, THE MAP, OPTIONS"]];
 function updHelp() { if (hit[A_B] || hit[A_A]) { mode = helpBack; dirty = true; sfx(SND_MENU); } }
 function drawHelp() {
-  if (helpBack === M_TITLE) { ctx.drawImage(titleBg, 0, 0); dim(0.75); } else { ctx.drawImage(frozen, 0, 0); dim(0.5); }
+  if (helpBack === M_TITLE) { ctx.drawImage(titleBg, 0, 0); dim(0.75); } else { ctx.drawImage(frozen, 0, 0, VW, VH); dim(0.5); }
   panel(36, 14, 408, 242); cstext(ctx, "HOW TO PLAY", VW / 2, 22, C_GOLD, 2);
   for (let i = 0; i < HELP.length; i++) { const y = 44 + i * 13; rtext(ctx, HELP[i][0], 176, y, C_W); text(ctx, HELP[i][1], 186, y, C_GREY); }
   cstext(ctx, "GO DOWN THE WELL, FLOOR BY FLOOR. EVERY FOURTH FLOOR, A GUARDIAN", VW / 2, 178, C_W);
@@ -5428,7 +5694,7 @@ function updPause() {
 }
 function drawPause() {
   const items = pauseItems(), n = items.length, dy = fingers() ? 24 : 17, h = 76 + n * dy, y0 = Math.round((VH - h) / 2) - 6;
-  ctx.drawImage(frozen, 0, 0); dim(0.55); panel(130, y0, 220, h); cstext(ctx, "PAUSED", VW / 2, y0 + 10, C_GOLD, 2);
+  ctx.drawImage(frozen, 0, 0, VW, VH); dim(0.55); panel(130, y0, 220, h); cstext(ctx, "PAUSED", VW / 2, y0 + 10, C_GOLD, 2);
   if (PL[1]) cstext(ctx, P.name || CLS[P.cls].name, VW / 2, y0 + 28, PLC[cur]);
   trBegin(pauseSel, false);
   for (let i = 0; i < n; i++) {
@@ -5454,13 +5720,13 @@ function updOpts() {
     case 2: OPT.shake = !OPT.shake; if (OPT.shake) shake(0.3, 3); sfx(SND_MENU); break;
     case 3: OPT.rumble = !OPT.rumble; if (OPT.rumble) rumble(0.5, 200); sfx(SND_MENU); break;
     case 4: OPT.minimap = !OPT.minimap; sfx(SND_MENU); break;
-    case 5: OPT.fx = (OPT.fx + (dir > 0 ? 1 : 2)) % 3; FXQ = OPT.fx === 2 ? 0 : 2; govFail.fill(0); half = false; paceFail = 0; sfx(SND_MENU); break;   // (and 60 a second tried again)
+    case 5: OPT.fx = (OPT.fx + (dir > 0 ? 1 : 2)) % 3; FXQ = OPT.fx === 2 ? 0 : OPT.fx === 1 ? FXM : 2; govFail.fill(0); half = false; paceFail = 0; sfx(SND_MENU); break;   // (and 60 a second tried again)
     case 6: TPad.tilt(!TPad.wanted()).then(() => { dirty = true; }); sfx(SND_MENU); break;   // (TILT, where it's there)
   }
   saveOpts();
 }
 function drawOpts() {
-  if (optBack === M_TITLE) { ctx.drawImage(titleBg, 0, 0); dim(0.75); } else { ctx.drawImage(frozen, 0, 0); dim(0.55); }
+  if (optBack === M_TITLE) { ctx.drawImage(titleBg, 0, 0); dim(0.75); } else { ctx.drawImage(frozen, 0, 0, VW, VH); dim(0.55); }
   tiltRow();
   const dy = fingers() ? 23 : 19, y0 = fingers() ? 16 : 46;
   panel(110, y0, 260, 37 + OPTN.length * dy); cstext(ctx, "SOUND AND OPTIONS", VW / 2, y0 + 10, C_GOLD, 2);
@@ -5567,7 +5833,7 @@ function drawFams() {
   hints(T_MOVE + " CHOOSE   " + T_OK + (P.fam === famSel ? " SEND IT TO REST" : " CALL IT") + "   " + T_LB + T_RB + " PAGES   " + T_BACK + " CLOSE");
 }
 function drawGear() {
-  ctx.drawImage(frozen, 0, 0); dim(0.5); panel(14, 8, 452, 254); drawTabs();
+  ctx.drawImage(frozen, 0, 0, VW, VH); dim(0.5); panel(14, 8, 452, 254); drawTabs();
   if (gearTab === 1) { drawTalents(); return; }
   if (gearTab === 2) { drawSkillsTab(); return; }
   if (gearTab === 3) { drawTasks(); return; }
@@ -5657,7 +5923,7 @@ function updBoard() {
   if (hit[A_A]) { if (!claimQuest(questSel)) { toast("NOT DONE YET", C_GREY); sfx(SND_DENY); } dirty = true; }
 }
 function drawBoard() {
-  ctx.drawImage(frozen, 0, 0); dim(0.5); panel(14, 8, 452, 254);
+  ctx.drawImage(frozen, 0, 0, VW, VH); dim(0.5); panel(14, 8, 452, 254);
   text(ctx, "THE NOTICE BOARD", 24, 16, C_GOLD, 2);
   for (let i = 0; i < P.quests.length; i++) questRow(P.quests[i], 24, 40 + i * 54, 432, i === questSel);
   cstext(ctx, "\"WHOEVER DOES THESE, WE'LL SEE YOU PAID.\"", VW / 2, 210, C_PURP);
@@ -5699,7 +5965,7 @@ function listRows(rows, sel, x, y, w, n) {
   }
 }
 function drawShop() {
-  ctx.drawImage(frozen, 0, 0); dim(0.5); panel(14, 8, 452, 254);
+  ctx.drawImage(frozen, 0, 0, VW, VH); dim(0.5); panel(14, 8, 452, 254);
   text(ctx, "HESK'S CANDLES AND CURES", 24, 16, C_GOLD, 2); ctx.drawImage(S.coin, 448, 17); rtext(ctx, "" + P.gold, 444, 17, C_GOLD);
   const tabs = ["BUY", "SELL"];
   for (let t = 0; t < 2; t++) { const x = 24 + t * 50; ctx.fillStyle = t === shopTab ? "#5a4a6a" : "#241d2e"; ctx.fillRect(x, 34, 46, 13); ctext(ctx, tabs[t], x + 23, 37, t === shopTab ? C_GOLD : C_GREY); }
@@ -5740,7 +6006,7 @@ function updSmith() {
   }
 }
 function drawSmith() {
-  ctx.drawImage(frozen, 0, 0); dim(0.5); panel(14, 8, 452, 254);
+  ctx.drawImage(frozen, 0, 0, VW, VH); dim(0.5); panel(14, 8, 452, 254);
   text(ctx, "VESK'S FORGE", 24, 16, C_GOLD, 2); ctx.drawImage(S.coin, 448, 17); rtext(ctx, "" + P.gold, 444, 17, C_GOLD);
   for (let t = 0; t < 3; t++) { const x = 222 + t * 52; ctx.fillStyle = t === smithTab ? "#5a4a6a" : "#241d2e"; ctx.fillRect(x, 16, 48, 12); ctext(ctx, ["BETTER", "MAKE", "GEMS"][t], x + 24, 19, t === smithTab ? C_GOLD : C_GREY); }
   text(ctx, T_LB + T_RB, 380, 18, C_W);
@@ -5777,7 +6043,7 @@ function updStash() {
   }
 }
 function drawStash() {
-  ctx.drawImage(frozen, 0, 0); dim(0.5); panel(14, 8, 452, 254);
+  ctx.drawImage(frozen, 0, 0, VW, VH); dim(0.5); panel(14, 8, 452, 254);
   text(ctx, "YOUR STRONGBOX", 24, 16, C_GOLD, 2);
   text(ctx, "PACK " + P.pack.length + "/" + PACK, 24, 36, C_GREY); text(ctx, "STRONGBOX " + P.stash.length + "/" + STASH, 140, 36, C_GREY);
   for (let i = 0; i < PACK; i++) { const it = P.pack[i], x = 24 + (i % 5) * 22, y = 48 + ((i / 5) | 0) * 22; slot(x, y, it ? S.ic[baseOf(it).ic] : null, !stashSide && stashSel === i ? "#f2c14e" : it ? (it.r ? RAR_RGB[it.r] : "#5a5468") : "#2a2633"); }
@@ -5805,7 +6071,7 @@ function updShrine() {
   } else mode = M_PLAY;
 }
 function drawShrine() {
-  ctx.drawImage(frozen, 0, 0); dim(0.5); panel(120, 60, 240, 130); cstext(ctx, "THE LAMP-SHRINE", VW / 2, 70, C_GOLD, 2);
+  ctx.drawImage(frozen, 0, 0, VW, VH); dim(0.5); panel(120, 60, 240, 130); cstext(ctx, "THE LAMP-SHRINE", VW / 2, 70, C_GOLD, 2);
   for (let i = 0; i < 3; i++) {
     const y = 98 + i * 18, sel = i === shrineSel; if (sel) selRow(128, y - 5, 224, 17);
     text(ctx, SHRINE[i], 138, y, sel ? C_GOLD : C_W);
@@ -5816,7 +6082,7 @@ function drawShrine() {
 }
 function updMap() { if (hit[A_B] || hit[A_START] || hit[A_A] || hit[A_MAP]) { mode = M_PLAY; } }
 function drawMapOv() {
-  ctx.drawImage(frozen, 0, 0); dim(0.6);
+  ctx.drawImage(frozen, 0, 0, VW, VH); dim(0.6);
   const k = isTown ? 6 : 4, w = MW * k, h = MH * k, x0 = Math.round(VW / 2 - w / 2), y0 = 30;
   panel(x0 - 8, y0 - 16, w + 16, h + 36);
   cstext(ctx, isTown ? "WICKHOLLOW" : "FLOOR " + depth + DOT + ZONES[zone].name, VW / 2, y0 - 10, C_GOLD);
@@ -5835,7 +6101,7 @@ function updWell() {
   if (hit[A_A]) goFloor(wellSel);
 }
 function drawWell() {
-  ctx.drawImage(frozen, 0, 0); dim(0.55); panel(100, 66, 280, 128);
+  ctx.drawImage(frozen, 0, 0, VW, VH); dim(0.55); panel(100, 66, 280, 128);
   cstext(ctx, "THE WELL", VW / 2, 76, C_GOLD, 2);
   cstext(ctx, "THE ROPE REACHES AS DEEP AS YOU HAVE BEEN: FLOOR " + P.deepest + ".", VW / 2, 100, C_GREY);
   cstext(ctx, LEFT + "  FLOOR " + wellSel + "  " + RIGHT, VW / 2, 118, C_W, 2);
@@ -5848,14 +6114,14 @@ function updTalk() {
   if (hit[A_B]) mode = talkBack;
 }
 function drawTalk() {
-  ctx.drawImage(frozen, 0, 0); panel(20, 188, 440, 72);
+  ctx.drawImage(frozen, 0, 0, VW, VH); panel(20, 188, 440, 72);
   text(ctx, talkWho, 30, 196, C_GOLD);
   const ls = wrap(talkPages[talkPage] || "", 420); for (let k = 0; k < ls.length; k++) text(ctx, ls[k], 30, 210 + k * 10, C_W);
   rtext(ctx, (talkPage + 1) + "/" + talkPages.length + "  " + T_OK, 452, 248, C_GREY);
 }
 function updDead() { if (IN[0].hit[A_A] || IN[1].hit[A_A]) { goTown(); } }       // (either of you can rise)
 function drawDead() {
-  ctx.drawImage(frozen, 0, 0); dim(0.75);
+  ctx.drawImage(frozen, 0, 0, VW, VH); dim(0.75);
   const two = !!PL[1];
   cstext(ctx, two ? "THE GLOAM TAKES YOU BOTH" : "THE GLOAM TAKES YOU", VW / 2, 92, C_RED, 3);
   cstext(ctx, two ? "YOU WAKE BY THE WELL, WHERE THE VILLAGERS CARRIED YOU." : "YOU WAKE BY THE WELL, WHERE THE VILLAGERS CARRIED YOU.", VW / 2, 130, C_W);
@@ -6140,7 +6406,7 @@ function updHunt() {
   }
 }
 function drawHunt() {
-  ctx.drawImage(frozen, 0, 0); dim(0.5); panel(14, 8, 452, 254);
+  ctx.drawImage(frozen, 0, 0, VW, VH); dim(0.5); panel(14, 8, 452, 254);
   text(ctx, "YSOLDE THE HUNTRESS", 24, 16, C_GOLD, 2); rtext(ctx, P.marks + " MARKS", 456, 18, C_PURP);
   text(ctx, "HUNTING " + P.slv[SK_HUNT] + DOT + P.streak + " IN A ROW", 24, 36, C_GREY);
   const rows = [P.hunt && P.hunt.left > 0 ? "YOUR HUNT: " + P.hunt.left + " OF " + P.hunt.n + " " + MT[P.hunt.t].name + "S LEFT" : P.hunt ? "TELL HER THE HUNT IS DONE, AND TAKE ANOTHER" : "ASK FOR A HUNT"];
@@ -6203,6 +6469,7 @@ const SHOW_FPS = /fps/i.test(location.hash);
 let last = 0, fpsT = 0, fpsN = 0, fpsS = "";
 const AMBP = [[3, PC_GREY, -5, 4], [4, PC_WAX, 7, 5], [4, PC_MIRE, -6, 6], [3, PC_TEAL, -4, 5]];
 function updPlay(dt) {
+  updKnock(dt);
   if (hitStop > 0) { hitStop -= dt; dt *= 0.08; }          // a big blow: the world all but stops for a moment
   gameTime += dt;
   if (irisV && updIris(dt)) return;
@@ -6239,7 +6506,7 @@ function updPlay(dt) {
   if (!isTown) {
     updateMonsters(dt); updateProj(dt); updateDrops(dt); updateHazards(dt);
     if (rnd() < dt * 3 && torchN) { const k = ri(torchN); if (visS[torchY[k] * MW + torchX[k]] === visStamp) part(torchX[k] * TS + 8 + rr(-2, 2), torchY[k] * TS + 4, rr(-4, 4), -rr(15, 30), rr(0.5, 0.9), PC_ORANGE, 1, false); }
-    const ambK = FXQ === 2 ? 1 : FXQ === 1 ? 0.5 : 0;
+    const ambK = FXQ > 1 ? 1 : FXQ === 1 ? 0.5 : 0;
     if (omen === 1 && rnd() < dt * 3 * ambK) part(P.x + rr(-220, 220), P.y + rr(-130, 110), rr(-4, 4), -rr(4, 10), rr(1.5, 2.5), PC_RED, 1, false);
     if (zone === 4 && rnd() < dt * 6 * ambK) part(P.x + rr(-200, 200), P.y + rr(-120, 120), rr(-6, 6), -rr(10, 25), rr(1, 2), rnd() < 0.5 ? PC_EMBER : PC_ORANGE, 1, false);   // (ash and sparks on the air)
     if (zone === 5 && rnd() < dt * 4 * ambK) part(P.x + rr(-200, 200), P.y + rr(-120, 120), rr(-4, 4), -rr(4, 10), rr(1.5, 2.5), PC_LILAC, 1, false);
@@ -6389,7 +6656,7 @@ function init() {
     const c = CLS[i]; c.bl = wrap(c.blurb, 132); c.stat = "HP " + c.hp + "   WICK " + c.mp;
     for (let k = 0; k < 3; k++) { const sk = c.sk[k]; sk.label = [T_X, T_Y, T_RT][k] + " " + sk.name; sk.dl = wrap(sk.desc, 119); }
   }
-  setTitle(); fit(); addEventListener("resize", fit); wakeAudio();
+  setTitle(); fit(); addEventListener("resize", fit); wakeAudio(); measure();
   if (TPad) TPad.attach(cv);
   if (DEMO) demoStart();
   addEventListener("pointerdown", () => wakeAudio());
