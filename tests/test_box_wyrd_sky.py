@@ -34,8 +34,22 @@ class WyrdSky(unittest.TestCase):
         self.assertFalse(self.p.value("WY.sky().on"))                          # (a test that asks for no hour gets none)
         self.p.value("WY.sky(0.36, 'clear'); 1")
         self.until("WY.skyNow().on")
-        r = self.p.value("(() => { const N = WY.skyNow(), s = WY.W.st; return [N.tint, N.sun === s.sunCol, N.amb === s.amb, N.low === s.low, N.pics, N.dark, N.rain, N.mist < 0.1]; })()")
-        self.assertEqual(r, [[1, 1, 1], True, True, True, [1, 0, 0], 0, 0, True])
+        # every region: the light and the air's colour are what they were; all that's added is the mist that always lies there
+        own = {}
+        for x, z in ((-7, 20), (-2, -157), (150, 0), (0, 150), (-150, 0), (0, -300), (0, 300), (300, 0), (-300, 0)):
+            self.p.value("WY.goto(%d, %d); WY.sky(0.36, 'clear'); 1" % (x, z))
+            self.drawn(1)
+            r = self.p.value("(() => { const N = WY.skyNow(), s = WY.W.st, A = WY.airNow(); return [[N.tint, N.sun === s.sunCol, N.amb === s.amb, N.low === s.low, N.pics, N.dark, N.rain], N.mist, N.fog, A.fog, N.far / A.far, WY.W.region(WY.H.x, WY.H.z)]; })()")
+            self.assertEqual(r[0], [[1, 1, 1], True, True, True, [1, 0, 0], 0, 0])
+            own[r[5]] = r[1]
+            self.assertAlmostEqual(r[4], 1 - 0.34 * r[1], places=3)
+            if r[1] < 0.001:
+                self.assertEqual(r[2], r[3])
+            else:                                                              # (the mist's own grey, no more of it than there is mist)
+                for s in (16, 8, 0):
+                    self.assertLessEqual(abs((r[2] >> s & 255) - (r[3] >> s & 255)), 2 + 255 * 0.3 * r[1])
+        self.assertIn(0, [round(v, 3) for v in own.values()], own)
+        self.assertGreaterEqual(len(own), 4, own)
 
     def test_nothing_jumps(self):
         """a day second by second, sunrise to sunrise and on, whatever the weather does"""
