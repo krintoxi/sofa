@@ -80,6 +80,15 @@ class WyrdLight(unittest.TestCase):
         self.open(6)                                                          # (and the plain one is the plain one)
         self.assertEqual(self.p.value("(() => { calm(); return again(S, S.at(WY.H.x, WY.H.z), true)[0]; })()"), r["plainIs"])
 
+    def test_a_runner_never_reaches_the_edge_of_the_made_land(self):
+        """at 9 m/s, with the box stepping down and up again on the way: the land ahead comes before how the land behind looks"""
+        self.open(7)
+        r = self.p.value("""(() => { calm(); const now = performance.now; let t = now.call(performance), bad = [], n = 0; performance.now = () => (t += 0.4);
+          try { for (let k = 0; k < 2400; k++) { if (k === 200) WY.E.gov.set(6); if (k === 1300) WY.E.gov.set(7); WY.H.z += 9 / 60; WY.grow(); n++;
+            for (const d of [0, 20, 32]) { const c = S.at(WY.H.x, WY.H.z + d); if (!c || !c.blank && !c.h) bad.push([k, d]); } } } finally { delete performance.now; }
+          calm(); return [n, bad.slice(0, 4), [...new Set(S.list.filter(q => !q.blank).map(q => q.data.lush))], WY.grass().list.length]; })()""")
+        self.assertEqual(r, [2400, [], [True], 25])
+
     def test_a_piece_waiting_as_the_options_change_isnt_forgotten(self):
         self.open()
         r = self.p.value("""(() => { calm(); S.remake(WY.H.x, WY.H.z); const c = S.at(WY.H.x, WY.H.z), was = c.again; WY.optionTo("grass", 1); const now = c.again; return [was, now, WY.grass().list.length > 0, calm()]; })()""")

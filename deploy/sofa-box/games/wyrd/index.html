@@ -3470,9 +3470,10 @@ let GATHER = null, GRASS = null; const MOWN = [];
 // A chunk of it is a lot of work, so it's made in slices: maker() is a generator that stops wherever it may, and each
 // frame's step takes it as far as ms allows. What comes out is the same however it was cut. True when it's done; step 0
 // begins it afresh (a chunk being made again).
+let SPENT = 0;                                      // (what this picture has given to it: a late picture runs several steps, which share 6 ms)
 function sliced(c, step, maker, ms) {
-  if (!step || !c.data.it) c.data.it = maker(); const t = performance.now(), it = c.data.it;
-  for (;;) { if (it.next().done) { c.data.it = null; return true; } if (performance.now() - t > ms) return false; }
+  if (!step || !c.data.it) c.data.it = maker(); const t = performance.now(), it = c.data.it, end = Math.min(ms, 6 - SPENT);
+  for (;;) { const done = it.next().done, d = performance.now() - t; if (done) c.data.it = null; else if (d <= end) continue; SPENT += d; return done; }
 }
 function* lushChunk(w, c, base, glow) {
   const d = c.data, shades = [], G_ = (deco, props, nodes) => { GATHER = shades; try { castShadows(w, { deco, props, nodes }, base, c); } finally { GATHER = null; } };
@@ -3608,12 +3609,14 @@ function* grassCell(w, c, m) {
   }
 }
 // (the carpet is laid once the ground it grows on is made; kept to 24 to 36 m round the delver)
-// when the box takes a step up or down that brings this look or ends it, the land about is made again, nearest first, each
-// piece drawn as it was until its new one is ready
+// when the box takes a step up or down that brings this look or ends it, the land about is made again: the nearest piece
+// first, one at a time and only while no land is missing (a runner's way ahead comes before how it looks), each drawn as
+// it was until its new one is ready
 function followLook() {
-  const on = lushOn(); if (STREAM.lush === on) return; STREAM.lush = on; STREAM.o.verts = on ? 5000 : 900; MOWN.length = 0;
-  const far = c => Math.hypot((c.x0 + c.x1) / 2 - H.x, (c.z0 + c.z1) / 2 - H.z);
-  for (const c of STREAM.list.filter(c => c.data && c.data.lush != null && c.data.lush !== on).sort((a, b) => far(a) - far(b))) STREAM.remake((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2);
+  const S = STREAM, on = lushOn(); if (S.lush !== on) { S.lush = on; S.turn = true; S.o.verts = on ? 5000 : 900; MOWN.length = 0; }
+  if (!S.turn || S.job || S.more || S.dirty.length) return; let best = null, bd = 1e9;
+  for (const c of S.list) if (c.data && c.data.lush != null && c.data.lush !== on) { const d = Math.hypot((c.x0 + c.x1) / 2 - H.x, (c.z0 + c.z1) / 2 - H.z); if (d < bd) { bd = d; best = c; } }
+  if (best) S.remake((best.x0 + best.x1) / 2, (best.z0 + best.z1) / 2); else S.turn = false;
 }
 // a cell of it can be made once the land it asks for shade is: every chunk within 9 m, as it is now
 function landed(c) {
@@ -3655,7 +3658,7 @@ function prepareOver(g3) {
     has: (ix, iz) => ix >= -13 && ix <= 12 && iz >= -13 && iz <= 12 });
   const o = STREAM.o; o.light = gl ? stLight(st) : null; o.shade = w.shade; o.sky = w.sky;
   o.verts = lushOn() ? 5000 : 900;
-  noGrass(); w.lcol = null; STREAM.lush = lushOn();
+  noGrass(); w.lcol = null; STREAM.lush = lushOn(); STREAM.turn = false;
   STREAM.unload(); for (const c of STREAM.list) c.again = false; STREAM.fill(gl ? g3 : NOGPU, H.x, H.z); growGrass(gl ? g3 : null, 1);   // (and the grass nearest the delver, behind the same fade)
 }
 // A hall's ground, shaded smooth as the open country's is (its cliffs cut): a chunk's own cells into its own mesh
@@ -4177,6 +4180,7 @@ function deepLook(g3, w, t) {
 }
 let fxTop = 0, fxCut = 0;                                       // (the most see-through corners in one picture so far: the mesh holds 12,000, and what's past that isn't drawn)
 function drawGL(now) {
+  SPENT = 0;
   const g3 = E.g3, w = W, R_ = E.rung, sk = SIGHTK[save.opts.sight], far = (w.kind === "town" ? (rich() ? 86 : 60) : 52) * sk, t = G.t, glowOn = save.opts.glow && R_.look === 1 && R_.h >= 720;
   g3.hold(glowOn ? BLOOM.hold : 0); g3.wind(t, rich() && w.over && save.opts.wind ? 0.09 : 0);
   if (w.over && airAt(w, cam.tx, cam.tz)) g3.light({ fog: AIRNOW.fog, fogSun: AIRNOW.fog, near: FOGD.near[rich() ? 1 : 0] * AIRNOW.far * sk, far: FOGD.far[rich() ? 1 : 0] * AIRNOW.far * sk });
@@ -6168,10 +6172,10 @@ const E = L3.game({
   paused: () => !!H && restless(), resized: () => { hudKey = ""; inHand(); }
 });
 if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() { return D; }, get W() { return W; }, get S() { return S; }, E, menu, opts: save.opts,
-  hold: on => { heldStill = !!on; }, bar: () => BARW, fxN: () => { const n = fxTop; fxTop = 0; return n; }, fxCut: () => { const n = fxCut; fxCut = 0; return n; }, sim: (sec) => { const was = heldStill; heldStill = false; for (let i = 0, n = Math.round(sec * 60); i < n; i++) update(1 / 60); heldStill = was; return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
-  growGrass: () => { const s = STREAM; if (s) followLook(); for (let i = 0; i < 20000 && s; i++) { s.update(E.g3, H.x, H.z); if (!s.job && !s.more && !s.dirty.length) break; } growGrass(E.g3, true); return [s && s.list.length, GRASS && GRASS.list.length]; }, castWord, openWay, WELLS, ENDING, tie, openDock, closeDock, DOCK, press: b => onButton(b, "press"), go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
+  hold: on => { heldStill = !!on; }, bar: () => BARW, fxN: () => { const n = fxTop; fxTop = 0; return n; }, fxCut: () => { const n = fxCut; fxCut = 0; return n; }, sim: (sec) => { const was = heldStill; heldStill = false; for (let i = 0, n = Math.round(sec * 60); i < n; i++) { SPENT = 0; update(1 / 60); } heldStill = was; return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
+  growGrass: () => { const s = STREAM; for (let i = 0; i < 40000 && s; i++) { followLook(); s.update(E.g3, H.x, H.z); if (!s.turn && !s.job && !s.more && !s.dirty.length) break; } growGrass(E.g3, true); return [s && s.list.length, GRASS && GRASS.list.length]; }, castWord, openWay, WELLS, ENDING, tie, openDock, closeDock, DOCK, press: b => onButton(b, "press"), go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
   killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI, ABIL, FXA, MOTHS, HAND, artIn, lairUp, fighting,
-  begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, lush: () => lushOn(), grow: () => { followLook(); STREAM.update(E.g3, H.x, H.z); growGrass(E.g3); return !!(STREAM.job || STREAM.more || STREAM.dirty.length || GRASS && (GRASS.job || GRASS.more || GRASS.dirty.length) || MOWN.length); }, optionTo: (k, v) => { save.opts[k] = v; optionChanged(k); }, grass: () => GRASS, nodeGone, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
+  begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, lush: () => lushOn(), grow: () => { SPENT = 0; followLook(); STREAM.update(E.g3, H.x, H.z); growGrass(E.g3); return !!(STREAM.turn || STREAM.job || STREAM.more || STREAM.dirty.length || GRASS && (GRASS.job || GRASS.more || GRASS.dirty.length) || MOWN.length); }, optionTo: (k, v) => { save.opts[k] = v; optionChanged(k); }, grass: () => GRASS, nodeGone, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
   gainSkill, lightFire, toggleRide, bind, kinOf, lv, WR, EMBLEMS, packCount, packMax, openShop, shopDo: i => shopDo({ dataset: { i } }), SHOP: () => SHOP, master,
   moves: on => { MOVE.off = !on; return !MOVE.off; },
   bodies: () => { const o = { bodies: BODIES.size, gl: 0, sprites: 0, heroes: 0, heroGl: 0, moved: 0, queued: BAKES.length };   // (what's baked: GL meshes, 2D sets of eight pictures)
