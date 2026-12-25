@@ -19,16 +19,17 @@ SAME = """(() => { const w = WY.W, r = n => Math.round(n * 1000) / 1000; return 
 DRAWN = """(async () => { const g3 = WY.E.g3, up = g3.upload, dn = Date.now; const out = []; WY.D.seed = 4242;
   for (const fi of [0, 9]) { let n = 0, h = 2166136261; Date.now = () => 1e12; g3.upload = (m, dyn) => { if (!dyn) { for (let i = 0; i < m.n * 20; i++) h = Math.imul(h ^ m.u8[i], 16777619); n += m.n; } return up.call(g3, m, dyn); }; WY.hold(false); WY.go(fi);
     const t0 = performance.now(); while (!(WY.W.fi === fi && WY.W.kind !== "town") && performance.now() - t0 < 20000) await new Promise(r => setTimeout(r, 30)); WY.hold(true); g3.upload = up; Date.now = dn; out.push(n, h >>> 0); }
-  const G = WY.G, H = WY.H, frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), n = async () => { WY.fxN(); await frame(); return WY.fxN(); }; for (const l of [G.foes, G.drops, G.shots, G.traps, G.rings, G.tele]) l.length = 0;
+  const G = WY.G, H = WY.H, frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), n = async () => { WY.fxN(); await frame(); return WY.fxN(); }; const foe = G.foes[0]; for (const l of [G.foes, G.drops, G.shots, G.traps, G.rings, G.tele]) l.length = 0;
   H.act = null; H.target = null; WY.W.nodes.forEach(q => { q.x += 1e4; }); const x = H.x, z = H.z, y = H.y, got = {}, bare = await n(), one = async (k, on, off) => { on(); got[k] = await n() - bare; off(); };
   for (const a of ["Whirl", "Lunge"]) await one(a, () => { H.act = a; H.dur = 1; H.at = 0.5; }, () => { H.act = null; });
   await one("ring", () => G.rings.push({ x, z, r: 1, grow: 3, t: 0.2, life: 0.5, col: 0xffffff }), () => { G.rings.length = 0; }); await one("trap", () => G.traps.push({ x, z, armed: 0, t: 5, life: 9 }), () => { G.traps.length = 0; });
   for (const kind of ["arrow", "fire"]) await one(kind, () => G.shots.push({ x, y: y + 1, z, yaw: 0, kind, from: "hero", col: 0xffffff }), () => { G.shots.length = 0; });
   await one("blaze", () => WY.W.nodes.push({ kind: "fire", on: true, x: x + 9, y, z, tier: 0, burn: 60, flare: 0 }), () => { WY.W.nodes.pop(); });
   for (const id of ["Whirl", "Frost Ring"]) await one("cast " + id, () => { Object.assign(WY.FXC[0], { on: true, id, x, y, z, x1: x, z1: z, yaw: 0, t: 0.3, at: 0.2, end: 1 }); }, () => { WY.FXC[0].on = false; });
+  G.foes.push(Object.assign(foe, { x: x + 1, z: z - 2, y, st: "idle", windT: 0.6, t: 0.3, yaw: 0, seen: true, elite: false, reel: 0 })); const idle = await n(); foe.st = "wind"; got.coming = await n() - idle; G.foes.length = 0;
   return [out, got]; })()"""
 PLAIN = {"pi5": [124593, 1349804142, 183273, 426393550], "pi3": [58419, 2898671765, 87153, 440238214]}
-EFFECTS = {"Whirl": 216, "Lunge": 12, "ring": 144, "trap": 84, "arrow": 6, "fire": 24, "blaze": 78, "cast Whirl": 0, "cast Frost Ring": 0}
+EFFECTS = {"Whirl": 216, "Lunge": 12, "ring": 144, "trap": 84, "arrow": 6, "fire": 24, "blaze": 78, "cast Whirl": 0, "cast Frost Ring": 0, "coming": 216}
 
 
 @unittest.skipUnless(chrome(), "needs Chrome")
@@ -104,6 +105,26 @@ class WyrdHalls(unittest.TestCase):
         self.assertGreaterEqual(r[1], 3)
         self.assertGreater(r[2], 700)
         self.assertGreater(r[3], 100)
+
+    def test_walking_never_switches_a_light_off(self):
+        """a step at a time across a hall: each lamp comes up and goes down, none jumps"""
+        self.open()
+        for floor in (6, 9, 8):
+            self.go(floor)
+            r = self.p.value("""(async () => { const H = WY.H, w = WY.W, frame = () => new Promise(r => requestAnimationFrame(r)), at = new Map(); WY.G.foes.length = 0; let was = null, jump = 0, steps = 0, seen = new Set(); const t = WY.G.t;
+              for (let s = 0; s < 150; s++) { const d = s / 150; H.x = H.ox = 9 + s * 0.1; H.z = H.oz = Math.sin(s * 0.04) * 3; WY.G.t = t; await frame(); await frame(); const now = new Map(); for (const [x, z, v] of WY.looks()) if (Math.hypot(x - H.x, z - H.z) > 0.8) { now.set(x.toFixed(2) + "," + z.toFixed(2), v); seen.add(x.toFixed(2) + "," + z.toFixed(2)); }
+                if (was) for (const k of new Set([...was.keys(), ...now.keys()])) jump = Math.max(jump, Math.abs((was.get(k) || 0) - (now.get(k) || 0))); was = now; steps++; } return [jump, seen.size]; })()""")
+            self.assertLess(r[0], 0.15, (floor, r))
+            self.assertGreater(r[1], 5, (floor, r))
+
+    def test_every_spire_stands_on_the_ground(self):
+        """on the slope of the wall too: its foot is under the ground all the way round"""
+        self.open()
+        for floor in (0, 12):
+            self.go(floor)
+            r = self.p.value("""(() => { const { m, den } = WY.furnish(), L = WY.W.land; let up = -9; for (const [a, b] of den.spires) { let low = 1e9; for (let i = a; i < b; i++) low = Math.min(low, m.f[i * 5 + 1]); for (let i = a; i < b; i++) if (m.f[i * 5 + 1] < low + 0.2) up = Math.max(up, m.f[i * 5 + 1] - L.on(m.f[i * 5], m.f[i * 5 + 2])); } return [den.spires.length, up]; })()""")
+            self.assertGreater(r[0], 20)
+            self.assertLess(r[1], 0.05, floor)
 
     def test_other_boxes_keep_the_plain_hall(self):
         """shape for shape and effect for effect what the game drew before there was another way"""
