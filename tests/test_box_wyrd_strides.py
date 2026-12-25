@@ -56,11 +56,11 @@ class WyrdStrides(unittest.TestCase):
         self.assertGreater(len(out[0][2]), 2, out[0][2])
         self.assertEqual(out[0][3], out[1][3])
 
-    BODIES = """(() => { WY.STRIDES.off = %s; const H = WY.H, S = WY.strides; WY.G.foes.length = 0; WY.G.t = 50; H.walkT = 0; WY.AI.on = true; WY.AI.walk = [0, -1]; for (let k = 0; k < 20; k++) { WY.sim(0.1); WY.picture(); WY.drawNow(); }
-      WY.luck(5); const F = ["skeleton", "drowned", "spider"].map((k, i) => { const f = WY.spawn(k, H.x - 2 + i * 2, H.z - 6, 5, false, false); f.yaw = 0; f.walkT = 0; f.ph = 0; f.side = 1; return f; });
+    BODIES = """(() => { WY.STRIDES.off = %s; const H = WY.H, S = WY.strides; WY.G.foes.length = 0; WY.G.t = 50; H.walkT = 0; WY.AI.on = true; WY.AI.walk = [0, -1]; for (let k = 0; k < 20; k++) { WY.sim(0.1); WY.picture(); WY.drawNow(); } WY.AI.walk = [0, 0];
+      WY.luck(5); const F = ["skeleton", "drowned", "spider"].map((k, i) => { const f = WY.spawn(k, H.x + Math.sin(i * 2.1) * 4, H.z + Math.cos(i * 2.1) * 4, 5, false, false); f.yaw = 0; f.walkT = 0; f.ph = 0; f.side = 1; return f; });
       let h = 2166136261, n = 0, foes = 0; const g3 = WY.E.g3, up = g3.update; g3.update = (a, m, ...r) => { const hero = S.body() && a === S.body().mh, foe = F.some(f => f.bodyRef && (f.bodyRef.mh === a || (f.bodyRef.pool || []).includes(a)));
         if (hero || foe) { for (let i = 0; i < m.n * 20; i++) h = Math.imul(h ^ m.u8[i], 16777619); n += m.n; if (foe) foes++; } return up.call(g3, a, m, ...r); };
-      const go = S.hero.go && S.hero.go.t; for (let k = 0; k < 9; k++) { WY.sim(0.1); WY.picture(); WY.drawNow(); } g3.update = up;
+      const go = S.hero.go && S.hero.go.t; for (let k = 0; k < 12; k++) { WY.sim(0.1); WY.picture(); WY.drawNow(); } g3.update = up;
       return [n, h >>> 0, F.map(f => [Math.round(f.x * 1000), Math.round(f.z * 1000)]), foes, (S.hero.go && S.hero.go.t) !== go, F.some(f => f.go)]; })()"""
 
     def test_other_boxes_draw_what_they_drew(self):
@@ -70,9 +70,10 @@ class WyrdStrides(unittest.TestCase):
                 seen = []
                 for off in ("true", "false"):
                     self.open(rung, family)
+                    self.drawn()                                               # (the camera there with the delver first, or no foe is in view)
                     seen.append(self.p.value(self.BODIES % off))
                 self.assertGreater(seen[0][0], 1000)
-                self.assertGreater(seen[0][3], 5)
+                self.assertGreater(seen[0][3], 5, seen)
                 self.assertEqual(seen[0][2], seen[1][2])
                 self.assertEqual(seen[0][4:], [False, False])
                 if strong:
@@ -118,9 +119,10 @@ class WyrdStrides(unittest.TestCase):
     def test_a_mastery_bow_is_held_ready(self):
         """as an ordinary bow is: upright, and still, however fast its owner runs"""
         self.open()
-        r = self.p.value("""(() => { const S = WY.strides, st = WY.heroBody().style, at = [0, 0, 0], out = []; WY.G.foes.length = 0; for (const relic of [null, { look: "signal", kind: "bow", col: 0x4ae8ff, size: 1 }]) { const a = []; st.relic = relic; WY.AI.on = true; WY.AI.walk = [0, 1];
-            for (let i = 0; i < 40; i++) { WY.sim(1 / 30); WY.picture(); WY.drawNow(); if (i > 20) { S.RIG.where("handL", at); a.push(at[1]); } } out.push([Math.min(...a), Math.max(...a)]); } st.relic = null; return out; })()""")
-        self.assertGreater(r[0][1] - r[0][0], 0.1, r)                          # (an empty hand swings)
+        r = self.p.value("""(() => { const S = WY.strides, st = WY.heroBody().style, at = [0, 0, 0], out = [], from = [WY.H.x, WY.H.z]; WY.G.foes.length = 0; for (const relic of [null, { look: "signal", kind: "bow", col: 0x4ae8ff, size: 1 }]) { const a = []; st.relic = relic; WY.goto(...from); WY.AI.on = true; WY.AI.walk = [0, 1];
+            for (let i = 0; i < 40; i++) { WY.sim(1 / 30); WY.picture(); WY.drawNow(); if (i > 20 && S.hero.go.v > 5) { S.RIG.where("handL", at); a.push(at[1]); } } out.push([Math.min(...a), Math.max(...a), a.length]); } st.relic = null; return out; })()""")
+        self.assertGreater(min(r[0][2], r[1][2]), 15, r)
+        self.assertGreater(r[0][1] - r[0][0], 0.15, r)                          # (an empty hand swings)
         self.assertLess(r[1][1] - r[1][0], 0.12, r)
 
     def test_bodies_are_dim_in_the_shade(self):
@@ -137,17 +139,19 @@ class WyrdStrides(unittest.TestCase):
     def test_a_mantle_streams_and_is_given_back(self):
         """moved with the body and not a mesh a pose; no more room on the card however long it's worn, and it's given back when looks change"""
         self.open()
-        r = self.p.value("""(() => { const S = WY.strides, g3 = WY.E.g3, D = WY.D, up = g3.upload, fr = g3.free; let live = 0, made = 0; g3.upload = function (...a) { live++; made++; return up.apply(this, a); }; g3.free = function (...a) { live--; return fr.apply(this, a); };
+        r = self.p.value("""(() => { const S = WY.strides, g3 = WY.E.g3, D = WY.D, up = g3.upload, fr = g3.free; let made = 0; const held = new Set(); g3.upload = function (m, ...a) { const h = up.call(this, m, ...a), b = S.body(); if (b && b.wornM === m) { held.add(h); made++; } return h; }; g3.free = function (h) { held.delete(h); return fr.call(this, h); };   // (the mantles' own: the country makes and frees its own as it's walked)
           const wear = m => { D.gear.mantle = { k: "mantle", m, n: "a mantle", a: [], p: 0, r: 4, lvl: 75, tier: 5 }; WY.recalc(); }, go = n => { for (let i = 0; i < n; i++) { WY.sim(1 / 30); WY.picture(); WY.drawNow(); } };
           WY.G.foes.length = 0; WY.AI.on = false; wear("mine"); go(30); const b = S.body(); if (!b.style.mantle) return ["no mantle"];
           const still = S.cloak.s; WY.AI.on = true; WY.AI.walk = [0, 1]; go(20); const m0 = made; go(60); const more = made - m0, run = S.cloak.s, tris = b.wornM.n, baked = Object.keys(b.h).length, fine = !!b.wornH && Array.from(b.an.now).every(isFinite);
-          const at = []; for (let k = 0; k < 18; k++) { wear(["mine", "smith", "wood", "fire", "weave", "summon"][k % 6]); go(3); at.push(live); } g3.upload = up; g3.free = fr; return ["ok", still, run, tris, baked, fine, more, at]; })()""")
+          const at = []; for (let k = 0; k < 18; k++) { wear(["mine", "smith", "wood", "fire", "weave", "summon"][k % 6]); go(3); at.push(held.size); } g3.upload = up; g3.free = fr; return ["ok", still, run, tris, baked, fine, more, at, made]; })()""")
         self.assertEqual(r[0], "ok", r)
         self.assertGreater(r[2], r[1] + 0.2)
         self.assertGreater(r[3], 100)
         self.assertEqual(r[4:6], [0, True])
-        self.assertLessEqual(r[6], 2, r)                                       # (sixty pictures, no new meshes of it)
-        self.assertLessEqual(max(r[7][12:]), max(r[7][6:12]), r)               # (six looks round and round: no more held the third time than the second)
+        self.assertEqual(r[6], 0, r)                                           # (sixty pictures, no new meshes of it)
+        self.assertGreaterEqual(r[8], 6, r)
+        self.assertLessEqual(max(r[7]), 6, r)                                  # (six looks round and round: the last few kept, the rest given back)
+        self.assertEqual(max(r[7][12:]), max(r[7][6:12]), r)
 
 
 if __name__ == "__main__":
