@@ -18,6 +18,9 @@ as 0..255 across the box, then each triangle's three corners (uint16) and its co
 points as 0..65535 across the box, a shade each (200: as painted), the triangles (corners a byte each when there are
 256 points or fewer), then for each shape after the first its size (float32) and how far each point is from the
 first's, -127..127 of that. Low3D's Model reads both.
+A model with "uvs" also carries its corners' places on a picture ("uv": 1), last of all: each point's (u, v: uint16, 0..65535
+across the picture, v down from its first row), a bit for each corner in the triangles' order (lowest first), and a place for
+each corner whose bit is set: those along the picture's seams.
 """
 import base64, heapq, json, math, os, struct, sys
 
@@ -288,9 +291,29 @@ def pack(name, verts, faces, cols, origin):
             "d": base64.b64encode(bytes(b)).decode()}
 
 
+def places(name, tris, uvs, n):
+    """The triangles' corners' places on a picture. A point has the one most of its corners have; the others say so."""
+    if len(uvs) != len(tris) or any(len(t) != 6 for t in uvs):
+        raise ValueError(f"{name}: uvs needs six numbers for each of its {len(tris)} triangles")
+    if not all(0 <= x <= 1 for t in uvs for x in t):
+        raise ValueError(f"{name}: a place on the picture is outside 0..1")
+    q = [(round(t[k * 2] * 65535), round(t[k * 2 + 1] * 65535)) for t in uvs for k in range(3)]
+    at = [t[k] for t in tris for k in range(3)]
+    count = [{} for _ in range(n)]
+    for p, w in zip(at, q):
+        count[p][w] = count[p].get(w, 0) + 1
+    most = [max(c, key=c.get) if c else (0, 0) for c in count]
+    bits, own = bytearray((len(at) + 7) // 8), bytearray()
+    for i, (p, w) in enumerate(zip(at, q)):
+        if w != most[p]:
+            bits[i >> 3] |= 1 << (i & 7); own += struct.pack("<HH", *w)
+    return b"".join(struct.pack("<HH", *w) for w in most) + bytes(bits) + bytes(own)
+
+
 def pack_shapes(name, g):
     """A model from Blender: {colours: [[r, g, b, glow]], points: [[x, y, z]], shade: [0..1.27], tris: [[a, b, c, colour]],
-    crease: degrees, shapes: {name: points}} (the first shape is `points`, called `first`)."""
+    crease: degrees, shapes: {name: points}} (the first shape is `points`, called `first`). And, to wear a picture, uvs: for each
+    triangle [u, v, u, v, u, v], its corners' places on it, 0..1, v down from the picture's top (Blender's runs up: 1 - v)."""
     pts, tris = g["points"], g["tris"]
     lo = [min(v[k] for v in pts) for k in range(3)]
     span = [max(max(v[k] for v in pts) - lo[k], 1e-6) for k in range(3)]
@@ -306,7 +329,10 @@ def pack_shapes(name, g):
         d = [P[i][k] - back[i][k] for i in range(len(pts)) for k in range(3)]
         size = max(max(abs(x) for x in d), 1e-6)
         b += struct.pack("<f", size) + struct.pack("<%db" % len(d), *(round(x / size * 127) for x in d))
-    return {"n": name, "v": 2, "k": g["crease"], "s": [g["first"]] + list(g["shapes"]), "c": [list(c) for c in g["colours"]],
+    uv = {}
+    if g.get("uvs"):
+        b += places(name, tris, g["uvs"], len(pts)); uv = {"uv": 1}
+    return {"n": name, "v": 2, **uv, "k": g["crease"], "s": [g["first"]] + list(g["shapes"]), "c": [list(c) for c in g["colours"]],
             "box": [round(x, 5) for x in lo + span], "d": base64.b64encode(bytes(b)).decode()}
 
 

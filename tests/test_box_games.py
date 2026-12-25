@@ -1,6 +1,7 @@
 """Games on a Sofa Box: the open-source games it installs from its list (only those packages, through its root
 helper), opens over the home screen and ends with Home held; and the controller daemon's game mode (every
 controller the same in each game: keys and a mouse by the buttons' places)."""
+import base64
 import importlib.util
 import json
 import math
@@ -3852,8 +3853,8 @@ const F = new L3.Model(B.flat), g = new L3.Mesh(4); g.at(2, 0, 0); F.into(g, { t
     # A stand-in for the GPU that keeps what it's given: its buffers' bytes, where each place of a corner is read from (with
     # vertex arrays or without) and each program's numbers; and every draw as it finds things then.
     GPU = r"""
-function gpu(vaos, refuse) {
-  const R = { sent: 0, draws: [], at: { a: {}, buf: null }, prog: null, frees: 0 }, base = R.at; let buf = null;
+function gpu(vaos, refuse, ask) {
+  const R = { sent: 0, draws: [], at: { a: {}, buf: null }, prog: null, frees: 0, unit: 0, tex: {}, gone: [] }, base = R.at; let buf = null;
   const gl = new Proxy({
     getContext: 0, getExtension: n => n === "OES_vertex_array_object" && vaos ? { createVertexArrayOES: () => ({ a: {} }), bindVertexArrayOES: v => { R.at = v || base; }, deleteVertexArrayOES: v => { v.dead = true; if (R.at === v) R.at = base; } } : n === "OES_standard_derivatives" ? {} : null,
     createShader: t => ({ t }), shaderSource: (o, x) => { o.x = x; }, createProgram: () => ({ s: [], loc: {}, u: {} }), attachShader: (o, x) => o.s.push(x), bindAttribLocation: (o, i, n) => { o.loc[n] = i; },
@@ -3865,16 +3866,17 @@ function gpu(vaos, refuse) {
     bufferSubData: (t, at, d) => { buf.d.set(new Uint8Array(d.buffer, d.byteOffset, d.byteLength), at); R.sent += d.byteLength; },
     enableVertexAttribArray: i => { (R.at.a[i] || (R.at.a[i] = {})).on = true; }, disableVertexAttribArray: i => { (R.at.a[i] || (R.at.a[i] = {})).on = false; },
     vertexAttribPointer: (i, n, t, norm, stride, at) => { Object.assign(R.at.a[i] || (R.at.a[i] = {}), { b: buf, n, t, norm, stride, at }); },
-    drawArrays: (t, from, n) => { for (const i in R.at.a) if (R.at.a[i].on && (!R.at.a[i].b || R.at.a[i].b.dead)) throw new Error("place " + i + " is on with no buffer"); R.draws.push({ n, a: JSON.parse(JSON.stringify(R.at.a, (k, v) => k === "b" ? undefined : v)), b: Object.fromEntries(Object.entries(R.at.a).map(([k, v]) => [k, v.b])), p: R.prog, u: Object.assign({}, R.prog.u) }); },
-    checkFramebufferStatus: () => "FRAMEBUFFER_COMPLETE", getParameter: () => 8, createTexture: () => ({}), createFramebuffer: () => ({}), createRenderbuffer: () => ({})
+    drawArrays: (t, from, n) => { for (const i in R.at.a) if (R.at.a[i].on && (!R.at.a[i].b || R.at.a[i].b.dead)) throw new Error("place " + i + " is on with no buffer"); R.draws.push({ n, a: JSON.parse(JSON.stringify(R.at.a, (k, v) => k === "b" ? undefined : v)), b: Object.fromEntries(Object.entries(R.at.a).map(([k, v]) => [k, v.b])), p: R.prog, u: Object.assign({}, R.prog.u), tex: Object.assign({}, R.tex) }); },
+    activeTexture: k => { R.unit = +k.slice(7); }, bindTexture: (t, x) => { if (x && x.dead) throw new Error("a picture let go of"); R.tex[R.unit] = x; }, deleteTexture: x => { x.dead = true; R.gone.push(x); }, uniform1i: (l, v) => { if (l) l.o.u[l.n] = v; },
+    checkFramebufferStatus: () => "FRAMEBUFFER_COMPLETE", getParameter: k => ask && k in ask ? ask[k] : 8, createTexture: () => ({}), createFramebuffer: () => ({}), createRenderbuffer: () => ({})
   }, { get: (o, k) => k in o ? o[k] : /^[A-Z0-9_]+$/.test(k) ? k : () => {} });
   const g3 = new L3.GL({ width: 640, height: 360, getContext: () => gl }, {}); g3.begin(0, 1, -5, 0, 1, 0, 1, 0.1, 100); R.g3 = g3; R.sent = 0; return R;
 }
 // what a draw gives the shader for corner c: its place and facing, mixed as the shader mixes them, and its colour and own light
 function corner(d, c) {
-  const rd = i => { const p = d.a[i], v = new DataView(d.b[i].d.buffer), o = p.at + c * p.stride, q = []; for (let k = 0; k < p.n; k++) q.push(p.t === "FLOAT" ? v.getFloat32(o + k * 4, true) : p.t === "BYTE" ? v.getInt8(o + k) : v.getUint8(o + k)); return q; };
+  const rd = i => { const p = d.a[i], v = new DataView(d.b[i].d.buffer), o = p.at + c * p.stride, q = []; for (let k = 0; k < p.n; k++) q.push(p.t === "FLOAT" ? v.getFloat32(o + k * 4, true) : p.t === "UNSIGNED_SHORT" ? v.getUint16(o + k * 2, true) : p.t === "BYTE" ? v.getInt8(o + k) : v.getUint8(o + k)); return q; };
   const L = d.p.loc, k = d.u.uMix, P = rd(L.aPos), Q = rd(L.aPos2), N = rd(L.aNor), M = rd(L.aNor2), C = rd(L.aCol), f = [0, 1, 2].map(i => (N[i] + (M[i] - N[i]) * k) / 127), l = Math.hypot(...f);
-  return { p: P.map((v, i) => v + (Q[i] - v) * k), f: f.map((v, i) => l < 0.01 ? N[i] / 127 : v / l), l, c: C, own: N[3] };
+  return { p: P.map((v, i) => v + (Q[i] - v) * k), f: f.map((v, i) => l < 0.01 ? N[i] / 127 : v / l), l, c: C, own: N[3], uv: "aCoat" in L ? rd(L.aCoat) : null };
 }
 """
 
@@ -3890,6 +3892,22 @@ function corner(d, c) {
         flat = packer.pack("flat", [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], [[0, 1, 1, 0], [0, 1, 2, 1], [0, 2, 3, 0]], [[9, 8, 7, 0], [70, 80, 90, 0]], "keep")
         edged = packer.pack_shapes("edged", {"first": "idle0", "crease": 0, "colours": [[200, 100, 50, 0]], "points": [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], "shade": [0.5] * 4, "tris": [[0, 1, 2, 0], [0, 2, 3, 0]], "shapes": {}})
         return {"top": top, "flat": flat, "edged": edged}
+
+    def seamed(self, **more):
+        """A round body whose picture meets itself along a seam: the two points on it have two places each, and the points at its
+        ends one for each triangle. And the data it was packed from."""
+        tool = os.path.join(os.path.dirname(os.path.dirname(BOX)), "tools", "low3d-models.py")
+        spec = importlib.util.spec_from_file_location("low3d_models", tool); packer = importlib.util.module_from_spec(spec); spec.loader.exec_module(packer)
+        n = 7
+        pts = [[0, 0, 0]] + [[math.cos(k / n * 2 * math.pi), y, math.sin(k / n * 2 * math.pi)] for y in (0.4, 0.9) for k in range(n)] + [[0, 1.3, 0]]
+        tris, uvs = [], []
+        for k in range(n):
+            a, b, c, d, u, v = 1 + k, 1 + (k + 1) % n, 1 + n + k, 1 + n + (k + 1) % n, k / n, (k + 1) / n
+            tris += [[0, a, b, 0], [a, c, b, 0], [b, c, d, k % 2], [2 * n + 1, d, c, 0]]
+            uvs += [[u, 1, u, 0.7, v, 0.7], [u, 0.7, u, 0.3, v, 0.7], [v, 0.7, u, 0.3, v, 0.3], [u, 0, v, 0.3, u, 0.3]]
+        g = {"first": "idle0", "crease": 60, "colours": [[200, 100, 50, 0], [10, 20, 30, 127]], "points": pts, "shade": [1.0, 0.5] * n + [1.27, 0.25], "tris": tris, "shapes": {"up": [[x, y * 1.5, z] for x, y, z in pts]}}
+        g.update(more)
+        return packer, g, uvs
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_a_body_blended_by_the_gpu(self):
@@ -3966,6 +3984,83 @@ out.round = [false, true].map(fine => { const g = gpu(true).g3, M = new L3.Model
         self.assertEqual(out["kept"], ["walk0"])                                   # (what was worked out for something else stays)
         self.assertEqual(out["refused"], [None, [1, 1], [0, 1]])
         self.assertEqual(out["round"], [True, True])
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_models_places_on_a_picture(self):
+        """The packer and Model together: every corner comes back at the place it was given, on a seam and off it, for models
+        with one byte a corner and two; the middles of the fuller look are halfway along their own triangle's edge, so the two
+        sides of a seam stay apart; and a model packed without places, and all else in one packed with them, is as before."""
+        packer, g, uvs = self.seamed()
+        plain, worn = packer.pack_shapes("m", g), packer.pack_shapes("m", dict(g, uvs=uvs))
+        whole, more = (base64.b64decode(m["d"]) for m in (plain, worn))
+        self.assertNotIn("uv", plain); self.assertEqual({k: v for k, v in worn.items() if k not in ("uv", "d")}, {k: v for k, v in plain.items() if k != "d"})
+        self.assertTrue(more.startswith(whole) and worn["uv"] == 1)                # (an engine from before this reads the same painted model)
+        far = [[k * 0.01, (k % 7) * 0.1, (k % 5) * 0.1] for k in range(300)]; strip = [[k, k + 1, k + 2, 0] for k in range(298)]
+        own = [[((t * 3 + k) * 37 % 1000) / 999 for k in range(6)] for t in range(298)]          # (no two triangles agree: every corner is on a seam)
+        big = packer.pack_shapes("b", {"first": "a", "crease": 0, "colours": [[1, 2, 3, 0]], "points": far, "shade": [1] * 300, "tris": strip, "shapes": {}, "uvs": own})
+        out = self.node(r"""
+const P = new L3.Model(B.plain), W = new L3.Model(B.worn), G = new L3.Model(B.big), bytes = (M, o) => { const m = new L3.Mesh(8); m.at(0, 0, 0); M.into(m, o); return Array.from(m.u8.slice(0, m.n * 20)).join(); };
+out.none = [P.uv, P.coords(true)]; out.uv = Array.from(W.coords()); out.big = Array.from(G.coords()); out.same = [false, true].every(fine => bytes(P, { fine }) === bytes(W, { fine }) && bytes(P, { fine, shape: "up" }) === bytes(W, { fine, shape: "up" }));
+// finer: a middle seen from two triangles is in one place, but for those on the seam (its edges are upright: two places, a whole picture apart)
+const f = W.coords(true), ix = W.top(true).ix, nb = W.top(true).pv.length, at = new Map(); out.n = [f.length, ix.length * 2]; for (let i = 0; i < ix.length; i++) if (ix[i] >= nb) { const k = ix[i], v = f[i * 2] + "," + f[i * 2 + 1]; (at.get(k) || at.set(k, new Set()).get(k)).add(v); }
+out.two = [...at.values()].filter(v => v.size > 1).map(v => [...v].map(q => +q.split(",")[0]).sort((a, b) => a - b)); out.order = Array.from(f.slice(0, 8)); out.first = Array.from(W.uv.slice(0, 6)); out.later = new L3.Model(Object.assign({}, B.worn, { uv: 2 })).uv;
+""", {"plain": plain, "worn": worn, "big": big})
+        at = lambda uv: [round(x * 65535) for t in uv for x in t]
+        self.assertEqual([out["none"], out["uv"], out["big"], out["same"], out["later"]], [[None, None], at(uvs), at(own), True, None])
+        self.assertEqual(out["n"][0], out["n"][1])
+        self.assertEqual(sum(b - a > 50000 for a, b in out["two"]), 3)             # the seam: three edges from foot to top
+        self.assertEqual(len(out["two"]), 15)                                      # (and those to its two ends, where every triangle has a place of its own)
+        a, b, c = (out["first"][i:i + 2] for i in (0, 2, 4)); mid = lambda p, q: [p[0] + q[0] >> 1, p[1] + q[1] >> 1]
+        self.assertEqual(out["order"], a + mid(a, b) + mid(c, a) + mid(a, b))
+        for bad, says in ((uvs[:-1], "six numbers"), ([u[:4] for u in uvs], "six numbers"), ([[0, 0, 0, 0, 0, 1.01]] + uvs[1:], "outside")):
+            with self.assertRaisesRegex(ValueError, says):
+                packer.pack_shapes("m", dict(g, uvs=bad))
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_body_that_wears_a_picture(self):
+        """GL.wear: a body drawn in a picture's colours, each corner at its place on it and with its shade; its paint again without;
+        two of one body in two pictures; nothing sent a frame; what a GPU can't do is drawn in paint and said; and a body with
+        no places is sent and drawn as it always was."""
+        packer, g, uvs = self.seamed()
+        out = self.node(self.GPU + r"""
+const I = new Float32Array(16); I[0] = I[5] = I[10] = I[15] = 1; const ask = { MAX_TEXTURE_SIZE: 4096, MAX_VARYING_VECTORS: 8 }, deep = { top: {}, side: {} }, sq = (g, w, h) => g.picture({ width: w, height: h || w }, { mip: true }); out.v = {}; out.bad = [];
+for (const vaos of [true, false]) for (const fine of [false, true]) {
+  const R = gpu(vaos, null, ask), g = R.g3, D = R.draws, o = out.v[vaos + "," + fine] = {}, M = new L3.Model(B.worn), h = g.body(M, { fine }), a = g.body(h), b = g.body(h), t1 = sq(g, 256), t2 = sq(g, 1024), n = h.n, W = M.coords(fine), top = M.top(fine);
+  while (g.sendShape(h)) {} o.sent = R.sent === n * (4 + 16 * 2 + 4); o.wear = [g.wear(a, { colour: t1 }), g.wear(b, { colour: t2 }), (c => { const same = c.coat.colour === t1; g.free(c); return same; })(g.body(a))];
+  const all = R.sent; for (const dp of [null, deep]) { g.deep(dp); D.length = 0; for (const q of [a, h, b, a]) { g.stand(q, "idle0", "up", 0.5); g.moved(q, I); }
+    o[dp ? "deep" : "plain"] = D.map(d => ["aCoat" in d.p.loc, d.p.s[1].x.includes("uCoat"), d.p.s[0].x.startsWith("#define DEEP")]).join(" "); o.unit = [D[0], D[2], D[3]].map(d => d.u.uCoat === 5 && [t1, t2].indexOf(d.tex[5]));
+    for (const i of [0, 2]) { const d = D[i], p = d.a[5]; if (d.p.loc.aCoat !== 5 || !p.on || p.n !== 2 || p.t !== "UNSIGNED_SHORT" || !p.norm || p.stride !== 4 || p.at) out.bad.push("place");
+      for (let c = 0; c < n; c++) { const q = corner(d, c), own = M.cols[top.col[c / 3 | 0]][1]; if (q.uv[0] !== W[c * 2] || q.uv[1] !== W[c * 2 + 1] || q.own !== own || q.c[3] !== (own ? 200 : Math.min(255, Math.round(M.shadeOf(top, top.ix[c]) * 200)))) { out.bad.push([vaos, fine, i, c]); break; } } } }
+  g.deep(null); for (let i = 0; i < 600; i++) { g.stand(a, "idle0", "up", i / 600); g.moved(a, I); } o.still = R.sent === all;
+  const box = new L3.Mesh(64); box.box(0, 0, 0, 1, 1, 1, 0xff0000); const plain = g.upload(box); o.off = []; for (const next of [() => g.sky(), () => g.grade({}), () => g.bloom({}), () => g.moved(plain, I)]) { g.moved(a, I); const at = D.length; next(); o.off.push(D.slice(at).every(d => !(d.a[5] && d.a[5].on))); }
+  g.shadows({}); D.length = 0; g.caster(a, I); o.cast = D[0].p.s.some(x => x.x.includes("Coat")); g.shadowsDone(); D.length = 0; g.lit(a, I); o.lit = [D.length, "aCoat" in D[0].p.loc]; g.still(a); g.fx(a); o.not = D.length;
+  g.unpicture(t1); g.unpicture(t1); D.length = 0; g.moved(a, I); g.moved(b, I); o.gone = [R.gone.length, "aCoat" in D[0].p.loc, "aCoat" in D[1].p.loc, g.wear(a, { colour: t1 })]; o.paint = [g.wear(b, null), b.coat];
+  const f0 = R.frees; g.wear(b, { colour: t2 }); g.free(a); g.free(b); o.kept = R.frees - f0; g.free(h); const L = g.body(a); o.freed = [R.frees - f0, R.gone.length, b.coat, g.wear(b, { colour: t2 }), L];
+}
+// a machine that can't, a picture that's no use, a body with no places
+const M = new L3.Model(B.worn), way = (refuse, q, w, h, m) => { const R = gpu(true, refuse, Object.assign({}, ask, q)), g = R.g3, b = g.body(m || M, {}), ok = [g.can("coat"), g.wear(b, { colour: sq(g, w || 64, h) })]; R.draws.length = 0; g.deep(deep); g.moved(b, I); g.deep(null); g.moved(b, I); return ok.concat(R.draws.map(d => "aCoat" in d.p.loc)); };
+out.ways = { fine: way(), noCoat: way(x => /aCoat/.test(x)), noDeepCoat: way(x => /^#define DEEP[^]*aCoat/.test(x)), player: way(null, { MAX_VARYING_VECTORS: 0 }), odd: way(null, {}, 100, 64), big: way(null, {}, 8192), noPlaces: way(null, {}, 64, 64, new L3.Model(B.plain)) };
+const R = gpu(true, null, ask), g = R.g3, b = g.body(M, {}); out.none = [g.wear(null, {}), g.wear(b), g.wear(b, {}), g.wear(g.upload(new L3.Mesh(3)), { colour: sq(g, 64) }), g.wear(b, { colour: {} })]; g.unpicture(null);
+const p = g.body(new L3.Model(B.plain), {}); R.draws.length = 0; g.moved(p, I); const d = R.draws[0]; out.plain = [p.two.pic, p.two.buf.d.length === p.n * 36, corner(d, 0).c[3], 5 in d.a, d.p.s.some(x => /coat/i.test(x.x))];
+// each change made to the movers' shader took
+const vs = g.prog("coat").p.s[0].x, fs = g.prog("coat").p.s[1].x, dv = g.prog("coatDeep").p.s[0].x, df = g.prog("coatDeep").p.s[1].x;
+out.text = [vs, dv].map(x => ["attribute vec2 aCoat;", "uTint.rgb * (aCol.a * 1.275); vCoat = aCoat;", "vOwn = vec4(c, max(uTint.a, aNor.w));", "vec4(facing(), 0.0)"].every(q => x.split(q).length === 2) && !x.includes("aCol.rgb") && !x.includes("vCol = mix("));
+out.text.push(["varying vec3 vCol;", "vec3 own = vCol * texture2D(uCoat, vCoat).rgb;", "lampsOn(vP, n, e, own, 0.1)", "own * lightOn(n)", "vec3(uCap)), own, vN.w)"].every(q => df.split(q).length === 2), fs.includes("texture2D(uCoat, vCoat)"));
+""", {"worn": packer.pack_shapes("m", dict(g, uvs=uvs)), "plain": packer.pack_shapes("m", g)})
+        self.assertEqual(out["bad"], [])
+        for way, o in out["v"].items():
+            self.assertEqual([o["sent"], o["wear"], o["still"]], [True, [True] * 3, True], way)
+            self.assertEqual(o["plain"], "true,true,false false,false,false true,true,false true,true,false", way)
+            self.assertEqual(o["deep"], "true,true,true false,false,true true,true,true true,true,true", way)
+            self.assertEqual([o["unit"], o["off"][:3], o["cast"], o["lit"], o["not"]], [[0, 1, 0], [True] * 3, False, [1, False], 1], way)
+            self.assertEqual(o["off"][3], True, way)
+            self.assertEqual([o["gone"], o["paint"]], [[1, False, True, False], [False, None]], way)
+            self.assertEqual([o["kept"], o["freed"]], [0, [2, 1, None, False, None]], way)
+        no = [False, False]
+        self.assertEqual(out["ways"], {"fine": [True] * 4, "noCoat": no * 2, "noDeepCoat": [True] * 4, "player": no * 2, "odd": [True, False] + no, "big": [True, False] + no, "noPlaces": [True, False] + no})
+        self.assertEqual(out["none"], [False, False, False, False, True])
+        self.assertEqual(out["plain"], [None, True, 255, False, False])
+        self.assertEqual(out["text"], [True] * 4)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_the_deep_looks_reliefs_and_lamps(self):
