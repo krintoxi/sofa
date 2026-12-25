@@ -9,7 +9,7 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
-## 1.1.156
+## 1.1.159
 
 **Kharrow: caves worth going down into, and abilities worth throwing.** On a computer with a graphics chip of its own, at 720 lines and
 up. A Sofa Box on a Raspberry Pi, a phone and a tablet keep the picture and the speed they had.
@@ -29,6 +29,17 @@ up. A Sofa Box on a Raspberry Pi, a phone and a tablet keep the picture and the 
 bigger than their plates, and the demo's title ran into the purse and the place's name. They no longer do.
 
 **On every box, a great ability no longer hangs in the air** when a lunge lands just as it ends.
+
+## 1.1.158
+
+**Creatures in finer coats.** Our 3D engine can now draw a moving creature in the colours of a picture, with grain, rust and
+writing too small to be built, and it moves as lightly as before. No game uses it yet, and the games there are look and run the same.
+
+## 1.1.157
+
+**Words that fit, and buttons that keep theirs.** Two small mends in the games' engines. In the plain 2D way of our 3D games, a word asked
+for at a size between two was measured smaller than it was drawn, so it could run over the edge of its plate. And on a touch screen,
+the words a game puts on its own buttons no longer flash back to the plain letters now and then.
 
 ## 1.1.155
 

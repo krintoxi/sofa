@@ -663,6 +663,37 @@ rig.at(m, "handR"); L3.Kit.hand(m, 1, look.gloves, { grip: !!look.weapon, cuff: 
 rig.at(m, "handL"); L3.Kit.hand(m, 1, look.gloves, { side: -1 });
 ```
 
+**A body that wears a picture (`g3.wear`).** A model packed with places on a picture can be drawn in the picture's colours
+in place of its paint: grain, rust and writing that no triangle is small enough for. It's the same handle, moved the same
+way, one draw as before; without the picture it's drawn in its paint, so nothing waits for one.
+
+```js
+// the pictures, from the game's files: made once each, let go of when others have been wanted since (a .webp inside: see Packs)
+const coats = new L3.Packs({ keep: 4, close: c => g3.unpicture(c.colour), open: async bytes => {
+  const i = await createImageBitmap(new Blob([bytes]), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+  const c = { colour: g3.picture(i, { mip: true }) }; i.close(); return c; } });
+const b = g3.body(model, {}); while (g3.sendShape(b)) {}                    // as before; its places go up with it
+if (g3.can("coat")) coats.load("latch-512.bin").then(([c]) => g3.wear(b, c));  // till it comes: its paint
+g3.stand(b, "walk1", "walk2", 0.4); g3.moved(b, M, 1, 1, 1, 0, 0.35);       // nothing else changes, nor does g3.caster
+const pale = g3.body(b); g3.wear(pale, paleCoat);                           // another of the same body, in another picture
+```
+
+- `wear` says whether the body will be drawn in the picture. It won't on a GPU that can't, with a model that has no places, or
+  with a picture whose sides aren't powers of two or are more than the GPU takes: then it stays in its paint, which every
+  model should have. `wear(b, null)` puts the paint back. An engine from before this has no `wear`, and its `can("coat")` is false.
+- The picture is the surface's own colour, with no light or shade in it. The body's shade, its own light, and `moved()`'s
+  r g b, glow and rim go on top as they do on paint; `tint` and `paint` don't show under a picture. (With `hold` on the plain look a
+  picture is held a pixel at a time, paint a corner at a time: up to 11 steps of 255 lighter where the light meets the limit.)
+- A coat belongs to the handle, a picture to the game. Let go of one with `unpicture`, not `deleteTexture`: whoever still wears it is
+  drawn in their paint. `hold` a pack that's being worn.
+- The picture's first row is v = 0. In Blender v runs up: `uvs` wants 1 - v (see tools/low3d-models.py), and the picture isn't
+  turned over as well. Fill the ground between the picture's pieces outward with their own colours, or its smaller sizes
+  mix it in and the seams go dark from far off.
+- `moved()` draws the picture, on the plain look and the deep one. `lit()`, `Model.into()`, `moving()` and the 2D way draw the paint.
+- To wear a picture a thing that never moves is a model with one shape. The places take 4 bytes a corner once, not once a shape; a picture
+  with its smaller sizes takes about 1.4 MB at 512 a side, 5.6 at 1024 and 22 at 2048 (at 4 bytes a pixel): the picture is the cost, not the
+  body. Send one at a time behind a fade: it goes up in one go. Warm `"coat"`, and `"coatDeep"` for the deep look. Not for a Pi 3.
+
 **People (Kharrow's, as a measure).** A person is about 1.9 tall: hips at 0.95, the head's joint at 1.57 and the skull's
 middle 0.15 over it, 0.34 across and 0.33 high, so the head is near a sixth of the height (a real one is nearer an
 eighth): large enough that a face reads from the play camera. The face is laid a little proud of the skull (`o.r` 1.2
@@ -1041,6 +1072,8 @@ picture `w × h` laid over the element given to `touch.attach(el)`. Low3D adds t
 writing on the frames they show and takes them off after, so a game's held list is as it left it (`touchPaint(ui)`;
 the UI's sheet has a big disc and a ring for them); Low2D draws them after `hud()` in its letters. A game of its own
 calls `touch.draw2d(ctx, w, h, text)` at the end of its frame (Gloamwell).
+A game that puts its own words or pictures on the buttons writes on `touch.ctl` (each has its `label`, `word`, `col`, and its
+place `x`, `y`, `r`): what's written stays until another layout or set is used.
 
 **Menus take a mouse too.** The `.item` under it is the one chosen, a click takes it as a tap does, and a finger drawn
 along a list that scrolls (`overflow-y: auto`) scrolls it; nothing for a game to do but give its long lists that.
