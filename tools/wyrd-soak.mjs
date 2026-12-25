@@ -6,6 +6,7 @@
      node tools/wyrd-soak.mjs --root ../sofa-main/deploy/sofa-box     # another checkout: before and after
      node tools/wyrd-soak.mjs --look 0                     # the light look of the 3D game (else its fullest, held); --flat is the 2D one
      node tools/wyrd-soak.mjs --real 1                     # a minute of the clock, the game playing itself (#demo); 45 for a long one
+     node tools/wyrd-soak.mjs --real 15 --at walk          # …or out in the open country, round and round through its regions (set down further on where something stops it)
      node tools/wyrd-soak.mjs --real 1 --at pause --rest   # …or left on a menu (title, pause), as it is once nobody's touched it
 
    It serves the games from this checkout and starts a Chrome of its own (headless, its own profile, closed and removed
@@ -114,7 +115,7 @@ const ROUND = `async (n) => {
 const HOLD = `(() => { const v = WY.E.gov, k = v.ladder.map(r => r.look || 0).lastIndexOf(${LOOK}); if (k < 0) throw new Error("no such look"); v.set(k); v.lock = true; })(); `;
 const LISTS = `(() => { const WY = window.WY, G = WY.G || {}, over = WY.over && WY.over(), b = WY.bodies ? WY.bodies() : {};
   const n = a => a ? (a.size == null ? a.length : a.size) : 0; let save = 0; try { for (let i = 0; i < localStorage.length; i++) save += localStorage.key(i).length + localStorage.getItem(localStorage.key(i)).length; } catch (e) { /* none */ }
-  return { rung: WY.E.mode === "gl" ? "3D look " + (WY.E.rung.look || 0) : "2D", drops: n(G.drops), foes: n(G.foes), nodes: n(WY.W && WY.W.nodes), blocks: WY.W && WY.W.blocks ? n(WY.W.blocks.list) : 0, nums: n(G.nums), flying: n(G.shots) + n(G.rings) + n(G.traps) + (WY.MOTHS || []).filter(m => m.on).length, toasts: n(G.toasts), spent: over ? n(over.spent) : 0, stash: n(WY.D && WY.D.stash), bodies: b.bodies || 0, baked: (b.gl || 0) + (b.sprites || 0), save, time: WY.D ? Math.round(WY.D.time) : 0, errs: window.__errs.slice() }; })()`;
+  return { rung: WY.E.mode === "gl" ? "3D look " + (WY.E.rung.look || 0) + (WY.lush && WY.lush() ? " with grass, " + (WY.grass() ? WY.grass().list.length : 0) + " cells" : "") : "2D", drops: n(G.drops), foes: n(G.foes), nodes: n(WY.W && WY.W.nodes), blocks: WY.W && WY.W.blocks ? n(WY.W.blocks.list) : 0, nums: n(G.nums), flying: n(G.shots) + n(G.rings) + n(G.traps) + (WY.MOTHS || []).filter(m => m.on).length, toasts: n(G.toasts), spent: over ? n(over.spent) : 0, stash: n(WY.D && WY.D.stash), bodies: b.bodies || 0, baked: (b.gl || 0) + (b.sprites || 0), save, time: WY.D ? Math.round(WY.D.time) : 0, errs: window.__errs.slice() }; })()`;
 try {
   let port = 0; for (let i = 0; i < 600 && !port; i++) { try { port = +fs.readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch (e) { /* not yet */ } await sleep(100); }
   const tab = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })).json(), c = await connect(tab.webSocketDebuggerUrl);
@@ -136,10 +137,11 @@ try {
     // left on its own by the clock: ten looks over the while, each with how busy the page's thread was since the last.
     // --rest: the menu as it is once nobody's touched it for a good while (it should be doing next to nothing)
     if (AT === "pause") await ev("WY.begin(); WY.menu.show('pause'); 1");
+    if (AT === "walk") await ev("WY.begin(); WY.menu.hide(); WY.level(30); " + HOLD + "WY.goto(150, 0); WY.AI.on = true; WY.AI.walk = [0, 1]; setInterval(() => { const H = WY.H, r = Math.hypot(H.x, H.z) || 1, R = 150 + 60 * Math.sin(performance.now() / 90000), k = Math.max(-0.6, Math.min(0.6, (R - r) / 20)); let x = -H.z / r + H.x / r * k, z = H.x / r + H.z / r * k; const l = Math.hypot(x, z); WY.AI.walk = [x / l, z / l]; WY.H.hp = WY.S.hpMax; if (WY.H.dead) WY.play(0); const d = window.__at ? Math.hypot(H.x - __at[0], H.z - __at[1]) : 9; window.__went = (window.__went || 0) + (d < 9 ? d : 0); window.__held = d < 0.5 ? (window.__held || 0) + 1 : 0; if (window.__held > 3) { const g = Math.atan2(H.z, H.x) + 0.08; WY.goto(Math.cos(g) * R, Math.sin(g) * R); window.__held = 0; } window.__at = [H.x, H.z]; }, 500); 1");
     if (args.includes("--rest")) await ev("WY.idle ? WY.idle(700) : 0");
     const cpu = async () => (await c.send("Performance.getMetrics")).metrics.find(m => m.name === "TaskDuration").value, N = Math.max(4, Math.min(10, Math.round(REAL * 4))), every = REAL * 60000 / N;
     await sleep(3000); await look("start"); let c0 = await cpu(), at = Date.now();
-    for (let k = 1; k <= N; k++) { await sleep(every); const c1 = await cpu(), now = Date.now(), busy = 100 * (c1 - c0) / ((now - at) / 1000); const r = await look((k * every / 60000).toFixed(1) + " min"); r.busy = busy; console.log(`          the page's thread busy ${busy.toFixed(1)}% of the time`); c0 = await cpu(); at = Date.now(); }
+    for (let k = 1; k <= N; k++) { await sleep(every); const c1 = await cpu(), now = Date.now(), busy = 100 * (c1 - c0) / ((now - at) / 1000); const r = await look((k * every / 60000).toFixed(1) + " min"); r.busy = busy; console.log(`          the page's thread busy ${busy.toFixed(1)}% of the time${AT === "walk" ? ", " + Math.round(await ev("window.__went")) + " m walked" : ""}`); c0 = await cpu(); at = Date.now(); }
   } else {
     await ev("WY.begin(); WY.level(30); " + (FLAT ? "WY.E.force = 'flat'; WY.E.renderer(false); " : HOLD) + "WY.D.time = 0; window.__round = " + ROUND + "; 1");
     for (let n = 0; n < ROUNDS; n++) { await ev(`window.__round(${n})`); await look("round " + (n + 1)); }
@@ -147,7 +149,7 @@ try {
   // the second half against the first: medians, so one round's odd moment isn't a trend. (In 2D each foe about has its
   // pictures, a canvas each: they come and go with who's met, some hundreds either way.)
   const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; }, w = rows.slice(Math.min(3, rows.length >> 2)), half = w.length >> 1, grew = [];
-  const LIMIT = { heap: 1.5, backing: 2, gpu: 1.5, loose: 6, textures: 1, elements: FLAT ? 400 : 60, listeners: 4, drops: 12, foes: 40, nodes: 40, blocks: 40, bodies: 6, stash: 4, save: 2048 };
+  const LIMIT = { heap: 1.5, backing: 2, gpu: 1.5, loose: rows.some(r => / [1-9]\d* cells/.test(r.rung)) ? 16 : 6, textures: 1, elements: FLAT ? 400 : 60, listeners: 4, drops: 12, foes: 40, nodes: 40, blocks: 40, bodies: 6, stash: 4, save: 2048 };
   for (const k of Object.keys(LIMIT)) { const a = med(w.slice(0, half).map(r => r[k])), b = med(w.slice(half).map(r => r[k])), up = b - a; if (up > LIMIT[k]) grew.push(`${k} ${a.toFixed(1)} to ${b.toFixed(1)}`); }
   const errs = rows[rows.length - 1].errs;
   console.log(grew.length ? "still growing: " + grew.join(", ") : "nothing grows from the first half to the second"); if (errs.length) console.log("errors: " + errs.join(" | "));
