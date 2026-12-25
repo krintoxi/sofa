@@ -3341,19 +3341,24 @@ function featureMesh(w, nd, m, g) {
 const SOFT = { soft: { steep: 0.5, jit: 0.05 } };   // (the ground shaded smooth, its cliffs cut: Land.soft)
 function buildChunk(c, base, glow, step) {
   const w = OVER, d = c.data; if (E.mode !== "gl" || !d) return true;
+  if (!step) d.lush = lushOn();                       // (as it's begun: the box may change its picture halfway)
+  if (d.lush) return sliced(c, step, () => lushChunk(w, c, base, glow), Math.abs((c.x0 + c.x1) / 2 - H.x) < 45 && Math.abs((c.z0 + c.z1) / 2 - H.z) < 45 ? 4 : 2.2);
   if (step === 0) { const L = w.land; L.part(base, L.cellOf(c.x0 + 0.01), L.cellOf(c.z0 + 0.01), L.cellOf(c.x1 - 0.01) + 1, L.cellOf(c.z1 - 0.01) + 1, overColour(w, base), SOFT); base.glow = 0; return false; }
-  for (const q of d.deco) {
-    if (q.kind === "house" || q.kind === "lamp" || q.wall || q.fixed) { decoMesh(w, q, base, glow); continue; }
-    const reg = w.region(q.x, q.z), v = q.seed % 3;
-    stampThing(base, glow, tpl("d" + q.kind + reg + v, (m, g) => { decoMesh(regWorld(reg), { kind: q.kind, x: 0, z: 0, s: 1, seed: v + 3 }, m, g); if (GIVES[q.kind]) m.sway(0.04, GIVES[q.kind], 1).facing(0.25, 1, 0.3); }), q.x, w.h(q.x, q.z), q.z, (q.seed % 628) / 100, q.s, 1);
-  }
-  for (const p of d.props) { const lit = p.name === "crystal"; stampThing(lit ? glow : base, glow, tpl("p" + p.name + p.tint, (m, g) => putModel(m, p.name, 0, 0, 0, 0, 1, p.tint ? tintTo(p.tint, lit ? 0.75 : 0.5) : null)), p.x, p.y, p.z, p.yaw || 0, p.s || 1, 1); }
+  d.shades = d.it = null; for (const q of d.deco) stampDeco(w, q, base, glow);
+  for (const p of d.props) stampProp(p, base, glow);
   for (const nd of d.nodes) stampNode(w, nd, base, glow);
+  if (w.gcolOf) { w.gcolOf = false; w.gcol = null; }
   patches(w, c, base, w.gcol || (w.gcol = overColour(w, {}))); lava(w, c, glow);
   castShadows(w, d, base, c);
   base.at(0, 0, 0); glow.at(0, 0, 0);
   return true;
 }
+function stampDeco(w, q, base, glow, lush) {
+  if (q.kind === "house" || q.kind === "lamp" || q.wall || q.fixed) { decoMesh(w, q, base, glow); return; }
+  const reg = w.region(q.x, q.z), v = q.seed % 3;
+  stampThing(base, glow, tpl("d" + q.kind + reg + v, (m, g) => { decoMesh(regWorld(reg), { kind: q.kind, x: 0, z: 0, s: 1, seed: v + 3 }, m, g); if (GIVES[q.kind]) m.sway(0.04, GIVES[q.kind], 1).facing(0.25, 1, 0.3); }), q.x, w.h(q.x, q.z), q.z, (q.seed % 628) / 100, q.s, GIVES[q.kind] && lush ? 1 - 0.42 * shadeAt(w, q.x, q.z) : 1);
+}
+function stampProp(p, base, glow) { const lit = p.name === "crystal"; stampThing(lit ? glow : base, glow, tpl("p" + p.name + p.tint, (m, g) => putModel(m, p.name, 0, 0, 0, 0, 1, p.tint ? tintTo(p.tint, lit ? 0.75 : 0.5) : null)), p.x, p.y, p.z, p.yaw || 0, p.s || 1, 1); }
 // The Cinderreach's lava: where its crack runs (a line through the ground's noise), a pool of it laid over the dark
 // crust at each corner of the ground's cells, rounded and overlapping into a river; hotter down its middle. In the glow
 // mesh: a light of its own.
@@ -3406,12 +3411,21 @@ const CROWN = [[1.55, 2.5, 0.55, 4.6, 7.3], [1.3, 3.3, 0.8, 5.0, 5.7], [1.65, 3.
 const CLUMPS = { wbirch: [[[0.55,3.2,0.3,0.62],[-0.55,3.55,-0.2,0.64],[0.35,4.1,-0.45,0.6],[-0.35,4.25,0.45,0.6],[0.2,4.95,0.0,0.62]], [[-0.55,3.2,0.3,0.62],[0.55,3.55,-0.2,0.64],[-0.35,4.1,-0.45,0.6],[0.35,4.25,0.45,0.6],[-0.2,4.95,0.0,0.62]]], wrowan: [[[0.76,3.15,0.4,0.86],[-0.32,3.45,0.85,0.84],[-0.86,3.2,-0.02,0.88],[-0.45,3.6,-0.81,0.82],[0.4,3.3,-0.72,0.86],[0.06,4.3,0.26,0.95]], [[0.06,3.15,0.86,0.86],[-0.82,3.45,0.38,0.84],[-0.58,3.2,-0.63,0.88],[0.49,3.6,-0.79,0.82],[0.81,3.3,0.15,0.86],[-0.1,4.3,0.25,0.95]]], wblack: [[[1.15,2.75,0.1,0.95],[-0.65,2.6,0.3,0.95],[0.2,3.35,-0.5,1.0],[0.35,3.0,0.85,0.8]], [[-1.15,2.75,0.1,0.95],[0.65,2.6,0.3,0.95],[-0.2,3.35,-0.5,1.0],[-0.35,3.0,0.85,0.8]]], wiron: [[[1.08,4.3,0.1,1.08],[0.5,4.8,1.0,1.04],[-0.9,4.4,0.6,1.1],[-0.91,5.0,-0.65,1.02],[0.21,4.6,-1.06,1.06],[0.29,5.9,0.27,1.16],[-0.45,5.7,-0.16,1.05]], [[0.59,4.3,0.91,1.08],[-0.45,4.8,1.02,1.04],[-1.0,4.4,-0.42,1.1],[0.09,5.0,-1.12,1.02],[1.0,4.6,-0.41,1.06],[0.03,5.9,0.4,1.16],[-0.16,5.7,-0.45,1.05]]], wwyrd: [[[0.95,3.35,0.1,0.86],[0.13,3.8,0.99,0.82],[-0.87,3.3,0.38,0.88],[-0.73,3.75,-0.69,0.84],[0.4,3.5,-0.81,0.82],[0.18,4.75,0.3,0.95],[-0.16,5.05,-0.37,0.8]], [[0.92,3.35,0.24,0.86],[0.12,3.8,0.99,0.82],[-0.91,3.3,0.27,0.88],[-0.48,3.75,-0.88,0.84],[0.59,3.5,-0.68,0.82],[0.13,4.75,0.33,0.95],[-0.18,5.05,-0.36,0.8]]] };   // (where each tree's leaves are, x y z and how wide: as tools/blender/wyrd_country.py prints them)
 const PROPH = { menhir: [0.5, 2.6], stele: [0.5, 2.0], obelisk: [0.55, 3.6], shrine: [0.8, 1.8], urn: [0.4, 0.9], brazier: [0.45, 1.1], anvil: [0.5, 0.8], archway: [0.6, 3.2], monolith: [0.7, 3.4], oracle: [0.6, 2.2] };   // a cave's prop where it stands in the open: how wide at its foot, how tall (for its shadow)
 function castShadows(w, d, base, c) {
-  const gc = w.gcol || (w.gcol = overColour(w, {})), col = (x, z) => U.shade(gc(w.h(x, z), 0, x, z), 0.58), dx = w.cast[0], dz = w.cast[1], P = [];
-  const ring = (x, z, r, h, n, a0) => { for (let i = 0; i < n; i++) { const a = (a0 || 0) + i / n * TAU; P.push(x + Math.cos(a) * r, z + Math.sin(a) * r, h); } };
-  const lay = fan => { L3.Kit.cast(base, P, dx, dz, w.on, col, 0.09, fan, w.norm); P.length = 0; };   // (fan: a small shadow, in a third of the triangles)
-  for (const q of d.deco) {
+  const gc = w.gcol || (w.gcol = overColour(w, {})), lush = c.data.lush, col = (x, z) => U.shade(gc(w.h(x, z), 0, x, z), 0.58), dx = w.cast[0], dz = w.cast[1], P = [];
+  const ring = (x, z, r, h, n, a0) => { if (lush && n > 6) n = Math.round(n * 1.6); for (let i = 0; i < n; i++) { const a = (a0 || 0) + i / n * TAU; P.push(x + Math.cos(a) * r, z + Math.sin(a) * r, h); } };
+  const lay = fan => { if (GATHER) addShade(GATHER, P, dx, dz); else L3.Kit.cast(base, P, dx, dz, w.on, col, 0.09, fan, w.norm); P.length = 0; };   // (fan: a small shadow, in a third of the triangles)
+  const treeShade = nd => { if (nd.hidden || nd.dyn || !rich()) return; const s = nd.s || 1, k = CROWN[nd.tree] || CROWN[0], f = (nd.tree === 4 ? 1.15 : nd.tree === 5 ? 1.1 : 1) * s;
+      if (!nd.on) { ring(nd.x, nd.z, 0.4 * s, 0, 5); ring(nd.x, nd.z, 0.34 * s, 0.42 * s, 5); lay(1); return; }
+      if (MODELS.wfir1) {                             // (as its leaves are: a shadow for each clump and one for the trunk; a fir's, skirt by skirt)
+        const v = nd.seed % 5 + 1, a = (nd.seed % 628) / 100 + v % 6, ca = Math.cos(a), sa = Math.sin(a), L = nd.tree ? CLUMPS[WOODS[nd.tree]][v % 2] : null; ring(nd.x, nd.z, 0.3 * f, 0, 5); ring(nd.x, nd.z, 0.16 * f, (L ? k[1] : 2.2) * f, 4); lay(1);
+        if (L) for (const q of L) { const x = nd.x + (q[0] * ca + q[2] * sa) * f, z = nd.z + (-q[0] * sa + q[2] * ca) * f; ring(x, z, q[3] * 0.96 * f, q[1] * f, 9, q[3] * 40); lay(1); }
+        else for (let t = 0; t < 4; t++) { const y = 1.7 + t * 1.25, n = 9 - t; for (let i = 0; i < n; i++) { const g = a + i / n * TAU, r = (1.75 - t * 0.36) * (i & 1 ? 0.84 : 1) * f; P.push(nd.x + Math.cos(g) * r, nd.z + Math.sin(g) * r, y * f); } P.push(nd.x, nd.z, Math.min(7, y + 1.9) * f); lay(1); }
+        return; }
+      ring(nd.x, nd.z, 0.24 * f, 0, 4); ring(nd.x, nd.z, k[0] * f, k[1] * f, 7, nd.seed % 6); ring(nd.x, nd.z, k[0] * k[2] * f, k[3] * f, 5, nd.seed % 6); P.push(nd.x, nd.z, k[4] * f); lay(); };
+  if (GATHER || !lush) for (const q of d.deco) {
     if (q.kind === "house") { const c = Math.cos(q.yaw), sn = Math.sin(q.yaw), s = q.s, up = q.land && LANDS[q.land].house.stilts || 0, at = (lx, lz, h) => P.push(q.x + (lx * c + lz * sn) * s, q.z + (-lx * sn + lz * c) * s, (h && h + up) * s);
       for (const sx of [-1, 1]) { for (const sz of [-1, 1]) { at(sx * 2.6, sz * 2.2, 0); at(sx * 2.8, sz * 2.4, 3.1); } at(sx * 2.8, 0, 5.2); } at(1.6, 0.8, 5.3); lay(); }
+    else if (q.kind === "crag") { if (lush) { ring(q.x, q.z, q.s * 0.78, 0, 9, q.seed); ring(q.x, q.z, q.s * 0.7, q.s * 0.8, 8, q.seed); ring(q.x, q.z, q.s * 0.35, q.s * 1.5, 6, q.seed); lay(); } }
     else if (q.kind === "lamp") { ring(q.x, q.z, 0.09, 0, 4); ring(q.x, q.z, 0.09, 2.3, 4); ring(q.x, q.z, 0.2, 2.4, 4); lay(1); }
     else if (q.kind === "barrel") { ring(q.x, q.z, 0.43 * q.s, 0, 6); ring(q.x, q.z, 0.36 * q.s, 0.92 * q.s, 6); lay(1); }
     else if (q.kind === "crate") { ring(q.x, q.z, 0.56 * q.s, 0, 4, q.yaw + PI / 4); ring(q.x, q.z, 0.56 * q.s, 0.7 * q.s, 4, q.yaw + PI / 4); lay(1); }
@@ -3424,31 +3438,212 @@ function castShadows(w, d, base, c) {
       else if (q.kind === "spire") { ring(q.x, q.z, 0.5 * s, 0, 5); ring(q.x, q.z, 0.3 * s, 1.3 * s, 4, a); lay(1); }
       else if (q.kind === "stones") for (let k = 0; k < 3; k++) { const b = k * 2.1 + ts, sk = s * (0.8 + (k % 2) * 0.3), x = q.x + Math.cos(b - a) * s, z = q.z + Math.sin(b - a) * s; ring(x, z, 0.32 * sk, 0, 5); P.push(x, z, 1.68 * sk); lay(1); } }
   }
-  for (const p of d.props) { const k = p.s || 1, t = PROPH[p.name] || [0.42, 0.75]; if (p.name === "crystal" || p.name === "fount") continue; ring(p.x, p.z, t[0] * k, 0, 6); ring(p.x, p.z, t[0] * 0.8 * k, t[1] * k, 6); lay(1); }
+  if (GATHER || !lush) for (const p of d.props) { const k = p.s || 1, t = PROPH[p.name] || [0.42, 0.75]; if (p.name === "crystal" || p.name === "fount") continue; ring(p.x, p.z, t[0] * k, 0, 6); ring(p.x, p.z, t[0] * 0.8 * k, t[1] * k, 6); lay(1); }
   // light on the ground, laid the same way: a pool under each lamp, and what a house's windows spill before it
   const warm = (x, z, k) => mix(gc(w.h(x, z), 0, x, z), 0xffc27a, k);
-  for (const q of d.deco) {
+  if (!GATHER) for (const q of d.deco) {
     if (q.kind === "lamp" && q.x * q.x + (q.z - 4) * (q.z - 4) > 160) { for (let i = 0; i < 9; i++) P.push(q.x + Math.cos(i / 9 * TAU) * 2.5, q.z + Math.sin(i / 9 * TAU) * 2.5); L3.Kit.lay(base, P, w.on, (x, z) => warm(x, z, Math.max(0, 0.32 - 0.13 * Math.hypot(x - q.x, z - q.z))), 0.07, 0, w.norm); P.length = 0; }
     else if (q.kind === "house") { const c = Math.cos(q.yaw), sn = Math.sin(q.yaw), s = q.s, da = q.seed % 3 - 1, at = (lx, lz) => P.push(q.x + (lx * c + lz * sn) * s, q.z + (-lx * sn + lz * c) * s);
       const out = (x, z) => ((x - q.x) * sn + (z - q.z) * c) / s;   // (how far out from the house's middle, towards its front)
       for (const wx of rich() ? FRONT[homeOf(q)] : da === 0 ? [-1.72, 1.72] : da < 0 ? [0.42, 1.74] : [-1.74, -0.42]) { at(wx - 0.45, 2.5); at(wx + 0.45, 2.5); at(wx + 1.0, 4.9); at(wx - 1.0, 4.9); L3.Kit.lay(base, P, w.on, (x, z) => warm(x, z, 0.24 * (1 - smooth(2.5, 4.9, out(x, z)))), 0.07, 0, w.norm); P.length = 0; } }   // (brightest at the wall, gone by its far edge)
   }
-  if (c.x0 < 13 && c.x1 > -13 && c.z0 < 17 && c.z1 > -9) pave(w, c, base, gc);
-  for (const nd of d.nodes) {
+  if (!GATHER && c.x0 < 13 && c.x1 > -13 && c.z0 < 17 && c.z1 > -9) pave(w, c, base, gc);
+  if (GATHER || !lush) for (const nd of d.nodes) {
     if (nd.hidden || nd.dyn) continue;
     if (nd.kind === "well") { ring(nd.x, nd.z, 1.2, 0, 8); ring(nd.x, nd.z, 1.2, 0.8, 8); const c = Math.cos(nd.id), sn = Math.sin(nd.id);
       for (const sx of [-1, 1]) { for (const sz of [-1, 1]) P.push(nd.x + sx * 1.4 * c + sz * 0.9 * sn, nd.z - sx * 1.4 * sn + sz * 0.9 * c, 2.6); P.push(nd.x + sx * 1.4 * c, nd.z - sx * 1.4 * sn, 3.3); } lay(); }
     else if (nd.kind === "portal") for (const sd of [-1, 1]) { ring(nd.x + sd * 1.25, nd.z, 0.42, 0, 4, PI / 4); ring(nd.x + sd * 0.9, nd.z, 0.26, 3.2, 4, PI / 4); P.push(nd.x + sd * 0.7, nd.z, 4); lay(); }
-    else if (rich() && nd.kind === "tree") { const s = nd.s || 1, k = CROWN[nd.tree] || CROWN[0], f = (nd.tree === 4 ? 1.15 : nd.tree === 5 ? 1.1 : 1) * s;
-      if (!nd.on) { ring(nd.x, nd.z, 0.4 * s, 0, 5); ring(nd.x, nd.z, 0.34 * s, 0.42 * s, 5); lay(1); continue; }
-      if (MODELS.wfir1) {                             // (as its leaves are: a shadow for each clump and one for the trunk; a fir's, skirt by skirt)
-        const v = nd.seed % 5 + 1, a = (nd.seed % 628) / 100 + v % 6, ca = Math.cos(a), sa = Math.sin(a), L = nd.tree ? CLUMPS[WOODS[nd.tree]][v % 2] : null; ring(nd.x, nd.z, 0.3 * f, 0, 5); ring(nd.x, nd.z, 0.16 * f, (L ? k[1] : 2.2) * f, 4); lay(1);
-        if (L) for (const q of L) { const x = nd.x + (q[0] * ca + q[2] * sa) * f, z = nd.z + (-q[0] * sa + q[2] * ca) * f; ring(x, z, q[3] * 0.96 * f, q[1] * f, 9, q[3] * 40); lay(1); }
-        else for (let t = 0; t < 4; t++) { const y = 1.7 + t * 1.25, n = 9 - t; for (let i = 0; i < n; i++) { const g = a + i / n * TAU, r = (1.75 - t * 0.36) * (i & 1 ? 0.84 : 1) * f; P.push(nd.x + Math.cos(g) * r, nd.z + Math.sin(g) * r, y * f); } P.push(nd.x, nd.z, Math.min(7, y + 1.9) * f); lay(1); }
-        continue; }
-      ring(nd.x, nd.z, 0.24 * f, 0, 4); ring(nd.x, nd.z, k[0] * f, k[1] * f, 7, nd.seed % 6); ring(nd.x, nd.z, k[0] * k[2] * f, k[3] * f, 5, nd.seed % 6); P.push(nd.x, nd.z, k[4] * f); lay(); }
-    else if (rich() && nd.kind === "ore") { ring(nd.x, nd.z, 1.25, 0, 7, nd.x); ring(nd.x, nd.z, 0.9, 1.0, 5, nd.x); lay(1); }
+    else if (rich() && nd.kind === "tree") treeShade(nd);
+    else if (rich() && nd.kind === "ore") { ring(nd.x, nd.z, lush ? 0.95 : 1.25, 0, 7, nd.x); ring(nd.x, nd.z, 0.9, 1.0, 5, nd.x); lay(1); }
   }
+}
+// ---- the lush look: where the deep look is on (a desktop's own graphics, 720 lines and up) the open country's ground is
+// drawn four times as fine, with worn paths, earth showing at the foot of what stands on it and its regions running into
+// each other; a carpet of grass grows round the delver, dark at the root and light at the tip; and shade is the sky's
+// colour, not grey, soft at its edge. #lush=0: without it, to compare. Nothing here blocks the way or takes a number from
+// a chunk's own chance: the world is the same one on every box.
+// (a phone or a tablet keeps its picture and its battery: some of them call their chip a computer's, and an iPad calls itself a Mac)
+const HANDHELD = /iphone|ipad|ipod|android/i.test(navigator.userAgent || "") || /mac/i.test(navigator.platform || "") && navigator.maxTouchPoints > 1;
+// a box that had to step its picture down with this look on does without it for five minutes, then tries once more; after a
+// second time it's off until the options are touched. (Or it would go up and down for ever, making the land again each time.)
+const RESTS = { till: 0, n: 0 }, rested = () => { RESTS.till = RESTS.n = 0; };
+const LUSHOFF = /[#&]lush=0/.test(location.hash), lushOn = () => !LUSHOFF && !HANDHELD && performance.now() >= RESTS.till && deepOn(), lushNow = () => !!(W && W.over) && lushOn();   // (lushNow: and out in the open, where the delver is)
+
+let GATHER = null, GRASS = null; const MOWN = [];
+// A chunk of it is a lot of work, so it's made in slices: maker() is a generator that stops wherever it may, and each
+// frame's step takes it as far as ms allows. What comes out is the same however it was cut. True when it's done; step 0
+// begins it afresh (a chunk being made again).
+let SPENT = 0;                                      // (what this picture has given to it: a late picture runs several steps, which share 6 ms)
+function sliced(c, step, maker, ms) {
+  if (!step || !c.data.it) c.data.it = maker(); const t = performance.now(), it = c.data.it, end = Math.min(ms, 6 - SPENT);
+  for (;;) { const done = it.next().done, d = performance.now() - t; if (done) c.data.it = null; else if (d <= end) continue; SPENT += d; return done; }
+}
+function* lushChunk(w, c, base, glow) {
+  const d = c.data, shades = [], G_ = (deco, props, nodes) => { GATHER = shades; try { castShadows(w, { deco, props, nodes }, base, c); } finally { GATHER = null; } };
+  yield* lushGround(w, c, base); base.glow = 0;
+  G_(d.deco, d.props, []); yield; for (let i = 0; i < d.nodes.length; i += 4) { G_([], [], d.nodes.slice(i, i + 4)); yield; }
+  d.shades = shades;                                 // (whole, or as it was: the grass asks it)
+  for (let i = 0; i < d.deco.length; i++) { stampDeco(w, d.deco[i], base, glow, true); if (i % 4 === 3) yield; }
+  for (const p of d.props) stampProp(p, base, glow);
+  for (const nd of d.nodes) { yield; stampNode(w, nd, base, glow); }
+  yield; if (!w.gcolOf) { w.gcolOf = true; w.gcol = null; } const gc = w.gcol || (w.gcol = lushColour(w, {}));
+  lava(w, c, glow); base.at(0, 0, 0); yield;
+  yield* layShades(w, shades, base, gc);
+  castShadows(w, d, base, c); base.at(0, 0, 0); glow.at(0, 0, 0);
+}
+const rgb3 = (r, g, b) => (clamp(r, 0, 255) << 16) | (clamp(g, 0, 255) << 8) | clamp(b, 0, 255);
+// a colour in shade: what's left is the sky's light, so it goes blue as it goes dark (k: how deep in it)
+const cool = (c, k) => rgb3((c >> 16 & 255) * (1 - 0.5 * k), (c >> 8 & 255) * (1 - 0.47 * k), (c & 255) * (1 - 0.36 * k));
+// how far x z is from the middle of the nearest road out of Brinkstead, its edges wandering
+function roadAt(w, x, z, n) {
+  let best = 1e9; for (const q of w.roads || []) { const t = clamp((x * q[0] + z * q[1]) / q[2], 0, 1), dx = x - q[0] * t, dz = z - q[1] * t, d2 = dx * dx + dz * dz; if (d2 < best) best = d2; }
+  return best > 90 ? 9 : Math.sqrt(best) + n(x * 0.3, z * 0.3) * 0.8 + n(x * 1.1 + 40, z * 1.1) * 0.25;
+}
+// how much earth shows and light is lost where something stands on the ground: 1 at its foot, gone 0.9 m out
+function footAt(w, x, z) {
+  const B = w.blocks, n = B.n, c = B.c; let k = 0;
+  const i0 = clamp(Math.floor((x - 0.9 + B.half) / c), 0, n - 1), i1 = clamp(Math.floor((x + 0.9 + B.half) / c), 0, n - 1), j0 = clamp(Math.floor((z - 0.9 + B.half) / c), 0, n - 1), j1 = clamp(Math.floor((z + 0.9 + B.half) / c), 0, n - 1);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const cell = B.cells[j * n + i]; if (cell) for (const b of cell) { if (b.r > 3) continue; const d = Math.hypot(x - b.x, z - b.z) - b.r * 0.8; if (d < 0.9) k = Math.max(k, 1 - Math.max(0, d) / 0.9); } }
+  for (const q of w.houses) { const dx = x - q.x, dz = z - q.z; if (dx * dx + dz * dz > 40) continue; const co = Math.cos(q.yaw), sn = Math.sin(q.yaw), lx = Math.abs(dx * co - dz * sn) - 2.7 * q.s, lz = Math.abs(dx * sn + dz * co) - 2.3 * q.s, d = Math.max(lx, lz); if (d < 1.1) k = Math.max(k, 1 - Math.max(0, d) / 1.1); }
+  return k * k * (3 - 2 * k);
+}
+const footed = (w, cc, x, z, k) => { const f = footAt(w, x, z) * (k == null ? 1 : k); return f > 0 ? U.shade(mix(cc, 0x4a3a28, f * 0.45), 1 - 0.36 * f) : cc; };
+// the ground's patches of moss, litter and gravel as part of its colour: each 30 m of the land has its own, worked out
+// from the seed alone, and one that lies over an edge is the same from both sides
+const MARKED = { w: null, m: new Map() };
+function marksOf(w, ix, iz) {
+  if (MARKED.w !== w || MARKED.m.size > 160) { MARKED.w = w; MARKED.m.clear(); } const k = ix * 4096 + iz; let L = MARKED.m.get(k); if (L) return L; L = [];
+  const r = rng((w.seed ^ Math.imul(ix + 97, 2654435761) ^ Math.imul(iz + 13, 40503)) | 0);
+  for (let i = 0; i < 26; i++) { const x = (ix + r()) * OW.chunk, z = (iz + r()) * OW.chunk, rad = 0.8 + r() * 1.9; L.push([x, z, rad, PATCH[w.region(x, z)][(r() * 3) | 0], 0.45 + r() * 0.35]); }
+  MARKED.m.set(k, L); return L;
+}
+function marksAt(w, c, x, z, wob) {
+  const S = OW.chunk, i0 = Math.floor((x - 3) / S), i1 = Math.floor((x + 3) / S), j0 = Math.floor((z - 3) / S), j1 = Math.floor((z + 3) / S);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (const q of marksOf(w, i, j)) { const dx = x - q[0], dz = z - q[1], d2 = dx * dx + dz * dz; if (d2 > 9) continue; const d = Math.sqrt(d2) + wob; if (d < q[2]) c = mix(c, q[3], q[4] * (1 - smooth(q[2] * 0.25, q[2], d))); }
+  return c;
+}
+function lushColour(w, base) {
+  const n = vnoise(w.seed + 21), n2 = vnoise(w.seed + 37), n3 = vnoise(w.seed + 53), G3 = [0, 0, 0], plain = overColour(w, base);
+  const add = (reg, v, k) => { const g = REGIONS[reg].ground, a = clamp(v * 1.4 + 1, 0, 2), i = a < 1 ? 0 : 1, f = a - i, c = mix(g[i], g[i + 1], f); G3[0] += (c >> 16 & 255) * k; G3[1] += (c >> 8 & 255) * k; G3[2] += (c & 255) * k; };
+  return (h, steep, x, z) => {
+    base.glow = 0; const v = n(x * 0.15, z * 0.15), R_ = REGIONS[w.region(x + v * 5, z + n2(x * 0.11, z * 0.11) * 5)];
+    if (steep > 0.5 || h > 9 || R_.pool && h < -0.2 || R_.lava && Math.abs(n2(x * 0.05, z * 0.05)) < 0.035) return plain(h, steep, x, z);
+    G3[0] = G3[1] = G3[2] = 0; const jx = x + v * 4, jz = z + n2(x * 0.11, z * 0.11) * 4, v2 = v * 0.7 + n3(x * 0.55, z * 0.55) * 0.55;
+    add(w.region(jx + 2.4, jz), v2, 0.25); add(w.region(jx - 2.4, jz), v2, 0.25); add(w.region(jx, jz + 2.4), v2, 0.25); add(w.region(jx, jz - 2.4), v2, 0.25);
+    const dry = smooth(0.1, 0.7, n2(x * 0.045 + 9, z * 0.045)) * 0.16, fine = 1 + n3(x * 1.7, z * 1.7) * 0.1; let c = rgb3(G3[0] * fine * (1 + dry), G3[1] * fine * (1 + dry * 0.25), G3[2] * fine * (1 - dry)); c = marksAt(w, c, x, z, n3(x * 0.9 + 17, z * 0.9) * 0.7);
+    const sq = Math.sqrt(x * x + (z - 4) * (z - 4)) + n3(x * 0.6, z * 0.6) * 0.8; if (sq < 14.6) c = mix(c, [0x55524c, 0x5e5a54, 0x66625a][v > 0.25 ? 2 : v > -0.2 ? 1 : 0], 1 - smooth(11.6, 14.6, sq));
+    const rd = sq < 12 ? 9 : roadAt(w, x, z, n3); if (rd < 3.1) { const off = smooth(12, 14.6, sq), mid = off * (1 - smooth(1.1, 1.9, rd)), edge = off * (1 - smooth(1.9, 3.1, rd)), rut = Math.exp(-(rd - 0.75) * (rd - 0.75) * 14); c = mix(c, 0x55452f, edge * 0.55); c = mix(c, mix(0x9a835e, 0x6e5a3e, rut * 0.8), mid * 0.9); }
+    return c;
+  };
+}
+// a chunk's ground: each of its cells in 4 × 4, on the very surface the plain ground has (cliffs, pools and
+// the lava's crust stay as they are)
+function* lushGround(w, c, base) {
+  const L = w.land, col = w.lcol && w.lcolOf === base ? w.lcol : (w.lcolOf = base, w.lcol = lushColour(w, base)), N = L.N, h = L.h, C = L.cell, K = 4, nv = [0, 1, 0], P = new Float64Array((K + 1) * (K + 1) * 9);
+  const i0 = L.cellOf(c.x0 + 0.01), i1 = L.cellOf(c.x1 - 0.01) + 1, j0 = L.cellOf(c.z0 + 0.01), j1 = L.cellOf(c.z1 - 0.01) + 1;
+  for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
+    yield; const k = j * N + i, a = h[k], b = h[k + 1], d = h[k + N], e = h[k + N + 1], hi = Math.max(a, b, d, e), lo = Math.min(a, b, d, e), x0 = -L.half + i * C, z0 = -L.half + j * C, reg = REGIONS[w.region(x0 + C / 2, z0 + C / 2)];
+    if (hi - lo > 1.7 || hi > 8.6 || reg.pool && lo < -0.12 || reg.lava && Math.abs((w.n2 || (w.n2 = vnoise(w.seed + 37)))(x0 * 0.05, z0 * 0.05)) < 0.09) { L.part(base, i, j, i + 1, j + 1, col, SOFT); base.glow = 0; continue; }
+    for (let q = 0, v = 0; v <= K; v++) for (let u = 0; u <= K; u++, q += 9) {
+      const x = x0 + u / K * C, z = z0 + v / K * C, y = L.on(x, z); L.norm(x, z, nv); const cc = footed(w, col(y, 1 - nv[1], x, z), x, z);
+      P[q] = x; P[q + 1] = y; P[q + 2] = z; P[q + 3] = nv[0]; P[q + 4] = nv[1]; P[q + 5] = nv[2]; P[q + 6] = cc >> 16 & 255; P[q + 7] = cc >> 8 & 255; P[q + 8] = cc & 255; }
+    base.room(K * K * 6); const put = q => { q *= 9; base.put(P[q], P[q + 1], P[q + 2], P[q + 3], P[q + 4], P[q + 5], P[q + 6], P[q + 7], P[q + 8], 255, 0); }, W1 = K + 1, one = Math.abs(a - e) <= Math.abs(b - d);
+    for (let v = 0; v < K; v++) for (let u = 0; u < K; u++) { const A = v * W1 + u, B = A + 1, D = A + W1, E_ = D + 1; if (one) { put(A); put(E_); put(B); put(A); put(D); put(E_); } else { put(A); put(D); put(B); put(B); put(D); put(E_); } }
+  }
+}
+// Shade as one soft field: every shadow of a chunk is an outline (the hull of what stands, thrown along the sun), and a
+// place is as dark as the darkest it lies in, going out over a hand's breadth either side of the edge. What's laid on the
+// ground takes its colour from the field, so two shadows that cross have no line between them; grass and ferns ask it too.
+const SOFT_E = 0.2;
+function addShade(out, pts, dx, dz) {
+  const P = [], H = [], cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  for (let i = 0; i + 2 < pts.length; i += 3) P.push([pts[i] + dx * pts[i + 2], pts[i + 1] + dz * pts[i + 2]]); P.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  for (const p of P) { while (H.length >= 2 && cross(H[H.length - 2], H[H.length - 1], p) <= 0) H.pop(); H.push(p); }
+  for (let i = P.length - 2, lo = H.length + 1; i >= 0; i--) { const p = P[i]; while (H.length >= lo && cross(H[H.length - 2], H[H.length - 1], p) <= 0) H.pop(); H.push(p); }
+  H.pop(); const n = H.length; if (n < 3) return; let x = 0, z = 0, r = 0, inr = 1e9; for (const p of H) { x += p[0] / n; z += p[1] / n; }
+  const E_ = new Float64Array(n * 3);                 // (its edges: which way is out, and how far out they are)
+  for (let i = 0; i < n; i++) { const a = H[i], b = H[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = (b[1] - a[1]) / l, nz = (a[0] - b[0]) / l; E_[i * 3] = nx; E_[i * 3 + 1] = nz; E_[i * 3 + 2] = nx * a[0] + nz * a[1]; inr = Math.min(inr, E_[i * 3 + 2] - nx * x - nz * z); r = Math.max(r, Math.hypot(a[0] - x, a[1] - z)); }
+  out.push({ x, z, r: r + SOFT_E, H, E: E_, in: Math.min(SOFT_E, inr * 0.7) });
+}
+function shadeOf(list, x, z) {
+  let s = 0; for (const q of list) { const ex = x - q.x, ez = z - q.z; if (ex * ex + ez * ez > q.r * q.r) continue; let d = -1e9; for (let i = 0; i < q.E.length; i += 3) { const e = q.E[i] * x + q.E[i + 1] * z - q.E[i + 2]; if (e > d) d = e; } if (d < SOFT_E) { const k = 1 - smooth(-q.in, SOFT_E, d); if (k > s) s = k; } }
+  return s;
+}
+function shadeAt(w, x, z) {                           // (a chunk's shadows reach into the next one: ask those within 9 m)
+  let s = 0; const S = STREAM; if (!S) return 0; const i0 = Math.floor((x - 9) / S.cell), i1 = Math.floor((x + 9) / S.cell), j0 = Math.floor((z - 9) / S.cell), j1 = Math.floor((z + 9) / S.cell);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = S.at((i + 0.5) * S.cell, (j + 0.5) * S.cell), l = c && c.data && c.data.shades; if (l && l.length) s = Math.max(s, shadeOf(l, x, z)); }
+  return s;
+}
+function* layShades(w, list, m, gc) {
+  const nv = [0, 1, 0], V = []; m.at(0, 0, 0); m.glow = 0;
+  const put = (x, z) => { const s = shadeOf(list, x, z), c = cool(footed(w, gc(w.h(x, z), 0, x, z), x, z, 1 - 0.75 * s), s); w.norm(x, z, nv); V.push(x, w.on(x, z) + 0.09, z, nv[0], nv[1], nv[2], c >> 16 & 255, c >> 8 & 255, c & 255); };
+  const pt = (q, a) => { q *= 9; m.put(V[q], V[q + 1], V[q + 2], V[q + 3], V[q + 4], V[q + 5], V[q + 6], V[q + 7], V[q + 8], a, 0); };
+  const tri = (a, b, c, al) => { const A = a * 9, B = b * 9, C = c * 9; pt(a, al); if ((V[B + 2] - V[A + 2]) * (V[C] - V[A]) - (V[B] - V[A]) * (V[C + 2] - V[A + 2]) > 0) { pt(b, al); pt(c, al); } else { pt(c, al); pt(b, al); } };
+  for (const q of list) {
+    const n = q.H.length, big = q.r > 1.7, out = d => { for (let i = 0; i < n; i++) { const a = (i + n - 1) % n * 3, b = i * 3, E_ = q.E, k = d / Math.max(0.35, 1 + E_[a] * E_[b] + E_[a + 1] * E_[b + 1]); put(q.H[i][0] + (E_[a] + E_[b]) * k, q.H[i][1] + (E_[a + 1] + E_[b + 1]) * k); } };   // (its outline, that far out)
+    V.length = 0; put(q.x, q.z); if (big) for (let i = 0; i < n; i++) put((q.x + q.H[i][0]) / 2, (q.z + q.H[i][1]) / 2); const r1 = V.length / 9; out(-q.in); out(0); out(SOFT_E); m.room(n * 24);
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n;
+      if (big) { tri(0, 1 + i, 1 + j, 252); tri(1 + i, r1 + i, r1 + j, 252); tri(1 + i, r1 + j, 1 + j, 252); } else tri(0, r1 + i, r1 + j, 252);
+      for (let k = 0; k < 2; k++) { const a = r1 + k * n, b = a + n, al = k ? 255 : 252; tri(a + i, b + i, b + j, al); tri(a + i, b + j, a + j, al); } }   // (252: Mesh.LAID, in shade already; its soft outside takes a passer-by's shadow as the ground does)
+    yield;
+  }
+}
+// a cell of the carpet: clumps of blades where the region has grass, thick and thin by a slow noise, short beside a path, none on it
+const BLOOMS = [[0xf2ead8, 0xe8c84a, 0xd86a8a], [0xe8e0f4, 0x9a7ae0, 0xf0d070], [0xe8f0d0, 0xf0c860, 0xb0d8e0], [0xe8c070, 0xd87a4a, 0xf0e8c8], [0xff8a3a, 0xe85a2a, 0xffc060], [0xd0a0ff, 0x8ad0ff, 0xf4c0f0]];
+function buildGrass(c, m, glow, step) { const w = OVER; if (!w || E.mode !== "gl") return true; if (!step) c.data.it = null; return (c.data.it || GRASS.whole || landed(c)) && sliced(c, step, () => grassCell(w, c, m), STREAM.job ? 1.2 : 2.5); }
+// is x z a pool's, by the map or by its colour (a region's ground wanders up to 5 m over its border, as lushColour has it)?
+function poolBy(w, x, z) {
+  const n = w.gn4 || (w.gn4 = vnoise(w.seed + 21)), n2 = w.n2 || (w.n2 = vnoise(w.seed + 37)), P = (a, b) => REGIONS[w.region(a, b)].pool;
+  return P(x, z) || P(x + n(x * 0.15, z * 0.15) * 5, z + n2(x * 0.11, z * 0.11) * 5) || P(x + 0.4, z) || P(x - 0.4, z) || P(x, z + 0.4) || P(x, z - 0.4);
+}
+function* grassCell(w, c, m) {
+  const r = rng((w.seed ^ Math.imul(c.ix + 1009, 83492791) ^ Math.imul(c.iz + 2003, 19349663)) | 0), n1 = w.gn1 || (w.gn1 = vnoise(w.seed + 71)), n3 = w.gn3 || (w.gn3 = vnoise(w.seed + 53)), gc = w.gcolG || (w.gcolG = lushColour(w, {})), S = GRASS.cell;
+  for (let k = 0, n = Math.round(S * S * 7.5 * GRASSK[save.opts.grass]); k < n; k++) {
+    if (k % 6 === 5) yield;
+    const x = c.x0 + r() * S, z = c.z0 + r() * S, e1 = r(), e2 = r(), e3 = r(); if (!w.inside(x, z, 1) || x * x + (z - 4) * (z - 4) < 196) continue;
+    const reg = w.region(x, z), thick = LANDS[reg].grass * (0.5 + 0.8 * smooth(-0.5, 0.3, n1(x * 0.2, z * 0.2))), rd = roadAt(w, x, z, n3), y = w.on(x, z);
+    if (e1 > thick || rd < 1.9 || y < -0.1 && poolBy(w, x, z) || y > 8.6 || Math.abs(w.h(x + 0.6, z) - w.h(x - 0.6, z)) + Math.abs(w.h(x, z + 0.6) - w.h(x, z - 0.6)) > 0.9 || !w.blocks.free(x, z, 0.02)) continue;
+    const g = gc(y, 0, x, z); if (g === CRUST) continue;
+    const sh = shadeAt(w, x, z), G_ = LANDS[reg].grassCol, tall = (0.8 + 0.6 * smooth(-0.4, 0.6, n1(x * 0.13 + 30, z * 0.13)) + e2 * 0.25) * (rd < 3 ? 0.6 : 1), root = cool(U.shade(g, 0.74), sh * 0.8), B = 7;
+    m.room(B * 6 + 24);
+    for (let q = 0; q < B; q++) {
+      const a = e3 * 6.283 + q * 2.4, rr = 0.03 + (q % 4) * 0.055, px = x + Math.cos(a) * rr, pz = z + Math.sin(a) * rr, hh = (0.24 + ((q * 5 + k) % 7) * 0.034) * tall, ln = (0.07 + (q % 3) * 0.05) * tall, wd = 0.026 + (q % 2) * 0.01, wx = -Math.sin(a + 0.7) * wd, wz = Math.cos(a + 0.7) * wd;
+      let tip = G_[(q + k) % 4]; tip = mix(tip, g, 0.25); tip = (q + k) % 9 === 0 ? mix(tip, 0xd8c878, 0.45) : U.shade(tip, 1.22 + e2 * 0.2); tip = cool(tip, sh * 0.8);
+      const R0 = root >> 16 & 255, G0 = root >> 8 & 255, B0 = root & 255, R1 = tip >> 16 & 255, G1 = tip >> 8 & 255, B1 = tip & 255, tx = px + Math.cos(a) * ln, tz = pz + Math.sin(a) * ln;
+      m.put(px - wx, y - 0.02, pz - wz, 0.2, 0.95, 0.24, R0, G0, B0, 251, 0); m.put(px + wx, y - 0.02, pz + wz, 0.2, 0.95, 0.24, R0, G0, B0, 251, 0); m.put(tx, y + hh, tz, 0.2, 0.95, 0.24, R1, G1, B1, 60, 0);
+      m.put(px + wx, y - 0.02, pz + wz, 0.2, 0.95, 0.24, R0, G0, B0, 251, 0); m.put(px - wx, y - 0.02, pz - wz, 0.2, 0.95, 0.24, R0, G0, B0, 251, 0); m.put(tx, y + hh, tz, 0.2, 0.95, 0.24, R1, G1, B1, 60, 0); }
+    if (e2 < 0.16 * smooth(0.1, 0.55, n1(x * 0.16 + 70, z * 0.16))) { const f = cool(BLOOMS[reg][(k + reg) % 3], sh * 0.7), hh = y + 0.3 * tall, s = 0.055 + e3 * 0.02, R1 = f >> 16 & 255, G1 = f >> 8 & 255, B1 = f & 255;
+      const pt = (ax, az) => m.put(x + ax, hh, z + az, 0, 1, 0, R1, G1, B1, 90, 0); for (let i = 0; i < 4; i++) { const a = e3 * 9 + i * 1.571, c0 = Math.cos(a), s0 = Math.sin(a), g0 = 0.42 * s; pt(-c0 * 0.012, -s0 * 0.012); pt(c0 * s + s0 * g0, s0 * s - c0 * g0); pt(c0 * s - s0 * g0, s0 * s + c0 * g0); pt(-c0 * 0.012, -s0 * 0.012); pt(c0 * s - s0 * g0, s0 * s + c0 * g0); pt(c0 * s + s0 * g0, s0 * s - c0 * g0); } }
+  }
+}
+// (the carpet is laid once the ground it grows on is made; kept to 24 to 36 m round the delver)
+// when the box takes a step up or down that brings this look or ends it, the land about is made again: the nearest piece
+// first, one at a time and only while no land is missing (a runner's way ahead comes before how it looks), each drawn as
+// it was until its new one is ready
+function followLook() {
+  const S = STREAM, on = lushOn(); if (S.lush !== on) { if (!on && save.opts.deep !== 0 && save.opts.picture === "auto" && !deepOn()) RESTS.till = ++RESTS.n > 1 ? Infinity : performance.now() + 300000; S.lush = on; S.turn = true; S.o.verts = on ? 5000 : 900; MOWN.length = 0; }
+  if (!S.turn || S.job || S.more || S.dirty.length) return; let best = null, bd = 1e9;
+  for (const c of S.list) if (c.data && c.data.lush != null && c.data.lush !== on) { const d = Math.hypot((c.x0 + c.x1) / 2 - H.x, (c.z0 + c.z1) / 2 - H.z); if (d < bd) { bd = d; best = c; } }
+  if (best) S.remake((best.x0 + best.x1) / 2, (best.z0 + best.z1) / 2); else S.turn = false;
+}
+// a cell of it can be made once the land it asks for shade is: every chunk within 9 m, as it is now
+function landed(c) {
+  const S = STREAM; for (let j = Math.floor((c.z0 - 9) / S.cell); j * S.cell < c.z1 + 9; j++) for (let i = Math.floor((c.x0 - 9) / S.cell); i * S.cell < c.x1 + 9; i++) { const q = S.at((i + 0.5) * S.cell, (j + 0.5) * S.cell); if (!q || q.state !== 4 || q.again || !q.blank && !q.data.lush) return false; }
+  return true;
+}
+function noGrass() { MOWN.length = 0; if (GRASS && GRASS.list.length) GRASS.free(); }
+function growGrass(g3, all) {
+  if (!lushOn() || !W || !W.over || !g3) return noGrass();
+  if (!GRASS) GRASS = new L3.Stream({ cell: 12, near: 2, open: c => { c.data = {}; }, build: buildGrass, verts: 6000, has: () => true });
+  if (GRASS.litBy !== W.st) { GRASS.litBy = W.st; GRASS.o.light = stLight(W.st); }
+  // where a tree fell or grew again, its shade is another shape now: the cells it lies over are made again
+  for (let k = MOWN.length - 2; k >= 0; k -= 2) {
+    const x = MOWN[k], z = MOWN[k + 1], q = STREAM.at(x, z); if (q && (q.state !== 4 || q.again)) continue; MOWN.splice(k, 2);   // (once the ground it stood on has been)
+    const X = x + W.cast[0] * 9, Z = z + W.cast[1] * 9, C = GRASS.cell; for (let j = Math.floor((Math.min(z, Z) - 3) / C); j * C < Math.max(z, Z) + 3; j++) for (let i = Math.floor((Math.min(x, X) - 3) / C); i * C < Math.max(x, X) + 3; i++) GRASS.remake((i + 0.5) * C, (j + 0.5) * C);
+  }
+  GRASS.whole = !!all;
+  if (all === 1) { GRASS.near = 1; GRASS.fill(g3, H.x, H.z); GRASS.near = 2; GRASS.more = true; }
+  else if (all) GRASS.fill(g3, H.x, H.z); else GRASS.update(g3, H.x, H.z);
 }
 // the ground's colour: its region's (the borders ragged), rock where it's steep or high, the fen's pools, the Cinderreach's
 // cracks alight, Brinkstead's square, and the roads out to each region's gate
@@ -3470,7 +3665,9 @@ function prepareOver(g3) {
   if (!STREAM) STREAM = new L3.Stream({ cell: OW.chunk, near: OW.near, open: openChunk, close: closeChunk, build: buildChunk, verts: 900,
     has: (ix, iz) => ix >= -13 && ix <= 12 && iz >= -13 && iz <= 12 });
   const o = STREAM.o; o.light = gl ? stLight(st) : null; o.shade = w.shade; o.sky = w.sky;
-  STREAM.unload(); STREAM.fill(gl ? g3 : NOGPU, H.x, H.z);
+  o.verts = lushOn() ? 5000 : 900;
+  noGrass(); w.lcol = null; STREAM.lush = lushOn(); STREAM.turn = false;
+  STREAM.unload(); for (const c of STREAM.list) c.again = false; STREAM.fill(gl ? g3 : NOGPU, H.x, H.z); growGrass(gl ? g3 : null, 1);   // (and the grass nearest the delver, behind the same fade)
 }
 // A hall's ground, shaded smooth as the open country's is (its cliffs cut): a chunk's own cells into its own mesh
 function hallGround(w, chunks) {
@@ -3485,7 +3682,7 @@ function prepareGL() {
     for (const p of w.props) { const glow = p.name === "crystal", cm = chunks.mesh(p.x, p.z, glow ? "glow" : "base"); cm.alpha = glow ? 255 : L3.Mesh.STONE; putModel(cm, p.name, p.x, p.y, p.z, p.yaw, p.s, p.tint ? tintTo(p.tint, glow ? 0.75 : 0.5) : null); cm.alpha = 255; }
     chunks.upload(g3, { light: stLight(st), shade: w.shade, sky: w.sky });
   } else prepareOver(g3);
-  GPU = { g3, chunks, nodeCells: [], fxM: new L3.Mesh(12000), dotM: new L3.Mesh(PN + MN + 190), sky: null };
+  GPU = { g3, chunks, nodeCells: [], fxM: new L3.Mesh(12000), dotM: new L3.Mesh((PN + MN + 190) * 2), sky: null };
   GPU.fx = g3.upload(GPU.fxM, true); GPU.dot = g3.upload(GPU.dotM, true);
   // a floor's nodes (ore, herbs, chests, urns, the gates): in a few meshes by place, built again when one changes
   const cell = 32, nc = chunks ? Math.ceil(w.size / cell) : 0;
@@ -3522,7 +3719,7 @@ function buildNodeCells() {
     const all = L3.Mesh.join([m, gm]); c.h = g3.upload(all);
   }
 }
-function nodeGone(nd) { if (W.over) { if (STREAM) STREAM.remake(nd.x, nd.z); } else if (GPU && GPU.nodeCells.length && nd.cell >= 0) { GPU.nodeCells[nd.cell].dirty = true; buildNodeCells(); } if (F2) F2.dirty = true; }
+function nodeGone(nd) { if (W.over) { if (STREAM) STREAM.remake(nd.x, nd.z); if (nd.kind === "tree" && GRASS && GRASS.list.length) MOWN.push(nd.x, nd.z); } else if (GPU && GPU.nodeCells.length && nd.cell >= 0) { GPU.nodeCells[nd.cell].dirty = true; buildNodeCells(); } if (F2) F2.dirty = true; }
 function openChestMesh(nd) { nodeGone(nd); }
 function exitShown() { if (W.exit) nodeGone(W.exit); }
 // a body: its poses baked (GL) or drawn from eight sides (2D), each the first time it's wanted (poseOf), so a pose
@@ -3991,6 +4188,7 @@ function deepLook(g3, w, t) {
 }
 let fxTop = 0, fxCut = 0;                                       // (the most see-through corners in one picture so far: the mesh holds 12,000, and what's past that isn't drawn)
 function drawGL(now) {
+  SPENT = 0;
   const g3 = E.g3, w = W, R_ = E.rung, sk = SIGHTK[save.opts.sight], far = (w.kind === "town" ? (rich() ? 86 : 60) : 52) * sk, t = G.t, glowOn = save.opts.glow && R_.look === 1 && R_.h >= 720;
   g3.hold(glowOn ? BLOOM.hold : 0); g3.wind(t, rich() && w.over && save.opts.wind ? 0.09 : 0);
   if (w.over && airAt(w, cam.tx, cam.tz)) g3.light({ fog: AIRNOW.fog, fogSun: AIRNOW.fog, near: FOGD.near[rich() ? 1 : 0] * AIRNOW.far * sk, far: FOGD.far[rich() ? 1 : 0] * AIRNOW.far * sk });
@@ -4002,7 +4200,7 @@ function drawGL(now) {
   else g3.shadows(null);
   if (GPU.sky) g3.dome(GPU.sky, t * 0.0004);
   if (GPU.chunks) { if (SEE < far) GPU.chunks.draw(g3, cam.x, cam.z, SEE, R_.detail == null ? 1 : Math.max(0.55, R_.detail)); else GPU.chunks.draw(g3, cam.tx, cam.tz, far, R_.detail == null ? 1 : Math.max(0.55, R_.detail)); }
-  else if (STREAM) STREAM.draw(g3, cam.tx, cam.tz, far);
+  else if (STREAM) { STREAM.draw(g3, cam.tx, cam.tz, far); if (GRASS && w.over) GRASS.draw(g3, cam.tx, cam.tz, 40); }
   for (const c of GPU.nodeCells) if (c.h && g3.sees(c.h.x, c.h.y, c.h.z, c.h.r + 2) && (SEE === Infinity || dist2(c.h.x, c.h.z, cam.x, cam.z) < (SEE + c.h.r) * (SEE + c.h.r))) g3.still(c.h);
   movers(g3, t, false, DRAW);
   // everything see-through, in one mesh
@@ -4010,8 +4208,9 @@ function drawGL(now) {
   fxWorld(m, t);
   if (m.n > fxTop) fxTop = m.n;
   g3.fx(GPU.fx, m);
-  const d = GPU.dotM; d.n = 0; dotsWorld(d, t);
-  if (d.n) g3.fx(GPU.dot, d, 0.11);
+  const d = GPU.dotM, room = d.cap; d.n = 0; d.cap = PN + MN + 190; dotsWorld(d, t); d.cap = room;   // (the other half is for their glow)
+  const cores = d.n; if (lushNow()) halos(d, cores);
+  if (d.n) g3.fx(GPU.dot, d, 0.11, 0, cores); if (d.n > cores) g3.fx(GPU.dot, null, 0.62, cores, d.n - cores);
   if (glowOn) g3.bloom(BLOOM);
   if (rich() && save.opts.glow && save.opts.grade) g3.grade(w.over ? AIRNOW.grade : GRADE.under);
 }
@@ -4319,9 +4518,10 @@ const LOOKS = {
   "Sea": { draw: fxSea, col: 0x7ad4ff, hi: 2.4, r0: 12, p0: 0.5, r1: 13, p1: 0.9, in: 0, shade: 0.35, up: false, fl: [0, 0.12, 0.26] }
 };
 function artsFx(m, t) {
-  eyeOn(); const R_ = rich(), warn = G.tele.length ? 0.45 : 1; LIT = R_ && save.opts.glow && E.rung.h >= 720 ? 0.52 : 1;   // (where the picture spreads what's bright, less is enough: or it all goes white)
+  eyeOn(); const R_ = rich(), warn = G.tele.length ? 0.45 : 1; LIT = R_ && save.opts.glow && E.rung.h >= 720 ? lushNow() ? 0.4 : 0.52 : 1;   // (where the picture spreads what's bright, less is enough: or it all goes white)
   for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const cap = m.cap; m.cap = Math.min(cap, m.n + (R_ ? 3300 : 1000)); LOOKS[q.A.id].draw(m, q, t, R_, warn); if (m.n + 12 > m.cap) fxCut++; m.cap = cap; }
   fxMoths(m, t, R_, warn);
+  if (lushNow()) { for (let i = 0; i < FXN; i++) if (FXA[i].on) fxDust(m, FXA[i]); fxTails(m); }
 }
 // one three-cornered piece, each corner its own colour and strength, turned so whoever is looking sees its face
 function fxTri(m, ax, ay, az, ca, aa, bx, by, bz, cb, ab, cx, cy, cz, cc, ac, add) {
@@ -4513,7 +4713,7 @@ function artsDots(m) {
 }
 // the light of one, on stone that has lamps; and the breath the world holds while a great one is gathered
 function artsLamps(L) {
-  for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const a = q.t - q.at, O = LOOKS[q.A.id]; if (!q.struck) L.add(q.x, q.y + O.hi, q.z, O.r0, O.col, O.p0 * q.t / q.at); else if (a < 0.9) L.add(q.cx, W.h(q.cx, q.cz) + 1.6, q.cz, O.r1, O.col, O.p1 * (1 - a / 0.9)); }
+  for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const a = q.t - q.at, O = LOOKS[q.A.id]; if (!q.struck) L.add(q.x, q.y + O.hi, q.z, O.r0, O.col, O.p0 * q.t / q.at); else if (a < 0.9) L.add(q.cx, W.h(q.cx, q.cz) + 1.6, q.cz, O.r1, O.col, (lushNow() ? Math.min(1.1, O.p1 * 0.5) : O.p1) * (1 - a / 0.9)); }
   let n = 0; for (const q of MOTHS) if (q.on && q.age > 0 && n < 2) { n++; L.add(q.x, q.y, q.z, 5, 0xff8a30, q.st === 2 ? 0.8 * (1 - q.t / 0.45) : 0.32); }
 }
 function artShade() { for (let i = 0; i < FXN; i++) { const q = FXA[i], sh = q.on && !q.struck ? LOOKS[q.A.id].shade : 0; if (sh) return 1 - sh * smooth(0.1, 0.45, q.t) * (1 - smooth(0.9, 1, q.t / q.at)); } return 1; }   // (the delver, a dark figure before what they have called up)
@@ -4588,6 +4788,20 @@ function dotsMastery(m, t, an, mantle, relic) {
     else if (look === "pyre") for (let k = 0; k < 5; k++) { const ph = (t * 1.1 + k * 0.23) % 1, u = 0.3 + ((k * 0.37) % 0.7); S_[0] = gx + dx * u + Math.sin(t * 5 + k) * 0.05; S_[1] = gy + dy * u + ph * 0.7; S_[2] = gz + dz * u; m.v(cR, cG, cB, (1 - ph) * 255 | 0, 127); }
     else { const u = (t * 0.9) % 1; S_[0] = gx + dx * u; S_[1] = gy + dy * u; S_[2] = gz + dz * u; m.v(255, 255, 255, 255, 127); }
   }
+}
+// (the lush look: round every spark and mote a soft light of its own, wide and faint; behind a flying spark, its tail)
+function halos(m, n) {
+  for (let i = 0; i < n && m.n < m.cap; i++) { const f = i * 5, u = i * 20; m.s[0] = m.f[f]; m.s[1] = m.f[f + 1]; m.s[2] = m.f[f + 2]; const a = m.u8[u + 19]; if (a > 40) m.v(m.u8[u + 16], m.u8[u + 17], m.u8[u + 18], a >> 2, 127); }
+}
+function fxTails(m) {
+  for (let i = 0; i < PN && m.n + 6 <= m.cap; i++) { if (PL[i] <= 0) continue; const v = Math.hypot(PVX[i], PVY[i], PVZ[i]), k = Math.min(0.09, 0.9 / (v || 1)), a = clamp(PL[i] * 420, 0, 230) | 0; if (v < 1) continue;
+    const x = PX[i], y = PY[i], z = PZ[i], bx = x - PVX[i] * k, by = y - PVY[i] * k, bz = z - PVZ[i] * k, w = 0.035, rx = EYE[0] * w, ry = 0, rz = EYE[2] * w, ux = EYE[3] * w, uy = EYE[4] * w, uz = EYE[5] * w;
+    fxTri(m, x + rx, y + ry, z + rz, PC[i], a, x - rx, y - ry, z - rz, PC[i], a, bx, by, bz, PC[i], 0, 127); fxTri(m, x + ux, y + uy, z + uz, PC[i], a, x - ux, y - uy, z - uz, PC[i], a, bx, by, bz, PC[i], 0, 127); }
+}
+function fxDust(m, q) {
+  const a = q.t - q.at; if (!q.struck || a > 1.5 || q.A.shape === "moths") return; const r0 = q.A.shape === "line" ? 0.8 : (q.A.r || 3) * 0.55, n = q.A.great ? 16 : 9, go = 1 - Math.exp(-a * 3.2), al = (1 - a / 1.5) * Math.min(1, a * 14), g = U.shade(REGIONS[W.region(q.cx, q.cz)].ground[1], 1.35), c = mix(g, 0xc8b090, 0.6);
+  for (let i = 0; i < n; i++) { const an = i / n * TAU + hash1(q.seed + i) * 0.7, r = r0 * (0.5 + go * (0.7 + 0.5 * hash1(i * 3 + q.seed))), x = q.cx + Math.sin(an) * r, z = q.cz + Math.cos(an) * r, s = 0.35 + go * (0.7 + 0.5 * hash1(i * 7)), y = W.h(x, z) + s * 0.55 + a * 0.35;
+    fxFace(m, x, y, z, 0, s, c, 70 * al, c, 0, 0, 10, 0.75); }
 }
 function dotsWorld(m, t) {
   const S_ = m.s; artsDots(m);
@@ -5296,8 +5510,8 @@ function tie() {
 $("view").addEventListener("scroll", tie, { capture: true, passive: true }); addEventListener("resize", () => tie());
 function closeMenu() { menu.hide(); state = D && D !== GHOST ? "play" : state; pausedFrom = null; hudKey = ""; }
 function optionChanged(k) {
-  store(); if (k === "music" || k === "sound") volumes(); if (k === "picture") E.setPicture(); if (k === "pixels") E.resize(); if (k === "cam") CAM.to(save.opts.cam / 2); if (k === "view" || k === "play") hints();
-  if (k === "grass" && rich()) prepare();                // (the grass is grown as the ground is built)
+  store(); if (k === "picture" || k === "deep") rested(); if (k === "music" || k === "sound") volumes(); if (k === "picture") E.setPicture(); if (k === "pixels") E.resize(); if (k === "cam") CAM.to(save.opts.cam / 2); if (k === "view" || k === "play") hints();
+  if (k === "grass" && rich() || k === "deep" && !LUSHOFF && rich() && E.rung.h >= 720 && E.probe.family === "desktop") prepare();   // (the grass is grown as the ground is built, and the ground is finer with the deep look)
   if (k === "sight") applyRung();
   if (menu.at === "graphics") gfxNow();
 }
@@ -5941,7 +6155,7 @@ function update(dt) {
   if (E.demo || AI.on) aiThink(dt);
   D.time += dt; PLAYED += dt;
   stepArts(dt); stepMoths(dt); updateHero(dt); updateNodes(dt); updatePet(dt); const fd = dt * (G.slow > 0 ? 0.28 : 1); G.slow = Math.max(0, (G.slow || 0) - dt); updateFoes(fd);
-  if (W.over && STREAM) { W.clock += dt; STREAM.update(E.mode === "gl" && E.g3 ? E.g3 : NOGPU, H.x, H.z); }
+  if (W.over && STREAM) { W.clock += dt; if (E.mode === "gl") followLook(); STREAM.update(E.mode === "gl" && E.g3 ? E.g3 : NOGPU, H.x, H.z); growGrass(E.mode === "gl" ? E.g3 : null); } else noGrass();
   if (BAKES.length) bakeStep(); updateShots(dt, fd); updateTele(fd); pickUp(dt); updateFallen(dt);
   if (G.endT > 0) { G.endT -= dt; if (G.endT <= 0) startEnding(); }
   if (G.boss && H.dead) { G.boss.st = G.boss.st === "dead" ? "dead" : "idle"; }
@@ -5966,10 +6180,10 @@ const E = L3.game({
   paused: () => !!H && restless(), resized: () => { hudKey = ""; inHand(); }
 });
 if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() { return D; }, get W() { return W; }, get S() { return S; }, E, menu, opts: save.opts,
-  hold: on => { heldStill = !!on; }, bar: () => BARW, fxN: () => { const n = fxTop; fxTop = 0; return n; }, fxCut: () => { const n = fxCut; fxCut = 0; return n; }, sim: (sec) => { const was = heldStill; heldStill = false; for (let i = 0, n = Math.round(sec * 60); i < n; i++) update(1 / 60); heldStill = was; return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
-  castWord, openWay, WELLS, ENDING, tie, openDock, closeDock, DOCK, press: b => onButton(b, "press"), go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
+  hold: on => { heldStill = !!on; }, bar: () => BARW, fxN: () => { const n = fxTop; fxTop = 0; return n; }, fxCut: () => { const n = fxCut; fxCut = 0; return n; }, sim: (sec) => { const was = heldStill; heldStill = false; for (let i = 0, n = Math.round(sec * 60); i < n; i++) { SPENT = 0; update(1 / 60); } heldStill = was; return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
+  growGrass: () => { const s = STREAM; for (let i = 0; i < 40000 && s; i++) { followLook(); s.update(E.g3, H.x, H.z); if (!s.turn && !s.job && !s.more && !s.dirty.length) break; } growGrass(E.g3, true); return [s && s.list.length, GRASS && GRASS.list.length]; }, castWord, openWay, WELLS, ENDING, tie, openDock, closeDock, DOCK, press: b => onButton(b, "press"), go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
   killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI, ABIL, FXA, MOTHS, HAND, artIn, lairUp, fighting,
-  begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
+  begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, lush: () => lushOn(), picture: () => { SPENT = 0; }, RESTS, rested, grow: () => { SPENT = 0; followLook(); STREAM.update(E.g3, H.x, H.z); growGrass(E.g3); return !!(STREAM.turn || STREAM.job || STREAM.more || STREAM.dirty.length || GRASS && (GRASS.job || GRASS.more || GRASS.dirty.length) || MOWN.length); }, optionTo: (k, v) => { save.opts[k] = v; optionChanged(k); }, grass: () => GRASS, nodeGone, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
   gainSkill, lightFire, toggleRide, bind, kinOf, lv, WR, EMBLEMS, packCount, packMax, openShop, shopDo: i => shopDo({ dataset: { i } }), SHOP: () => SHOP, master,
   moves: on => { MOVE.off = !on; return !MOVE.off; },
   bodies: () => { const o = { bodies: BODIES.size, gl: 0, sprites: 0, heroes: 0, heroGl: 0, moved: 0, queued: BAKES.length };   // (what's baked: GL meshes, 2D sets of eight pictures)

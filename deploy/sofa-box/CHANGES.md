@@ -9,6 +9,35 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.155
+
+**Kharrow: a country worth stopping in.** On a computer with a graphics chip of its own, at 720 lines and up, the open country is drawn
+anew. A Sofa Box on a Raspberry Pi, a phone and a tablet keep the picture and the speed they had.
+
+- **Grass grows round you,** thick in the meadows and thin on the heath, short beside a path, with flowers in drifts. It bends in the
+  wind and lies darker under a tree. Fell the tree and the grass is in the sun again.
+- **The ground is four times as fine.** Paths are worn to earth with ruts in them, earth shows at the foot of trees and walls, and one
+  region runs into the next.
+- **Shade is soft and the colour of the sky.**
+- **Spells light what they strike:** sparks with a glow round them, a tail behind what flies, dust where a blow lands. Fell the Sun no
+  longer burns the picture white. In the caves it's all as it was.
+- **No waiting for the land.** It's made a little in each picture as you walk.
+- Options, Graphics, "Stone, lamps and shine" turns it off, and "Grass" sets how much grows. It's the same world either way: every tree
+  and every wall is where it was, and your delvers are as you left them.
+
+This version also brings 1.1.154, below: a pit in Ironmaw you can climb out of, and a demo that finds its way.
+
+## 1.1.154
+
+**Ironmaw's demo finds its way.** Left to play itself, it could stand in one place for a minute: it went for the nearest enemy even when
+that one was behind a locked door. It goes for one it can reach now, else for a key, else for the switch at the end of the level. It
+steps down where there's a drop, rides lifts both ways, goes round barrels and hot floors, and walks on when its shots don't get
+through.
+
+**No way to get stuck in the Intake Shaft.** The pit in the first hall, the one with the shells in it, was too deep to climb out of:
+once down there you could only start the level again. It's half as deep now. And when a great one falls just as you leave for another
+level, the new level no longer ends by itself.
+
 ## 1.1.153
 
 **Void Drifter: an event no longer ends a run.** Between fights the map can send you to a freighter in distress, a derelict or a

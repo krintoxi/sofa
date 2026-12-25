@@ -1905,7 +1905,8 @@ console.log(JSON.stringify(out));
 
     def test_ironmaws_levels_can_be_played_through(self):
         """Each level: one start, every key before its door, the exit (or a great one) reached, every enemy and item
-        reached. Walls you see through (H bars, _ railings, G windows, Z fences) are walls to walk into."""
+        reached, and nowhere you can step down into and not get out of. Walls you see through (H bars, _ railings,
+        G windows, Z fences) are walls to walk into."""
         import re
         with open(os.path.join(self.GAMES, "ironmaw", "index.html"), encoding="utf-8") as f:
             html = f.read()
@@ -1960,6 +1961,14 @@ console.log(JSON.stringify(out));
             exits = [(x, y) for y in range(h) for x in range(w) if g[y][x] == "X"]
             boss = any(c in bosses for c, x, y in things)
             self.assertTrue(boss or any((ex + dx, ey + dy) in seen for ex, ey in exits for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))), name)
+            back = {(ex + dx, ey + dy) for ex, ey in exits for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))} & seen | {starts[0]}
+            todo = list(back)                                            # from the start and the way out, every step the other way round
+            while todo:
+                x, y = todo.pop()
+                for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                    if n in seen and n not in back and ("L" in (ground[n], ground[(x, y)]) or height.get(ground[(x, y)], 0) <= height.get(ground[n], 0) + 0.35):
+                        back.add(n); todo.append(n)
+            self.assertEqual(sorted(seen - back), [], name + ": no way out of these")
             for d, k in doors.items():                                   # a door that needs a key has its key on the map
                 if k and any(d in r for r in rows):
                     self.assertIn(k, {c for c, x, y in things}, name)
