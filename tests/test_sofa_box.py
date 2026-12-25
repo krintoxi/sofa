@@ -1324,6 +1324,25 @@ class BoxBrowser(unittest.TestCase):
         self.assertEqual(demo["state"], "play")
         self.assertGreater(abs(demo["at"][0] - x0[0]) + abs(demo["at"][1] - x0[1]), 0.5)   # it walks by itself
         self.assertIsNone(demo["kept"])                                  # and keeps nothing
+        # with the nearest enemy behind a locked door it goes for one it can reach (it once stood there till the level's time was up)
+        js("""(() => { IM.startLevel(IM.ORDER.findIndex(o => o.name === 'Intake Shaft'), false); const P = IM.P, m = IM.lv.m; P.x = 11.6; P.y = 2.4; P.z = m.floor[m.at(P.x, P.y)];
+               for (const f of IM.foes) if (m.see(P.x, P.y, P.z + 0.52, f.x, f.y, f.z + 0.3)) f.dead = f.gone = true; window.far = 0;
+               setInterval(() => { far = Math.max(far, Math.hypot(IM.P.x - 11.6, IM.P.y - 2.4)); }, 50); return 1; })()""")
+        self.assertGreater(js("IM.foes.filter(f => !f.dead).length"), 0)
+        end = time.time() + 20
+        while time.time() < end and js("far") < 3:
+            time.sleep(0.3)
+        self.assertGreater(js("far"), 3)
+        self.assertEqual(js("IM.lv.def.name"), "Intake Shaft")
+        # no one left: from the corner of a key's own cell it takes the key, and with the one up on a plate it comes down again
+        alone = """(() => { IM.startLevel(IM.ORDER.findIndex(o => o.name === '%s'), false); const P = IM.P, m = IM.lv.m; for (const f of IM.foes) f.dead = f.gone = true;
+               const k = IM.items.find(i => i.c === '%s'); P.x = k.x - 0.42; P.y = k.y - %s; P.z = m.floor[m.at(P.x, P.y)]; window.was = P.z; return 1; })()"""
+        for level, key, dy, done in (("Intake Shaft", "q", 0.42, "!!IM.P.keys.q"), ("Drowned Pumpworks", "u", 0, "!!IM.P.keys.u && IM.P.z < was - 0.5")):
+            js(alone % (level, key, dy))
+            end = time.time() + 20
+            while time.time() < end and not js(done + " && IM.lv.def.name === '" + level + "'"):
+                time.sleep(0.2)
+            self.assertTrue(js(done), level + js("' ' + IM.lv.def.name + ' ' + [IM.P.x, IM.P.y, IM.P.z].map(v => v.toFixed(2))"))
 
     def test_ironmaw_arena(self):
         """Ironmaw's arena in the box's browser: every arena starts (a ring each, a fighter per start asked for), bots

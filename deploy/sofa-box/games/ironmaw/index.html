@@ -482,7 +482,7 @@ const LEVELS = {
     "#,,,,,,,G...............#ooooooooooooOOqO#",
     "#,c,,+,,#....-------....#oooooohoooooOOOO#",
     "####,####....-=====-....#oooooooooooooooo#",
-    "   #V#  #....-=.e.=-..g.#oooooooooooxoooo#",
+    "   #V#  #....-=-e-=-..g.#oooooooooooxoooo#",
     "   #,#  #....-=====-....######oooooo######",
     "   #,#  #....-------....#    #oooooo#",
     "####,####.............h.#    ###DD###",
@@ -2138,34 +2138,81 @@ function finishLevel() {
   if (DEMO) { setTimeout(() => demoNext(), 900); return; }
   setTimeout(tally, 900);
 }
-function bossDown(title, line) { alarm = 0; center(title + "<small>" + line + "</small>", 4); setTimeout(() => { if (state === "play") finishLevel(); }, 3500); }
+function bossDown(title, line) { alarm = 0; center(title + "<small>" + line + "</small>", 4); const at = lv; setTimeout(() => { if (state === "play" && lv === at) finishLevel(); }, 3500); }
 
 // ---------------------------------------------------------------- the demo: it plays itself (#demo), for the box's games check
-let demo = { goal: null, t: 0, flowT: 0, df: null, stuck: 0, lx: 0, ly: 0, use: 0 };
-function pilot(dt) {                                // which way to go, where to look, when to fire
-  const out = { st: { x: 0, y: 0 }, turn: 0, fire: false, use: false };
-  const t = target(0.6) || foes.filter(f => !f.dead && f.seen && hyp(f.x - P.x, f.y - P.y) < 14).sort((a, b) => hyp(a.x - P.x, a.y - P.y) - hyp(b.x - P.x, b.y - P.y))[0];
-  demo.flowT -= dt;
-  if (!t && demo.flowT <= 0) {                        // no one in sight: walk the flow towards the nearest one left (or an exit)
-    demo.flowT = 0.6; const live = foes.filter(f => !f.dead && !f.K.fly);
-    const goal = live.sort((a, b) => hyp(a.x - P.x, a.y - P.y) - hyp(b.x - P.x, b.y - P.y))[0];
-    demo.df = goal ? lv.m.flow(goal.x, goal.y, 0.4, 0.55, lv.pass).slice() : null;
+const newDemo = () => ({ flowT: 0, next: null, from: null, q: null, mark: null, face: -1, stuck: 0, lx: 0, ly: 0, foe: null, missT: 0, skip: null, skipT: 0, bad: -1, badT: 0, ax: 0, ay: 0, stillT: 0, useT: 0 });
+let demo = newDemo();
+// The demo's way: the nearest enemy it can walk to, else a key, else the way out. Steps up as a player can, down any drop
+// (the enemies' own way, flow(), is for floors that are walked both ways), and through doors it can open. Hot floors, barrels
+// and a place it got stuck at are for when there's no way round.
+function demoWay() {
+  const m = lv.m, W = lv.W, n = W * lv.H, D = demo; if (!D.next || D.next.length !== n) { D.next = new Int32Array(n); D.from = new Int32Array(n); D.q = new Int32Array(n); D.mark = new Uint8Array(n); }
+  const from = D.from, q = D.q, mark = D.mark, s = m.at(P.x, P.y); let end = -1, key = -1, out = -1, face = -1;
+  D.next.fill(-1); D.face = -1;
+  mark.fill(0);                                      // what's on each cell: 1 an enemy, 2 a key, 4 in the way, 8 a lift, 16 a door it can open
+  for (const f of foes) if (!f.dead && f !== D.skip) mark[m.at(f.x, f.y)] |= 1;
+  for (const t of items) if (!t.got && KEYNAME[t.c]) mark[m.at(t.x, t.y)] |= 2;
+  for (const d of decor) if (d.solid && d.hp >= 0) mark[m.at(d.x, d.y)] |= 4;
+  for (const l of lv.lifts) mark[l.i] |= 8;
+  for (const d of lv.doors) if (lv.pass[d.i] || (d.key && P.keys[d.key])) mark[d.i] |= 16;
+  if (D.bad >= 0) mark[D.bad] |= 4;
+  let far = null;                                    // (the way to a key or out, from the first look that finds one)
+  for (let look = 0; look < 3 && end < 0; look++) {
+    from.fill(-1); from[s] = s; let h = 0, t = 0; q[t++] = s;
+    while (h < t) {
+      const i = q[h++], cx = i % W, cy = (i / W) | 0; if (i !== s && mark[i] & 1) { end = i; break; }
+      if (key < 0 && mark[i] & 2) { key = i; far = from.slice(); }
+      for (let k = 0; k < 4; k++) {
+        const nx = cx + OX4[k], ny = cy + OY4[k]; if (nx < 0 || ny < 0 || nx >= W || ny >= lv.H) continue;
+        const j = ny * W + nx; if (from[j] >= 0) continue;
+        if (m.solid[j]) { if (out < 0 && lv.exits.indexOf(j) >= 0) { out = i; face = j; if (key < 0) far = from.slice(); } continue; }
+        if (m.mask[j] || (m.ceil[j] - ((mark[i] | mark[j]) & 8 ? m.floor[j] : Math.max(m.floor[i], m.floor[j])) < BODY.room && !(mark[j] & 16))) continue;
+        if (m.floor[j] > m.floor[i] + BODY.step && !((mark[i] | mark[j]) & 8)) continue;
+        if (look < 2 && mark[j] & 4) continue;
+        if (look < 1 && lv.hurt[j]) continue;
+        from[j] = i; q[t++] = j;
+      }
+    }
   }
+  let F = from; if (end < 0 && far) { F = far; if (key >= 0) end = key; else { end = out; D.face = face; } }
+  if (end < 0) return;
+  D.next[end] = D.face >= 0 ? D.face : end; for (let i = end; i !== s;) { const b = F[i]; D.next[b] = i; i = b; }
+}
+const PILOT = { st: { x: 0, y: 0 }, turn: 0, fire: false, use: false };
+function pilot(dt) {                                // which way to go, where to look, when to fire
+  const out = PILOT, D = demo, m = lv.m; out.st.x = out.st.y = out.turn = 0; out.fire = out.use = false;
+  D.skipT -= dt; if (D.skipT <= 0) D.skip = null; D.badT -= dt; if (D.badT <= 0) D.bad = -1; D.useT -= dt; D.flowT -= dt;
+  let t = D.skip ? null : target(0.6);
+  if (!t && !D.skip) { let bd = 14; for (const f of foes) { if (f.dead || !f.seen) continue; const d = hyp(f.x - P.x, f.y - P.y); if (d < bd && m.see(P.x, P.y, P.z + BODY.eye, f.x, f.y, f.z + f.K.h * 0.6)) { bd = d; t = f; } } }
+  if (hitT > 0) D.missT = D.stillT = 0; else D.missT = t && t === D.foe ? D.missT + dt : 0;
+  D.foe = t;
+  if (D.missT > 5) { D.missT = 0; D.skip = t; D.skipT = 4; D.flowT = 0; t = null; }   // (nothing gets through from here: walk on for a while)
   let want = P.a;
   if (t) { want = Math.atan2(t.y - P.y, t.x - P.x); const off = Math.abs(wrap(want - P.a)); out.fire = off < 0.08; out.st.y = hyp(t.x - P.x, t.y - P.y) > 5 ? -0.6 : 0.2; out.st.x = Math.sin(levelT * 0.8) * 0.5; }
-  else if (demo.df) {
-    const m = lv.m, i = m.at(P.x, P.y), cx = i % lv.W, cy = (i / lv.W) | 0; let bd = demo.df[i] >= 0 ? demo.df[i] : 1e9, bx = -1, by = -1;
-    for (let k = 0; k < 4; k++) { const ox = OX4[k], oy = OY4[k], j = (cy + oy) * lv.W + cx + ox, v = demo.df[j]; if (v >= 0 && v < bd) { bd = v; bx = cx + ox; by = cy + oy; } }
-    if (bx >= 0) { want = Math.atan2(by + 0.5 - P.y, bx + 0.5 - P.x); out.st.y = -0.85; }
+  else {
+    const i = m.at(P.x, P.y); if (D.flowT <= 0 || !D.next || (D.next[i] < 0 && D.flowT < 0.45)) { D.flowT = 0.6; demoWay(); }
+    const j = D.next[i];                             // (its own cell when that's where the key is: on to the middle of it)
+    if (j >= 0) {
+      if (m.floor[j] < P.z - BODY.step) for (const l of lv.lifts) if (l.i === i && l.state === "up") l.state = "down";   // (off a lift by the way it came)
+      want = Math.atan2(((j / lv.W) | 0) + 0.5 - P.y, j % lv.W + 0.5 - P.x); const off = Math.abs(wrap(want - P.a)); out.st.y = off > 0.9 ? -0.15 : -0.85;
+      if (j === D.face && off < 0.2 && D.useT <= 0) { out.use = true; D.useT = 0.5; }     // (the switch that ends the level)
+    }
   }
   const d = wrap(want - P.a); out.turn = clamp(d * 2.4, -1, 1);
-  demo.stuck = hyp(P.x - demo.lx, P.y - demo.ly) < 0.01 && Math.abs(out.st.y) > 0.3 ? demo.stuck + dt : 0; demo.lx = P.x; demo.ly = P.y;
-  if (demo.stuck > 0.4) { out.use = true; out.st.x = 0.8; demo.stuck = 0; }
+  D.stuck = hyp(P.x - D.lx, P.y - D.ly) < 0.01 && Math.abs(out.st.y) > 0.3 ? D.stuck + dt : 0; D.lx = P.x; D.ly = P.y;
+  if (D.stuck > 0.4) {
+    out.use = true; out.st.x = 0.8; D.stuck = 0;
+    for (const o of lv.doors) if (Math.abs(P.x - o.x - 0.5) < 0.5 + BODY.r && Math.abs(P.y - o.y - 0.5) < 0.5 + BODY.r) openDoor(o, false);   // (a door that came down on it)
+  }
+  // In one place too long: round by another way, and then on to the next level.
+  if (hyp(P.x - D.ax, P.y - D.ay) > 1) { D.ax = P.x; D.ay = P.y; D.stillT = 0; } else D.stillT += dt;
+  if (D.stillT > 5 && D.bad < 0 && D.next) { const j = D.next[m.at(P.x, P.y)]; if (j >= 0 && j !== D.face) { D.bad = j; D.badT = 10; D.flowT = 0; } }
   if (P.weapon !== bestWeapon() && P.next < 0) pick(bestWeapon());
-  demoT += dt; if (demoT > 75 && state === "play") demoNext();
+  demoT += dt; if ((demoT > 75 || D.stillT > 12) && state === "play") demoNext();
   return out;
 }
-function demoNext() { demoT = 0; demo = { goal: null, t: 0, flowT: 0, df: null, stuck: 0, lx: 0, ly: 0 }; skill = 1; const k = (level + 1 + (R() * 3 | 0)) % ORDER.length; startLevel(k, false); P.owned = [1, 1, 1, 1, 1, 1, 1]; P.ammo = { rivets: 200, shells: 50, cells: 300, slag: 40 }; P.weapon = 5; hud(true); }
+function demoNext() { demoT = 0; demo = newDemo(); skill = 1; const k = (level + 1 + (R() * 3 | 0)) % ORDER.length; startLevel(k, false); P.owned = [1, 1, 1, 1, 1, 1, 1]; P.ammo = { rivets: 200, shells: 50, cells: 300, slag: 40 }; P.weapon = 5; hud(true); }
 
 // ---------------------------------------------------------------- each frame: the rules, then the picture
 function update(dt) {

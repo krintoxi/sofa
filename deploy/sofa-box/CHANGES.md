@@ -9,6 +9,17 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.154
+
+**Ironmaw's demo finds its way.** Left to play itself, it could stand in one place for a minute: it went for the nearest enemy even when
+that one was behind a locked door. It goes for one it can reach now, else for a key, else for the switch at the end of the level. It
+steps down where there's a drop, rides lifts both ways, goes round barrels and hot floors, and walks on when its shots don't get
+through.
+
+**No way to get stuck in the Intake Shaft.** The pit in the first hall, the one with the shells in it, was too deep to climb out of:
+once down there you could only start the level again. It's half as deep now. And when a great one falls just as you leave for another
+level, the new level no longer ends by itself.
+
 ## 1.1.153
 
 **Void Drifter: an event no longer ends a run.** Between fights the map can send you to a freighter in distress, a derelict or a
