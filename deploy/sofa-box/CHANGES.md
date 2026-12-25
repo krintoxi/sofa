@@ -18,13 +18,18 @@ are new.
   it can be. A roll cuts a blow short.
 - **Blows with weight.** Three make a round, by holding the button as before or pressing it: two quick ones, each the other way, and a wide
   heavy third that stops a light creature in the middle of what it was about to do. You step into a blow, and what's hit flinches and is
-  pushed back. Over a whole round you strike as hard and as fast as before.
+  pushed back. A round does as much harm as three blows did before.
 - **Everyone is drawn anew,** in twelve poses: the three Wickbearers in the armour and with the weapon they wear, every creature, the six
   guardians with a second look for their last stand, the villagers, the familiars and the eight mounts. You can see a blow coming in how
   its owner stands.
+- **Six floors that look like six places,** Wickhollow with houses, a stall and a forge, and a title screen with the well cut open to its heart.
+- **A screen in pictures.** Your life is a glass heart, your wick a candle, your skills gems and your depth a mark in the well. Numbers show for
+  a moment when they change; far fewer words.
 - **On a computer, a phone or a tablet that can take it:** letters that are smooth at any size, light in the torches' own colours that
-  stops at walls and pillars, shadows that fall away from the nearest torch, mist, and a blade that leaves its light behind.
-- **A Sofa Box on a Raspberry Pi** gets the drawings and the controls, and keeps its plain light and letters and the frame rate it had.
+  stops at walls and pillars, shadows that fall away from your lamp and the nearest torch, mist, and a blade that leaves its light behind.
+- **A Sofa Box on a Raspberry Pi** gets the drawings and the controls, and keeps its plain light and letters.
+- **Mended on the way:** when a second controller asked to join and then went back, the first player could no longer move; and walking away from a
+  tree or a vein now stops the work.
 
 ## 1.1.159
 

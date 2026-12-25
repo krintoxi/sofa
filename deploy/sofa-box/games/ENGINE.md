@@ -1317,12 +1317,16 @@ fewer screens of its picture than five of the games above it. What the stand-in 
 drawing itself (the last column): that is for the Pi's own line to say.
 
 **Gloamwell's looks.** It keeps its own loop and takes from the engine only what the computer is (`Low3D.probe` and `bench`), the smooth
-letters (`Ink`) and the light (`Low2D.Shade`, `pool`, `fan`, `corners`). `K` is the canvas's pixels to one of its 480x270: 1 on a Pi 3 and
-wherever no graphics chip is known, and there the picture is drawn as it always was. `FXQ` goes from 0 to 2 as before, and to 3, light in
+letters (`Ink`) and the light (`Low2D.Shade`, `pool`, `fan`, `corners`). `K` is the canvas's pixels to one of its 480x270: 1 on every
+Raspberry Pi and wherever no graphics chip is known, and there the picture is drawn as it always was. Where frames come late K goes
+down first, then the light, and only then half the frames. `FXQ` goes from 0 to 2 as before, and to 3, light in
 colour with walls that stop it, only where the computer was measured quick enough. `#letters=smooth` or `pixel` and `#fx=0` to `3` ask for
-one. Its creatures are drawn by code (`FIG`, a pen that shades by the lie of each part) into twelve poses, each made into a picture the
-first time it's wanted: a floor's creatures while the screen is dark between floors, the rest in the menus' and the village's idle time.
-`tests/test_box_gloamwell.py` plays it in node: its rules, its saves, every floor and menu in both looks.
+one. Its creatures are drawn by code (`FIG`, a pen that shades by the lie of each part) into twelve poses, each made into a picture
+before it's wanted. One can take a Pi 3 a tenth of a second, so a worker (`HAND`: the same code, on another core) makes them while you play:
+this floor's, then the next guardian's, then the next zone's. Until one is there its nearest pose is drawn. A browser that refuses the
+worker has them made between floors and in the menus.
+`tests/test_box_gloamwell.py` plays it in node: its rules, a save from before, every zone, guardian and
+screen in both looks, and the worker.
 
 `#fps` shows the frame rate, the look, the pace and the work a frame; `#tier=light|full|rich` and `#pace=60|30` hold
 them; `#slow=N`, `#demo` and `#test` work as in Low3D. Cinder Knight (made over, on an M4
