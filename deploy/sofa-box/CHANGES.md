@@ -8,6 +8,7 @@ Each version gets its own release on GitHub, "Sofa Box OS X.Y.Z", with its card 
 A new version: change the number in `deploy/sofa-box/VERSION`, add a section here, and merge to `main`.
 GitHub builds the card and makes the release by itself.
 
+
 ## 1.1.155
 
 **Kharrow: a country worth stopping in.** On a computer with a graphics chip of its own, at 720 lines and up, the open country is drawn
@@ -306,6 +307,7 @@ Stages, foes, records and how hard each blow hits are as they were.
 
 Our tests and game tools clean up after the browser they open: on a Mac, Chrome left an empty folder behind every time.
 
+
 ## 1.1.135
 
 **Sky Hop, made again.** The fifth game of the round, and the one that needed it most. Still a frog that can't stop
@@ -324,6 +326,7 @@ bouncing, and your best height is still there.
   pause, as the other games have.
 - The Arcade's page shows the best height as the game does (it showed ten times as much).
 - **New card pictures** for Sky Hop, Shadow Heist, Micro Drifters and Ironmaw, as they look now.
+
 
 ## 1.1.134
 
@@ -345,6 +348,7 @@ bouncing, and your best height is still there.
   arrow turning back for the wrong way.
 
 Tracks, cars, bots, records and ghosts are as they were.
+
 
 ## 1.1.133
 
@@ -412,6 +416,7 @@ download could make happen every three seconds. On a Pi 3 that got in the way of
 
 Saves, best times and the bots are as they were.
 
+
 ## 1.1.130
 
 **Void Drifter: guns you can feel.** The first of the games to get its own round.
@@ -431,6 +436,7 @@ Saves, best times and the bots are as they were.
 - The bomb gets every foe near it (it used to miss the one after each it destroyed), and the shop says no when you can't pay.
 
 Saves and best scores are as they were.
+
 
 ## 1.1.129
 
@@ -455,6 +461,7 @@ Cascade, Micro Drifters, Neon Brawler, Pair Up, Rune Tactics, Shadow Heist and V
 - **A small knock shows** where a game shakes its picture (Cinder Knight and Neon Brawler so far): shakes under about a
   quarter of the full one were rounded away to nothing.
 
+
 ## 1.1.128
 
 **Smooth letters in the Arcade's 2D games.** Cinder Knight, Cosmic Cascade, Micro Drifters, Neon Brawler, Pair Up, Rune
@@ -468,6 +475,7 @@ letter is as wide as its pixel one.
 - **Signs that were missing are there**: the dot between two words in seven of the games, the dash in Cinder Knight, the
   tick in Neon Brawler, the arrow and the × in Rune Tactics, and Shadow Heist's $. They were blank, or a "?".
 - "Send a report" says how sharp a game's letters were.
+
 
 ## 1.1.127
 
@@ -494,6 +502,7 @@ letter is as wide as its pixel one.
   there too, and a rare one is asked about first. The full bag is still in the pause menu.
 - For games made with Low3D: `Moves` takes a body from pose to pose with no jump in it, and plays a timed movement from a few
   named poses.
+
 
 ## 1.1.126
 
@@ -545,6 +554,7 @@ menus very small, and the line under the picture still asks for it to be turned.
   and in the hand. In a menu the space bar says yes; it used to mean back.
 - For games made with Low3D: `lettering: { face, weight }` writes the HUD in a font the page has, still in one draw call, and
   `UI` has round-cornered blocks, rings, dials, fades and glows. A `Slots` cell can show a picture (`icon`).
+
 
 ## 1.1.124
 
@@ -605,6 +615,7 @@ same kind of pass as 1.1.122, over Shield's switch, its page in Settings, its pl
 - **A switch that is off can be seen.** Its shape was 1.3:1 to 1.6:1 against the card in the four themes; with an
   outline it is 5.7:1 to 7.3:1 (the weekly update's switch too). A field's example text went from the browser's grey
   to the page's own.
+
 
 ## 1.1.122
 
@@ -2194,6 +2205,7 @@ The setup, from what a 1.1.60 card did on a real Raspberry Pi 3 B+ (2026-11-11: 
   says so for the three Sofa entries; every other part on the card keeps its own licence, as before. Cards before
   this one stay under the MIT licence they came with. The names and logos are trademarks (`TRADEMARKS.md`).
 
+
 ## 1.1.58
 
 - **Credits and licences** (Settings → This box → About): every part on the card and every game the box can install,
@@ -2309,6 +2321,7 @@ The setup, from what a 1.1.60 card did on a real Raspberry Pi 3 B+ (2026-11-11: 
 - **Cards are published one at a time, and never backwards.** Merges close together used to build at once and
   race over the newest card's files, and the last to finish won, even when it was older. Now they queue, in order,
   and a card replaces the testing card only if it's at least as new.
+
 
 ## 1.1.54
 
