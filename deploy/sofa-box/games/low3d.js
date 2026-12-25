@@ -597,6 +597,31 @@ function between(vs) {
     .replace("attribute vec4 aNor;", "attribute vec4 aNor; attribute vec3 aNor2;").replace("vec4(aNor.xyz, 0.0)", "vec4(facing(), 0.0)")
     .replace("void main() {", vs.includes("aNor") ? "vec3 facing() { vec3 n = mix(aNor.xyz, aNor2, uMix); return dot(n, n) < 0.0001 ? aNor.xyz : n; }   // (turned right over, half way there: it faces nowhere)\nvoid main() {" : "void main() {");
 }
+// And for a body in a coat (GL.wear): its colour is read from a picture, a pixel at a time. The corner sends the light that
+// falls on it, its shade in it (vCol), the sky's light on its edge and the most any of it may be (vEdge), and what isn't lit:
+// the tint, and how much is its own light (vOwn). The pixel does with them what MOVE_VS does for a painted body: a picture of
+// one colour looks as that paint does (but where a light shade would take the paint past white: paint stops there, a coat doesn't;
+// and under hold() on the plain look, which stops paint a corner at a time and a coat a pixel at a time: a little lighter at that edge).
+function coated(vs) {
+  return between(vs).replace("attribute vec4 aCol;", "attribute vec4 aCol; attribute vec2 aCoat; varying vec2 vCoat;\n#ifndef DEEP\nvarying vec4 vEdge; varying vec4 vOwn;\n#endif")
+    .replace("vec3 c = aCol.rgb * uTint.rgb;", "vec3 c = uTint.rgb * (aCol.a * 1.275); vCoat = aCoat;")   // (the shade a corner: 200 is as painted)
+    .replace("vCol = mix(min(lit, vec3(uCap)), c, max(uTint.a, aNor.w));", "\n#ifndef DEEP\n  vEdge = vec4(uAmb * (rim * uRim), uCap); vCol = lit - vEdge.rgb; vOwn = vec4(c, max(uTint.a, aNor.w));\n#endif");
+}
+const COAT_IN = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+varying highp vec2 vCoat;                            // (mediump is too coarse to find a place in a big picture)
+#else
+varying vec2 vCoat;
+#endif
+uniform sampler2D uCoat;`;
+const COAT_FS = `
+precision mediump float;` + COAT_IN + `
+varying vec3 vCol; varying vec4 vEdge; varying vec4 vOwn; varying vec4 vFog;
+void main() {
+  vec3 t = texture2D(uCoat, vCoat).rgb;
+  gl_FragColor = vec4(mix(mix(min(t * vCol + vEdge.rgb, vec3(vEdge.a)), t * vOwn.rgb, vOwn.a), vFog.rgb, vFog.a), 1.0);
+}`;
+const COATDEEP_FS = COAT_IN + MOVE_FS.replace(/vCol/g, "own").replace("varying vec3 own;", "varying vec3 vCol;").replace("void main() {", "void main() {\n  vec3 own = vCol * texture2D(uCoat, vCoat).rgb;");
 // the sky: a picture on a dome round the eye (its place on the picture in each vertex's colour: red across, green down)
 const DOME_VS = `
 attribute vec3 aPos; attribute vec4 aCol;
@@ -758,7 +783,9 @@ function GL(canvas, opts) {
     ...(() => { const o = {}, D = "#define DEEP\n", dk = (name, defs) => { o[name] = () => this.program(D + defs + STILL_VS, D + defs + "precision mediump float;\n" + DEEP_FS + STILL_FS); };   // (the deep look's own: made only when a game asks for it)
       dk("stillDeep", ""); dk("stillWindDeep", "#define WIND\n"); dk("stillShadeDeep", "#define SHADE\n"); dk("stillWindShadeDeep", "#define WIND\n#define SHADE\n");
       o.moveDeep = () => this.program(D + MOVE_VS, D + "precision mediump float;\n" + DEEP_FS + MOVE_FS);
-      o.moveTwoDeep = () => this.program(D + between(MOVE_VS), D + "precision mediump float;\n" + DEEP_FS + MOVE_FS); return o; })(),
+      o.moveTwoDeep = () => this.program(D + between(MOVE_VS), D + "precision mediump float;\n" + DEEP_FS + MOVE_FS);
+      o.coatDeep = () => this.program(D + coated(MOVE_VS), D + "precision mediump float;\n" + DEEP_FS + COATDEEP_FS); return o; })(),
+    coat: () => mk(coated(MOVE_VS), COAT_FS, ""),
     moveTwo: () => mk(between(MOVE_VS), STILL_FS, ""), castTwo: () => mk(between(CAST_VS), CAST_FS, ""),
     still: () => mk(STILL_VS, STILL_FS, ""), stillWind: () => mk(STILL_VS, STILL_FS, "#define WIND\n"),
     stillShade: () => mk(STILL_VS, STILL_FS, "#define SHADE\n"), stillWindShade: () => mk(STILL_VS, STILL_FS, "#define WIND\n#define SHADE\n"), cast: () => mk(CAST_VS, CAST_FS, ""), move: () => mk(MOVE_VS, STILL_FS, ""), dome: () => mk(DOME_VS, DOME_FS, ""),
@@ -782,7 +809,7 @@ GL.prototype = {
     if (!(name in this.P)) { try { this.P[name] = this.make[name](); } catch (e) { this.P[name] = null; } }
     return this.P[name];
   },
-  can(what) { return what === "waves" ? !!this.prog("seaWave") : what === "sun" ? !!this.prog("skySun") : false; },
+  can(what) { return what === "waves" ? !!this.prog("seaWave") : what === "sun" ? !!this.prog("skySun") : what === "coat" ? this.coats() : false; },
   // the programs a game will use, made now, while it loads: the first use of one in the middle of a game is a pause
   // (a Pi 3 takes a good while over a shader)
   warm(names) { for (const n of names) this.prog(n); return this; },
@@ -793,6 +820,7 @@ GL.prototype = {
     gl.attachShader(p, v); gl.attachShader(p, f);
     gl.bindAttribLocation(p, 0, "aPos"); gl.bindAttribLocation(p, 0, "aXY"); gl.bindAttribLocation(p, 1, "aNor"); gl.bindAttribLocation(p, 1, "aUV"); gl.bindAttribLocation(p, 2, "aCol");
     if (vs.includes("aPos2")) { gl.bindAttribLocation(p, 3, "aPos2"); gl.bindAttribLocation(p, 4, "aNor2"); }
+    if (vs.includes("aCoat")) gl.bindAttribLocation(p, 5, "aCoat");
     gl.linkProgram(p);
     // (one question to the GPU, not three: each waits for its answer; the shaders' own complaints only when it failed)
     if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(v) || gl.getShaderInfoLog(f) || gl.getProgramInfoLog(p) || "link");
@@ -848,13 +876,35 @@ GL.prototype = {
   //                        that hasn't gone, and says if there are more: while loading, while (g3.sendShape(h)) {}
   //   free(h)              the last one let go of lets go of what was sent
   // What's sent (h.two): the colours, 4 bytes a corner, then each shape, 16 bytes a corner: place, facing, own light.
+  // A body that wears a picture (its model packed with places on one: Model.coords):
+  //   wear(h, coat)        from now on moved() draws it in the coat's picture: {colour: a picture (GL.picture)}. null: in its own
+  //                        paint again. True when it will be: a GPU that can't, a model with no places, or a picture that's no
+  //                        use leaves it painted. The coat is this handle's: another of the same body may wear another
+  //   unpicture(t)         lets go of a picture: whoever still wears it is drawn in their paint
+  // The places on the picture are sent once too, 4 bytes a corner, in a buffer of their own (h.two.pic).
   body(model, o) {
     if (!model || (!model.two && !model.top) || !this.prog("moveTwo")) return null;
     const s = model.two || this.bodyOf(model, o || {}), V = this.vao; s.count++;
-    const h = { buf: s.buf, n: s.n, x: s.x, y: s.y, z: s.z, r: s.r, vao: null, two: s, a: 0, b: 0, k: 0, pa: 0, pb: 0 };
-    if (V) { h.vao = V.createVertexArrayOES(); V.bindVertexArrayOES(h.vao); this.attribsTwo(h); this.gl.enableVertexAttribArray(3); this.gl.enableVertexAttribArray(4); V.bindVertexArrayOES(null); }
+    const h = { buf: s.buf, n: s.n, x: s.x, y: s.y, z: s.z, r: s.r, vao: null, two: s, a: 0, b: 0, k: 0, pa: 0, pb: 0, coat: model.two && model.coat || null };
+    if (V) { h.vao = V.createVertexArrayOES(); V.bindVertexArrayOES(h.vao); this.attribsTwo(h); this.gl.enableVertexAttribArray(3); this.gl.enableVertexAttribArray(4); if (s.pic) this.gl.enableVertexAttribArray(5); V.bindVertexArrayOES(null); }
     this.curBuf = null; return h;
   },
+  coats() {                                          // whether this GPU can (a player that draws for us says 0 until it can)
+    if (this.coatOk == null) this.coatOk = this.gl.getParameter(this.gl.MAX_VARYING_VECTORS) >= 8 && !!this.prog("moveTwo") && !!this.prog("coat"); return this.coatOk;
+  },
+  wear(h, coat) {
+    if (!h || !h.two) return false; const t = coat && coat.colour;
+    h.coat = t && !t.gone && h.two.pic && this.coats() && this.wearable(t) ? coat : null; return !!h.coat;
+  },
+  wearable(t) {                                      // (a picture kept at smaller sizes is black unless its sides are powers of two; so is one too big)
+    const w = t.w, h = t.h; if (w == null) return true;   // (one not made here: taken as it is)
+    if (this.maxTex == null) this.maxTex = this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) || 2048;
+    return w > 0 && h > 0 && w <= this.maxTex && h <= this.maxTex && (!t.mip || !(w & w - 1) && !(h & h - 1));
+  },
+  sized(t, i, mip) {                                 // (what wearable() asks: an <img>'s own size, not the one it's shown at; none while it's still loading)
+    if (t) { t.w = i.naturalWidth == null ? i.width : i.naturalWidth; t.h = i.naturalHeight == null ? i.height : i.naturalHeight; t.mip = !!mip; } return t;
+  },
+  unpicture(t) { if (t && !t.gone) { t.gone = true; this.gl.deleteTexture(t); } },
   stand(h, a, b, k) {
     const s = h && h.two; if (!s) return h;
     const i = s.at.get(a), j = s.at.get(b); h.a = i === undefined ? 0 : i; h.b = j === undefined ? 0 : j; h.k = k > 0 ? k < 1 ? k : 1 : 0; return h;
@@ -865,7 +915,7 @@ GL.prototype = {
   },
   bodyOf(M, o) {                                     // what the handles of one body share
     const fine = !!(o.fine && M.k), top = M.top(fine), ix = top.ix, n = ix.length, names = [...new Set((o.only || M.names).filter(q => M.has(q)))]; if (!names.length) names.push(M.names[0]);
-    const s = { buf: null, n, names, at: new Map(names.map((q, i) => [q, i])), sent: new Uint8Array(names.length), left: names.length, count: 0, x: 0, y: 0, z: 0, r: 0, model: M, fine, ix, own: null, room: new ArrayBuffer(n * 16) };
+    const s = { buf: null, pic: null, n, names, at: new Map(names.map((q, i) => [q, i])), sent: new Uint8Array(names.length), left: names.length, count: 0, x: 0, y: 0, z: 0, r: 0, model: M, fine, ix, own: null, room: new ArrayBuffer(n * 16) };
     const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; let far = 0;   // (the sphere holds every shape it may stand in)
     for (const q of names) { const P = M.shapes[q]; for (let i = 0; i < P.length; i++) { const c = i % 3; if (P[i] < lo[c]) lo[c] = P[i]; if (P[i] > hi[c]) hi[c] = P[i]; } }
     s.x = (lo[0] + hi[0]) / 2; s.y = (lo[1] + hi[1]) / 2; s.z = (lo[2] + hi[2]) / 2;
@@ -878,6 +928,10 @@ GL.prototype = {
     }
     if (o.paint) o.paint(m);
     for (let i = 0; i < n; i++) { const a = i * 20 + 15; for (let k = 0; k < 4; k++) C[i * 4 + k] = m.u8[a + 1 + k]; if (m.i8[a]) (s.own || (s.own = new Int8Array(n)))[i] = m.i8[a]; }
+    if (M.uv) {                                      // (its shade goes where a painted body has 255, which nothing else reads: under a picture it's still wanted)
+      for (let i = 0; i < n; i++) C[i * 4 + 3] = m.i8[i * 20 + 15] || !M.k ? 200 : Math.min(255, Math.round(M.shadeOf(top, ix[i]) * 200));
+      this.coords(s, new Uint8Array(M.coords(fine).buffer));
+    }
     this.part(s, 0, C, n * (4 + 16 * names.length)); this.shapeOf(s, 0, g); return s;
   },
   setOf(s, i) {                                      // a shape's points and facings (Model.set), not kept for this alone
@@ -896,13 +950,17 @@ GL.prototype = {
     const gl = this.gl, first = !s.buf; if (first) s.buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, s.buf); if (first) gl.bufferData(gl.ARRAY_BUFFER, whole, gl.STATIC_DRAW); gl.bufferSubData(gl.ARRAY_BUFFER, at, bytes);
   },
-  unpart(s) { this.gl.deleteBuffer(s.buf); s.buf = s.model = s.ix = s.own = s.room = null; s.left = 0; },
+  coords(s, bytes) {                                 // its corners' places on a picture to the GPU: u, v, 0 to 65535 each
+    const gl = this.gl; s.pic = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, s.pic); gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.STATIC_DRAW);
+  },
+  unpart(s) { this.gl.deleteBuffer(s.buf); if (s.pic) this.gl.deleteBuffer(s.pic); s.pic = s.buf = s.model = s.ix = s.own = s.room = null; s.left = 0; },
   freeBody(h) {
     const s = h.two; if (h.vao) this.vao.deleteVertexArrayOES(h.vao); if (this.curBuf === h) this.curBuf = null;
-    h.two = h.vao = h.buf = null; h.n = 0; if (!--s.count) this.unpart(s);
+    h.two = h.vao = h.buf = h.coat = null; h.n = 0; if (!--s.count) this.unpart(s);
   },
   attribsTwo(h) {
-    const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, h.buf);
+    const gl = this.gl, pic = h.two.pic; if (pic) { gl.bindBuffer(gl.ARRAY_BUFFER, pic); gl.vertexAttribPointer(5, 2, gl.UNSIGNED_SHORT, true, 4, 0); }
+    gl.bindBuffer(gl.ARRAY_BUFFER, h.buf);
     gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 4, 0); this.aim(h);
   },
   aim(h) {                                           // its places and facings: from the two shapes it stands between (its buffer bound)
@@ -915,11 +973,12 @@ GL.prototype = {
     if (h.vao) { this.vao.bindVertexArrayOES(h.vao); gl.bindBuffer(gl.ARRAY_BUFFER, h.buf); this.aim(h); this.curBuf = h; } else this.curBuf = null;
     h.pa = h.a; h.pb = h.b;
   },
-  drawTwo(h, u) {                                    // (with no vertex arrays, the second shape's two places are on for this draw alone: nothing else sets them)
+  drawTwo(h, u, t) {                                 // (t: the picture it wears. With no vertex arrays, the second shape's two places, and the picture's, are on for this draw alone: nothing else sets them)
     const gl = this.gl; this.bind(h); gl.uniform1f(u.uMix, h.k);
-    if (!h.vao) { gl.enableVertexAttribArray(3); gl.enableVertexAttribArray(4); }
+    if (t) { gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, t); gl.activeTexture(gl.TEXTURE0); }
+    if (!h.vao) { gl.enableVertexAttribArray(3); gl.enableVertexAttribArray(4); if (t) gl.enableVertexAttribArray(5); }
     gl.drawArrays(gl.TRIANGLES, 0, h.n);
-    if (!h.vao) { gl.disableVertexAttribArray(3); gl.disableVertexAttribArray(4); }
+    if (!h.vao) { gl.disableVertexAttribArray(3); gl.disableVertexAttribArray(4); if (t) gl.disableVertexAttribArray(5); }
   },
   texture(canvasOrImage, mip) {                      // a picture (a power of two on each side when mip)
     const gl = this.gl, t = gl.createTexture();
@@ -929,7 +988,7 @@ GL.prototype = {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     if (mip) { gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST); }
     else gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    return t;
+    return this.sized(t, canvasOrImage, mip);
   },
   // a frame: the camera (eye, target), the field of view (radians, up and down), near and far; clears the screen, or only
   // rect: [x, y, w, h] of it from its top left, in pixels (one view of a split screen: begin() each view in turn)
@@ -972,6 +1031,7 @@ GL.prototype = {
     if (u.uLVP) { const S = this.sh; gl.uniformMatrix4fv(u.uLVP, false, S.lvp); gl.uniform4f(u.uShadeK, S.dark, 1 / S.size, S.bias, S.k); gl.uniform1i(u.uShadeTex, 2); }
     if (u.uLamps) { const d = this.dp, l = d.lamps; gl.uniform1f(u.uLamps, l ? l.n : 0); if (l && l.n) { gl.uniform4fv(u["uLampAt[0]"], l.at); gl.uniform3fv(u["uLampCol[0]"], l.col); }
       if (u.uDeep) gl.uniform4fv(u.uDeep, d.k); if (u.uTopTex) gl.uniform1i(u.uTopTex, 3); if (u.uSideTex) gl.uniform1i(u.uSideTex, 4); }
+    if (u.uCoat) gl.uniform1i(u.uCoat, 5);
     if (u.uFogCol) gl.uniform3fv(u.uFogCol, L.fogCol);
     if (u.uSun) gl.uniform3fv(u.uSun, L.sun);
     if (u.uSunCol) gl.uniform3fv(u.uSunCol, L.sunCol);
@@ -1048,7 +1108,7 @@ GL.prototype = {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, o.nearest ? gl.NEAREST : gl.LINEAR);
     if (o.mip) { gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST); }
     else gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, o.nearest ? gl.NEAREST : gl.LINEAR);
-    return t;
+    return this.sized(t, o.data ? { width: o.data[1], height: o.data[2] } : canvas, o.mip || o.repeat || o.round);
   },
   // from now on (until off, or the next begin): mirror images, under the water. Draw the dome, the still world and the
   // moving things again after it, then the water over them.
@@ -1068,11 +1128,12 @@ GL.prototype = {
   // a thing that moves: m its place, tint r g b, glow 0 lit … 1 its own colours, rim: how much its edges catch the sky
   moved(h, m, r, g, b, glow, rim) {
     if (!h || !h.n) return;
-    const gl = this.gl, u = this.use(h.two ? this.dp && this.prog("moveTwoDeep") || this.prog("moveTwo") : this.dp && this.prog("moveDeep") || this.prog("move"));
+    const gl = this.gl, c = h.coat, t = c && c.colour && !c.colour.gone ? c.colour : null;
+    const u = this.use(t ? this.dp && this.prog("coatDeep") || this.prog("coat") : h.two ? this.dp && this.prog("moveTwoDeep") || this.prog("moveTwo") : this.dp && this.prog("moveDeep") || this.prog("move"));
     gl.uniformMatrix4fv(u.uM, false, m || IDENT);
     gl.uniform4f(u.uTint, r == null ? 1 : r, g == null ? 1 : g, b == null ? 1 : b, glow || 0);
     gl.uniform1f(u.uRim, rim || 0);
-    if (h.two) this.drawTwo(h, u); else { this.bind(h); gl.drawArrays(gl.TRIANGLES, 0, h.n); } this.calls++; this.tris += h.n / 3;
+    if (h.two) this.drawTwo(h, u, t); else { this.bind(h); gl.drawArrays(gl.TRIANGLES, 0, h.n); } this.calls++; this.tris += h.n / 3;
   },
   // the sky: a picture (Kit.sky paints one) on a dome round the eye, drawn first; turn: how far round it has drifted (0 to 1)
   // from now on (until off): what's drawn is seen through whatever is in front of it (someone behind a tree, drawn
@@ -2027,8 +2088,15 @@ function Model(def) {
   this.x0 = bx[0]; this.y0 = bx[1]; this.z0 = bx[2]; this.w = bx[3]; this.h = bx[4]; this.d = bx[5];
   this.names = two && def.s || ["idle0"]; this.shapes = { [this.names[0]]: P };
   for (let n = 1; n < this.names.length; n++) { const sc = dv.getFloat32(o, true) / 127, Q = this.shapes[this.names[n]] = new Float32Array(nv * 3); o += 4; for (let i = 0; i < nv * 3; i++) Q[i] = P[i] + dv.getInt8(o++) * sc; }
+  // (its corners' places on a picture, when it was packed with them: each point's, then a bit a corner: set where the picture has a
+  // seam and this corner has a place of its own, which follow. Points aren't split there: the light runs on over a seam)
+  this.uv = null; if (def.uv === 1) {
+    const U = this.uv = new Uint16Array(nt * 6), at = o, bits = at + nv * 4; let own = bits + (nt * 3 + 7 >> 3);
+    for (let i = 0; i < nt * 3; i++) { let q = at + T[i] * 4; if (b[bits + (i >> 3)] >> (i & 7) & 1) { q = own; own += 4; } U[i * 2] = dv.getUint16(q, true); U[i * 2 + 1] = dv.getUint16(q + 2, true); }
+  }
   this.tops = [null, null]; this.sets = {};
 }
+const FOURS = [0, 3, 5, 3, 1, 4, 5, 4, 2, 3, 4, 5];   // (one triangle's four, as top(true) lays them: its corners are 0 1 2, their middles 3 4 5)
 Model.prototype = {
   has(shape) { return shape in this.shapes; },
   // How its corners share points, from the first shape: round a point, faces that meet more gently than k are one
@@ -2044,14 +2112,24 @@ Model.prototype = {
       for (const q of e) { const u = q[2] * 3, v = t * 3; if (F[u] * F[v] + F[u + 1] * F[v + 1] + F[u + 2] * F[v + 2] >= cos) { up[root(q[0])] = root(one[0]); up[root(q[1])] = root(one[1]); } }
       e.push(one);
     }
-    const num = new Map(), pv = [], ix = new Uint16Array(n); for (let i = 0; i < n; i++) { const r = root(i); let u = num.get(r); if (u == null) { num.set(r, u = pv.length); pv.push(T[i]); } ix[i] = u; }
+    const num = new Map(), pv = [], ix = new (n > 65535 ? Uint32Array : Uint16Array)(n); for (let i = 0; i < n; i++) { const r = root(i); let u = num.get(r); if (u == null) { num.set(r, u = pv.length); pv.push(T[i]); } ix[i] = u; }
     const plain = this.tops[0] || (this.tops[0] = { ix, pv, col: this.C, ma: [], mb: [], mc: [], nu: pv.length }); if (!fine) return plain;
     // (an edge the surface goes on over is the same two shared points from both sides; a sharp one isn't, and its middle stays on the line, so both sides still meet)
-    const uses = new Map(), ma = [], mb = [], mc = [], mid = new Map(), ix2 = new Uint16Array(n * 4), col = new Uint8Array(nt * 4), id = (a, b) => Math.min(a, b) * 65536 + Math.max(a, b);
+    const uses = new Map(), ma = [], mb = [], mc = [], mid = new Map(), ix2 = new (n * 4 > 65535 ? Uint32Array : Uint16Array)(n * 4), col = new Uint8Array(nt * 4), id = (a, b) => Math.min(a, b) * 4194304 + Math.max(a, b);   // (a body of many thousands of triangles has more shared points than 16 bits count)
     for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) { const e = id(ix[t * 3 + k], ix[t * 3 + (k + 1) % 3]); uses.set(e, (uses.get(e) || 0) + 1); }
     const half = (a, b) => { const e = id(a, b); let m = mid.get(e); if (m == null) { mid.set(e, m = pv.length + ma.length); ma.push(a); mb.push(b); mc.push(uses.get(e) === 2 ? 1 : 0); } return m; };
     for (let t = 0; t < nt; t++) { const a = ix[t * 3], b = ix[t * 3 + 1], c = ix[t * 3 + 2], d = half(a, b), e = half(b, c), f = half(c, a); ix2.set([a, d, f, d, b, e, f, e, c, d, e, f], t * 12); col.fill(this.C[t], t * 4, t * 4 + 4); }
     return (this.tops[1] = { ix: ix2, pv, col, ma, mb, mc, nu: pv.length + ma.length });
+  },
+  // its corners' places on a picture (u, v: 0 to 65535, v down from the first row), in the order top() has them; null without any.
+  // fine: a middle's is halfway along its own triangle's edge, so the two sides of a seam keep their own
+  coords(fine) {
+    const U = this.uv; if (!U || !fine) return U; const out = new Uint16Array(U.length * 4), p = new Uint16Array(12); let o = 0;
+    for (let i = 0; i < U.length; i += 6) {
+      for (let k = 0; k < 3; k++) for (let j = 0; j < 2; j++) { p[k * 2 + j] = U[i + k * 2 + j]; p[6 + k * 2 + j] = U[i + k * 2 + j] + U[i + (k + 1) % 3 * 2 + j] >> 1; }
+      for (const k of FOURS) { out[o++] = p[k * 2]; out[o++] = p[k * 2 + 1]; }
+    }
+    return out;
   },
   // one shape's shared points: where (p) and which way they face (q). Kept once worked out
   set(shape, fine) {

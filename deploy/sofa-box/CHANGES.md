@@ -9,6 +9,11 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.158
+
+**Creatures in finer coats.** Our 3D engine can now draw a moving creature in the colours of a picture, with grain, rust and
+writing too small to be built, and it moves as lightly as before. No game uses it yet, and the games there are look and run the same.
+
 ## 1.1.157
 
 **Words that fit, and buttons that keep theirs.** Two small mends in the games' engines. In the plain 2D way of our 3D games, a word asked
