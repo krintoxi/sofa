@@ -6083,6 +6083,10 @@ const Player = (function () {
     toggleBtn.focus();
   }
   async function load(at) {
+    loading++;                               // (a room waits for it: it asked for the same part again and again meanwhile)
+    try { await loadAt(at); } finally { loading--; }
+  }
+  async function loadAt(at) {
     at = Math.max(0, at || 0);
     endHold(false); loadedAt = Date.now();
     const picture = prefs.get("quality", "") || autoCap || "";
@@ -6129,7 +6133,7 @@ const Player = (function () {
   /* Converted video on a computer that's only just keeping up: instead of stopping every few seconds,
      wait once for some video to be ready; if it still keeps stopping, make the picture smaller (lighter to
      convert, and to send over weak Wi-Fi). Sofa remembers that for the next video like it. */
-  let holding = 0, holdTimer = 0, holdResume = false, stalls = [], autoCap = null, loadedAt = 0, loadPlay = false, keyAt = 0, mediaKeyAt = 0;
+  let holding = 0, holdTimer = 0, holdResume = false, stalls = [], autoCap = null, loadedAt = 0, loading = 0, loadPlay = false, keyAt = 0, mediaKeyAt = 0;
   const HOLD_FOR = 10;
   function aheadOf() {
     const b = video.buffered, t = video.currentTime;
@@ -6830,7 +6834,7 @@ const Player = (function () {
     rate: () => speed,
     paused: () => video.paused && !holding,
     // still getting the video, or a skip under way: not the moment to measure where it is
-    busy: playing => !plan || holding || video.seeking || seekTarget != null || !errorBox.hidden || video.readyState < (playing ? 3 : 1),
+    busy: playing => !plan || loading || holding || video.seeking || seekTarget != null || !errorBox.hidden || video.readyState < (playing ? 3 : 1),
     live: () => live(),
     seek: t => seekTo(t),
     play: () => { if (!holding) return video.play(); return Promise.resolve(); },

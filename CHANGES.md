@@ -14,7 +14,8 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 - **Media keys are the video's while a video is open.** Sofa's music player had them, so with a video on they did nothing to it, in a
   room or alone.
 - **A paused room stays paused after a skip.** In a converted or repackaged video, skipping to a part Sofa hadn't made yet could
-  start it playing again for everyone.
+  start it playing again for everyone. And each screen in a room asks for a part like that once: on a computer that takes a few
+  seconds to make it, each asked for it three times or more, and played for a moment every time one came.
 
 ## 1.5.70 (2026-12-24)
 

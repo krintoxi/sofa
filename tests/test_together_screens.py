@@ -461,9 +461,10 @@ class TwoScreens(unittest.TestCase):
         one, two = self.one, self.two
         code = self.start_room(self.packaged)
         self.join(code)
-        real, slow = media.hls_start, threading.Event()
+        real, slow, asked = media.hls_start, threading.Event(), []
 
         def later(*args, **kw):
+            asked.append(args[3])                                   # (who for)
             slow.set()
             time.sleep(2.5)
             return real(*args, **kw)
@@ -482,11 +483,16 @@ class TwoScreens(unittest.TestCase):
             one.v("sofaPlayerControl({cmd: 'pause'}); 1")
             self.room_stops(code, "paused")
             slow.clear()
+            del asked[:]
             at = one.v("sofaPlayerState().at") + 80
             one.v("sofaPlayerControl({cmd: 'seek', t: %f}); 1" % at)
             self.assertTrue(slow.wait(5))
-            time.sleep(4.5)
+            for s in (one, two):                                    # (there, and its picture ready)
+                s.until("Math.abs(sofaPlayerState().at - %f) < 1 && document.querySelector('#player video').readyState >= 2" % at)
             self.room_stops(code, "a skip while paused")
+            time.sleep(3)
+            self.room_stops(code, "a while after a skip while paused")
+            self.assertEqual(sorted(asked), ["wt-one", "wt-two"], "each screen asks for the new part once")
         two.v("sofaPlayerControl({cmd: 'stop'}); 1")
         one.v("sofaPlayerControl({cmd: 'stop'}); 1")
 
