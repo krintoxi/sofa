@@ -1271,7 +1271,8 @@ the game's, so the tests can play every stage in node with the game's own physic
 - `new Solid(parts, {mats, size, k, n, sun})`: a thing with height, seen from above (a ship, a rock, a machine), made of shapes,
   discs and lines in its own units and painted at `n` angles with the light always from the same side, so that each way it
   turns shows another flank. `step(ms)` works at it for about that long and is true once every angle is there (`step(ms, i)`
-  for one); `turn(i)` paints one at once, `draw(g, a, x, y, alpha)` puts it there facing `a`. The parts and materials are
+  for one); `turn(i)` paints one at once, `draw(g, a, x, y, alpha)` puts it there facing `a`. With `first` and `kept`
+  it keeps only that many angles, from that one on (a ship that only sways in a hangar). The parts and materials are
   set out over the function. Void Drifter's ships and foes are made with it.
 - `Puffs(max, colours)`: soft smoke, dust and steam (`emit(x, y, {c, r, to, life, vx, vy, a})`, `step`, `draw(g, cx, cy)`,
   `tier(t)`); `new Clouds(seed, cover).draw(g, x, y, a)`: the shadows of clouds over the ground, without a seam.
