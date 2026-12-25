@@ -38,12 +38,12 @@ class WyrdStrides(unittest.TestCase):
                 self.assertLess(q[3], 0.45 if q[0] == "person" else 0.65, q)   # (at the worst moment: as the heel comes down)
 
     def test_play_is_the_same_with_it_and_without(self):
-        """the same luck, foes and delver, step for step, with a picture drawn after each: walking up to them, fighting, rolling"""
+        """the same luck, foes, delver and blade (a new one's is rolled), step for step, with a picture drawn after each: walking up to them, fighting, rolling"""
         out = []
         for off in ("true", "false"):
             self.open(at=(-2, -190))
             self.p.value("WY.growGrass(); 1")
-            out.append(self.p.value("""(() => { WY.STRIDES.off = %s; const H = WY.H, st = new Set(), acts = new Set(), r = []; WY.D.seed = 7; H.inv = 1e6; H.yaw = 0; H.walkT = 0; WY.G.foes.length = 0; WY.luck(99);
+            out.append(self.p.value("""(() => { WY.STRIDES.off = %s; const H = WY.H, st = new Set(), acts = new Set(), r = []; WY.D.seed = 7; WY.D.gear.weapon.p = 7; WY.recalc(); H.inv = 1e6; H.yaw = 0; H.walkT = 0; WY.G.foes.length = 0; WY.luck(99);
               for (const [i, k] of ["skeleton", "drowned", "spider", "imp", "wraith", "golem"].entries()) { const f = WY.spawn(k, H.x - 5 + i * 2, H.z - 5 - (i & 1) * 2, 5, i === 3, false); f.yaw = 0; f.side = i & 1 ? 1 : -1; }
               const F = WY.G.foes.slice(); let g = 0;
               for (let k = 0; k < 90; k++) { WY.AI.on = k < 8; WY.AI.walk = k < 8 ? [0.1, -1] : null; if (k > 8 && k %% 4 === 0) WY.startAttack && WY.startAttack(); if (k === 50) WY.dodge(); WY.sim(0.1); WY.picture(); WY.drawNow(); if (F.some(f => f.go)) g++; acts.add(H.act);
