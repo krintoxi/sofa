@@ -941,6 +941,97 @@ Shade.prototype = {
     g.imageSmoothingEnabled = false; g.globalCompositeOperation = "source-over";
   }
 };
+// ---------------------------------------------------------------- solids: things with height, turned any way and lit
+// A ship, a rock, a machine seen from above: new Solid(parts, {mats, size, k, n, sun}) works out its height and what it's
+// made of once, on a fine grid, then paints it at n angles with the light always from the same side, so that a ship going
+// round shows a different flank to the sun. Work it ahead of time with step(ms) (about that long, true once it's all done)
+// or step(ms, i) for one angle; turn(i) paints one at once. draw(g, a, x, y, alpha) puts it there facing a.
+//   parts, in the thing's own units, x forward; the higher one shows where two meet:
+//     {m, p: [[x, y]...], z, e, b, round}   a shape of material m: z high in the middle, e at its edge, rising over b units
+//                                           in from it (round: as a dome does, not a slope); two: 1 the same again across y
+//     {m, x, y, r, z, e, round}             a disc (ry: its other half-width)
+//     {m, l: [[x, y], [x, y]...], w, z}     a line w wide laid over what's there (z: raised that much; under 0: a groove)
+//     {f(x, y) -> [height, m] or null, box: [x0, y0, x1, y1]}   anything else
+//   mats: [[dark ... light] colours, {glow: 1: its own light, always the last colour; shine: how much it glints; flat}]...
+//   size: the picture's side in pixels; k: pixels to a unit; n: how many angles; sun: where the light is (radians, on the
+//   screen; -2.3: the top left), high: how far up it stands; line: the outline's colour (bare: none)
+const abgrOf = h => { const v = parseInt(h.slice(1), 16); return (0xff000000 | (v & 255) << 16 | (v >> 8 & 255) << 8 | v >> 16 & 255) >>> 0; };
+function Solid(parts, o) {
+  this.S = o.size; this.k = o.k || 1; this.n = this.left = o.n || 32; this.done = new Uint8Array(this.n); this.sun = o.sun == null ? -2.3 : o.sun; this.high = o.high || 0.75;
+  this.mats = o.mats.map(m => ({ c: (Array.isArray(m[0]) ? m[0] : [m[0]]).map(abgrOf), glow: (m[1] || {}).glow || 0, shine: (m[1] || {}).shine || 0, flat: (m[1] || {}).flat || 0 })); this.line = abgrOf(o.line || "#06040c"); this.bare = !!o.bare;
+  this.cols = Math.min(this.n, Math.floor(2048 / this.S) || 1); this.c = mk(this.S * this.cols, this.S * Math.ceil(this.n / this.cols)); this.g = ctx(this.c); this.hit = null; this.parts = o.parts || parts; this.H = null; this.o = o; this.w = null; this.at = -1;
+}
+const edgesOf = (L, f) => { const a = new Float64Array(L.length * 2); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; L.forEach((v, i) => { const x = v[0], y = f * v[1]; a[i * 2] = x; a[i * 2 + 1] = y; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }); return { a, x0, y0, x1, y1 }; };
+function near2(x, y, a, shut) { let m = 1e18; const n = a.length; for (let i = shut ? 0 : 2; i < n; i += 2) { const j = (i || n) - 2, ax = a[j], ay = a[j + 1], dx = a[i] - ax, dy = a[i + 1] - ay; let t = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1); t = t < 0 ? 0 : t > 1 ? 1 : t; const u = x - ax - dx * t, v = y - ay - dy * t, d = u * u + v * v; if (d < m) m = d; } return m; }
+function within(x, y, a) { let s = false; for (let i = 0, j = a.length - 2; i < a.length; j = i, i += 2) if ((a[i + 1] > y) !== (a[j + 1] > y) && x < (a[j] - a[i]) * (y - a[i + 1]) / (a[j + 1] - a[i + 1]) + a[i]) s = !s; return s; }
+const riseOf = (P, d) => { const e = P.e == null ? P.z * 0.35 : P.e; if (!P.b) return P.z; let t = Math.min(1, d / P.b); if (P.round) t = Math.sqrt(1 - (1 - t) * (1 - t)); return e + (P.z - e) * t; };
+Solid.prototype = {
+  // the grid: how high it is at each point, and what's there; a rest after each row
+  *shaping() {
+    const R = this.S / 2 / this.k + 0.5, q = this.o.fine || (this.k >= 1.6 ? 3 : 4), N = Math.ceil(R * 2 * q), H = new Float32Array(N * N).fill(-1), M = new Uint8Array(N * N);
+    for (const P of this.parts) for (let two = 0; two < (P.two ? 2 : 1); two++) {
+      const f = two ? -1 : 1, O = P.p || P.l ? edgesOf(P.p || P.l, f) : null, w = (P.w || 0.5) / 2, ry = P.ry || P.r, cy = f * (P.y || 0), cx = P.x || 0, top = Math.max(P.z || 0, P.e || 0) + 1e-6, e = P.e == null ? P.z * 0.35 : P.e;
+      const b = P.f ? P.box || [-R, -R, R, R] : P.l ? [O.x0 - w, O.y0 - w, O.x1 + w, O.y1 + w] : P.p ? [O.x0, O.y0, O.x1, O.y1] : [cx - P.r, cy - ry, cx + P.r, cy + ry];
+      const i0 = Math.max(0, Math.floor((b[0] + R) * q)), j0 = Math.max(0, Math.floor((b[1] + R) * q)), i1 = Math.min(N - 1, Math.ceil((b[2] + R) * q)), j1 = Math.min(N - 1, Math.ceil((b[3] + R) * q));
+      for (let j = j0; j <= j1; j++) {
+        const y = (j + 0.5) / q - R;
+        for (let i = i0; i <= i1; i++) {
+          const at = j * N + i, x = (i + 0.5) / q - R; let h;
+          if (P.f) { const v = P.f(x, y); if (v && v[0] > H[at]) { H[at] = v[0]; M[at] = v[1]; } continue; }
+          if (P.l) { if (H[at] >= 0 && Math.sqrt(near2(x, y, O.a, false)) <= w) { H[at] = Math.max(0, H[at] + (P.z || 0)); if (P.m != null) M[at] = P.m; } continue; }
+          if (H[at] > top) continue;
+          if (P.p) { if (!within(x, y, O.a)) continue; h = riseOf(P, P.b ? Math.sqrt(near2(x, y, O.a, true)) : 0); }
+          else { const u = (x - cx) / P.r, v = (y - cy) / ry, d = Math.sqrt(u * u + v * v); if (d > 1) continue; h = P.round ? e + (P.z - e) * Math.sqrt(1 - d * d) : P.b ? riseOf(P, (1 - d) * Math.min(P.r, ry)) : P.z; }
+          if (h > H[at]) { H[at] = h; M[at] = P.m; }
+        }
+        yield;
+      }
+    }
+    // how the ground slopes at each point, and how deep in a corner it lies
+    const U = new Float32Array(N * N), V = new Float32Array(N * N), A = new Float32Array(N * N), s = Math.max(1, Math.round(q / this.k * 0.6)), w = Math.max(2, Math.round(q * 1.3 / Math.min(1.5, this.k))), ox = [], oy = []; for (let a = 0; a < 8; a++) { ox.push(Math.round(Math.cos(a * 0.785) * w)); oy.push(Math.round(Math.sin(a * 0.785) * w)); }
+    const h = (i, j, z) => { const v = i < 0 || j < 0 || i >= N || j >= N ? -1 : H[j * N + i]; return v < 0 ? z - 0.8 : v; };
+    for (let j = 0; j < N; j++) {
+      for (let i = 0; i < N; i++) { const at = j * N + i, z = H[at]; if (z < 0) continue; U[at] = (h(i - s, j, z) - h(i + s, j, z)) * q / (2 * s); V[at] = (h(i, j - s, z) - h(i, j + s, z)) * q / (2 * s); let o = 0; for (let a = 0; a < 8; a++) { const d = h(i + ox[a], j + oy[a], z) - z; if (d > 0) o += d > 1.5 ? 1.5 : d; } A[at] = Math.min(0.5, o * 0.09); }
+      yield;
+    }
+    this.N = N; this.q = q; this.R = R; this.M = M; this.U = U; this.V = V; this.A = A; this.H = H;
+  },
+  *painting(i) {
+    if (!this.g) { this.done[i] = 1; this.left--; return; }
+    if (!this.H) yield* this.shaping();
+    const { S, k, N, q, R, H, M, U, V, A, mats } = this, id = this.g.createImageData(S, S), out = new Uint32Array(id.data.buffer), th = i / this.n * Math.PI * 2, co = Math.cos(th), si = Math.sin(th), cnt = new Uint8Array(mats.length), full = new Uint8Array(S * S);
+    const lz = this.high, lr = Math.sqrt(Math.max(0, 1 - lz * lz)), lx = Math.cos(this.sun) * lr, ly = Math.sin(this.sun) * lr;
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        let n = 0, nu = 0, nv = 0, ao = 0, m = 0, best = 0; cnt.fill(0);
+        for (let s = 0; s < 4; s++) {
+          const dx = (x + (s & 1 ? 0.75 : 0.25) - S / 2) / k, dy = (y + (s & 2 ? 0.75 : 0.25) - S / 2) / k, a = ((dx * co + dy * si + R) * q) | 0, b = ((-dx * si + dy * co + R) * q) | 0; if (a < 0 || b < 0 || a >= N || b >= N) continue;
+          const at = b * N + a; if (H[at] < 0) continue; n++; nu += U[at]; nv += V[at]; ao += A[at]; const w = cnt[M[at]] += mats[M[at]].glow ? 2 : 1; if (w > best) { best = w; m = M[at]; }
+        }
+        if (n < 2) continue; nu /= n; nv /= n; ao /= n;
+        const F = mats[m], C = F.c, o = y * S + x; full[o] = 1; if (F.glow) { out[o] = C[C.length - 1]; continue; }
+        const sx = nu * co - nv * si, sy = nu * si + nv * co, l = Math.sqrt(sx * sx + sy * sy + 1), d = F.flat ? 0.62 : (sx * lx + sy * ly + lz) / l; let v = 0.12 + 0.8 * Math.max(0, d) - ao;
+        if (F.shine) { const hz = (1 + lz) / 2, hx = lx / 2, hy = ly / 2, hl = Math.sqrt(hx * hx + hy * hy + hz * hz), sp = Math.max(0, (sx * hx + sy * hy + hz) / (l * hl)); v += F.shine * Math.pow(sp, 24) * (l > 1.12 ? 1 : 0.25); }
+        const f = Math.max(0, Math.min(C.length - 0.01, v * C.length)), w = f | 0; out[o] = C[Math.min(C.length - 1, w + ((f - w) * 16 > 11 + BAYER[(y & 3) * 4 + (x & 3)] * 0.33 ? 1 : 0))];
+      }
+      yield;
+    }
+    if (!this.bare) for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const o = y * S + x; if (!full[o] && ((x && full[o - 1]) || (x < S - 1 && full[o + 1]) || (y && full[o - S]) || (y < S - 1 && full[o + S]))) out[o] = this.line; }
+    this.g.putImageData(id, i % this.cols * S, Math.floor(i / this.cols) * S); this.done[i] = 1; if (!--this.left) this.H = this.M = this.U = this.V = this.A = null;   // (every angle's there: the grid can go)
+  },
+  step(ms, i) {
+    const t = performance.now();
+    do { if (i == null ? !this.left : this.done[i]) return true; if (!this.w) { this.at = i == null ? this.done.indexOf(0) : i; this.w = this.painting(this.at); } if (this.w.next().done) this.w = null; } while (performance.now() - t < ms);
+    return i == null ? !this.left : !!this.done[i];
+  },
+  finish() { if (this.w) { while (!this.w.next().done); this.w = null; } },
+  shape() { this.finish(); if (!this.H && this.left) for (const w = this.shaping(); !w.next().done;); },
+  turn(i) { if (this.done[i]) return; this.finish(); if (!this.done[i]) for (const w = this.painting(i); !w.next().done;); },
+  all() { for (let i = 0; this.left; i++) this.turn(i); return this; },
+  frame(a) { const n = this.n; return ((Math.round(a / (Math.PI * 2) * n) % n) + n) % n; },
+  draw(g, a, x, y, alpha) { const i = this.frame(a), S = this.S; if (!this.done[i]) this.turn(i); if (alpha != null) g.globalAlpha = alpha; g.drawImage(this.c, i % this.cols * S, Math.floor(i / this.cols) * S, S, S, Math.round(x - S / 2), Math.round(y - S / 2), S, S); if (alpha != null) g.globalAlpha = 1; }
+};
+
 // ---------------------------------------------------------------- puffs: smoke, dust and steam
 // Puffs(max, colours): a fixed pool of soft clouds, drawn from discs made once. emit(x, y, {c, r, to, life, vx, vy, a,
 // drag}): from r across to `to`, thinning out from a. As Particles, k and cap follow the look (tier(t)).
@@ -1451,6 +1542,6 @@ const Paint = (() => {
 })();
 
 window.Low2D = { game, plan, ladder, rungFor, LOOKS, TIERS, Governor, Control, TileMap, SOLID, ONEWAY, HURT, LEFT, RIGHT, UP, DOWN, art, flip, turn, silhouette, outline,
-  sheet, put, Layer, gradient, reflect, dots, Particles, Light, Shade, fan, pool, corners, Puffs, Clouds, pics, holeOf, glowOf, font, Font, Ink, inkFor, Label, badge, Menu, optionItems, Store, follow, Paint, mk, ctx,
+  sheet, put, Layer, gradient, reflect, dots, Particles, Light, Shade, fan, pool, corners, Puffs, Clouds, Solid, pics, holeOf, glowOf, font, Font, Ink, inkFor, Label, badge, Menu, optionItems, Store, follow, Paint, mk, ctx,
   U, version: 1 };
 })();
