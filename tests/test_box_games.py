@@ -325,6 +325,22 @@ class TheTouchScreen(unittest.TestCase):
             return f.read()
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_what_a_game_writes_on_a_button_stays(self):
+        """Where the controls go is worked out once a second: a button a game has written on keeps its letter, word and
+        colour, moves with the screen, and is made afresh only for another layout."""
+        out = self.node(r"""
+T.layout({ stick: "stick", buttons: [["a", "HIT"], ["x", "ROLL"]], pause: "start", sets: { ride: { buttons: [["a", "HOP"], ["x", "TURN"]] } } }); T.attach(canvas); tap(700, 60); frame(); T.frame(false);
+const A = T.ctl.find(c => c.label === "A"), x0 = A.x, words = () => T.ctl.filter(c => !c.pause).map(c => [c.label, c.word, c.col]);
+A.label = ""; A.word = "OPEN"; A.col = 7; A.own = 1; T.placedAt = -1e9; T.frame(false);
+out.kept = [T.ctl.includes(A), A.label, A.word, A.col, A.own, A.x === x0];
+const was = canvas.getBoundingClientRect; canvas.getBoundingClientRect = () => { const r = was.call(canvas); return { left: r.left, top: r.top, width: r.width - 100, height: r.height }; }; T.placedAt = -1e9; T.frame(false);
+out.moved = [T.ctl.includes(A), A.x < x0, A.word]; canvas.getBoundingClientRect = was;
+T.use("ride"); out.ride = words().map(w => w.slice(0, 2)); T.use(null); out.back = words().map(w => w.slice(0, 2));
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(out, {"kept": [True, "", "OPEN", 7, 1, True], "moved": [True, True, "OPEN"], "ride": [["A", "HOP"], ["X", "TURN"]], "back": [["A", "HIT"], ["X", "ROLL"]]})
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_the_touch_source_gives_the_button_names(self):
         out = self.node(r"""
 P.on((b, how, p) => log.push(b + " " + how + " " + (p ? p.n : "-"))); P.on("joined", p => log.push("joined " + p.n));

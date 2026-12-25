@@ -1041,6 +1041,8 @@ picture `w × h` laid over the element given to `touch.attach(el)`. Low3D adds t
 writing on the frames they show and takes them off after, so a game's held list is as it left it (`touchPaint(ui)`;
 the UI's sheet has a big disc and a ring for them); Low2D draws them after `hud()` in its letters. A game of its own
 calls `touch.draw2d(ctx, w, h, text)` at the end of its frame (Gloamwell).
+A game that puts its own words or pictures on the buttons writes on `touch.ctl` (each has its `label`, `word`, `col`, and its
+place `x`, `y`, `r`): what's written stays until another layout or set is used.
 
 **Menus take a mouse too.** The `.item` under it is the one chosen, a click takes it as a tap does, and a finger drawn
 along a list that scrolls (`overflow-y: auto`) scrolls it; nothing for a game to do but give its long lists that.
