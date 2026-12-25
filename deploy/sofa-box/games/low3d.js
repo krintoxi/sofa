@@ -590,6 +590,13 @@ void main() {
   vec3 lit = vCol * lightOn(n) + uAmb * (rim * rim * vRim) + uSunCol * s * 0.12 + lampsOn(vP, n, e, vCol, 0.1);
   gl_FragColor = vec4(mix(mix(min(lit, vec3(uCap)), vCol, vN.w), vFog.rgb, vFog.a), 1.0);
 }`;
+// The same two for a body that stands between two of its shapes (GL.body): both are given, and how far it is from one to
+// the other. Made from the text above, which the rest go on using as it is.
+function between(vs) {
+  return vs.replace("attribute vec3 aPos;", "attribute vec3 aPos; attribute vec3 aPos2; uniform float uMix;").replace("vec4(aPos, 1.0)", "vec4(mix(aPos, aPos2, uMix), 1.0)")
+    .replace("attribute vec4 aNor;", "attribute vec4 aNor; attribute vec3 aNor2;").replace("vec4(aNor.xyz, 0.0)", "vec4(facing(), 0.0)")
+    .replace("void main() {", vs.includes("aNor") ? "vec3 facing() { vec3 n = mix(aNor.xyz, aNor2, uMix); return dot(n, n) < 0.0001 ? aNor.xyz : n; }   // (turned right over, half way there: it faces nowhere)\nvoid main() {" : "void main() {");
+}
 // the sky: a picture on a dome round the eye (its place on the picture in each vertex's colour: red across, green down)
 const DOME_VS = `
 attribute vec3 aPos; attribute vec4 aCol;
@@ -750,7 +757,9 @@ function GL(canvas, opts) {
     seaWave: () => this.derivatives ? mk(SEA_VS, SEA_FS, "#define WAVES\n") : null,
     ...(() => { const o = {}, D = "#define DEEP\n", dk = (name, defs) => { o[name] = () => this.program(D + defs + STILL_VS, D + defs + "precision mediump float;\n" + DEEP_FS + STILL_FS); };   // (the deep look's own: made only when a game asks for it)
       dk("stillDeep", ""); dk("stillWindDeep", "#define WIND\n"); dk("stillShadeDeep", "#define SHADE\n"); dk("stillWindShadeDeep", "#define WIND\n#define SHADE\n");
-      o.moveDeep = () => this.program(D + MOVE_VS, D + "precision mediump float;\n" + DEEP_FS + MOVE_FS); return o; })(),
+      o.moveDeep = () => this.program(D + MOVE_VS, D + "precision mediump float;\n" + DEEP_FS + MOVE_FS);
+      o.moveTwoDeep = () => this.program(D + between(MOVE_VS), D + "precision mediump float;\n" + DEEP_FS + MOVE_FS); return o; })(),
+    moveTwo: () => mk(between(MOVE_VS), STILL_FS, ""), castTwo: () => mk(between(CAST_VS), CAST_FS, ""),
     still: () => mk(STILL_VS, STILL_FS, ""), stillWind: () => mk(STILL_VS, STILL_FS, "#define WIND\n"),
     stillShade: () => mk(STILL_VS, STILL_FS, "#define SHADE\n"), stillWindShade: () => mk(STILL_VS, STILL_FS, "#define WIND\n#define SHADE\n"), cast: () => mk(CAST_VS, CAST_FS, ""), move: () => mk(MOVE_VS, STILL_FS, ""), dome: () => mk(DOME_VS, DOME_FS, ""),
     water: () => mk(WATER_VS, WATER_FS, ""), waterRich: () => mk(WATER_VS, WATER_FS, "#define RICH\n"),
@@ -783,6 +792,7 @@ GL.prototype = {
     const p = gl.createProgram(), v = sh(gl.VERTEX_SHADER, vs), f = sh(gl.FRAGMENT_SHADER, fs);
     gl.attachShader(p, v); gl.attachShader(p, f);
     gl.bindAttribLocation(p, 0, "aPos"); gl.bindAttribLocation(p, 0, "aXY"); gl.bindAttribLocation(p, 1, "aNor"); gl.bindAttribLocation(p, 1, "aUV"); gl.bindAttribLocation(p, 2, "aCol");
+    if (vs.includes("aPos2")) { gl.bindAttribLocation(p, 3, "aPos2"); gl.bindAttribLocation(p, 4, "aNor2"); }
     gl.linkProgram(p);
     // (one question to the GPU, not three: each waits for its answer; the shaders' own complaints only when it failed)
     if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(v) || gl.getShaderInfoLog(f) || gl.getProgramInfoLog(p) || "link");
@@ -798,7 +808,7 @@ GL.prototype = {
     if (dynamic) gl.bufferData(gl.ARRAY_BUFFER, mesh.cap * 20, gl.DYNAMIC_DRAW);
     else gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(mesh.buf, 0, mesh.n * 20), gl.STATIC_DRAW);
     this.curBuf = null;
-    const b = mesh.bounds(), h = { buf, n: mesh.n, x: b[0], y: b[1], z: b[2], r: b[3], vao: null };
+    const b = mesh.bounds(), h = { buf, n: mesh.n, x: b[0], y: b[1], z: b[2], r: b[3], vao: null, two: null };
     if (this.vao) { h.vao = this.vao.createVertexArrayOES(); this.vao.bindVertexArrayOES(h.vao); this.attribs(buf); this.vao.bindVertexArrayOES(null); }
     return h;
   },
@@ -810,7 +820,7 @@ GL.prototype = {
     }
     h.n = mesh.n;
   },
-  free(h) { if (!h) return; this.gl.deleteBuffer(h.buf); if (h.vao && this.vao) this.vao.deleteVertexArrayOES(h.vao); },
+  free(h) { if (!h) return; if (h.two) { this.freeBody(h); return; } this.gl.deleteBuffer(h.buf); if (h.vao && this.vao) this.vao.deleteVertexArrayOES(h.vao); },
   attribs(buf) {
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -819,10 +829,97 @@ GL.prototype = {
     gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 20, 16);
   },
   bind(h) {
+    if (h.two && (h.pa !== h.a || h.pb !== h.b)) this.point(h);
     if (this.curBuf === h) return;
     if (h.vao) this.vao.bindVertexArrayOES(h.vao);
-    else { if (this.vao) this.vao.bindVertexArrayOES(null); this.attribs(h.buf); }
+    else { if (this.vao) this.vao.bindVertexArrayOES(null); if (h.two) this.attribsTwo(h); else this.attribs(h.buf); }
     this.curBuf = h;
+  },
+  // ---- a body that goes from shape to shape (a Model with shapes), sent once: after that a frame says only which two
+  // shapes it stands between and how far, and the GPU does the sums. For movements that go straight from one pair of
+  // shapes to the next; easing out of the movement before takes four shapes at once: Model.moving() and update().
+  //   body(model, o)       a handle for moved() and caster(), or null when this GPU can't (then moving() is the way).
+  //                        o {tint(colour, glow), fine: as Model.into's; only: [the names of the shapes it needs];
+  //                        paint(mesh): colours of the game's own, put on its first shape: a Mesh whose corners run in
+  //                        the triangles' order (with fine, four triangles for each; a model that's lit flat has no finer look)}
+  //   body(h)              another of the same, standing its own way: it shares what was sent
+  //   stand(h, a, b, k)    from now on it stands k (0 to 1) of the way from shape a to shape b. Sends nothing
+  //   sendShape(h)         a shape goes to the GPU when it's first drawn, which takes a moment. This sends the next one
+  //                        that hasn't gone, and says if there are more: while loading, while (g3.sendShape(h)) {}
+  //   free(h)              the last one let go of lets go of what was sent
+  // What's sent (h.two): the colours, 4 bytes a corner, then each shape, 16 bytes a corner: place, facing, own light.
+  body(model, o) {
+    if (!model || (!model.two && !model.top) || !this.prog("moveTwo")) return null;
+    const s = model.two || this.bodyOf(model, o || {}), V = this.vao; s.count++;
+    const h = { buf: s.buf, n: s.n, x: s.x, y: s.y, z: s.z, r: s.r, vao: null, two: s, a: 0, b: 0, k: 0, pa: 0, pb: 0 };
+    if (V) { h.vao = V.createVertexArrayOES(); V.bindVertexArrayOES(h.vao); this.attribsTwo(h); this.gl.enableVertexAttribArray(3); this.gl.enableVertexAttribArray(4); V.bindVertexArrayOES(null); }
+    this.curBuf = null; return h;
+  },
+  stand(h, a, b, k) {
+    const s = h && h.two; if (!s) return h;
+    const i = s.at.get(a), j = s.at.get(b); h.a = i === undefined ? 0 : i; h.b = j === undefined ? 0 : j; h.k = k > 0 ? k < 1 ? k : 1 : 0; return h;
+  },
+  sendShape(h) {
+    const s = h && h.two; if (!s || !s.left) return false;
+    this.shapeOf(s, s.sent.indexOf(0)); return s.left > 0;
+  },
+  bodyOf(M, o) {                                     // what the handles of one body share
+    const fine = !!(o.fine && M.k), top = M.top(fine), ix = top.ix, n = ix.length, names = [...new Set((o.only || M.names).filter(q => M.has(q)))]; if (!names.length) names.push(M.names[0]);
+    const s = { buf: null, n, names, at: new Map(names.map((q, i) => [q, i])), sent: new Uint8Array(names.length), left: names.length, count: 0, x: 0, y: 0, z: 0, r: 0, model: M, fine, ix, own: null, room: new ArrayBuffer(n * 16) };
+    const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; let far = 0;   // (the sphere holds every shape it may stand in)
+    for (const q of names) { const P = M.shapes[q]; for (let i = 0; i < P.length; i++) { const c = i % 3; if (P[i] < lo[c]) lo[c] = P[i]; if (P[i] > hi[c]) hi[c] = P[i]; } }
+    s.x = (lo[0] + hi[0]) / 2; s.y = (lo[1] + hi[1]) / 2; s.z = (lo[2] + hi[2]) / 2;
+    for (const q of names) { const P = M.shapes[q]; for (let i = 0; i < P.length; i += 3) { const x = P[i] - s.x, y = P[i + 1] - s.y, z = P[i + 2] - s.z; far = Math.max(far, x * x + y * y + z * z); } }
+    s.r = Math.sqrt(far) * (fine ? 1.05 : 1);         // (fine: its round parts stand out a little between the points)
+    const m = new Mesh(n), g = this.setOf(s, 0), col = M.cols.map(c => o.tint ? o.tint(c[0], c[1]) : c[0]), C = new Uint8Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      const u = ix[i] * 3, ci = top.col[i / 3 | 0], c = col[ci], own = M.cols[ci][1], k = own || !M.k ? 1 : M.shadeOf(top, ix[i]);   // (lit flat: as painted, as into() has it)
+      m.put(g.p[u], g.p[u + 1], g.p[u + 2], g.q[u], g.q[u + 1], g.q[u + 2], Math.min(255, (c >> 16 & 255) * k) | 0, Math.min(255, (c >> 8 & 255) * k) | 0, Math.min(255, (c & 255) * k) | 0, 255, own);
+    }
+    if (o.paint) o.paint(m);
+    for (let i = 0; i < n; i++) { const a = i * 20 + 15; for (let k = 0; k < 4; k++) C[i * 4 + k] = m.u8[a + 1 + k]; if (m.i8[a]) (s.own || (s.own = new Int8Array(n)))[i] = m.i8[a]; }
+    this.part(s, 0, C, n * (4 + 16 * names.length)); this.shapeOf(s, 0, g); return s;
+  },
+  setOf(s, i) {                                      // a shape's points and facings (Model.set), not kept for this alone
+    const M = s.model, key = s.names[i] + (s.fine ? "+" : ""), had = key in M.sets, g = M.set(s.names[i], s.fine); if (!had) delete M.sets[key]; return g;
+  },
+  shapeOf(s, i, made) {                              // a shape made and sent
+    const g = made || this.setOf(s, i), f = new Float32Array(s.room), b = new Int8Array(s.room), ix = s.ix, own = s.own;
+    for (let c = 0; c < s.n; c++) {
+      const u = ix[c] * 3, o = c * 4, e = c * 16 + 12;
+      f[o] = g.p[u]; f[o + 1] = g.p[u + 1]; f[o + 2] = g.p[u + 2]; b[e] = Math.round(g.q[u] * 127); b[e + 1] = Math.round(g.q[u + 1] * 127); b[e + 2] = Math.round(g.q[u + 2] * 127); b[e + 3] = own ? own[c] : 0;
+    }
+    this.part(s, s.n * (4 + 16 * i), new Uint8Array(s.room), s.n * (4 + 16 * s.names.length)); s.sent[i] = 1;
+    if (!--s.left) s.model = s.ix = s.own = s.room = null;   // (all gone: only the GPU keeps them)
+  },
+  part(s, at, bytes, whole) {                        // a piece of a body to the GPU (whole: how many bytes it'll be in all)
+    const gl = this.gl, first = !s.buf; if (first) s.buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, s.buf); if (first) gl.bufferData(gl.ARRAY_BUFFER, whole, gl.STATIC_DRAW); gl.bufferSubData(gl.ARRAY_BUFFER, at, bytes);
+  },
+  unpart(s) { this.gl.deleteBuffer(s.buf); s.buf = s.model = s.ix = s.own = s.room = null; s.left = 0; },
+  freeBody(h) {
+    const s = h.two; if (h.vao) this.vao.deleteVertexArrayOES(h.vao); if (this.curBuf === h) this.curBuf = null;
+    h.two = h.vao = h.buf = null; h.n = 0; if (!--s.count) this.unpart(s);
+  },
+  attribsTwo(h) {
+    const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, h.buf);
+    gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 4, 0); this.aim(h);
+  },
+  aim(h) {                                           // its places and facings: from the two shapes it stands between (its buffer bound)
+    const gl = this.gl, n = h.n, a = n * (4 + 16 * h.a), b = n * (4 + 16 * h.b);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 16, a); gl.vertexAttribPointer(1, 4, gl.BYTE, true, 16, a + 12);
+    gl.vertexAttribPointer(3, 3, gl.FLOAT, false, 16, b); gl.vertexAttribPointer(4, 3, gl.BYTE, true, 16, b + 12);
+  },
+  point(h) {                                         // two other shapes than it was last drawn with
+    const gl = this.gl, s = h.two; if (!s.sent[h.a]) this.shapeOf(s, h.a); if (!s.sent[h.b]) this.shapeOf(s, h.b);
+    if (h.vao) { this.vao.bindVertexArrayOES(h.vao); gl.bindBuffer(gl.ARRAY_BUFFER, h.buf); this.aim(h); this.curBuf = h; } else this.curBuf = null;
+    h.pa = h.a; h.pb = h.b;
+  },
+  drawTwo(h, u) {                                    // (with no vertex arrays, the second shape's two places are on for this draw alone: nothing else sets them)
+    const gl = this.gl; this.bind(h); gl.uniform1f(u.uMix, h.k);
+    if (!h.vao) { gl.enableVertexAttribArray(3); gl.enableVertexAttribArray(4); }
+    gl.drawArrays(gl.TRIANGLES, 0, h.n);
+    if (!h.vao) { gl.disableVertexAttribArray(3); gl.disableVertexAttribArray(4); }
   },
   texture(canvasOrImage, mip) {                      // a picture (a power of two on each side when mip)
     const gl = this.gl, t = gl.createTexture();
@@ -853,7 +950,7 @@ GL.prototype = {
     const sv = this.skyVP, v = this.view;              // the sky's: the same view, turned but never moved
     for (let i = 0; i < 16; i++) sv[i] = v[i]; sv[12] = sv[13] = sv[14] = 0; M4.mul(sv, this.proj, sv);
     if (this.flip) { this.flip = 0; gl.frontFace(gl.CCW); }
-    this.frame++; this.cur = null; this.curBuf = null; if (!rect || !rect[1]) { this.calls = 0; this.tris = 0; }
+    this.frame++; this.cur = null; this.curBuf = null; if (this.sh) this.sh.open = false; if (!rect || !rect[1]) { this.calls = 0; this.tris = 0; }
   },
   sees(x, y, z, r) { return M4.sees(this.planes, x, y, z, r); },
   use(P) {
@@ -896,7 +993,7 @@ GL.prototype = {
   },
   // see-through: blend "add" (light: lanterns, sparks) or "mix" (shadows, wakes); points: a size, as particles
   glow(h, m, r, g, b, a, blend, points) {
-    if (!h || !h.n) return;
+    if (!h || !h.n || h.two) return;
     const gl = this.gl, u = this.use(this.P.glow);
     gl.enable(gl.BLEND); gl.depthMask(false);
     if (blend === "add") gl.blendFunc(gl.SRC_ALPHA, gl.ONE); else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -963,7 +1060,7 @@ GL.prototype = {
   shine(r, g, b) { const t = this.tint; if (t[0] !== r || t[1] !== g || t[2] !== b) { t[0] = r; t[1] = g; t[2] = b; this.frame++; } },
   // a still mesh with its light baked in (Mesh.light, Chunks.upload with a light): moved by nothing, only fogged
   still(h) {
-    if (!h || !h.n) return;
+    if (!h || !h.n || h.two) return;
     const gl = this.gl, sh = this.sh && this.sh.on, dp = this.dp && this.prog("still" + (this.windy ? "Wind" : "") + (sh ? "Shade" : "") + "Deep");
     this.use(dp || sh && (this.windy ? this.prog("stillWindShade") : this.prog("stillShade")) || this.windy && this.prog("stillWind") || this.prog("still"));
     this.bind(h); gl.drawArrays(gl.TRIANGLES, 0, h.n); this.calls++; this.tris += h.n / 3;
@@ -971,11 +1068,11 @@ GL.prototype = {
   // a thing that moves: m its place, tint r g b, glow 0 lit … 1 its own colours, rim: how much its edges catch the sky
   moved(h, m, r, g, b, glow, rim) {
     if (!h || !h.n) return;
-    const gl = this.gl, u = this.use(this.dp && this.prog("moveDeep") || this.prog("move"));
+    const gl = this.gl, u = this.use(h.two ? this.dp && this.prog("moveTwoDeep") || this.prog("moveTwo") : this.dp && this.prog("moveDeep") || this.prog("move"));
     gl.uniformMatrix4fv(u.uM, false, m || IDENT);
     gl.uniform4f(u.uTint, r == null ? 1 : r, g == null ? 1 : g, b == null ? 1 : b, glow || 0);
     gl.uniform1f(u.uRim, rim || 0);
-    this.bind(h); gl.drawArrays(gl.TRIANGLES, 0, h.n); this.calls++; this.tris += h.n / 3;
+    if (h.two) this.drawTwo(h, u); else { this.bind(h); gl.drawArrays(gl.TRIANGLES, 0, h.n); } this.calls++; this.tris += h.n / 3;
   },
   // the sky: a picture (Kit.sky paints one) on a dome round the eye, drawn first; turn: how far round it has drifted (0 to 1)
   // from now on (until off): what's drawn is seen through whatever is in front of it (someone behind a tree, drawn
@@ -1007,9 +1104,9 @@ GL.prototype = {
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
       gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, size, size); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
       const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      S = this.sh = { size, tex: t, fbo: f, rb, ok, on: false, lvp: new Float32Array(16), v: new Float32Array(16), p: new Float32Array(16), dark: 0.58, bias: 0, k: 1 };
+      S = this.sh = { size, tex: t, fbo: f, rb, ok, on: false, lvp: new Float32Array(16), v: new Float32Array(16), p: new Float32Array(16), dark: 0.58, bias: 0, k: 1, open: false, told: false };
     }
-    if (!S.ok) return false;
+    S.open = false; if (!S.ok) return false;
     // the sun's way, raised where it's low (the same way round), so no metre of height throws further than cap
     const sun = o.sun || this.L.sun, cap = o.cap || 1.15, hl = Math.hypot(sun[0], sun[2]) || 1e-6, sl = Math.hypot(sun[0], sun[1], sun[2]) || 1;
     let dx = sun[0], dy = sun[1], dz = sun[2]; if (hl / Math.max(1e-6, dy) > cap) { dy = hl / cap; } const dl = Math.hypot(dx, dy, dz); dx /= dl; dy /= dl; dz /= dl;
@@ -1020,15 +1117,18 @@ GL.prototype = {
     gl.bindFramebuffer(gl.FRAMEBUFFER, S.fbo); gl.viewport(0, 0, size, size); gl.disable(gl.SCISSOR_TEST);
     gl.clearColor(1, 1, 1, 1); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.disable(gl.CULL_FACE);
     gl.useProgram(P.p); this.cur = P; gl.uniformMatrix4fv(P.u.uLVP, false, S.lvp);
-    return true;
+    S.open = true; S.told = false; return true;
   },
   caster(h, m) {
-    const S = this.sh; if (!h || !h.n || !S || this.cur !== this.P.cast) return;
-    const gl = this.gl; gl.uniformMatrix4fv(this.P.cast.u.uM, false, m || IDENT);
-    this.bind(h); gl.drawArrays(gl.TRIANGLES, 0, h.n); S.n++;
+    const S = this.sh; if (!h || !h.n || !S || !S.open) return;
+    const gl = this.gl, two = h.two, P = two ? this.prog("castTwo") : this.P.cast; if (!P) return;
+    if (this.cur !== P) { gl.useProgram(P.p); this.cur = P; }
+    if (two && !S.told) { gl.uniformMatrix4fv(P.u.uLVP, false, S.lvp); S.told = true; }   // (shadows() told the other)
+    gl.uniformMatrix4fv(P.u.uM, false, m || IDENT);
+    if (two) this.drawTwo(h, P.u); else { this.bind(h); gl.drawArrays(gl.TRIANGLES, 0, h.n); } S.n++;
   },
   shadowsDone() {
-    const gl = this.gl, S = this.sh; if (!S) return;
+    const gl = this.gl, S = this.sh; if (!S) return; S.open = false;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.enable(gl.CULL_FACE); this.cur = null;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, S.tex); gl.activeTexture(gl.TEXTURE0);
@@ -1116,7 +1216,7 @@ GL.prototype = {
   // every see-through thing at once: a dynamic mesh (handle h, sent again here), its vertices' alpha how much, their
   // spare byte 127 for light added, 0 for paint; from, n: only part of it; points: a size, drawn as round-ish dots
   fx(h, mesh, points, from, n) {
-    if (!h) return;
+    if (!h || h.two) return;
     if (mesh) this.update(h, mesh);
     if (!h.n) return;
     const gl = this.gl, u = this.use(this.prog(points ? "fxDots" : "fx"));
@@ -3341,7 +3441,7 @@ function UI(o) {
   if (!LETTERS) LETTERS = new Letters();
   this.look = o && o.face ? o : null; this.soft = null; this.sw = this.look ? SOFT_W : UI_W; this.tall = !!(this.look && o.marks); this.sh = this.look ? this.tall ? SOFT_H * 2 : SOFT_H : UI_H;
   this.L = LETTERS; this.cap = 512; this.q = new Float32Array(this.cap * 16); this.n = 0; this.w = 320; this.h = 180;
-  this.mesh = null; this.handle = null; this.tex = null; this.dirty = false; this.g3 = null; this.tints = new Map(); this.atlas = null;
+  this.mesh = null; this.handle = null; this.tex = null; this.dirty = false; this.g3 = null; this.tints = new Map(); this.shot = 0; this.atlas = null;
   this.pics = null; this.shown = 0; this.ptex = null; this.pg3 = null; this.pver = -1;   // (the pictures' sheet; whether the list has any; the sheet on the graphics chip, and which of its changes it has)
 }
 UI.prototype = {
@@ -3495,7 +3595,7 @@ UI.prototype = {
     if (!this.n) return;
     if (g3) {
       const gl = g3.gl;
-      if (this.g3 !== g3) { this.g3 = g3; this.gl = true; this.atlas = null; this.tex = g3.picture(this.sheet(), this.look ? { rgba: true, mip: true } : { rgba: true, nearest: true }); this.buf = gl.createBuffer(); this.dirty = true; this.sent = 0; }
+      if (this.g3 !== g3) { this.g3 = g3; this.gl = true; this.atlas = null; this.tints.clear(); this.tex = g3.picture(this.sheet(), this.look ? { rgba: true, mip: true } : { rgba: true, nearest: true }); this.buf = gl.createBuffer(); this.dirty = true; this.sent = 0; }
       const P = this.pics, fresh = P && P.ver && (this.pg3 !== g3 || this.pver !== P.ver), can = (this.shown || fresh) && g3.prog("uiPics"), pp = this.shown && can;   // (new pictures are sent when they're added, shown yet or not)
       const u = g3.use(pp || g3.prog("ui")); if (can) this.send(g3);
       if (g3.vao) g3.vao.bindVertexArrayOES(null);
@@ -3530,7 +3630,7 @@ UI.prototype = {
     }
     if (!ctx) return;
     if (this.gl) { this.gl = false; this.atlas = null; this.tints.clear(); }
-    const q = this.q, sx = ctx.canvas.width / this.w, sy = ctx.canvas.height / this.h;
+    this.shot++; const q = this.q, sx = ctx.canvas.width / this.w, sy = ctx.canvas.height / this.h;
     ctx.save(); ctx.setTransform(sx, 0, 0, sy, 0, 0); ctx.imageSmoothingEnabled = !!this.fine;
     for (let i = 0; i < this.n; i++) {
       const o = i * 16, col = q[o + 12], a = q[o + 13];
@@ -3552,17 +3652,26 @@ UI.prototype = {
         ctx.drawImage(this.tinted(col), q[o + 8], q[o + 9], q[o + 10] - q[o + 8], q[o + 11] - q[o + 9], 0, 0, w, h); ctx.restore();
       }
     }
-    ctx.restore();
+    ctx.restore(); while (this.tints.size > this.most() && this.unused()) {}
   },
-  tinted(col) {                                      // (2D) the sheet in a colour, kept
-    let c = this.tints.get(col);
-    if (!c) {
-      if (this.tints.size > (this.look ? 14 : 24)) this.tints.clear();
-      c = document.createElement("canvas"); c.width = this.sw; c.height = this.sh;
-      const g = c.getContext("2d"); g.drawImage(this.sheet(), 0, 0); g.globalCompositeOperation = "source-in"; g.fillStyle = U.hex(col); g.fillRect(0, 0, this.sw, this.sh);
-      this.tints.set(col, c);
+  // (2D) the sheet in a colour, kept: as many as 20 MB holds, 40 at most, and up to twice that while pictures use them all.
+  // The one unused the longest goes first, never one this picture or the last has used. (With more colours than were
+  // kept, all were made again each frame.)
+  most() { return Math.min(40, 20e6 / (this.sw * this.sh * 4) | 0); },
+  unused() {                                         // lets that one go, and hands its canvas back; null when all are in use
+    let old = null, at = this.shot - 1; for (const [k, v] of this.tints) if (v.at < at) { at = v.at; old = k; }
+    if (old === null) return null; const c = this.tints.get(old).c; this.tints.delete(old); return c;
+  },
+  tinted(col) {
+    const T = this.tints; let t = T.get(col), c = null;
+    if (!t) {
+      const most = this.most(); if (T.size >= most) c = this.unused();
+      if (T.size >= most * 2) T.clear();
+      if (!c) { c = document.createElement("canvas"); c.width = this.sw; c.height = this.sh; }   // (one that's gone is painted over)
+      const g = c.getContext("2d"); g.globalCompositeOperation = "copy"; g.drawImage(this.sheet(), 0, 0); g.globalCompositeOperation = "source-in"; g.fillStyle = U.hex(col); g.fillRect(0, 0, this.sw, this.sh);
+      T.set(col, t = { c, at: 0 });
     }
-    return c;
+    t.at = this.shot; return t.c;
   }
 };
 UI.ORD = [0, 1, 2, 0, 2, 3];

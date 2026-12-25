@@ -20,6 +20,26 @@ through.
 once down there you could only start the level again. It's half as deep now. And when a great one falls just as you leave for another
 level, the new level no longer ends by itself.
 
+## 1.1.153
+
+**Void Drifter: an event no longer ends a run.** Between fights the map can send you to a freighter in distress, a derelict or a
+trader. When it came to nothing you had to fly, the game was left in an empty sky with no way on, and the run was lost. You're back on
+the map now. An event you meet a second time asks you again; before, it gave its last answer without asking.
+
+This version also brings 1.1.152, below: quicker lettering for the 3D games in a browser with no graphics chip to use.
+
+## 1.1.152
+
+**Quicker lettering where there's no graphics chip to use.** Our 3D games keep a copy of their lettering in each colour. With more
+colours on the screen than they kept, every copy was made again for every picture, which cost time in a browser that draws them
+without the graphics chip. They now keep the colours in use and let go of the ones that aren't. Nothing looks different.
+
+## 1.1.151
+
+**Creatures that move without work.** The engine our 3D games share can now keep a creature's shapes on the graphics chip and move it
+there, with nothing worked out or sent again for each picture. It is for bigger, finer creatures in the games to come. The games you have
+look and play as they did.
+
 ## 1.1.150
 
 **Kharrow: menus made of the world they're in.** Old bronze and dark stone, letters cut for it, and a violet thread let down to what

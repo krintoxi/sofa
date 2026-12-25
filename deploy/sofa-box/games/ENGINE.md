@@ -592,6 +592,30 @@ g3.update(h, body.show("walk1", "walk2", 0.4)); g3.moved(h, M, 1, 1, 1, 0, 0.35)
 - A Pi needn't move points: upload a mesh a shape and draw the one for the moment. Kharrow moves the first six in view on
   the plain look and fourteen on the fuller one, and draws the rest that way.
 
+**A body the GPU moves (`g3.body`).** The same movement with nothing worked out or sent a frame: the body's shapes go to the GPU
+once, and a frame says only which two it stands between and how far. For bodies of thousands of triangles, and for players that run
+a game's script slowly.
+
+```js
+const b = g3.body && g3.body(spider, { fine: false, tint: (c, glow) => c });   // null when this GPU can't: then moving(), above
+while (g3.sendShape(b)) {}                                                       // while loading: the rest of its shapes, one a call
+g3.stand(b, "walk1", "walk2", 0.4); g3.moved(b, M, 1, 1, 1, 0, 0.35);            // and g3.caster(b, M): its shadow stands as it does
+const other = g3.body(b);                                                        // another of the same, standing its own way
+```
+
+- `only: ["idle0", "walk0", …]` sends just the shapes a game needs. `paint(mesh)` puts the game's own colours on: a `Mesh` of its first
+  shape, corners in the triangles' order (with `fine`, four triangles for each). `moved()`'s r, g, b tints one for nothing; another `tint` or `paint`
+  is another body, sent whole. A model that's lit flat (no `crease`) takes no notice of `fine`, so a `paint` should go by `mesh.n`.
+- It takes 3 × triangles (× 4 with `fine`) × (4 + 16 × shapes) bytes on the GPU: 1.7 MB for 2,500 triangles in 14 shapes. Keep one
+  handle a creature, make each one that stands with `g3.body(that)`, and `g3.free` every handle: the last lets go of the memory.
+- A shape not sent yet goes when it's first drawn. That can be felt in the middle of play, so send them behind a loading screen or a fade.
+- Two shapes at a time: a change of movement goes straight to the new pair. To ease out of the one before (`show`'s other four), use
+  `moving()`, as Kharrow does. `lit()` draws a body in the first of its two shapes; `still()`, `glow()` and `fx()` don't draw bodies.
+- `g3.warm(["moveTwo"])`, with `"castTwo"` where bodies throw shadows and `"moveTwoDeep"` for the deep look, makes its shaders while loading.
+- A Pi 3 is still best with a mesh a shape and the nearer of the two.
+- Lowforge from before it knew `g3.body` gives a handle and draws nothing. Don't ship a game that uses it until a Lowforge that draws
+  bodies, or answers null, is on Downloads.
+
 <a id="bodies-a-pose-at-a-time"></a>**Bodies, a pose at a time (`Rig`).** A body is parts on a skeleton, each pose's
 joints worked out once and every part built where its joint puts it, the whole pose baked into one mesh. A walk is four meshes, a swing three; the frame picks the mesh for the moment and draws it with `moved()`: one
 draw call a body, with no work a frame but its matrix. Kharrow's people, the risen dead and the powers are made this way.
