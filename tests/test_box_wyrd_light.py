@@ -72,19 +72,27 @@ class WyrdLight(unittest.TestCase):
         r = self.p.value("""(() => { calm(); const c = S.at(WY.H.x, WY.H.z), lushWas = again(S, c, 0)[0], to = k => { WY.E.gov.set(k); return [WY.E.rung.h, WY.lush()]; };
           const half = k => { S.remake(WY.H.x, WY.H.z); for (let i = 0; i < 6; i++) S.update(g3, WY.H.x, WY.H.z); if (S.job !== c) throw new Error("not the one being made"); return to(k); };
           const looks = () => [...new Set(S.list.filter(q => !q.blank).map(q => q.data.lush))], out = { down: half(6) };
-          calm(); out.plain = looks(); out.grass = WY.grass().list.length; out.plainIs = again(S, c, 0)[0]; out.up = half(7); calm(); out.lush = looks(); out.again = WY.grass().list.length; out.shades = S.list.every(q => q.blank || q.data.shades); out.same = again(S, c, 0)[0] === lushWas; out.verts = S.o.verts; return out; })()""")
+          calm(); out.plain = looks(); out.grass = WY.grass().list.length; out.plainIs = again(S, c, 0)[0]; out.rests = half(7); calm(); out.still = [looks(), WY.grass().list.length]; WY.rested(); to(6); calm(); out.up = half(7); calm(); out.lush = looks(); out.again = WY.grass().list.length; out.shades = S.list.every(q => q.blank || q.data.shades); out.same = again(S, c, 0)[0] === lushWas; out.verts = S.o.verts; return out; })()""")
         self.assertEqual(r["down"], [540, False])
         self.assertEqual((r["plain"], r["grass"]), ([False], 0))
+        self.assertEqual((r["rests"], r["still"]), ([720, False], [[False], 0]))   # (back up, and doing without the look for a while)
         self.assertEqual(r["up"], [720, True])
         self.assertEqual((r["lush"], r["again"], r["shades"], r["same"], r["verts"]), ([True], 25, True, True, 5000))
         self.open(7, more="&lush=0")                                          # (and the plain one is the plain one: what stands there was settled at 720 lines)
         self.assertEqual(self.p.value("(() => { calm(); WY.E.gov.set(6); return again(S, S.at(WY.H.x, WY.H.z), 0)[0]; })()"), r["plainIs"])
 
+    def test_a_box_that_cant_carry_the_look_stops_trying(self):
+        """stepped down with it on: five minutes without it, one more try, and then none until the options are touched"""
+        self.open(7)
+        r = self.p.value("""(() => { calm(); const out = [], now = performance.now.bind(performance), step = k => { WY.E.gov.set(k); calm(); out.push([WY.E.rung.h, WY.lush()]); }; let on = 0; performance.now = () => now() + on;
+          try { step(6); step(7); on = 299000; step(6); step(7); on = 320000; step(7); step(6); on = 9e8; step(7); WY.optionTo("deep", 1); step(7); } finally { delete performance.now; } return [out, WY.RESTS.n]; })()""")
+        self.assertEqual(r, [[[540, False], [720, False], [540, False], [720, False], [720, True], [540, False], [720, False], [720, True]], 0])
+
     def test_a_runner_never_reaches_the_edge_of_the_made_land(self):
         """at 9 m/s, with the box stepping down and up again on the way: the land ahead comes before how the land behind looks"""
         self.open(7)
         r = self.p.value("""(() => { calm(); const now = performance.now; let t = now.call(performance), bad = [], n = 0; performance.now = () => (t += 0.4);
-          try { for (let k = 0; k < 2400; k++) { if (k === 200) WY.E.gov.set(6); if (k === 1300) WY.E.gov.set(7); WY.H.z += 9 / 60; WY.grow(); n++;
+          try { for (let k = 0; k < 2400; k++) { if (k === 200) WY.E.gov.set(6); if (k === 1300) { WY.rested(); WY.E.gov.set(7); } WY.H.z += 9 / 60; WY.grow(); n++;
             for (const d of [0, 20, 32]) { const c = S.at(WY.H.x, WY.H.z + d); if (!c || !c.blank && !c.h) bad.push([k, d]); } } } finally { delete performance.now; }
           calm(); return [n, bad.slice(0, 4), [...new Set(S.list.filter(q => !q.blank).map(q => q.data.lush))], WY.grass().list.length]; })()""")
         self.assertEqual(r[:3], [2400, [], [True]])

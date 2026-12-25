@@ -3464,7 +3464,10 @@ function castShadows(w, d, base, c) {
 // a chunk's own chance: the world is the same one on every box.
 // (a phone or a tablet keeps its picture and its battery: some of them call their chip a computer's, and an iPad calls itself a Mac)
 const HANDHELD = /iphone|ipad|ipod|android/i.test(navigator.userAgent || "") || /mac/i.test(navigator.platform || "") && navigator.maxTouchPoints > 1;
-const LUSHOFF = /[#&]lush=0/.test(location.hash), lushOn = () => !LUSHOFF && !HANDHELD && deepOn(), lushNow = () => !!(W && W.over) && lushOn();   // (lushNow: and out in the open, where the delver is)
+// a box that had to step its picture down with this look on does without it for five minutes, then tries once more; after a
+// second time it's off until the options are touched. (Or it would go up and down for ever, making the land again each time.)
+const RESTS = { till: 0, n: 0 }, rested = () => { RESTS.till = RESTS.n = 0; };
+const LUSHOFF = /[#&]lush=0/.test(location.hash), lushOn = () => !LUSHOFF && !HANDHELD && performance.now() >= RESTS.till && deepOn(), lushNow = () => !!(W && W.over) && lushOn();   // (lushNow: and out in the open, where the delver is)
 
 let GATHER = null, GRASS = null; const MOWN = [];
 // A chunk of it is a lot of work, so it's made in slices: maker() is a generator that stops wherever it may, and each
@@ -3618,7 +3621,7 @@ function* grassCell(w, c, m) {
 // first, one at a time and only while no land is missing (a runner's way ahead comes before how it looks), each drawn as
 // it was until its new one is ready
 function followLook() {
-  const S = STREAM, on = lushOn(); if (S.lush !== on) { S.lush = on; S.turn = true; S.o.verts = on ? 5000 : 900; MOWN.length = 0; }
+  const S = STREAM, on = lushOn(); if (S.lush !== on) { if (!on && save.opts.deep !== 0 && save.opts.picture === "auto" && !deepOn()) RESTS.till = ++RESTS.n > 1 ? Infinity : performance.now() + 300000; S.lush = on; S.turn = true; S.o.verts = on ? 5000 : 900; MOWN.length = 0; }
   if (!S.turn || S.job || S.more || S.dirty.length) return; let best = null, bd = 1e9;
   for (const c of S.list) if (c.data && c.data.lush != null && c.data.lush !== on) { const d = Math.hypot((c.x0 + c.x1) / 2 - H.x, (c.z0 + c.z1) / 2 - H.z); if (d < bd) { bd = d; best = c; } }
   if (best) S.remake((best.x0 + best.x1) / 2, (best.z0 + best.z1) / 2); else S.turn = false;
@@ -5507,7 +5510,7 @@ function tie() {
 $("view").addEventListener("scroll", tie, { capture: true, passive: true }); addEventListener("resize", () => tie());
 function closeMenu() { menu.hide(); state = D && D !== GHOST ? "play" : state; pausedFrom = null; hudKey = ""; }
 function optionChanged(k) {
-  store(); if (k === "music" || k === "sound") volumes(); if (k === "picture") E.setPicture(); if (k === "pixels") E.resize(); if (k === "cam") CAM.to(save.opts.cam / 2); if (k === "view" || k === "play") hints();
+  store(); if (k === "picture" || k === "deep") rested(); if (k === "music" || k === "sound") volumes(); if (k === "picture") E.setPicture(); if (k === "pixels") E.resize(); if (k === "cam") CAM.to(save.opts.cam / 2); if (k === "view" || k === "play") hints();
   if (k === "grass" && rich() || k === "deep" && !LUSHOFF && rich() && E.rung.h >= 720 && E.probe.family === "desktop") prepare();   // (the grass is grown as the ground is built, and the ground is finer with the deep look)
   if (k === "sight") applyRung();
   if (menu.at === "graphics") gfxNow();
@@ -6180,7 +6183,7 @@ if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() 
   hold: on => { heldStill = !!on; }, bar: () => BARW, fxN: () => { const n = fxTop; fxTop = 0; return n; }, fxCut: () => { const n = fxCut; fxCut = 0; return n; }, sim: (sec) => { const was = heldStill; heldStill = false; for (let i = 0, n = Math.round(sec * 60); i < n; i++) { SPENT = 0; update(1 / 60); } heldStill = was; return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
   growGrass: () => { const s = STREAM; for (let i = 0; i < 40000 && s; i++) { followLook(); s.update(E.g3, H.x, H.z); if (!s.turn && !s.job && !s.more && !s.dirty.length) break; } growGrass(E.g3, true); return [s && s.list.length, GRASS && GRASS.list.length]; }, castWord, openWay, WELLS, ENDING, tie, openDock, closeDock, DOCK, press: b => onButton(b, "press"), go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
   killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI, ABIL, FXA, MOTHS, HAND, artIn, lairUp, fighting,
-  begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, lush: () => lushOn(), picture: () => { SPENT = 0; }, grow: () => { SPENT = 0; followLook(); STREAM.update(E.g3, H.x, H.z); growGrass(E.g3); return !!(STREAM.turn || STREAM.job || STREAM.more || STREAM.dirty.length || GRASS && (GRASS.job || GRASS.more || GRASS.dirty.length) || MOWN.length); }, optionTo: (k, v) => { save.opts[k] = v; optionChanged(k); }, grass: () => GRASS, nodeGone, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
+  begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, lush: () => lushOn(), picture: () => { SPENT = 0; }, RESTS, rested, grow: () => { SPENT = 0; followLook(); STREAM.update(E.g3, H.x, H.z); growGrass(E.g3); return !!(STREAM.turn || STREAM.job || STREAM.more || STREAM.dirty.length || GRASS && (GRASS.job || GRASS.more || GRASS.dirty.length) || MOWN.length); }, optionTo: (k, v) => { save.opts[k] = v; optionChanged(k); }, grass: () => GRASS, nodeGone, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
   gainSkill, lightFire, toggleRide, bind, kinOf, lv, WR, EMBLEMS, packCount, packMax, openShop, shopDo: i => shopDo({ dataset: { i } }), SHOP: () => SHOP, master,
   moves: on => { MOVE.off = !on; return !MOVE.off; },
   bodies: () => { const o = { bodies: BODIES.size, gl: 0, sprites: 0, heroes: 0, heroGl: 0, moved: 0, queued: BAKES.length };   // (what's baked: GL meshes, 2D sets of eight pictures)
