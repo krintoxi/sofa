@@ -56,8 +56,8 @@ class WyrdStrides(unittest.TestCase):
         self.assertGreater(len(out[0][2]), 2, out[0][2])
         self.assertEqual(out[0][3], out[1][3])
 
-    BODIES = """(() => { WY.STRIDES.off = %s; const H = WY.H, S = WY.strides; WY.G.foes.length = 0; WY.G.t = 50; H.walkT = 0; WY.AI.on = true; WY.AI.walk = [0, -1]; for (let k = 0; k < 20; k++) { WY.sim(0.1); WY.picture(); WY.drawNow(); } WY.AI.walk = [0, 0];
-      WY.luck(5); const F = ["skeleton", "drowned", "spider"].map((k, i) => { const f = WY.spawn(k, H.x + Math.sin(i * 2.1) * 4, H.z + Math.cos(i * 2.1) * 4, 5, false, false); f.yaw = 0; f.walkT = 0; f.ph = 0; f.side = 1; return f; });
+    BODIES = """(() => { WY.STRIDES.off = %s; const H = WY.H, S = WY.strides; WY.G.foes.length = 0; WY.G.t = 50; H.walkT = 0; WY.AI.on = true; WY.AI.walk = [0, 0]; for (let k = 0; k < 8; k++) { WY.sim(0.1); WY.picture(); WY.drawNow(); }
+      WY.luck(5); const F = ["skeleton", "drowned", "spider"].map((k, i) => { const f = WY.spawn(k, H.x + Math.sin(i * 2.1) * 4, H.z + Math.cos(i * 2.1) * 4, 5, false, false); f.yaw = 0; f.walkT = 0; f.ph = 0; f.side = 1; return f; }); WY.AI.walk = [0, -1];
       let h = 2166136261, n = 0, foes = 0; const g3 = WY.E.g3, up = g3.update; g3.update = (a, m, ...r) => { const hero = S.body() && a === S.body().mh, foe = F.some(f => f.bodyRef && (f.bodyRef.mh === a || (f.bodyRef.pool || []).includes(a)));
         if (hero || foe) { for (let i = 0; i < m.n * 20; i++) h = Math.imul(h ^ m.u8[i], 16777619); n += m.n; if (foe) foes++; } return up.call(g3, a, m, ...r); };
       const go = S.hero.go && S.hero.go.t; for (let k = 0; k < 12; k++) { WY.sim(0.1); WY.picture(); WY.drawNow(); } g3.update = up;
