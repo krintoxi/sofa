@@ -4271,11 +4271,6 @@ function stepPose(P, g, c, idle, at) {
   }
   return out(S_);
 }
-// a running foot coming down on wet ground throws up a little of it (the right foot as the stride begins, the left half way)
-function wetStep(g) {
-  const i = g.ph < 0.5 ? 0 : 1; if (i === g.fell) return; g.fell = i; if (g.v < 2.5 || !W.over || !SKYN.on || SKYN.rain * (1 - SKYN.ash) < 0.35) return;
-  const sd = i ? 1 : -1; burst(H.x + Math.cos(H.yaw) * 0.12 * sd + Math.sin(H.yaw) * 0.3, H.y + 0.06, H.z - Math.sin(H.yaw) * 0.12 * sd + Math.cos(H.yaw) * 0.3, 4, 0x9ab4cc, 0.9);
-}
 const HEROGO = {}, ATGO = { x: 0, y: 0, z: 0, yaw: 0, s: 1, on: null };
 const standing = (x, y, z, yaw, s) => { ATGO.x = x; ATGO.y = y; ATGO.z = z; ATGO.yaw = yaw; ATGO.s = s; ATGO.on = W.on || W.h; return ATGO; };
 // how dark a body stands, of the light on it: in the shade of a tree or a house it's as dim as the ground there, and a little
@@ -4308,11 +4303,12 @@ function heroMoves(hb, hp) {
   if (MOVE.at === G.t) return hb.mh;                 // (drawn twice a frame on the fuller look: once for its shadow)
   const M_ = MOVE.mv, T = M_.P, act = H.act, clip = !H.dead && !workOf() && !(SHOW && SHOW.pose) && CLIPS[act === "atk" ? S.kind + H.combo : act === "finish" ? "finish" : act], bowUp = !st.tool && (st.relic ? st.relic.kind === "bow" && st.relic.look === "signal" : st.weapon === "bow"); let fam, ease = 0;
   if (clip) { M_.clip(clip, POSES, H.dur ? clamp(H.at / H.dur, 0, 1) : 0); fam = act + H.combo + H.swing; ease = 0.07; if (H.step > 0) { if (live) stepLegs(T, g, GAIT, H.step * 0.85, standing(H.x, H.y, H.z, H.yaw, 1)); else legsOf(T, H.walkT * 2, H.step * 0.85); } }
-  else if (live && (!H.act || H.act === "walk") && (H.act || H.hurtT <= 0.08) && /^(walk|idle)\d$/.test(hp) && !(SHOW && SHOW.pose)) { L3.Rig.mix(POSES.idle0, POSES.idle1, 0.5 - 0.5 * Math.cos(G.t * 0.8 * PI), STAND); stepPose(T, g, GAIT, STAND, standing(H.x, H.y, H.z, H.yaw, 1)); fam = "go"; wetStep(g); }
+  else if (live && (!H.act || H.act === "walk") && (H.act || H.hurtT <= 0.08) && /^(walk|idle)\d$/.test(hp) && !(SHOW && SHOW.pose)) { L3.Rig.mix(POSES.idle0, POSES.idle1, 0.5 - 0.5 * Math.cos(G.t * 0.8 * PI), STAND); stepPose(T, g, GAIT, STAND, standing(H.x, H.y, H.z, H.yaw, 1)); fam = "go"; }
   else if (/^walk\d$/.test(hp)) { const ph = H.walkT * 2, i = Math.floor(ph); L3.Rig.mix(POSES[WALK[i % 4]], POSES[WALK[(i + 1) % 4]], ph - i, T); fam = "walk"; }
   else if (!H.act && H.hurtT > 0.08 && /^idle/.test(hp)) { L3.Rig.mix(POSES.hit, POSES.hit, 0, T); fam = "hurt"; ease = 0.05; }   // (knocked back a moment by a blow)
   else if (hp === "idle0" || hp === "idle1") { L3.Rig.mix(POSES.idle0, POSES.idle1, 0.5 - 0.5 * Math.cos(G.t * 0.8 * PI), T); fam = "idle"; }
   else { L3.Rig.mix(POSES[hp] || POSES.idle0, POSES[hp] || POSES.idle0, 0, T); fam = hp; ease = /\d$/.test(hp) ? 0.07 : 0.12; }
+  if (fam === "go" && !st.tool && (st.relic ? st.relic.kind === "staff" && st.relic.look === "signal" : /^(staff|wand|halberd)$/.test(st.weapon || ""))) { const a = joint(T, "armR"), f = joint(T, "foreR"); a[0] = 0.1 + a[0] * 0.22; f[0] = 0.12 + f[0] * 0.18; }   // (a long one is carried at a run, its head up, and not swung)
   if (bowUp && (fam === "walk" || fam === "idle" || fam === "go")) { const fl = T.foreL || (T.foreL = [0, 0, 0]), al = T.armL || (T.armL = [0, 0, 0]); fl[0] = 1.35; fl[1] = fl[2] = 0; al[0] = 0.2; al[1] = 0.1; al[2] = 0; }   // (a bow held ready, upright: as buildBody holds it)
   const P = M_.to(T, fam, G.t, ease || 0.12);
   RIG.pose(P, 1, st.bulk || 1); const sk = hb.lit && ((G.t * 5) & 1) ? hb.lit : hb.skin; sk.pose(); E.g3.update(hb.mh, sk.mesh); if (live && (st.mantle || st.relic)) wornMoves(hb, g);

@@ -18,9 +18,8 @@ GitHub builds the card and makes the release by itself.
 - **Everyone has a walk of their own.** A Drowned One drags a leg, a golem rocks from foot to foot, an imp scampers bent low, a wraith
   drifts with no steps at all. Creatures on many legs step by the ground they cover, quicker as they go faster and backwards as they back away.
 - **A mantle that streams.** With a mastery mantle or weapon on, the delver moves as smoothly as without: the mantle lifts out behind at a
-  run and settles when you stop.
+  run and settles when you stop. A bow is held ready and a staff is carried upright.
 - **Shade falls on bodies too.** Under a tree or beside a house, whoever's there is as dim as the ground; a foe about to strike stays easy to see.
-- **In the rain** a running foot throws up a little water.
 - How fast anyone goes, how hard they hit and how the lairs play are just as they were. A Raspberry Pi, a phone and a plainer computer draw
   what they drew.
 
