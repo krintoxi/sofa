@@ -6122,13 +6122,14 @@ const Player = (function () {
                   (burnChoice != null ? "&burn=" + burnChoice : "") + "&" + capsQuery();
     }
     setSubtitles(subIndex);
-    video.play().catch(() => {});
+    loadPlay = video.paused;                 // (the new part starting, not somebody pressing play: a paused room stays paused)
+    video.play().catch(() => { loadPlay = false; });
     paint();
   }
   /* Converted video on a computer that's only just keeping up: instead of stopping every few seconds,
      wait once for some video to be ready; if it still keeps stopping, make the picture smaller (lighter to
      convert, and to send over weak Wi-Fi). Sofa remembers that for the next video like it. */
-  let holding = 0, holdTimer = 0, holdResume = false, stalls = [], autoCap = null, loadedAt = 0;
+  let holding = 0, holdTimer = 0, holdResume = false, stalls = [], autoCap = null, loadedAt = 0, loadPlay = false, keyAt = 0, mediaKeyAt = 0;
   const HOLD_FOR = 10;
   function aheadOf() {
     const b = video.buffered, t = video.currentTime;
@@ -6151,6 +6152,7 @@ const Player = (function () {
       return;
     }
     holding = Date.now();
+    keysSee("playing");
     video.pause();
     showSpinner("Getting the next part ready…", "Waiting for a few seconds of video, so it doesn't keep stopping.");
     holdTimer = setInterval(() => {
@@ -6160,11 +6162,21 @@ const Player = (function () {
   }
   function endHold(play) {
     if (!holding) return;
-    holding = 0; clearInterval(holdTimer);
+    holding = 0; clearInterval(holdTimer); keysSee("none");
     if (play) { holdResume = true; hideSpinner(); video.play().catch(() => {}); }
   }
   function userPause() {             // a pause pressed while it's waiting: stay paused when the video's ready
     if (holding) { endHold(false); hideSpinner(); setPlayingUI(); save(true); } else video.pause();
+  }
+  // What a play/pause key is for just now, for the browser: the wait above is still playing, to whoever is watching
+  function keysSee(state) { if ("mediaSession" in navigator) navigator.mediaSession.playbackState = state; }
+  /* A media key, headphones or the system's controls, while a video is open (the page has one set of them, and the music
+     player asks for them first: see below). Pressed by somebody even with the page behind another tab or the phone locked. */
+  function mediaKey(action) {
+    if (Date.now() - keyAt < 500) return;          // (the page had the same press as a key, and has done it: a remote's)
+    mediaKeyAt = Date.now();
+    const playing = holding || !video.paused;
+    if (action === (playing ? "pause" : "play")) toggle();
   }
   let hlsJsOk = null;
   async function hlsJsReady() {
@@ -6607,13 +6619,15 @@ const Player = (function () {
   video.addEventListener("pause", () => { if (holding) return; setPlayingUI(); save(true); wake(); clearTimeout(pauseTimer);
     if (!video.ended) pauseTimer = setTimeout(() => { if (video.paused && !el.hidden && errorBox.hidden) showPauseInfo(); }, 2500); });
   // A pause or a play nobody pressed here (headphones, a keyboard's media keys, the system's controls): on a screen that
-  // steers a room, the room's too. (Not a wait for video, a load, the end, or the room's own: those aren't anyone's.)
+  // steers a room, the room's too. (Not a load, the end, or the room's own: those aren't anyone's. A wait for video or a
+  // skip under way never pauses it by itself, so a pause that comes in the middle of one is somebody's.)
   video.addEventListener("pause", () => {
-    if (holding || video.ended || video.seeking || video.readyState < 3 || !spinner.hidden || Date.now() - loadedAt < 1500) return;
+    if (holding || video.ended || !video.readyState || Date.now() - loadedAt < 1500) return;
     if (document.hidden) return;               // (a phone locked, or another app in front: the phone paused it, not a person)
     if (Together.on() && Together.steers() && !Together.paused()) Together.steer("pause");
   });
   video.addEventListener("play", () => {
+    if (loadPlay) { loadPlay = false; return; }
     if (!spinner.hidden || Date.now() - loadedAt < 1500 || el.hidden) return;      // (a video starting: the room decides)
     if (Together.on() && Together.steers() && Together.paused()) Together.steer("play");
   });
@@ -6725,6 +6739,10 @@ const Player = (function () {
     if (document.querySelector(".dialog-scrim")) return;       // a dialog over the player (a room's code being typed) has the keys
     const k = e.key;
     lastInput = Date.now();
+    if (k === "MediaPlayPause") {                              // (or the same press came as a media key first)
+      if (lastInput - mediaKeyAt < 500) { e.preventDefault(); return; }
+      keyAt = lastInput;
+    }
     // An open panel (episodes, audio/subtitles, options, shortcuts, "still watching?", an error) keeps the remote inside it.
     const panel = openPanel();
     if (panel && ARROWS[k]) { e.preventDefault(); spatialMove(ARROWS[k], panel, ".now, [aria-checked='true'], .btn.primary, button"); wake(); return; }
@@ -7136,7 +7154,7 @@ const Player = (function () {
     else if (c.cmd === "stop") requestClose();
     wake();
   }
-  return { open, openLive, openDisc, zap, capsQuery, status, control, sync, hlsLib: loadHlsJs, nativeHls, isLive: () => el.classList.contains("is-live"), isOpen: () => !el.hidden };
+  return { open, openLive, openDisc, zap, capsQuery, status, control, mediaKey, sync, hlsLib: loadHlsJs, nativeHls, isLive: () => el.classList.contains("is-live"), isOpen: () => !el.hidden };
 })();
 
 /* ---------- watching together (sofa/together.py) ----------
@@ -7711,7 +7729,8 @@ const MusicPlayer = (function () {
   seek.addEventListener("change", () => { if (audio.duration) audio.currentTime = (seek.value / 1000) * audio.duration; seeking = false; });
   vol.addEventListener("input", () => { audio.volume = +vol.value; audio.muted = false; prefs.set("mVolume", audio.volume); });
   if ("mediaSession" in navigator) {
-    const h = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch (e) {} };
+    // (with a video open they're the video's: play and pause are, and the rest don't start the music under it)
+    const h = (a, f) => { try { navigator.mediaSession.setActionHandler(a, d => Player.isOpen() ? Player.mediaKey(a) : f(d)); } catch (e) {} };
     h("play", () => audio.play()); h("pause", () => audio.pause());
     h("previoustrack", () => step(-1)); h("nexttrack", () => step(1));
     h("seekto", d => { if (d.seekTime != null) audio.currentTime = d.seekTime; });
