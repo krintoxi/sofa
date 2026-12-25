@@ -9,6 +9,19 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.160
+
+**Kharrow has a sky that lives.** On a computer with a graphics chip of its own, at 720 lines and up. A Sofa Box on a Raspberry Pi, a phone
+and a tablet keep the picture and the speed they had.
+
+- **The hours go by.** Peach mornings, full noon, a low red sun, and a blue night with stars, lit windows, fireflies over the grass and a
+  lantern of your own. A day takes about 25 minutes of play, and stops when you do.
+- **Weather.** Clouds whose shadows cross the hills, grey spells, mist in the hollows at daybreak, and rain that leaves puddles and a shine
+  on the ground. Each region has its own way with it: Fenmoor is seldom without mist, and in the Cinderreach it's ash that falls.
+- **Only a look.** Foes, luck and what you find are the same at midnight in the rain as at noon. Rain and mist thin out when a blow is
+  coming, and it's never too dark to see a warning.
+- Options, Graphics, "Hours and weather" holds it at noon, as it was.
+
 ## 1.1.159
 
 **Kharrow: caves worth going down into, and abilities worth throwing.** On a computer with a graphics chip of its own, at 720 lines and

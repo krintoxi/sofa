@@ -112,7 +112,7 @@ const ROUND = `async (n) => {
 }`;
 // the look held for the whole soak, whatever else the machine is doing: a busy one would step down to the light look, and
 // the soak would never see the full one's bodies, trees and houses
-const HOLD = `(() => { const v = WY.E.gov, k = v.ladder.map(r => r.look || 0).lastIndexOf(${LOOK}); if (k < 0) throw new Error("no such look"); v.set(k); v.lock = true; })(); `;
+const HOLD = `(() => { const v = WY.E.gov, k = v.ladder.map(r => r.look || 0).lastIndexOf(${LOOK}); if (k < 0) throw new Error("no such look"); v.set(k); v.lock = true; if (WY.sky) WY.sky('live'); })(); `;   // (and the hours and the weather going by, as in play)
 const LISTS = `(() => { const WY = window.WY, G = WY.G || {}, over = WY.over && WY.over(), b = WY.bodies ? WY.bodies() : {};
   const n = a => a ? (a.size == null ? a.length : a.size) : 0; let save = 0; try { for (let i = 0; i < localStorage.length; i++) save += localStorage.key(i).length + localStorage.getItem(localStorage.key(i)).length; } catch (e) { /* none */ }
   return { rung: WY.E.mode === "gl" ? "3D look " + (WY.E.rung.look || 0) + (WY.lush && WY.lush() ? " with grass, " + (WY.grass() ? WY.grass().list.length : 0) + " cells" : "") : "2D", drops: n(G.drops), foes: n(G.foes), nodes: n(WY.W && WY.W.nodes), blocks: WY.W && WY.W.blocks ? n(WY.W.blocks.list) : 0, nums: n(G.nums), flying: n(G.shots) + n(G.rings) + n(G.traps) + (WY.MOTHS || []).filter(m => m.on).length, toasts: n(G.toasts), spent: over ? n(over.spent) : 0, stash: n(WY.D && WY.D.stash), bodies: b.bodies || 0, baked: (b.gl || 0) + (b.sprites || 0), save, time: WY.D ? Math.round(WY.D.time) : 0, errs: window.__errs.slice() }; })()`;
