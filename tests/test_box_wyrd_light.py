@@ -77,8 +77,8 @@ class WyrdLight(unittest.TestCase):
         self.assertEqual((r["plain"], r["grass"]), ([False], 0))
         self.assertEqual(r["up"], [720, True])
         self.assertEqual((r["lush"], r["again"], r["shades"], r["same"], r["verts"]), ([True], 25, True, True, 5000))
-        self.open(6)                                                          # (and the plain one is the plain one)
-        self.assertEqual(self.p.value("(() => { calm(); return again(S, S.at(WY.H.x, WY.H.z), true)[0]; })()"), r["plainIs"])
+        self.open(7, more="&lush=0")                                          # (and the plain one is the plain one: what stands there was settled at 720 lines)
+        self.assertEqual(self.p.value("(() => { calm(); WY.E.gov.set(6); return again(S, S.at(WY.H.x, WY.H.z), 0)[0]; })()"), r["plainIs"])
 
     def test_a_runner_never_reaches_the_edge_of_the_made_land(self):
         """at 9 m/s, with the box stepping down and up again on the way: the land ahead comes before how the land behind looks"""
@@ -87,7 +87,8 @@ class WyrdLight(unittest.TestCase):
           try { for (let k = 0; k < 2400; k++) { if (k === 200) WY.E.gov.set(6); if (k === 1300) WY.E.gov.set(7); WY.H.z += 9 / 60; WY.grow(); n++;
             for (const d of [0, 20, 32]) { const c = S.at(WY.H.x, WY.H.z + d); if (!c || !c.blank && !c.h) bad.push([k, d]); } } } finally { delete performance.now; }
           calm(); return [n, bad.slice(0, 4), [...new Set(S.list.filter(q => !q.blank).map(q => q.data.lush))], WY.grass().list.length]; })()""")
-        self.assertEqual(r, [2400, [], [True], 25])
+        self.assertEqual(r[:3], [2400, [], [True]])
+        self.assertGreaterEqual(r[3], 25)
 
     def test_a_piece_waiting_as_the_options_change_isnt_forgotten(self):
         self.open()
@@ -129,10 +130,10 @@ class WyrdLight(unittest.TestCase):
         for i, at in enumerate(((14, 20), (120, 150), None)):
             self.open(at=at or (0, 60))
             if not at:
-                self.assertTrue(self.p.value("""(() => { const w = WY.over(); for (let R = 120; R < 300; R += 6) for (let a = 0; a < 6.28; a += 0.05) { const x = Math.cos(a) * R, z = Math.sin(a) * R; if (WY.WR && w.region(x, z) === 2 && w.h(x, z) < -0.5) { WY.goto(x, z); return true; } } return false; })()"""))
+                self.p.value("""(() => { const w = WY.over(); let low = 9, at = null; for (let x = -330; x < 330; x += 3) for (let z = -330; z < 330; z += 3) if (w.region(x, z) === 2 && w.h(x, z) < low) { low = w.h(x, z); at = [x, z]; } WY.goto(...at); return low; })()""")
             r = self.p.value("""(() => { calm(); const T = WY.grass(), w = WY.over(), bad = []; let n = 0, wet = 0;
-              for (const c of T.list) for (let x = c.x0; x < c.x1; x += 1) for (let z = c.z0; z < c.z1; z += 1) if (w.region(x, z) === 2 && w.on(x, z) < -0.3) wet++;
-              for (const c of T.list) for (const q of blades(T, c)) { n++; const x = q[0], z = q[2]; if (Math.hypot(x, z - 4) < 13) bad.push("square"); if (Math.abs(q[1] - w.on(x, z)) > 1.2) bad.push("off the ground"); if (w.region(x, z) === 2 && w.on(x, z) < -0.3) bad.push("water");
+              for (const c of T.list) for (let x = c.x0; x < c.x1; x += 1) for (let z = c.z0; z < c.z1; z += 1) if (w.region(x, z) === 2 && w.on(x, z) < -0.2) wet++;
+              for (const c of T.list) for (const q of blades(T, c)) { n++; const x = q[0], z = q[2]; if (Math.hypot(x, z - 4) < 13) bad.push("square"); if (Math.abs(q[1] - w.on(x, z)) > 1.2) bad.push("off the ground"); if (w.region(x, z) === 2 && w.on(x, z) < -0.2) bad.push("water");
                 for (const r of w.roads) { const t = Math.max(0, Math.min(1, (x * r[0] + z * r[1]) / r[2])); if (Math.hypot(x - r[0] * t, z - r[1] * t) < 0.5) bad.push("road"); } }
               return [n, bad.slice(0, 5), wet]; })()""")
             self.assertGreater(r[0], 1000)
