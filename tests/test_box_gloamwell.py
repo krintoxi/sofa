@@ -47,7 +47,7 @@ function context(c) {
 class Canvas { constructor(w, h) { this.width = w || 300; this.height = h || 150; this.style = {}; } getContext(k) { return k === "2d" ? this.g || (this.g = context(this)) : null; } getBoundingClientRect() { return { left: 0, top: 0, width: 960, height: 540 }; } addEventListener() {} setAttribute() {} remove() {} }
 const el = t => t === "canvas" ? new Canvas() : { style: {}, classList: { add() {}, remove() {}, toggle() {} }, appendChild() {}, addEventListener() {}, setAttribute() {}, remove() {}, querySelector: () => null };
 const listen = (t, f) => (on[t] = on[t] || []).push(f);
-const win = { console, performance: { now: () => now }, pads: [], navigator: { getGamepads: () => win.pads, userAgent: "node", hardwareConcurrency: 4 }, location: { hash, pathname: "/play/", search: "", href: "http://localhost/" }, screen: { width: 960, height: 540 }, innerWidth: 960, innerHeight: 540, devicePixelRatio: 1,
+const win = { console, performance: { now: () => how === "slow" ? (now += 5) : now }, pads: [], navigator: { getGamepads: () => win.pads, userAgent: "node", hardwareConcurrency: 4 }, location: { hash, pathname: "/play/", search: "", href: "http://localhost/" }, screen: { width: 960, height: 540 }, innerWidth: 960, innerHeight: 540, devicePixelRatio: 1,
   localStorage: { getItem: k => k in store ? store[k] : null, setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } }, addEventListener: listen, removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }),
   requestAnimationFrame: f => raf.push(f), cancelAnimationFrame() {}, setTimeout: f => { f(); return 0; }, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, getComputedStyle: () => ({}),
   document: { hidden: false, createElement: el, getElementById: i => ids[i] || (ids[i] = new Canvas(480, 270)), addEventListener: listen, querySelector: () => null, querySelectorAll: () => [], head: el(), body: el(), documentElement: Object.assign(el(), { clientWidth: 960, clientHeight: 540 }) } };
@@ -56,7 +56,7 @@ class ImageData { constructor(d, w, h) { if (d.length !== w * h * 4) throw new E
 const helpers = []; class Helper { constructor(url) { if (how === "no blob" && !/^data:/.test(url)) { setTimeout(() => this.onerror({}), 0); helpers.push(this); return; } if (how === "no helper") throw new Error("not allowed"); const src = /^data:/.test(url) ? decodeURIComponent(url.slice(url.indexOf(",") + 1)) : win.blobs[url];
   this.box = []; this.w = { postMessage: d => this.box.push(d) }; vm.createContext(this.w); vm.runInContext(src, this.w); this.todo = []; helpers.push(this); } postMessage(d) { this.todo.push(JSON.parse(JSON.stringify(d))); } terminate() { this.dead = true; }
   turn() { if (this.dead) return; if (!this.w) return this.onerror({}); const box = this.box; this.box = []; for (const d of box) if (this.onmessage) this.onmessage({ data: d }); for (const d of this.todo.splice(0, 1)) this.w.onmessage({ data: d }); } }
-Object.assign(win, { ImageData, blobs: {}, Blob: class { constructor(p) { this.text = p.join(""); } }, URL: { createObjectURL: b => { const u = "blob:" + Object.keys(win.blobs).length; win.blobs[u] = b.text; return u; }, revokeObjectURL() {} } }); if (how) win.Worker = Helper;
+Object.assign(win, { ImageData, blobs: {}, Blob: class { constructor(p) { this.text = p.join(""); } }, URL: { createObjectURL: b => { const u = "blob:" + Object.keys(win.blobs).length; win.blobs[u] = b.text; return u; }, revokeObjectURL() {} } }); if (how && how !== "slow") win.Worker = Helper;
 win.window = win.self = win.globalThis = win; vm.createContext(win);
 const page = path.join(games, "gloamwell", "index.html"), html = fs.readFileSync(page, "utf8");
 for (const m of html.matchAll(/<script(?:\s+src="([^"?]+)[^"]*")?[^>]*>([\s\S]*?)<\/script>/g)) vm.runInContext(m[1] ? fs.readFileSync(path.join(path.dirname(page), m[1]), "utf8") : m[2], win, { filename: m[1] || "gloamwell" });
@@ -188,6 +188,16 @@ class Gloamwell(unittest.TestCase):
         self.assertEqual(got, {"helper": False, "wind": True, "like": [True, True, True], "most": 1})
         self.assertGreater(late, 0.9)
         self.assertLess(late, 2.2)
+
+    def test_nobody_waits_for_the_title_or_the_village(self):
+        """Both are painted a few rows at a time: the menu works while its picture is still being made, a game begun before
+        the village is done finds it finished, and floors made in between are as they would have been."""
+        got = self.play("""const tiles = () => { let s = 0; for (let y = 0; y < 26; y++) for (let x = 0; x < 40; x++) s = (s * 31 + GW.tile(x, y)) % 1000003; return s; };
+            const early = [GW.mode, GW.painted()]; tap("ArrowDown"); const still = GW.painted()[0]; GW.newGame(0); const begun = [GW.painted(), GW.PL[0].x, GW.PL[0].y, tiles()]; step(60); GW.goFloorOmen(3, -1); step(30); GW.goTown(); return { early, still, begun, after: [GW.PL[0].x, GW.PL[0].y, tiles()] };""", how="slow")
+        self.assertEqual(got["early"], [0, [False, False]])
+        self.assertFalse(got["still"])
+        self.assertEqual(got["begun"][0], [True, True])
+        self.assertEqual(got["begun"][3], got["after"][2])
 
     def test_a_plain_box_keeps_its_plain_picture(self):
         """Where the engine finds no GPU it knows (as here) the canvas stays 480 by 270 and the richest look is never tried."""

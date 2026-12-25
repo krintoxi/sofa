@@ -3943,9 +3943,23 @@ const K_GRASS = 0, K_COBBLE = 1, K_PATH = 2, K_ROOF = 3, K_WALLH = 4, K_DOOR = 5
   K_WELL = 10, K_SHRINE = 11, K_STALL = 12, K_GATE = 13, K_FLOWER = 14, K_NPC = 15, K_ANVIL = 16, K_BOARD = 17, K_STASH = 18;
 let townCanvas = null, townTiles = null, townInts = null, townNpcs = null, townLamps = null, townSmoke = [];
 const HOUSES = [[3, 2, 6], [13, 2, 7], [24, 3, 6], [32, 2, 5], [2, 11, 5], [32, 11, 5], [4, 18, 6], [28, 18, 6]];
+// A big picture painted a few rows at a time, so that nobody waits for it: make is a function* that yields between rows. What
+// it's in the middle of (the canvas it's on, the map it's of) is put away while the game goes on, and taken out again.
+function slowly(make) {
+  const it = make(); let own = null;
+  const all = () => [MW, MH, INT, twU, twW, twH, twX, twY, twG, twTall], put = a => { [MW, MH, INT, twU, twW, twH, twX, twY, twG, twTall] = a; };
+  const job = { done: false, go(ms) {
+    if (job.done) return; const was = all(), t = performance.now(); if (own) put(own);
+    do job.done = !!it.next().done; while (!job.done && (ms == null || performance.now() - t < ms));
+    own = all(); put(was); if (job.done) own = null;
+  } };
+  return job;
+}
+let titleJob = null, townJob = null;                 // (the title's picture, then the village while the title shows)
+function paintAhead() { if (!titleJob.done) titleJob.go(9); else if (!townJob.done && mode !== M_PLAY) townJob.go(mode === M_TITLE ? 9 : 4); }
 function genTown() {
   MW = 40; MH = 26; isTown = true; zone = 0; ARENA.on = false; ARENA.live = false; ENTR.on = false; ENTR.m = null; eclipseT = 0;
-  if (!townCanvas) buildTown();
+  if (!townJob.done) { titleJob.go(); townJob.go(); }
   tiles.set(townTiles); seen.fill(1, 0, MW * MH); visS.fill(0, 0, MW * MH);
   mapFull = mapSeen = townCanvas; gFull = gSeen = null; INT = townInts; NPCS = townNpcs; LAMPS = townLamps;
   clearPools(); torchN = 0; BRZ.on = false; FNT.on = false; atN = 0; glN = 0; FNODES = townNodes;
@@ -4009,8 +4023,8 @@ function twDone(ink, base) {         // the layer laid down, a dark line round i
   if (base) twTall.push({ c: twCanvas(o, w, h), x: X, y: Y, w, h, b: base }); return o;
 }
 function twCanvas(u, w, h) { const c = mk(w, h), g = g2(c), id = g.createImageData(w, h); new Uint32Array(id.data.buffer).set(u); g.putImageData(id, 0, 0); return c; }
-function buildTown() {
-  const W = MW, H = MH, R = mulberry(1907), ri2 = n => (R() * n) | 0;
+function* buildTown() {
+  MW = 40; MH = 26; const W = MW, H = MH, R = mulberry(1907), ri2 = n => (R() * n) | 0;
   TK.fill(K_GRASS, 0, W * H);
   const set = (x, y, k) => { TK[y * W + x] = k; }, at = (x, y) => TK[y * W + x];
   const rect = (x0, y0, w, h, k) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) set(x, y, k); };
@@ -4061,8 +4075,9 @@ function buildTown() {
   // the picture: the ground first, then all that stands on it, from the back to the front
   const c = mk(W * TS, H * TS), g = g2(c), id = g.createImageData(W * TS, H * TS);
   twU = new Uint32Array(id.data.buffer); twW = W * TS; twH = H * TS; twX = twY = 0; twTall = []; townSmoke = [];
-  twGround(); twFence(W, H, false);
+  yield; yield* twGround(); twFence(W, H, false);
   for (let ty = 0; ty < H; ty++) {
+    yield;
     for (let i = 0; i < HOUSES.length; i++) if (HOUSES[i][1] + 2 === ty) twHouse(HOUSES[i], i);
     for (let tx = 0; tx < W; tx++) {
       const k = at(tx, ty), X = tx * TS, Y = ty * TS;
@@ -4081,19 +4096,19 @@ function buildTown() {
   g.putImageData(id, 0, 0); twU = null; twG = null; townCanvas = c;
 }
 // what's underfoot: 0 grass, 1 cobbles, 2 a trodden path, their edges wandering
-function twGround() {
+function* twGround() {
   const W = twW, H = twH, tk = (x, y) => TK[clamp(y >> 4, 0, MH - 1) * MW + clamp(x >> 4, 0, MW - 1)], G = twG = new Uint8Array(W * H);
   const kind = (x, y) => { const k = tk(x, y); return k === K_COBBLE || k === K_LAMP && y > 128 && y < 272 || k === K_WELL || k === K_SHRINE || k === K_STALL || k === K_ANVIL || k === K_BOARD || k === K_STASH || k === K_NPC && y < 272 ? 1 : k === K_PATH || k === K_LAMP || k === K_NPC || k === K_GATE || k === K_DOOR ? 2 : 0; };
   const same = new Uint8Array(MW * MH);          // (tiles with nothing else beside them need no edge)
   for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) { const k = kind(x * 16, y * 16); let s = 1; for (let i = 0; i < 9; i++) if (kind(clamp(x - 1 + i % 3, 0, MW - 1) * 16, clamp(y - 1 + ((i / 3) | 0), 0, MH - 1) * 16) !== k) s = 0; same[y * MW + x] = s; }
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  for (let y = 0; y < H; y++, yield) for (let x = 0; x < W; x++) {
     if (same[(y >> 4) * MW + (x >> 4)]) { G[y * W + x] = kind(x, y); continue; }
     let k = kind(x + twRd((twV(x, y, 8) - 0.5) * 9), y + twRd((twV(x + 90, y, 8) - 0.5) * 9));
     if (k !== 1) k = kind(x + twRd((twV(x, y, 9) - 0.5) * 11), y + twRd((twV(x, y + 70, 9) - 0.5) * 11)); G[y * W + x] = k === 1 && kind(x, y) !== 1 ? (twN(x >> 2, y >> 2) < 0.6 ? 1 : 2) : k;
   }
   const gr = twR("142c2c 1b3a32 244a39 306040 44764a 629054"), di = twR("2a201e 3a2c25 4a382c 5b4735 6e5842 857054"), st = twR("1d1c28 2e2d3c 40404f 525262 666676 7f7e8a"), sw = twR("201c26 322d38 463f49 5a525b 70666b 8a7e7c"), mo = twR("16151f 1c1f26 20302a");
   const at = (x, y) => x < 0 || y < 0 || x >= W || y >= H ? 0 : G[y * W + x];
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  for (let y = 0; y < H; y++, yield) for (let x = 0; x < W; x++) {
     const k = G[y * W + x]; let c;
     if (k === 0) { const v = 0.75 + twV(x, y, 34) * 1.9 + twV(x, y, 9) * 0.9; c = twOf(gr, v + twDi(x, y) * 0.36); if (at(x, y - 1)) c = gr[0]; }
     else if (k === 2) { let v = 1.5 + twV(x, y, 13) * 1.5 + (twN(x >> 1, y) - 0.5) * 0.5; if (at(x, y - 1) === 0 || at(x - 1, y) === 0) v -= 1.4; else if (at(x, y + 1) === 0) v += 0.8; if (twN(x, y) > 0.985) v += 1.6; c = twOf(di, v); }
@@ -7942,44 +7957,44 @@ function drawHUD() {
 }
 // the title: Wickhollow on its hill under the moon, the hill cut open, and the well going down through all six zones
 const TWWX = 396, TWFY = 160, TWHL = [], twHill = x => { const i = twRd(x), h = TWHL[i]; return h === undefined ? TWHL[i] = twHill0(i) : h; }, twHill0 = x => { const t = clamp((x - 118) / 222, 0, 1), s = t * t * (3 - 2 * t); return twRd(212 - 86 * s + (twV(x, 3, 26) - 0.5) * 7 * (1 - s * 0.8) + (x > 330 ? Math.max(0, x - 440) * 0.12 : 0)); };
-function buildTitle() {
+function* buildTitle() {
   const c = mk(VW, VH), g = g2(c), id = g.createImageData(VW, VH), R = mulberry(42);
   twU = new Uint32Array(id.data.buffer); twW = VW; twH = VH; twX = twY = 0;
   const sky = twR("0a0a1e 0e0f29 141636 1c1e45 272a56 353a68 48507e"), mx = 432, my = 55, mr = 37;
   // the night, lighter round the moon and towards the hills
-  for (let y = 0; y < 232; y++) for (let x = 0; x < VW; x++) { const d = Math.hypot(x - mx, y - my), v = 0.3 + y / 232 * 2.6 + Math.max(0, 1 - d / 190) * 3.0 + (twV(x * 0.4, y, 22) - 0.5) * 0.9; twU[y * VW + x] = twOf(sky, v + twDi(x, y) - 0.5); }
+  for (let y = 0; y < 232; y++, yield) for (let x = 0; x < VW; x++) { const d = Math.hypot(x - mx, y - my), v = 0.3 + y / 232 * 2.6 + Math.max(0, 1 - d / 190) * 3.0 + (twV(x * 0.4, y, 22) - 0.5) * 0.9; twU[y * VW + x] = twOf(sky, v + twDi(x, y) - 0.5); }
   for (let i = 0; i < 150; i++) { const x = (R() * VW) | 0, y = (R() * 165) | 0, q = R(); if (Math.hypot(x - mx, y - my) < mr + 12) continue; twP(x, y, twC(q < 0.12 ? "#f4e8ff" : q < 0.4 ? "#a8a4d0" : "#5e5e92")); if (q < 0.045) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) twP(x + a, y + b, twC("#6e6ca6")); }
   const mo = twR("7e88a8 a4aec4 c6cddb e2e4e6 f6f3e8 fffdf4");
   twEll(mx, my, mr, mr, (x, y, u, v) => { let q = 4.3 - u * 0.9 - v * 0.6 - Math.max(0, u * u + v * v - 0.72) * 3; const m = twV(x + 11, y + 5, 13) * 0.65 + twV(x, y, 6) * 0.35; if (m > 0.55) q -= 1 + (m > 0.64 ? 0.8 : 0); for (const [a, b, r] of [[-12, 13, 5], [14, -14, 4], [6, 20, 3], [-20, -8, 3]]) { const d = Math.hypot(x - mx - a, y - my - b); if (d < r) q -= 0.7; else if (d < r + 1.2) q += 0.6; } return twOf(mo, q + twDi(x, y) * 0.5); });
   // thin cloud across it
   for (const [y0, x0, x1, k] of [[72, 356, 480, 5], [84, 330, 452, 4], [38, 430, 480, 3], [96, 60, 210, 4], [30, 0, 90, 4], [120, 0, 150, 5]]) for (let x = x0; x < x1; x++) { const s = Math.sin((x - x0) / (x1 - x0) * 3.1416), h = s * k * (0.5 + twV(x, y0, 15)), t = y0 + (twV(x, y0 + 9, 31) - 0.5) * 7; for (let y = twFl(t - h * 0.5); y < t + h * 0.6; y++) if (twDi(x, y) < s * 1.6) { const lit = Math.hypot(x - mx, y - my) < 70; twP(x, y, lit ? twC(y < t ? "#6a6e9c" : "#4a4c7c") : twC(y < t ? "#30335f" : "#24274e")); } }
   // far hills, one behind another, with mist between; a wood of firs
-  for (const [b, a, s, col, top] of [[176, 34, 58, "#262a55", "#343a6a"], [190, 26, 37, "#1c2046", "#282d58"], [203, 18, 23, "#141736", "#1e2247"]]) for (let x = 0; x < VW; x++) { const t = twRd(b - twV(x + b * 7, 1, s) * a - twV(x, b, 9) * 4); for (let y = t; y < 236; y++) twP(x, y, twC(y === t ? top : col)); for (let y = b - 2; y < b + 14; y++) if (twDi(x, y) < (y - b + 2) / 26) twA(x, y, 30, 32, 58, 1); }
+  for (const [b, a, s, col, top] of [[176, 34, 58, "#262a55", "#343a6a"], [190, 26, 37, "#1c2046", "#282d58"], [203, 18, 23, "#141736", "#1e2247"]]) for (let x = 0; x < VW; x++) { if ((x & 31) === 0) yield; const t = twRd(b - twV(x + b * 7, 1, s) * a - twV(x, b, 9) * 4); for (let y = t; y < 236; y++) twP(x, y, twC(y === t ? top : col)); for (let y = b - 2; y < b + 14; y++) if (twDi(x, y) < (y - b + 2) / 26) twA(x, y, 30, 32, 58, 1); }
   for (let i = 0; i < 70; i++) { const x = R() * 330, b = twHill(x) + 3, h = 9 + R() * 15, k = twC(i < 35 ? "#111433" : "#0c0e26"); for (let y = 0; y < h; y++) { const w = (y % 4) * 0.35 + y * 0.2; twB(x - w, b - h + y, w * 2 + 1, 1, k); } }
-  const back = new Uint32Array(twU), front = new Uint8Array(VW * VH); twEarth(R); twHamlet(); const f = twBough();
-  for (let y = 0; y < VH; y++) for (let x = 0; x < VW; x++) { const i = y * VW + x; if ((y > twHill(x) - 16 && twU[i] !== back[i]) || (x < 200 && y >= 58 && f[(y - 58) * 200 + x])) front[i] = 1; }
+  const back = new Uint32Array(twU), front = new Uint8Array(VW * VH); yield* twEarth(R); yield; twHamlet(); yield; const f = twBough();
+  for (let y = 0; y < VH; y++, yield) for (let x = 0; x < VW; x++) { const i = y * VW + x; if ((y > twHill(x) - 16 && twU[i] !== back[i]) || (x < 200 && y >= 58 && f[(y - 58) * 200 + x])) front[i] = 1; }
   // a shade under the menu's rows, so that they read
-  for (let y = 80; y < 194; y++) for (let x = 128; x < 352; x++) { const u = Math.abs(x - 240) / 112, v = Math.abs(y - 137) / 58, k = twFl(clamp((1 - Math.pow(u * u * u * u + v * v * v * v, 0.25)) * 2.6, 0, 1) * 6 + twDi(x, y)) / 6 * 0.42; if (k > 0) twM(x, y, 1 - k, 1 - k, 1 - k * 0.85); }
+  for (let y = 80; y < 194; y++, yield) for (let x = 128; x < 352; x++) { const u = Math.abs(x - 240) / 112, v = Math.abs(y - 137) / 58, k = twFl(clamp((1 - Math.pow(u * u * u * u + v * v * v * v, 0.25)) * 2.6, 0, 1) * 6 + twDi(x, y)) / 6 * 0.42; if (k > 0) twM(x, y, 1 - k, 1 - k, 1 - k * 0.85); }
   for (let x = 0; x < VW; x++) for (let y = 246; y < VH; y++) { const k = Math.min(1, (y - 244) / 9) * Math.min(1, Math.max(0, (352 - x) / 40)); if (k > twDi(x, y)) twM(x, y, 0.5, 0.45, 0.6); }
   twHeart(); for (let i = 0; i < VW * VH; i++) back[i] = front[i] ? twU[i] : 0; twFore = twCanvas(back.subarray(TWFY * VW), VW, VH - TWFY);
-  twName();
+  yield; yield* twName(); yield;
   g.putImageData(id, 0, 0); twU = null;
   const sub = "A DESCENT BENEATH WICKHOLLOW", sw = textW(sub), sx = twRd(VW / 2 - sw / 2); stext(g, sub, sx, 76, C_GOLD);
   for (const s of [-1, 1]) { const x = s < 0 ? sx - 10 : sx + sw + 9; for (let i = 0; i < 26; i++) { g.fillStyle = i < 14 ? "#a87a1e" : "#5e4520"; g.fillRect(x + s * i, 79, 1, 1); } g.fillStyle = "#f2c14e"; g.fillRect(x - 1, 78, 3, 3); g.fillRect(x, 77, 1, 5); }
-  titleBg = c; twTitleBits();
+  yield* twTitleBits(); titleBg = c; titleAt = gameTime;
 }
 const TWZR = [[136, 153, 336, 470], [159, 175, 316, 476], [181, 198, 290, 480], [204, 220, 252, 480], [225, 241, 206, 480], [247, 270, 40, 480]];
-function twEarth(R) {                   // the cut hill, the six zones' halls, and the shaft
+function* twEarth(R) {                   // the cut hill, the six zones' halls, and the shaft
   const so = twR("0c0a14 14111f 1d1829 292136 372c44"), gr = twR("0f2426 1b3a32 2c5a40 4a8050 8ab088"), W = TWWX, zone = y => { let z = 0; for (let i = 0; i < 6; i++) if (y >= TWZR[i][0] - 3) z = i; return z; };
   const tint = [[1, 1, 1.15], [1.35, 1.1, 0.9], [1.0, 1.25, 0.85], [0.75, 1.15, 1.2], [1.6, 0.9, 0.8], [1.35, 0.85, 1.65]];
-  for (let x = 0; x < VW; x++) { const t = twHill(x);
+  for (let x = 0; x < VW; x++) { const t = twHill(x); if ((x & 3) === 0) yield;
     for (let y = t; y < VH; y++) { let v = 2.7 - Math.min(2.2, Math.max(0, (330 - x) / 130)) + (twV(x, y * 2.2, 13) - 0.5) * 1.8 + (twV(x, y, 5) - 0.5) * 0.9; if (twV(x * 0.5, y + twV(x, 8, 30) * 10, 6) > 0.72) v -= 0.8; twP(x, y, twOf(so, Math.min(v, 1.1 + (y - t) * 0.3))); const z = tint[zone(y)], k = clamp((x - 190 + twDi(x, y) * 24) / 130, 0, 1); if (k) twM(x, y, 1 + (z[0] - 1) * k, 1 + (z[1] - 1) * k, 1 + (z[2] - 1) * k); }
     const q = 4 + twN(x, 1) * 3; for (let y = 0; y < q; y++) twP(x, t + y, twOf(gr, 3.3 - y * 0.75 - Math.max(0, (300 - x) / 190))); if (twN(x, 2) > 0.45) twP(x, t - 1, gr[x > 260 ? 3 : 2]); if (twN(x, 2) > 0.8) twP(x, t - 2, gr[x > 260 ? 4 : 2]); }
   // stones and old bones in the soil
   for (let i = 0; i < 46; i++) { const x = 130 + R() * 350, y = twHill(x) + 9 + R() * 120, w = 2 + R() * 4; if (y > 262) continue; twB(x, y, w, 2, twC("#3a3448")); twB(x, y, w - 1, 1, twC("#574e66")); }
   for (const [x, y] of [[104, 225], [130, 229]]) { twPoly([x, y, x + 20, y - 2, x + 23, y + 1, x + 23, y + 5, x + 20, y + 8, x, y + 6], (a, b) => twC(b < y + 1 ? "#5a4038" : a % 6 === 0 ? "#231a22" : "#3c2a2c")); twB(x + 14, y + 1, 1, 4, twC("#7e6e5c")); twB(x + 12, y + 2, 5, 1, twC("#7e6e5c")); }       // (who lies under the stones)
   twRows([".tt....tt.", "tttTTTTttt", ".tt....TT."], 268, 178); twRows([".ttt.", "tktkt", "ttttt", ".tTt."], 158, 236);
-  for (let z = 0; z < 6; z++) twHall(z);
+  for (let z = 0; z < 6; z++) yield* twHall(z);
   // the shaft: its lining, the dark in it, violet far down
   const sn = twR("16141f 2a2739 443f56 666078 8c869e"), dk = twR("0a0c1c 0e0e24 150f30 22144a 381c70 5a2ca0 8848d4"), y0 = twHill(W) - 2;
   for (let y = y0; y < VH; y++) { const t = (y - y0) / (VH - y0); for (let x = -15; x <= 15; x++) { const a = Math.abs(x); if (a < 11) { twP(W + x, y, twOf(dk, Math.max(0, 1.6 - t * 7) + t * t * 5.4 + (1 - a / 11) * 0.9 * t + twDi(W + x, y) - 0.5)); continue; }
@@ -7991,10 +8006,10 @@ function twHeart() {
   twB(W - 4, 242, 3, 6, r[2]); twB(W - 4, 242, 1, 6, r[3]); twL(W + 3, 247, W + 7, 242, r[2], 2); for (const [a, b, c, d] of [[-8, 250, -3, 262], [6, 249, 3, 263], [-3, 257, 3, 254]]) twL(W + a, b, W + c, d, r[0]); twB(W - 8, 250, 3, 2, r[5]); twP(W - 9, 252, r[4]);
   twDone(twC("#1c0628"));
 }
-function twHall(z) {
+function* twHall(z) {
   const [y0, y1, xa, xb] = TWZR[z], W = TWWX, h = y1 - y0, wall = [twR("141b2c 1f2a40 2f3f5a 48607c 7898b0"), twR("261a18 3e2a20 5e402a 8a623c c09458"), twR("161c14 25301e 3a4a2a 586a38 86985a"), twR("0c2026 143640 1f525a 327a7c 62b4a8"), twR("241012 401a18 662820 98402a d8743a"), twR("150a22 26103e 3e1a62 682c98 a85ad8")][z];
   const top = x => y0 + (twV(x, z * 9, 7) * 4 | 0), end = x => clamp(Math.min(x - xa, xb === 480 ? 99 : xb - x) / (z === 5 ? 90 : 14), 0, 1), lit = [0.5, 0.75, 0.55, 0.6, 0.8, 0.5][z];
-  for (let x = xa; x < xb; x++) { const e = end(x), t = twRd(top(x) + (1 - e) * h * 0.5), b = twRd(y1 - (1 - e) * h * 0.4); if (t >= b) continue;
+  for (let x = xa; x < xb; x++) { if ((x & 7) === 0) yield; const e = end(x), t = twRd(top(x) + (1 - e) * h * 0.5), b = twRd(y1 - (1 - e) * h * 0.4); if (t >= b) continue;
     for (let y = t; y < b; y++) { const row = (y - y0) >> 2, o = x + (row & 1) * 3; let v = 0.7 + lit + (1 - Math.min(1, Math.abs(x - W) / 90)) * 0.9 + (twV(x, y, 6) - 0.5) * 0.9 - (y - t < 2 ? 0.9 : 0); if (z < 2 || z === 4) { if ((y - y0 & 3) === 3 || o % 6 === 0) v -= 0.7; } if (z === 5) v = 0.5 + Math.max(0, 1 - Math.abs(x - W) / 130) * 1.6 + (twV(x * 0.6, y, 9) > 0.62 ? 0.8 : 0) - (y - t < 2 ? 0.6 : 0); twP(x, y, twOf(wall, v)); }
     twP(x, t - 1, twC("#07060d")); twP(x, b, wall[3]); twP(x, b + 1, wall[1]); twP(x, b + 2, twC("#07060d")); }
   const fl = y1 - 1, inR = x => x > xa + 14 && x < xb - 10 && Math.abs(x - W) > 16;
@@ -8042,7 +8057,7 @@ function twBough() {                    // the old tree in front, a lantern on i
 }
 function twPut(u, w, h, X, Y) { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (u[y * w + x]) twP(X + x, Y + y, u[y * w + x]); }
 // GLOAMWELL, cut in stone and lit from the well below: each letter's corners, in a box 44 high
-function twName() {
+function* twName() {
   const w = 316, h = 62, ox = 83, oy = 13; twLay(ox, oy, w, h);
   const P = (x, a) => twPoly(a.map((v, i) => i & 1 ? v + 9 + oy : v + x + ox), 1), V = (x, a) => twPoly(a.map((v, i) => i & 1 ? v + 9 + oy : v + x + ox), 2);
   const stem = (x, a) => P(x, [a - 3, 0, a + 11, 0, a + 8.6, 5, a + 7.8, 22, a + 8.6, 39, a + 11, 44, a - 3, 44, a - 0.6, 39, a + 0.2, 22, a - 0.6, 5]);
@@ -8060,7 +8075,7 @@ function twName() {
   const u = twU, m = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) m[i] = u[i] === 1 ? 1 : 0; u.fill(0);
   const at = (a, b) => a >= 0 && b >= 0 && a < w && b < h && m[b * w + a];
   const lo = twR("2c1450 5a2a96 9450d8 cc92ff f0d8ff ffffff"), hi = twR("23233a 3a3b56 585a78 7f82a0 abafc6 d6d8e4");
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (at(x, y)) {
+  for (let y = 0; y < h; y++, yield) for (let x = 0; x < w; x++) if (at(x, y)) {
     let d = 99, dx = 0, dy = 0; for (let b = -6; b <= 6; b++) for (let a = -6; a <= 6; a++) if (!at(x + a, y + b)) { const q = a * a + b * b; if (q < d) { d = q; dx = a; dy = b; } }
     d = Math.sqrt(d) || 1; dx /= d; dy /= d; const t = clamp((y - 9) / 44, 0, 1), up = dy * 0.86 + dx * 0.2, n = twV(x, y, 5) - 0.5;
     // the faces that look down take the well's light; those that look up, the moon's
@@ -8070,15 +8085,15 @@ function twName() {
   for (const [a, b] of [[12, 40], [75, 24], [148, 34], [196, 20], [252, 46]]) { let q = a; for (let i = 0; i < 8; i++) { q += twN(i, a) > 0.5 ? 1 : 0; if (at(q, b + i)) u[(b + i) * w + q] = twC("#1a1530"); } }          // (cracks)
   // (behind it: a haze of violet, and its own shadow)
   const l = twU; twU = TWST[TWST.length - 5]; twW = VW; twH = VH; twX = twY = 0;
-  for (let y = -6; y < h + 8; y++) for (let x = -6; x < w + 6; x++) { let near = 0; for (let b = -3; b <= 3 && !near; b++) for (let a = -3; a <= 3; a++) if (at(x + a, y + b)) { near = 1; break; } const s = at(x - 1, y - 2) || at(x - 2, y - 3) || at(x - 1, y - 1); if (s) twP(ox + x, oy + y, twC("#07050f")); else if (near && twDi(x, y) < 0.35 + y / h * 0.4) twM(ox + x, oy + y, 0.62, 0.5, 0.8); }
+  for (let y = -6; y < h + 8; y++, yield) for (let x = -6; x < w + 6; x++) { let near = 0; for (let b = -3; b <= 3 && !near; b++) for (let a = -3; a <= 3; a++) if (at(x + a, y + b)) { near = 1; break; } const s = at(x - 1, y - 2) || at(x - 2, y - 3) || at(x - 1, y - 1); if (s) twP(ox + x, oy + y, twC("#07050f")); else if (near && twDi(x, y) < 0.35 + y / h * 0.4) twM(ox + x, oy + y, 0.62, 0.5, 0.8); }
   twGlow(240, 66, 160, 12, 60, 26, 110, 0.55, 5);
   twU = l; twW = w; twH = h; twX = ox; twY = oy; twDone(twC("#0a0716"));
 }
 // what moves on the title, drawn once and kept: two bands of mist, the lantern's flame, a moth's two wings, the light in the well at four strengths
 let twFore = null, twMist = null, twBreath = null, twLamp = null; const TWSTAR = [23, 31, 62, 12, 138, 6, 214, 5, 301, 8, 346, 6, 376, 10, 470, 12, 72, 60, 110, 88, 30, 52, 140, 122];
-function twTitleBits() {
-  const band = (s, h, r, g, b) => { const u = new Uint32Array(VW * h); for (let y = 0; y < h; y++) for (let x = 0; x < VW; x++) { const k = x / VW, f = q => twV(q, y * 3 + s, 46) * 0.7 + twV(q, y * 3 + s, 17) * 0.3, v = f(x) * (1 - k) + f(x - VW) * k - 0.3 - Math.pow(Math.abs(y / h - 0.5) * 2, 2) * 0.5, a = v > 0.3 ? 58 : v > 0.18 ? 40 : v > 0.06 ? 22 : 0; if (a) u[y * VW + x] = (a << 24 | b << 16 | g << 8 | r) >>> 0; } return twCanvas(u, VW, h); };
-  twMist = [band(3, 34, 120, 126, 186), band(60, 26, 150, 140, 200)];
+function* twTitleBits() {
+  const band = function* (s, h, r, g, b) { const u = new Uint32Array(VW * h); for (let y = 0; y < h; y++, yield) for (let x = 0; x < VW; x++) { const k = x / VW, f = q => twV(q, y * 3 + s, 46) * 0.7 + twV(q, y * 3 + s, 17) * 0.3, v = f(x) * (1 - k) + f(x - VW) * k - 0.3 - Math.pow(Math.abs(y / h - 0.5) * 2, 2) * 0.5, a = v > 0.3 ? 58 : v > 0.18 ? 40 : v > 0.06 ? 22 : 0; if (a) u[y * VW + x] = (a << 24 | b << 16 | g << 8 | r) >>> 0; } return twCanvas(u, VW, h); };
+  twMist = [yield* band(3, 34, 120, 126, 186), yield* band(60, 26, 150, 140, 200)];
   twBreath = []; for (let i = 0; i < 4; i++) twBreath.push(glowOf(20 + i * 3, [150, 80, 255], 0.2 + i * 0.09));
   const wd = twR("5a3e30 c09860"), u = new Uint32Array(7 * 9); u.fill(0); const p = (x, y, w, h, c) => { for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) u[(y + b) * 7 + x + a] = twC(c); };
   p(2, 0, 3, 1, "#8a8a9a"); p(1, 1, 5, 1, "#3a3a48"); p(1, 2, 5, 5, "#ffb03a"); p(2, 3, 3, 3, "#fff6c8"); p(1, 7, 5, 1, "#3a3a48"); p(1, 2, 1, 5, "#5a4a3a"); p(5, 2, 1, 5, "#5a4a3a"); twLamp = twCanvas(u, 7, 9);
@@ -8093,7 +8108,7 @@ function panel(x, y, w, h) {
 function dim(a) { ctx.fillStyle = "rgba(4,2,10," + a + ")"; ctx.fillRect(0, 0, VW, VH); }
 function hints(s) { ctext(ctx, s, VW / 2, VH - 14, C_GREY); }
 function selRow(x, y, w, h) { ctx.fillStyle = "rgba(242,193,78,0.15)"; ctx.fillRect(x, y, w, h); ctx.fillStyle = "#f2c14e"; ctx.fillRect(x, y, 2, h); }
-let titleBg = null, titleSel = 0, clsSel = 0, helpBack = M_TITLE, optBack = M_TITLE, pauseSel = 0, gearSel = 0, gearArm = -1, gearTab = 0, talSel = 0, wellSel = 1,
+let titleBg = null, titleAt = -9, titleSel = 0, clsSel = 0, helpBack = M_TITLE, optBack = M_TITLE, pauseSel = 0, gearSel = 0, gearArm = -1, gearTab = 0, talSel = 0, wellSel = 1,
   slotSel = 0, slotArm = -1, optSel = 0, slotInfo = [null, null, null];
 const fmtTime = s => { s = s | 0; const h = (s / 3600) | 0, m = ((s / 60) | 0) % 60; return h + "H " + (m < 10 ? "0" : "") + m + "M"; };
 const slotDolls = [null, null, null], classDolls = [];
@@ -8124,9 +8139,26 @@ function updTitle(dt) {
     else { optBack = M_TITLE; optSel = 0; mode = M_OPTS; }
   }
 }
+// the title's picture, behind this and the screens before a game: the night's dark until it's painted, then it comes up
+function titleBack() {
+  const k = titleBg ? clamp((gameTime - titleAt) * 2.5, 0, 1) : 0; if (k < 1) { ctx.fillStyle = "#0a0a1e"; ctx.fillRect(0, 0, VW, VH); }
+  if (k > 0) { ctx.globalAlpha = k; ctx.drawImage(titleBg, 0, 0); ctx.globalAlpha = 1; } return k;
+}
 function drawTitle() {
+  camX = camY = 0; if (titleBack() === 1) drawTitleLife();
+  const items = TITLE_ITEMS;
+  trBegin(titleSel, false); const dy = !fingers() ? 16 : items.length > 3 ? 19 : 22;
+  for (let i = 0; i < items.length; i++) {
+    const sel = i === titleSel, y = 110 + i * dy; trRow(VW / 2 - 90, y + 4 - (dy >> 1), 180, dy, i);
+    if (sel) { ctx.fillStyle = "rgba(242,193,78,0.15)"; ctx.fillRect(VW / 2 - 80, y - 3, 160, 13); }
+    cstext(ctx, items[i], VW / 2, y, sel ? C_GOLD : C_W);
+    if (sel) { ctx.drawImage(S.torch[((gameTime * 8) | 0) % 3], VW / 2 - 76, y); ctx.drawImage(S.torch[((gameTime * 8) | 0) % 3], VW / 2 + 72, y); }
+  }
+  if (TITLE_SAVE) cstext(ctx, TITLE_SAVE, VW / 2, 94, C_GREY);
+  hints(TITLE_HINT);
+}
+function drawTitleLife() {
   const t = gameTime, W = TWWX, fr = (t * 8) | 0;
-  ctx.drawImage(titleBg, 0, 0); camX = camY = 0;
   // stars that come and go
   for (let i = 0; i < TWSTAR.length; i += 2) { const k = (t * 0.7 + i * 0.37) % 3; if (k < 1) { ctx.fillStyle = k > 0.3 && k < 0.7 ? "#ffffff" : "#8e8cc4"; ctx.fillRect(TWSTAR[i], TWSTAR[i + 1], 1, 1); if (k > 0.42 && k < 0.58) { ctx.fillStyle = "#6e6ca6"; ctx.fillRect(TWSTAR[i] - 1, TWSTAR[i + 1], 1, 1); ctx.fillRect(TWSTAR[i] + 1, TWSTAR[i + 1], 1, 1); ctx.fillRect(TWSTAR[i], TWSTAR[i + 1] - 1, 1, 1); ctx.fillRect(TWSTAR[i], TWSTAR[i + 1] + 1, 1, 1); } } }
   // mist in the valley, behind the hill
@@ -8145,16 +8177,6 @@ function drawTitle() {
   for (let i = 0; i < 3; i++) { const a = t * (1.1 + i * 0.37) + i * 2.1, x = Math.round(80 + Math.cos(a) * (13 + i * 5) + Math.sin(t * 2.7 + i) * 3), y = Math.round(136 + Math.sin(a * 1.3) * (9 + i * 3)); ctx.fillStyle = "#e8dcc0"; if ((fr + i) & 1) ctx.fillRect(x - 1, y - 1, 3, 1); else { ctx.fillRect(x - 1, y, 1, 1); ctx.fillRect(x + 1, y, 1, 1); } ctx.fillStyle = "#a89070"; ctx.fillRect(x, y, 1, 1); }
   // motes rising out of the well, and up its shaft
   for (let i = 0; i < 18; i++) { const k = (t * (0.09 + (i % 5) * 0.018) + i * 0.171) % 1, up = i < 8; ctx.fillStyle = k > 0.75 ? "#5a2a96" : i & 1 ? "#a066e8" : "#dcb4ff"; ctx.fillRect(Math.round(W + Math.sin(i * 2.4 + t * 0.6 + k * 5) * (up ? 4 + k * 14 : 8)), Math.round(up ? 120 - k * 62 : 268 - k * 140), 1, 1); }
-  const items = TITLE_ITEMS;
-  trBegin(titleSel, false); const dy = !fingers() ? 16 : items.length > 3 ? 19 : 22;
-  for (let i = 0; i < items.length; i++) {
-    const sel = i === titleSel, y = 110 + i * dy; trRow(VW / 2 - 90, y + 4 - (dy >> 1), 180, dy, i);
-    if (sel) { ctx.fillStyle = "rgba(242,193,78,0.15)"; ctx.fillRect(VW / 2 - 80, y - 3, 160, 13); }
-    cstext(ctx, items[i], VW / 2, y, sel ? C_GOLD : C_W);
-    if (sel) { ctx.drawImage(S.torch[((gameTime * 8) | 0) % 3], VW / 2 - 76, y); ctx.drawImage(S.torch[((gameTime * 8) | 0) % 3], VW / 2 + 72, y); }
-  }
-  if (TITLE_SAVE) cstext(ctx, TITLE_SAVE, VW / 2, 94, C_GREY);
-  hints(TITLE_HINT);
 }
 // three Wickbearers
 function updSlots(dt) {
@@ -8169,7 +8191,7 @@ function updSlots(dt) {
   }
 }
 function drawSlots() {
-  ctx.drawImage(titleBg, 0, 0); dim(0.86);
+  titleBack(); dim(0.86);
   cstext(ctx, "CHOOSE A WICKBEARER", VW / 2, 10, C_GOLD, 2);
   trBegin(slotSel, true);
   for (let i = 0; i < NSLOTS; i++) {
@@ -8199,7 +8221,7 @@ function updClass(dt) {
   if (hit[A_A]) { sfx(SND_OK); startCreator(); }
 }
 function drawClass() {
-  ctx.drawImage(titleBg, 0, 0); dim(0.86);
+  titleBack(); dim(0.86);
   cstext(ctx, "WHO GOES DOWN THE WELL?", VW / 2, 10, C_GOLD, 2);
   trBegin(clsSel, true);
   for (let i = 0; i < 3; i++) {
@@ -8225,7 +8247,7 @@ const HELP = [[T_MOVE, "WALK"], [T_A, "ATTACK, OR TALK AND USE WHAT'S NEAR"], [T
   [T_RT, "A THIRD SKILL, FROM LEVEL 5"], [T_LB + " " + T_RB, "PICK FROM YOUR BELT"], [T_LT, "DRINK OR USE IT"], [T_L3, "RIDE YOUR MOUNT, OR GET DOWN"], [T_SEL, "GEAR, TALENTS, SKILLS, TASKS"], [T_START, "MENU, THE MAP, OPTIONS"]];
 function updHelp() { if (hit[A_B] || hit[A_A]) { mode = helpBack; dirty = true; sfx(SND_MENU); } }
 function drawHelp() {
-  if (helpBack === M_TITLE) { ctx.drawImage(titleBg, 0, 0); dim(0.75); } else { ctx.drawImage(frozen, 0, 0, VW, VH); dim(0.5); }
+  if (helpBack === M_TITLE) { titleBack(); dim(0.75); } else { ctx.drawImage(frozen, 0, 0, VW, VH); dim(0.5); }
   panel(36, 14, 408, 242); cstext(ctx, "HOW TO PLAY", VW / 2, 22, C_GOLD, 2);
   for (let i = 0; i < HELP.length; i++) { const y = 44 + i * 13; rtext(ctx, HELP[i][0], 176, y, C_W); text(ctx, HELP[i][1], 186, y, C_GREY); }
   cstext(ctx, "GO DOWN THE WELL, FLOOR BY FLOOR. EVERY FOURTH FLOOR, A GUARDIAN", VW / 2, 178, C_W);
@@ -8293,7 +8315,7 @@ function updOpts() {
   saveOpts();
 }
 function drawOpts() {
-  if (optBack === M_TITLE) { ctx.drawImage(titleBg, 0, 0); dim(0.75); } else { ctx.drawImage(frozen, 0, 0, VW, VH); dim(0.55); }
+  if (optBack === M_TITLE) { titleBack(); dim(0.75); } else { ctx.drawImage(frozen, 0, 0, VW, VH); dim(0.55); }
   tiltRow();
   const dy = fingers() ? 23 : 19, y0 = fingers() ? 16 : 46;
   panel(110, y0, 260, 37 + OPTN.length * dy); cstext(ctx, "SOUND AND OPTIONS", VW / 2, y0 + 10, C_GOLD, 2);
@@ -8736,7 +8758,7 @@ function updCreate(dt) {
   if (hit[A_A]) { if (crSel === 0) { nmSel = 0; mode = M_NAME; sfx(SND_OK); } else { crCycle(1); sfx(SND_MENU); } }
 }
 function drawCreate() {
-  ctx.drawImage(titleBg, 0, 0); dim(0.86);
+  titleBack(); dim(0.86);
   cstext(ctx, "WHO GOES DOWN THE WELL?", VW / 2, 10, C_GOLD, 2);
   panel(16, 30, 190, 214);
   const fr = crPreview(), f = ((gameTime * 5) | 0) & 3, face = ((gameTime / 3) | 0) & 1;
@@ -8778,7 +8800,7 @@ function updName() {
   }
 }
 function drawName() {
-  ctx.drawImage(titleBg, 0, 0); dim(0.88); panel(70, 40, 340, 190);
+  titleBack(); dim(0.88); panel(70, 40, 340, 190);
   cstext(ctx, "YOUR NAME", VW / 2, 50, C_GOLD, 2);
   ctx.fillStyle = "#241d2e"; ctx.fillRect(140, 74, 200, 20); cstext(ctx, crName + ((((gameTime * 3) | 0) & 1) ? "_" : " "), VW / 2, 80, C_W, 1);
   for (let i = 0; i < NM_N; i++) {
@@ -9163,6 +9185,7 @@ function frame(now) {
         case M_OPTS: drawOpts(); break; case M_HUNT: drawHunt(); break; case M_JOIN: drawJoin(); break;
       }
   }
+  if (!townJob.done) paintAhead();
   if (mode !== M_PLAY || isTown || FXM === 3) { warmStep(1.5); }
   else if (!HAND.on && gameTime - warmT > 0.5) { warmT = gameTime; warmStep(0); }       // (no helper, on a slow box, in play: one that's wanted, twice a second; the rest a little at a time, where a frame can spare it)
   if (mode === M_SMITH && xpN > 0) drawXPDrops();
@@ -9179,7 +9202,7 @@ function frame(now) {
   if (DEMO) demoStats(frameDT, performance.now() - t0);
 }
 function init() {
-  buildSprites(); buildFont(); buildBadges(); buildLights(); buildFog(); buildPools(); buildHazards(); buildTitle(); buildNodes();
+  buildSprites(); buildFont(); buildBadges(); buildLights(); buildFog(); buildPools(); buildHazards(); titleJob = slowly(buildTitle); townJob = slowly(buildTown); buildNodes();
   S.hook = spr(SPR.hook);
   S.pj[PJ_MOTH] = spr(SPR.ghostMoth, { w: "#f0e0ff" });
   for (let i = 0; i < UNIQ.length; i++) {          // the legends: their pictures, and the base each stands on
@@ -9222,7 +9245,7 @@ function init() {
     goFloor, goTown, gainXP, genItem, genSetPiece, recalc, interact: k => { const it = INT.find(e => e.k === k); if (it) { P.x = it.x; P.y = it.y + 4; interact(it); } return !!it; },
     get bossM() { return bossM; }, heroOnScreen: () => { const r = cv.getBoundingClientRect(), k = r.width / VW; return [Math.round(r.left + (P.x - camX) * k), Math.round(r.top + (P.y - camY) * k)]; }, tileAt: (tx, ty) => solidAt(tx, ty), computeFOV: () => { computeFOV(); P.tx = -1; }, get INT() { return INT; }, setMode: m => { mode = m; dirty = true; }, M: { M_TITLE, M_CLASS, M_HELP, M_PLAY, M_PAUSE, M_GEAR, M_SHOP, M_MAP, M_TALK, M_DEAD, M_WELL, M_SLOTS, M_SMITH, M_BOARD, M_STASH, M_SHRINE, M_OPTS, M_CREATE, M_NAME, M_HUNT, M_JOIN },
     save, readSlot, questTick, newGame: c => { newGame(c, 0); mode = M_PLAY; dirty = true; }, genUnique, makeChampion, xpDrop, skillXP, UNIQ, get champM() { return champM; }, FX, XD, validItem, get OPT() { return OPT; }, spawnMon: (t, x, y, e) => spawnMon(t, x, y, e), get mus() { return mus.song; }, get AC() { return AC && AC.state; },
-    FIGS, HAND, WARM, S, MOUNTS, startCreator, talk, allow: n => { most = n; fit(); }, get FXM() { return FXM; }, GEMS, FAMS, VLT, gainFam, breakVault, setGem, fuseGem, lpulse, get FXQ() { return FXQ; }, get omen() { return omen; }, get FAM() { return FAM; }, RS, returnGems,
+    painted: () => [titleJob.done, townJob.done], FIGS, HAND, WARM, S, MOUNTS, startCreator, talk, allow: n => { most = n; fit(); }, get FXM() { return FXM; }, GEMS, FAMS, VLT, gainFam, breakVault, setGem, fuseGem, lpulse, get FXQ() { return FXQ; }, get omen() { return omen; }, get FAM() { return FAM; }, RS, returnGems,
     goFloorOmen: (d, o) => { omenForce = o; goFloor(d); return omen; }, vaultFloor: d => { for (let k = 0; k < 40; k++) { goFloor(d); if (VLT.on) return true; } return false; },
     tile: (tx, ty) => tiles[ty * MW + tx], get irisK() { return irisK; }, get camFX() { return camFX; },
     ARENA, ENTR, SWM, STK, endIntro, PL, IN, get cur() { return cur; }, get p1Pad() { return p1Pad; }, use, leave, openJoin, joinWith, loadPlayer, makePlayer, revive, coopScale, get joinAskT() { return joinAskT; }, get menuSeat() { return menuSeat; },
