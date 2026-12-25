@@ -3588,13 +3588,15 @@ function* layShades(w, list, m, gc) {
 // a cell of the carpet: clumps of blades where the region has grass, thick and thin by a slow noise, short beside a path, none on it
 const BLOOMS = [[0xf2ead8, 0xe8c84a, 0xd86a8a], [0xe8e0f4, 0x9a7ae0, 0xf0d070], [0xe8f0d0, 0xf0c860, 0xb0d8e0], [0xe8c070, 0xd87a4a, 0xf0e8c8], [0xff8a3a, 0xe85a2a, 0xffc060], [0xd0a0ff, 0x8ad0ff, 0xf4c0f0]];
 function buildGrass(c, m, glow, step) { const w = OVER; if (!w || E.mode !== "gl") return true; if (!step) c.data.it = null; return (c.data.it || GRASS.whole || landed(c)) && sliced(c, step, () => grassCell(w, c, m), STREAM.job ? 1.2 : 2.5); }
+// (a region's ground wanders up to 5 m over its border, and a pool with it)
+const poolBy = (w, x, z) => { for (let i = -5; i <= 5; i += 5) for (let j = -5; j <= 5; j += 5) if (REGIONS[w.region(x + i, z + j)].pool) return true; return false; };
 function* grassCell(w, c, m) {
   const r = rng((w.seed ^ Math.imul(c.ix + 1009, 83492791) ^ Math.imul(c.iz + 2003, 19349663)) | 0), n1 = w.gn1 || (w.gn1 = vnoise(w.seed + 71)), n3 = w.gn3 || (w.gn3 = vnoise(w.seed + 53)), gc = w.gcolG || (w.gcolG = lushColour(w, {})), S = GRASS.cell;
   for (let k = 0, n = Math.round(S * S * 7.5 * GRASSK[save.opts.grass]); k < n; k++) {
     if (k % 6 === 5) yield;
     const x = c.x0 + r() * S, z = c.z0 + r() * S, e1 = r(), e2 = r(), e3 = r(); if (!w.inside(x, z, 1) || x * x + (z - 4) * (z - 4) < 196) continue;
     const reg = w.region(x, z), thick = LANDS[reg].grass * (0.5 + 0.8 * smooth(-0.5, 0.3, n1(x * 0.2, z * 0.2))), rd = roadAt(w, x, z, n3), y = w.on(x, z);
-    if (e1 > thick || rd < 1.9 || REGIONS[reg].pool && y < -0.1 || y > 8.6 || Math.abs(w.h(x + 0.6, z) - w.h(x - 0.6, z)) + Math.abs(w.h(x, z + 0.6) - w.h(x, z - 0.6)) > 0.9 || !w.blocks.free(x, z, 0.02)) continue;
+    if (e1 > thick || rd < 1.9 || y < -0.1 && poolBy(w, x, z) || y > 8.6 || Math.abs(w.h(x + 0.6, z) - w.h(x - 0.6, z)) + Math.abs(w.h(x, z + 0.6) - w.h(x, z - 0.6)) > 0.9 || !w.blocks.free(x, z, 0.02)) continue;
     const g = gc(y, 0, x, z); if (g === CRUST) continue;
     const sh = shadeAt(w, x, z), G_ = LANDS[reg].grassCol, tall = (0.8 + 0.6 * smooth(-0.4, 0.6, n1(x * 0.13 + 30, z * 0.13)) + e2 * 0.25) * (rd < 3 ? 0.6 : 1), root = cool(U.shade(g, 0.74), sh * 0.8), B = 7;
     m.room(B * 6 + 24);
