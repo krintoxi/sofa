@@ -514,7 +514,11 @@ class TwoScreens(unittest.TestCase):
 
         # converted video that ran dry: Sofa holds it until some seconds are ready (here, none are until the page is told)
         one.v("location.hash = '#/play/' + encodeURIComponent(%s); 1" % json.dumps(self.packaged))
-        one.until("sofaPlayerState().at > 9 && !document.querySelector('#player video').paused")
+        one.until("sofaPlayerState().at > 1 && !document.querySelector('#player video').paused")
+        one.v("sofaPlayerControl({cmd: 'seek', t: 20}); 1")                 # (it goes on from where it was last watched)
+        one.until("Math.abs(sofaPlayerState().at - 21) < 1 && !document.querySelector('#player video').paused")
+        time.sleep(8.5)                                                     # (a wait in its first 8 seconds is an ordinary one)
+        one.until("(v => !v.paused && !v.seeking && v.currentTime > 2)(document.querySelector('#player video'))")
         one.v("(() => { const v = document.querySelector('#player video');"
               " Object.defineProperty(v, 'buffered', {configurable: true, get: () => ({length: 0})}); v.dispatchEvent(new Event('waiting')); })(); 1")
         self.assertEqual(one.v("[document.querySelector('#player video').paused, navigator.mediaSession.playbackState].join()"), "true,playing")
