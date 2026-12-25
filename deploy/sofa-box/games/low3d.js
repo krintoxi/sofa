@@ -3533,7 +3533,7 @@ UI.prototype = {
     }
     gl.activeTexture(gl.TEXTURE0);
   },
-  width(s, k) { return this.fine ? this.letters().width(String(s), k) : this.L.width(String(s), k); },
+  width(s, k) { return this.fine ? this.letters().width(String(s), k) : this.L.width(String(s), Math.max(1, Math.round(k || 1))); },   // (as text() draws it: pixel letters are a whole size)
   // the biggest whole k, k at most, at which a line is no wider than room (1 at the least): a line that's crisp on a
   // wide picture and still on the screen on a narrower one (a 4:3 tablet, a TV's 720 lines)
   fit(s, k, room) { s = String(s); if (this.fine) { const w = this.width(s, k); return w > room ? k * room / w : k; } k = Math.max(1, Math.round(k || 1)); while (k > 1 && this.L.width(s, k) > room) k--; return k; },

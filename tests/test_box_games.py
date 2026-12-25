@@ -3749,6 +3749,17 @@ M.reset(); out.reset = x(M.to(P.a, "new", 9, 0.1));
         self.assertEqual(out["reset"], 0)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_line_is_as_wide_as_it_is_measured(self):
+        """UI.width() is what text() draws, at any size asked for: pixel letters go by whole sizes, so 0.8 is measured as 1
+        and 2.6 as 3 (a plate made to a word's measure was once narrower than the word). The gap after the last letter
+        isn't counted."""
+        out = self.node(r"""
+const u = new L3.UI(); u.begin(640, 360); out.off = []; for (const k of [undefined, 0.3, 0.8, 1, 1.4, 1.6, 2, 2.6, 4]) for (const s of ["Space", "Old bronze 40", "W"]) { const end = u.text(s, 0, 20, k, 1, 1) - Math.max(1, Math.round(k || 1)); if (end !== u.width(s, k)) out.off.push([s, k, end, u.width(s, k)]); }
+const at = (s, k) => { const n = u.n; u.text(s, 200, 20, k, 1, 1, 1); return u.q[n * 16]; }; out.right = at("Space", 0.8) === 200 - u.width("Space", 0.8);
+""")
+        self.assertEqual(out, {"off": [], "right": True})
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_lettering_in_many_colours_without_a_gpu(self):
         """UI's 2D way keeps the lettering in each colour it's asked for: a frame of thirty colours makes them once, not every
         frame, a colour that changes all the time doesn't pile up, and what's kept fits the sheet's size: 40, 38 and, twice
