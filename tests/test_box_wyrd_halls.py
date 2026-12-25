@@ -199,7 +199,7 @@ class WyrdHalls(unittest.TestCase):
 
     def test_words_stay_on_the_picture_and_on_their_plates(self):
         """without a graphics chip letters come in whole sizes: what's drawn is measured, not what was asked for, against the
-        plate, the disc or the picture under it"""
+        plate, the disc or the picture under it (the place's own heading has no plate, and may pass over a label's)"""
         for what in ("flat", "gl&rung=2", "gl&rung=0"):
             self.p.call("Emulation.setDeviceMetricsOverride", {"width": 960, "height": 540, "deviceScaleFactor": 1, "mobile": False})
             self.p.call("Page.navigate", {"url": "http://127.0.0.1:%d/games/wyrd/index.html?%s#test&%s" % (self.server.server_port, time.time(), what)})
@@ -207,7 +207,7 @@ class WyrdHalls(unittest.TestCase):
             r = self.p.value("""(async () => { WY.begin(); WY.menu.hide(); const ui = WY.E.ui, said = [], T = ui.text, P = ui.panel, D = ui.disc; await new Promise(r => setTimeout(r, 600)); const nd = WY.W.nodes.filter(n => n.label).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0]; { WY.H.x = WY.H.ox = nd.x; WY.H.z = WY.H.oz = nd.z + 1.3; }
               await new Promise(r => setTimeout(r, 200)); let under = [];
               ui.panel = function (x, y, w, h, ...o) { under.push([x, y, x + w, y + h]); return P.call(this, x, y, w, h, ...o); }; ui.disc = function (x, y, r, ...o) { under.push([x - r, y - r, x + r, y + r]); return D.call(this, x, y, r, ...o); };
-              ui.text = function (s, x, y, k, c, a, al, sh) { const q = Math.max(1, Math.round(k || 1)), w = this.L.width(String(s), q), l = x - w * (al || 0), cx = l + w / 2, cy = y + 3.5 * q, on = under.filter(b => cx > b[0] && cx < b[2] && cy > b[1] && cy < b[3]).pop(); said.push([String(s), l, l + w, y, y + 7 * q, this.w, on || null]); return T.call(this, s, x, y, k, c, a, al, sh); };
+              ui.text = function (s, x, y, k, c, a, al, sh) { const q = Math.max(1, Math.round(k || 1)), w = this.L.width(String(s), q), l = x - w * (al || 0), cx = l + w / 2, cy = y + 3.5 * q, on = under.filter(b => cx > b[0] && cx < b[2] && cy > b[1] && cy < b[3]).pop(); said.push([String(s), l, l + w, y, y + 7 * q, this.w, String(s).includes("The Maw waits") ? null : on || null]); return T.call(this, s, x, y, k, c, a, al, sh); };
               await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); ui.text = T; ui.panel = P; ui.disc = D; return said; })()""")
             self.assertTrue(any("herbalist" in s[0] for s in r), r)
             keys = [s for s in r if s[0] in ("Q", "1", "2", "Space")]
