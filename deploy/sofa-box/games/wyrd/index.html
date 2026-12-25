@@ -3397,7 +3397,9 @@ function skyLight(g3, sk) {
 function skyRest(g3) { SKYN.on = false; AIRNOW.at[0] = 1e9; if (W && !(GPU && GPU.den)) g3.light(lightOf(W, W.st)); }   // (all as it was: the hour's light given back)
 // What falls and what lies in the air, in a mesh of its own, drawn before the abilities and the warnings. Rain: streaks
 // that stay where they fall as the eye goes by, and rings where they land; in the Cinderreach, ash. Mist: wide soft patches
-// over the low ground, each at its own place, their heights asked once.
+// over the low ground, each at its own place, their heights asked once; laid as four thin sheets one above another (two
+// further off), so what stands in it fades up out of it and isn't cut across where a sheet meets it.
+const MISTY = [[0.32, 0.3, 0.5], [0.55, 0.27, 0], [0.85, 0.24, 0.5], [1.2, 0.19, 0]];   // (how high; its share of the mist near by, and far off)
 const FOGS = Array.from({ length: 49 }, () => ({ i: 1e9, j: 1e9, x: 0, z: 0, r: 0, k: 0, s: 0, y: new Float32Array(25) }));
 function fogPatch(i, j) {
   const q = FOGS[((i % 7 + 7) % 7) * 7 + (j % 7 + 7) % 7]; if (q.i === i && q.j === j && q.w === W) return q; q.i = i; q.j = j; q.w = W; const s = q.s = hash1(i * 7.3 + j * 13.9 + 5) * 97;
@@ -3408,9 +3410,9 @@ function fogPatch(i, j) {
 function skyAir(m, t, warn) {
   const N = SKYN, S_ = m.s, W_ = W; m.n = 0; eyeOn(); LIT = 1; const cx = cam.tx, cz = cam.tz; N.puffs = N.drops = 0;
   if (N.mist > 0.02) { const c = mix(N.fog, U.mix(0x5a6a98, 0xf4f6fa, 1 - N.dark), 0.4), mr = c >> 16 & 255, mg = c >> 8 & 255, mb = c & 255, i0 = Math.floor(cx / 9), j0 = Math.floor(cz / 9);
-    for (let i = i0 - 3; i <= i0 + 3; i++) for (let j = j0 - 3; j <= j0 + 3; j++) { const q = fogPatch(i, j), a = 104 * N.mist * q.k * warn * (0.8 + 0.2 * Math.sin(t * 0.23 + q.s)) * (1 - smooth(20, 29, Math.hypot(q.x - cx, q.z - cz))); if (a < 2 || m.n + 108 > m.cap) continue; N.puffs++;
-      const at = (r, n, al) => { n %= 12; const an = n / 12 * TAU, d = r ? q.r * (r > 1 ? 1 : 0.5) : 0, x = q.x + Math.cos(an) * d + Math.sin(t * 0.09 + q.s) * 0.9, z = q.z + Math.sin(an) * d + Math.cos(t * 0.07 + q.s) * 0.9, h = dist2(x, z, H.x, H.z); S_[0] = x; S_[1] = q.y[r ? 1 + n + (r - 1) * 12 : 0] + 0.55; S_[2] = z; m.v(mr, mg, mb, al * (0.3 + 0.7 * Math.min(1, h * 0.05)) | 0, 0); };
-      for (let n = 0; n < 12; n++) { at(0, 0, a); at(1, n + 1, a * 0.6); at(1, n, a * 0.6); at(1, n, a * 0.6); at(1, n + 1, a * 0.6); at(2, n + 1, 0); at(1, n, a * 0.6); at(2, n + 1, 0); at(2, n, 0); } } }
+    for (let i = i0 - 3; i <= i0 + 3; i++) for (let j = j0 - 3; j <= j0 + 3; j++) { const q = fogPatch(i, j), away = Math.hypot(q.x - cx, q.z - cz), far = smooth(9, 15, away), all = 114 * N.mist * q.k * warn * (0.8 + 0.2 * Math.sin(t * 0.23 + q.s)) * (1 - smooth(20, 29, away)); if (all < 2) continue; N.puffs++; let up = 0, a = 0;
+      const at = (r, n, al) => { n %= 12; const an = n / 12 * TAU, d = r ? q.r * (r > 1 ? 1 : 0.5) : 0, x = q.x + Math.cos(an) * d + Math.sin(t * 0.09 + q.s) * 0.9, z = q.z + Math.sin(an) * d + Math.cos(t * 0.07 + q.s) * 0.9, h = dist2(x, z, H.x, H.z); S_[0] = x; S_[1] = q.y[r ? 1 + n + (r - 1) * 12 : 0] + up; S_[2] = z; m.v(mr, mg, mb, al * (0.3 + 0.7 * Math.min(1, h * 0.05)) | 0, 0); };
+      for (const l of MISTY) { up = l[0]; a = all * (l[1] + (l[2] - l[1]) * far); if (a < 0.7 || m.n + 108 > m.cap) continue; for (let n = 0; n < 12; n++) { at(0, 0, a); at(1, n + 1, a * 0.6); at(1, n, a * 0.6); at(1, n, a * 0.6); at(1, n + 1, a * 0.6); at(2, n + 1, 0); at(1, n, a * 0.6); at(2, n + 1, 0); at(2, n, 0); } } } }
   const wet = N.rain * (1 - N.ash), ash = N.rain * N.ash, wrap = (v, c, s) => c + (((v - c) % s) + s) % s - s / 2;
   if (N.wet > 0.04) for (let i = Math.floor(cx / 7) - 2; i <= Math.floor(cx / 7) + 2; i++) for (let j = Math.floor(cz / 7) - 2; j <= Math.floor(cz / 7) + 2; j++) puddle(m, i, j, t, warn);
   if (wet > 0.03) { const n = 600 * wet * (CALM ? 0.5 : 1) | 0, c = mix(inHour(0xdce8f6), 0xe8f0fa, 0.3), R_ = 24, slant = 0.1 + 0.05 * N.wind, y0 = H.y - 1.5; N.drops = n;
