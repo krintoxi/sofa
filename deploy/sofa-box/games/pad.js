@@ -365,8 +365,9 @@
     // (the seldom pressed: small, beside the pause button, clear of the corners where games keep their maps)
     L.top.forEach((b, k) => ctl.push({ i: b.i, label: label("touch", b.name), word: b.word, x: (L0 + R0) / 2 + (k + 1) * 46 * s, y: T0 + m * 0.5 + 18 * s, r: 18 * s, col: BONE, small: true }));
     if (L.pause) ctl.push({ i: NUM[L.pause], pause: true, x: L.pauseAt === 0.5 ? (L0 + R0) / 2 : Math.max(L0 + m * 0.5 + 16 * s, Math.min(R0 - m * 0.5 - 16 * s, L0 + (R0 - L0) * L.pauseAt)), y: T0 + m * 0.5 + 16 * s, r: 16 * s, col: BONE });
-    T.ctl = ctl;
-    hint();
+    // (the same layout, looked at again: the buttons are the ones they were, moved, so what a game has written on one stays)
+    if (T.ctlL === L && T.ctl.length === ctl.length) ctl.forEach((c, k) => { const o = T.ctl[k]; o.x = c.x; o.y = c.y; o.r = c.r; }); else T.ctl = ctl;
+    T.ctlL = L; hint();
   }
 
   // the page, for touch: no scrolling, zooming or callouts; the home screen's manifest and icons (each game's folder

@@ -325,6 +325,22 @@ class TheTouchScreen(unittest.TestCase):
             return f.read()
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_what_a_game_writes_on_a_button_stays(self):
+        """Where the controls go is worked out once a second: a button a game has written on keeps its letter, word and
+        colour, moves with the screen, and is made afresh only for another layout."""
+        out = self.node(r"""
+T.layout({ stick: "stick", buttons: [["a", "HIT"], ["x", "ROLL"]], pause: "start", sets: { ride: { buttons: [["a", "HOP"], ["x", "TURN"]] } } }); T.attach(canvas); tap(700, 60); frame(); T.frame(false);
+const A = T.ctl.find(c => c.label === "A"), x0 = A.x, words = () => T.ctl.filter(c => !c.pause).map(c => [c.label, c.word, c.col]);
+A.label = ""; A.word = "OPEN"; A.col = 7; A.own = 1; T.placedAt = -1e9; T.frame(false);
+out.kept = [T.ctl.includes(A), A.label, A.word, A.col, A.own, A.x === x0];
+const was = canvas.getBoundingClientRect; canvas.getBoundingClientRect = () => { const r = was.call(canvas); return { left: r.left, top: r.top, width: r.width - 100, height: r.height }; }; T.placedAt = -1e9; T.frame(false);
+out.moved = [T.ctl.includes(A), A.x < x0, A.word]; canvas.getBoundingClientRect = was;
+T.use("ride"); out.ride = words().map(w => w.slice(0, 2)); T.use(null); out.back = words().map(w => w.slice(0, 2));
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(out, {"kept": [True, "", "OPEN", 7, 1, True], "moved": [True, True, "OPEN"], "ride": [["A", "HOP"], ["X", "TURN"]], "back": [["A", "HIT"], ["X", "ROLL"]]})
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_the_touch_source_gives_the_button_names(self):
         out = self.node(r"""
 P.on((b, how, p) => log.push(b + " " + how + " " + (p ? p.n : "-"))); P.on("joined", p => log.push("joined " + p.n));
@@ -3756,6 +3772,17 @@ M.reset(); out.reset = x(M.to(P.a, "new", 9, 0.1));
         self.assertEqual(out["change"], [1, 2, 3, 3])
         self.assertLess(out["most"], 0.7)                                      # (3 from end to end; turned round half way too)
         self.assertEqual(out["reset"], 0)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_line_is_as_wide_as_it_is_measured(self):
+        """UI.width() is what text() draws, at any size asked for: pixel letters go by whole sizes, so 0.8 is measured as 1
+        and 2.6 as 3 (a plate made to a word's measure was once narrower than the word). The gap after the last letter
+        isn't counted."""
+        out = self.node(r"""
+const u = new L3.UI(); u.begin(640, 360); out.off = []; for (const k of [undefined, 0.3, 0.8, 1, 1.4, 1.6, 2, 2.6, 4]) for (const s of ["Space", "Old bronze 40", "W"]) { const end = u.text(s, 0, 20, k, 1, 1) - Math.max(1, Math.round(k || 1)); if (end !== u.width(s, k)) out.off.push([s, k, end, u.width(s, k)]); }
+const at = (s, k) => { const n = u.n; u.text(s, 200, 20, k, 1, 1, 1); return u.q[n * 16]; }; out.right = at("Space", 0.8) === 200 - u.width("Space", 0.8);
+""")
+        self.assertEqual(out, {"off": [], "right": True})
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_lettering_in_many_colours_without_a_gpu(self):

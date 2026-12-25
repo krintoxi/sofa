@@ -9,6 +9,12 @@ A new version: change the number in `deploy/sofa-box/VERSION`, add a section her
 GitHub builds the card and makes the release by itself.
 
 
+## 1.1.157
+
+**Words that fit, and buttons that keep theirs.** Two small mends in the games' engines. In the plain 2D way of our 3D games, a word asked
+for at a size between two was measured smaller than it was drawn, so it could run over the edge of its plate. And on a touch screen,
+the words a game puts on its own buttons no longer flash back to the plain letters now and then.
+
 ## 1.1.155
 
 **Kharrow: a country worth stopping in.** On a computer with a graphics chip of its own, at 720 lines and up, the open country is drawn
