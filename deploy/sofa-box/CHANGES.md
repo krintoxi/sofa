@@ -28,6 +28,8 @@ up. A Sofa Box on a Raspberry Pi, a phone and a tablet keep the picture and the 
 **On every box, the words fit.** On a Raspberry Pi and without a graphics chip, a long notice ran off the screen, the keys under the bar were
 bigger than their plates, and the demo's title ran into the purse and the place's name. They no longer do.
 
+**On every box, a great ability no longer hangs in the air** when a lunge lands just as it ends.
+
 ## 1.1.155
 
 **Kharrow: a country worth stopping in.** On a computer with a graphics chip of its own, at 720 lines and up, the open country is drawn

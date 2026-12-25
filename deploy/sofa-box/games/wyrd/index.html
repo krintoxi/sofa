@@ -4349,8 +4349,9 @@ const deepOn = () => rich() && save.opts.deep !== 0 && E.rung.h >= 720 && E.prob
 function deepTex(g3, k) { if (DEEP.g3 !== g3) { DEEP.g3 = g3; DEEP.tex = {}; } return DEEP.tex[k] || (DEEP.tex[k] = g3.relief(k, 512)); }
 // a hall's steady lights (candles, cracks, caps, crystals, braziers, gates), chosen together: the six that count most where
 // the delver is. The last fades out as the seventh comes up on it, so walking never switches one off; a flame's flicker is in
-// its colour, and has no say in which are chosen. (The engine lights eight: the lantern is one, and one is for what flies.)
-const LAMPSNOW = () => { const L = DEEP.L, a = []; for (let i = 0; i < L.n; i++) a.push([L.at[i * 4], L.at[i * 4 + 2], L.col[i * 3]]); return a; };   // (for the tests: which lamps, and how strong)
+// its colour, and has no say in which are chosen. (The engine lights eight: the lantern is one, and one is for what flies.
+// When two or more fly, or an ability is lit, the weakest of these gives up its place for that moment.)
+const LAMPSNOW = () => { deepLook(E.g3, W, G.t); const L = DEEP.L, a = []; for (let i = 0; i < L.n; i++) a.push([L.at[i * 4], L.at[i * 4 + 2], L.col[i * 3]]); return a; };   // (for the tests: which lamps, and how strong)
 const NEARL = Array.from({ length: 7 }, () => ({ x: 0, y: 0, z: 0, reach: 0, col: 0, k: 0, fl: 0, v: 0 }));
 function nearLamp(x, y, z, reach, col, k, fl, far) {
   const d = Math.sqrt(dist2(x, z, H.x, H.z)); if (d >= far) return; k *= smooth(far, far - 6, d); const v = k * reach / (4 + d); if (v <= NEARL[6].v) return;
@@ -4883,7 +4884,7 @@ function denDots(m, t) {
 }
 function artsFx(m, t, coming) {
   const all = m.cap; if (lushNow()) m.cap = all - 6000;   // (what's left is the warnings', whatever is thrown)
-  eyeOn(); const R_ = rich(), warn = coming ? 0.45 : 1; LIT = R_ && save.opts.glow && E.rung.h >= 720 ? lushNow() ? 0.4 : 0.52 : 1;   // (where the picture spreads what's bright, less is enough: or it all goes white)
+  eyeOn(); const R_ = rich(), warn = G.tele.length ? 0.45 : coming ? 0.75 : 1; LIT = R_ && save.opts.glow && E.rung.h >= 720 ? lushNow() ? 0.4 : 0.52 : 1;   // (where the picture spreads what's bright, less is enough: or it all goes white)
   for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const cap = m.cap; m.cap = Math.min(cap, m.n + (R_ ? 3300 : 1000)); LOOKS[q.A.id].draw(m, q, t, R_, warn); if (m.n + 12 > m.cap) fxCut++; m.cap = cap; }
   fxMoths(m, t, R_, warn); if (lushNow()) castsFx(m, t, warn);
   if (lushNow()) { for (let i = 0; i < FXN; i++) if (FXA[i].on) fxDust(m, FXA[i]); fxTails(m); }

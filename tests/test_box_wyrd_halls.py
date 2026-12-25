@@ -111,8 +111,8 @@ class WyrdHalls(unittest.TestCase):
         self.open()
         for floor in (6, 9, 8):
             self.go(floor)
-            r = self.p.value("""(async () => { const H = WY.H, w = WY.W, frame = () => new Promise(r => requestAnimationFrame(r)), at = new Map(); WY.G.foes.length = 0; let was = null, jump = 0, steps = 0, seen = new Set(); const t = WY.G.t;
-              for (let s = 0; s < 150; s++) { const d = s / 150; H.x = H.ox = 9 + s * 0.1; H.z = H.oz = Math.sin(s * 0.04) * 3; WY.G.t = t; await frame(); await frame(); const now = new Map(); for (const [x, z, v] of WY.looks()) if (Math.hypot(x - H.x, z - H.z) > 0.8) { now.set(x.toFixed(2) + "," + z.toFixed(2), v); seen.add(x.toFixed(2) + "," + z.toFixed(2)); }
+            r = self.p.value("""(() => { const H = WY.H; WY.G.foes.length = 0; let was = null, jump = 0, steps = 0, seen = new Set(); const t = WY.G.t;
+              for (let s = 0; s < 150; s++) { const d = s / 150; H.x = H.ox = 9 + s * 0.1; H.z = H.oz = Math.sin(s * 0.04) * 3; WY.G.t = t; const now = new Map(); for (const [x, z, v] of WY.looks()) if (Math.hypot(x - H.x, z - H.z) > 0.8) { now.set(x.toFixed(2) + "," + z.toFixed(2), v); seen.add(x.toFixed(2) + "," + z.toFixed(2)); }
                 if (was) for (const k of new Set([...was.keys(), ...now.keys()])) jump = Math.max(jump, Math.abs((was.get(k) || 0) - (now.get(k) || 0))); was = now; steps++; } return [jump, seen.size]; })()""")
             self.assertLess(r[0], 0.15, (floor, r))
             self.assertGreater(r[1], 5, (floor, r))
