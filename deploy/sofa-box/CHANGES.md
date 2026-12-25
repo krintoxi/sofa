@@ -12,13 +12,13 @@ GitHub builds the card and makes the release by itself.
 ## 1.1.155
 
 **Kharrow: a country worth stopping in.** On a computer with a graphics chip of its own, at 720 lines and up, the open country is drawn
-anew. A Sofa Box, a phone and a tablet keep the picture and the speed they had.
+anew. A Sofa Box on a Raspberry Pi, a phone and a tablet keep the picture and the speed they had.
 
 - **Grass grows round you,** thick in the meadows and thin on the heath, short beside a path, with flowers in drifts. It bends in the
   wind and lies darker under a tree. Fell the tree and the grass is in the sun again.
 - **The ground is four times as fine.** Paths are worn to earth with ruts in them, earth shows at the foot of trees and walls, and one
   region runs into the next.
-- **Shade is soft and the colour of the sky,** and shadows that cross lie together as one.
+- **Shade is soft and the colour of the sky.**
 - **Spells light what they strike:** sparks with a glow round them, a tail behind what flies, dust where a blow lands. Fell the Sun no
   longer burns the picture white. In the caves it's all as it was.
 - **No waiting for the land.** It's made a little in each picture as you walk.

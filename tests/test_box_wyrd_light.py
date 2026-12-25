@@ -10,11 +10,11 @@ from tests import test_box_wyrd_menus as menus
 from tests.test_box_speed import chrome
 
 TOOLS = """window.S = WY.stream(); window.g3 = WY.E.g3; window.print = m => { let h = 2166136261; const b = m.u8, n = m.n * 20; for (let i = 0; i < n; i++) h = Math.imul(h ^ b[i], 16777619); return m.n + ":" + (h >>> 0); };
-  /* one place made again: whole, or a step at a time (every look at the clock a millisecond later, so the slices are the same on any machine) */
-  window.again = (T, c, whole) => { let steps = 0, out = 0; const up = g3.upload, now = performance.now; let t = now.call(performance); g3.upload = m => { out = print(m); return up.call(g3, m); };
-    performance.now = () => (t += 1); try { c.state = 0; if (whole) T.work(g3, c, true); else while (!T.work(g3, c, false)) steps++; } finally { delete performance.now; g3.upload = up; } return [out, steps]; };
+  /* one place made again. tick: what each look at the clock adds, in milliseconds (0: it never runs out of time, so it's made whole; 9: a slice for every place it may stop); between: other work, as the game does some between two slices */
+  window.again = (T, c, tick, between) => { let steps = 0, out = 0; const up = g3.upload, now = performance.now; let t = now.call(performance); g3.upload = m => { if (m === T.base) out = print(m); return up.call(g3, m); };
+    performance.now = () => (t += tick); try { c.state = 0; while (!T.work(g3, c, !tick)) { steps++; if (between) between(steps); } } finally { delete performance.now; g3.upload = up; } return [out, steps]; };
   window.calm = () => { WY.growGrass(); const T = WY.grass(); return T && T.list.length; };
-  window.blades = (T, c) => { again(T, c, true); const m = T.base, a = []; for (let i = 0; i < m.n; i++) a.push([m.f[i * 5], m.f[i * 5 + 1], m.f[i * 5 + 2]]); return a; }; 1"""
+  window.blades = (T, c) => { again(T, c, 0); const m = T.base, a = []; for (let i = 0; i < m.n; i++) a.push([m.f[i * 5], m.f[i * 5 + 1], m.f[i * 5 + 2]]); return a; }; 1"""
 
 
 @unittest.skipUnless(chrome(), "needs Chrome")
@@ -35,17 +35,24 @@ class WyrdLight(unittest.TestCase):
         self.assertEqual(self.p.value("[WY.E.mode, WY.lush()]"), ["gl", rung >= 7 and family == "desktop" and not more and not plain])
 
     def test_the_land_is_the_same_however_it_was_cut(self):
+        """whole, in the game's slices, and in the smallest there can be, with grass being made in between"""
         self.open()
-        r = self.p.value("(() => { calm(); return S.list.filter(c => !c.blank && c.state === 4).slice(0, 9).map(c => [again(S, c, true), again(S, c, false)]); })()")
-        self.assertEqual(len(r), 9)
-        for whole, cut in r:
-            self.assertEqual(whole[0], cut[0])
+        r = self.p.value("""(() => { calm(); const T = WY.grass(), cell = T.at(WY.H.x, WY.H.z);
+          const other = () => { if (cell.state === 4) cell.state = 0; T.work(g3, cell, false); };
+          return S.list.filter(c => !c.blank && c.state === 4).slice(0, 6).map(c => [again(S, c, 0), again(S, c, 1), again(S, c, 9, other)]); })()""")
+        self.assertEqual(len(r), 6)
+        for whole, cut, fine in r:
+            self.assertEqual((cut[0], fine[0]), (whole[0], whole[0]))
+            self.assertEqual(whole[1], 0)
             self.assertGreater(cut[1], 25)                                    # (nowhere near one picture's work: a slice each)
+            self.assertGreater(fine[1], 150)
 
     def test_the_grass_is_the_same_however_it_was_cut(self):
         self.open()
-        r = self.p.value("(() => { calm(); const T = WY.grass(); return T.list.map(c => [again(T, c, true), again(T, c, false)]); })()")
-        self.assertEqual(len(r), 25)
+        r = self.p.value("""(() => { calm(); const T = WY.grass(), land = S.at(WY.H.x + 60, WY.H.z);
+          const other = () => { if (land.state === 4) land.state = 0; S.work(g3, land, false); }, all = T.list.map(c => [again(T, c, 0), again(T, c, 1)]);
+          const c = T.at(WY.H.x, WY.H.z); all.push([again(T, c, 0), again(T, c, 9, n => n > 3 && other())]); return all; })()""")
+        self.assertEqual(len(r), 26)
         self.assertGreater(sum(1 for whole, cut in r if whole[0]), 12, "no grass to look at")
         for whole, cut in r:
             self.assertEqual(whole[0], cut[0])
@@ -54,18 +61,18 @@ class WyrdLight(unittest.TestCase):
 
     def test_a_chunk_begun_again_halfway_is_whole(self):
         self.open()
-        r = self.p.value("""(() => { calm(); const c = S.at(WY.H.x, WY.H.z), was = again(S, c, true)[0]; c.state = 0; for (let i = 0; i < 3; i++) S.work(g3, c, false);
-          return [was, again(S, c, false)[0], c.data.it]; })()""")
+        r = self.p.value("""(() => { calm(); const c = S.at(WY.H.x, WY.H.z), was = again(S, c, 0)[0]; c.state = 0; for (let i = 0; i < 3; i++) S.work(g3, c, false);
+          return [was, again(S, c, 1)[0], c.data.it]; })()""")
         self.assertEqual(r[0], r[1])
         self.assertIsNone(r[2])                                               # (nothing of the making is kept)
 
     def test_the_box_changing_its_picture_halfway_leaves_no_holes(self):
         """the governor steps down, then up, while a piece of the land is being made: it's finished as it was begun, then made again"""
         self.open(7)
-        r = self.p.value("""(() => { calm(); const c = S.at(WY.H.x, WY.H.z), lushWas = again(S, c, true)[0], to = k => { WY.E.gov.set(k); return [WY.E.rung.h, WY.lush()]; };
+        r = self.p.value("""(() => { calm(); const c = S.at(WY.H.x, WY.H.z), lushWas = again(S, c, 0)[0], to = k => { WY.E.gov.set(k); return [WY.E.rung.h, WY.lush()]; };
           const half = k => { S.remake(WY.H.x, WY.H.z); for (let i = 0; i < 6; i++) S.update(g3, WY.H.x, WY.H.z); if (S.job !== c) throw new Error("not the one being made"); return to(k); };
           const looks = () => [...new Set(S.list.filter(q => !q.blank).map(q => q.data.lush))], out = { down: half(6) };
-          calm(); out.plain = looks(); out.grass = WY.grass().list.length; out.plainIs = again(S, c, true)[0]; out.up = half(7); calm(); out.lush = looks(); out.again = WY.grass().list.length; out.shades = S.list.every(q => q.blank || q.data.shades); out.same = again(S, c, true)[0] === lushWas; out.verts = S.o.verts; return out; })()""")
+          calm(); out.plain = looks(); out.grass = WY.grass().list.length; out.plainIs = again(S, c, 0)[0]; out.up = half(7); calm(); out.lush = looks(); out.again = WY.grass().list.length; out.shades = S.list.every(q => q.blank || q.data.shades); out.same = again(S, c, 0)[0] === lushWas; out.verts = S.o.verts; return out; })()""")
         self.assertEqual(r["down"], [540, False])
         self.assertEqual((r["plain"], r["grass"]), ([False], 0))
         self.assertEqual(r["up"], [720, True])
@@ -94,8 +101,8 @@ class WyrdLight(unittest.TestCase):
         self.open()
         r = self.p.value("""(() => { calm(); const T = WY.grass(); let b = null, bd = 1e9;
           for (const c of S.list) for (const n of (c.data && c.data.nodes) || []) if (n.kind === "tree" && n.on && T.at(n.x, n.z)) { const d = Math.hypot(n.x - WY.H.x, n.z - WY.H.z); if (d < bd) { bd = d; b = n; } }
-          const print1 = () => { const o = {}; const w = T.work; T.work = function (g, c, all) { const r = w.call(this, g, c, all); if (r) o[c.ix + " " + c.iz] = print(this.base); return r; }; calm(); delete T.work; return o; };
-          const all = () => { const o = {}; for (const c of T.list) o[c.ix + " " + c.iz] = again(T, c, true)[0]; return o; };
+          const print1 = () => { const o = {}; const w = T.work; T.work = function (g, c, all) { const r = w.call(this, g, c, all); if (r) o[c.ix + " " + c.iz] = print(this.base); return r; }; let n = 0; while (WY.grow() && n++ < 60000); delete T.work; return o; };
+          const all = () => { const o = {}; for (const c of T.list) o[c.ix + " " + c.iz] = again(T, c, 0)[0]; return o; };
           const up = all(), n = S.list.length; const other = S.list.find(c => c !== S.at(b.x, b.z) && !c.blank); S.remake((other.x0 + other.x1) / 2, (other.z0 + other.z1) / 2);
           b.on = false; b.spent = true; WY.nodeGone(b); const did = print1(), down = all(); b.on = true; b.spent = false; WY.nodeGone(b); const back = print1(), again_ = all();
           return { bd, up, did, down, back, again_ }; })()""")
@@ -109,14 +116,20 @@ class WyrdLight(unittest.TestCase):
         self.assertLessEqual(moved, set(r["back"]))
 
     def test_nothing_grows_on_the_roads_the_square_or_in_the_water(self):
-        for at in ((14, 20), (120, 150), (-2, -157)):
-            self.open(at=at)
-            r = self.p.value("""(() => { calm(); const T = WY.grass(), w = WY.over(), bad = []; let n = 0;
-              for (const c of T.list) for (const q of blades(T, c)) { n++; const x = q[0], z = q[2]; if (Math.hypot(x, z - 4) < 13) bad.push("square"); if (Math.abs(q[1] - w.on(x, z)) > 1.2) bad.push("off the ground");
+        """round the square, on the road out of it, and by a pool in the fen"""
+        for i, at in enumerate(((14, 20), (120, 150), None)):
+            self.open(at=at or (0, 60))
+            if not at:
+                self.assertTrue(self.p.value("""(() => { const w = WY.over(); for (let R = 120; R < 300; R += 6) for (let a = 0; a < 6.28; a += 0.05) { const x = Math.cos(a) * R, z = Math.sin(a) * R; if (WY.WR && w.region(x, z) === 2 && w.h(x, z) < -0.5) { WY.goto(x, z); return true; } } return false; })()"""))
+            r = self.p.value("""(() => { calm(); const T = WY.grass(), w = WY.over(), bad = []; let n = 0, wet = 0;
+              for (const c of T.list) for (let x = c.x0; x < c.x1; x += 1) for (let z = c.z0; z < c.z1; z += 1) if (w.region(x, z) === 2 && w.on(x, z) < -0.3) wet++;
+              for (const c of T.list) for (const q of blades(T, c)) { n++; const x = q[0], z = q[2]; if (Math.hypot(x, z - 4) < 13) bad.push("square"); if (Math.abs(q[1] - w.on(x, z)) > 1.2) bad.push("off the ground"); if (w.region(x, z) === 2 && w.on(x, z) < -0.3) bad.push("water");
                 for (const r of w.roads) { const t = Math.max(0, Math.min(1, (x * r[0] + z * r[1]) / r[2])); if (Math.hypot(x - r[0] * t, z - r[1] * t) < 0.5) bad.push("road"); } }
-              return [n, bad.slice(0, 5)]; })()""")
+              return [n, bad.slice(0, 5), wet]; })()""")
             self.assertGreater(r[0], 1000)
             self.assertEqual(r[1], [])
+            if i == 2:
+                self.assertGreater(r[2], 20, "no pool there")
 
     def test_underground_and_with_the_look_off_the_grass_is_given_back(self):
         self.open()
@@ -136,10 +149,15 @@ class WyrdLight(unittest.TestCase):
         self.assertEqual(self.p.value(ask), lush)
 
     def test_other_boxes_keep_the_plain_country(self):
+        """the same shapes, corner for corner, as with the look turned off"""
+        ask = "(() => { calm(); const near = S.list.filter(c => !c.blank && Math.hypot((c.x0 + c.x1) / 2 - WY.H.x, (c.z0 + c.z1) / 2 - WY.H.z) < 45); return [WY.grass() ? WY.grass().list.length : 0, near.every(c => c.data.shades === null && !c.data.it), near.map(c => c.ix + ' ' + c.iz + ' ' + again(S, c, 9)[0]).sort()]; })()"
         for rung, family in ((4, "desktop"), (6, "desktop"), (8, "pi5")):
             self.open(rung, family)
-            r = self.p.value("(() => { calm(); const c = S.at(WY.H.x, WY.H.z), a = again(S, c, false); return [WY.grass() ? WY.grass().list.length : 0, a[1], c.data.shades, !!c.data.it]; })()")
-            self.assertEqual((r[0], r[2], r[3]), (0, None, False), (rung, family))
+            r = self.p.value(ask)
+            self.assertEqual(r[:2], [0, True], (rung, family))
+            self.assertGreater(len(r[2]), 3)
+            self.open(rung, "desktop", more="&lush=0")
+            self.assertEqual(self.p.value(ask)[2], r[2], (rung, family))
 
 
 if __name__ == "__main__":
