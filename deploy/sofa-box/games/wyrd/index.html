@@ -4953,7 +4953,8 @@ function hudPlate(ui, x, y, w, h, u, a) {                // (three pieces one on
   ui.panel(x - 0.8 * u, y - 0.6 * u, w + 1.6 * u, h + 2 * u, 2.2 * u, 0x000000, 0.35 * a); ui.panel(x - 0.8 * u, y - 0.8 * u, w + 1.6 * u, h + 1.6 * u, 2 * u, BRZ.dark, b); ui.panel(x, y, w, h, 1.6 * u, BRZ.mid, b); ui.rect(x + 1.6 * u, y + 0.2 * u, w - 3.2 * u, 0.7 * u, BRZ.hi, 0.9 * a); ui.panel(x + 1.1 * u, y + 1.1 * u, w - 2.2 * u, h - 2.2 * u, u, 0x1b130d, b);
 }
 function hudBoss(ui, x, y, r, col) { ui.disc(x, y, r, BRZ.dark, 1); ui.disc(x, y, r * 0.84, BRZ.hi, 1); ui.disc(x + r * 0.05, y + r * 0.07, r * 0.77, BRZ.mid, 1); ui.disc(x, y, r * 0.46, BRZ.dark, 1); ui.disc(x, y, r * 0.32, col, 1); }
-function hudKeyPlate(ui, key, x, y, u) { const k = 0.6 * u, kw = Math.max(ui.width(key, k) + 5 * u, 8.5 * u); ui.panel(x - kw / 2, y, kw, 7.4 * u, 2.4 * u, BRZ.pale, 1); ui.text(key, x, y + 1.6 * u, k, INK, 1, 0.5); }
+const letterK = (ui, k) => ui.fine ? k : Math.max(1, Math.round(k));   // (without a graphics chip letters come in whole sizes: what's under them has to fit those)
+function hudKeyPlate(ui, key, x, y, u) { const k = letterK(ui, 0.6 * u), kh = ui.fine ? 7.4 * u : 7 * k + 2, kw = Math.max(ui.width(key, k) + (ui.fine ? 5 * u : 4), 8.5 * u), ky = y; ui.panel(x - kw / 2, ky, kw, kh, 2.4 * u, BRZ.pale, 1); ui.text(key, x, ui.fine ? y + 1.6 * u : Math.round(ky + (kh - 7 * k) / 2), k, INK, 1, 0.5); }
 function drawBar(ui, u0, w, h, M, left, right, t) {
   const K = KINDS[S.kind], col = KINDCOL[S.kind], room = right - left; if (h < 480) u0 *= 0.86; let u = u0, ends = true, n = 0;
   for (;;) {                                         // (as big as there's room for: smaller beside an open bag, then without its two ends)
@@ -4969,7 +4970,7 @@ function drawBar(ui, u0, w, h, M, left, right, t) {
   // attacking that goes on by itself: a loop at the left end, turning while it does
   if (save.opts.auto) { const on = H.auto, ex = bx, a = on ? t * 5 : 0; ui.dial(ex, y, 6.6 * u, 8 * u, a, a + 2.4, on ? BRZ.pale : BRZ.hi, on ? 1 : 0.5); ui.dial(ex, y, 6.6 * u, 8 * u, a + PI, a + PI + 2.4, on ? BRZ.pale : BRZ.hi, on ? 1 : 0.5); }
   if (BARR[0]) { const x = x0 + BARX[0], r = BARR[0], ok = D.draughts > 0; hudSocket(ui, x, y, r, u); HICON.flask.draw(ui, x, y, r * 0.6, ok ? 0xff8a9a : 0x6a6470, ok ? 1 : 0.6, ok ? 0xffd0d6 : 0x8a8490); if (H.cdD > 0) ui.dial(x, y, 0, r * 0.95, TAU * (1 - H.cdD / 1.2), TAU, 0x0b0910, 0.7);
-    ui.disc(x + r * 0.85, y - r * 0.8, 4.6 * u, BRZ.dark, 1); ui.disc(x + r * 0.85, y - r * 0.8, 3.8 * u, ok ? 0xc83a50 : 0x4a4450, 1); ui.text(HS.drS, x + r * 0.85, y - r * 0.8 - 2.3 * u, 0.66 * u, 0xffffff, 1, 0.5); if (!HAND.remote) hudKeyPlate(ui, HS.kl.rb || "Q", x, y + r - 1.5 * u, u); }
+    const dk_ = letterK(ui, 0.66 * u), dr_ = ui.fine ? 4.6 * u : Math.max(4.6 * u, 5.5 * dk_), dy_ = y - r * 0.8; ui.disc(x + r * 0.85, dy_, dr_, BRZ.dark, 1); ui.disc(x + r * 0.85, dy_, dr_ - 0.8 * u, ok ? 0xc83a50 : 0x4a4450, 1); ui.text(HS.drS, x + r * 0.85, ui.fine ? dy_ - 2.3 * u : Math.round(dy_ - 3.5 * dk_), 0.66 * u, 0xffffff, 1, 0.5); if (!HAND.remote) hudKeyPlate(ui, HS.kl.rb || "Q", x, y + r - 1.5 * u, u); }
   if (BARR[5]) { const x = x0 + BARX[5], r = BARR[5]; hudSocket(ui, x, y, r, u); HICON.dodge.draw(ui, x, y, r * 0.62, 0x9fdcff, H.cdB > 0 ? 0.4 : 1); if (H.cdB > 0) ui.dial(x, y, r * 0.8, r * 0.97, 0, TAU * (1 - H.cdB / 0.55), 0x9fdcff, 0.9); hudKeyPlate(ui, HAND.remote ? "OK" : HS.kl.b || "Space", x, y + r - 1.5 * u, u); }
   for (let i = 0; i < 4; i++) { const r = BARR[i + 1]; if (!r) continue; const A = K.arts[i], cd = H.cds[i], cooling = cd > 0, short = H.focus < A.cost, ready = !cooling && !short, casting = H.act === A.id && !H.hit, kept = H.want && SLOT[H.want] === i, no = HS.no[i], pop = Math.max(0, HS.rd[i]) / 0.4;
     const x = x0 + BARX[i + 1] + (no > 0 ? Math.sin(no * 60) * 1.6 * u : 0), yy = y + (casting ? 1.6 * u : 0);
@@ -5062,7 +5063,7 @@ function drawHUD(now) {
     const dx = f.x - H.x, dz = f.z - H.z; if (dx * dx + dz * dz > rr2) continue;
     ui.disc((mcx + dx * sc) | 0, (mcy + dz * sc) | 0, f.elite || f.boss ? d3 : d2, f.elite || f.boss ? PINK : HURT, 1); }
   hudBoss(ui, mcx, mcy - mr - 0.6 * u, 4.4 * u, KINDCOL[S.kind]);
-  if (G.title) { const k = ui.fit(G.title, 0.72 * u, 90 * u), tw = ui.width(G.title, k) + 10 * u, x = Math.min(w - M - tw + 2 * u, mcx - tw / 2); hudPlate(ui, x, mcy + mr - 0.5 * u, tw, 11 * u, u, 1); ui.text(G.title, x + tw / 2, mcy + mr + 5 * u - 3.5 * k, k, BONE, 1, 0.5); }
+  if (G.title) { const k = letterK(ui, ui.fit(G.title, 0.72 * u, 90 * u)), tw = ui.width(G.title, k) + 10 * u, x = Math.min(w - M - tw + 2 * u, mcx - tw / 2); hudPlate(ui, x, mcy + mr - 0.5 * u, tw, 11 * u, u, 1); ui.text(G.title, x + tw / 2, mcy + mr + 5 * u - 3.5 * k, k, BONE, 1, 0.5); }
   if (W.over) {                                       // on its edge: Brinkstead (bone), the nearest well (blue) and gate (pink), when they're off the map
     let bw2 = null, bp = null, dw = 1e9, dp = 1e9;
     for (let i = 0; i < W.feats.length; i++) { const q = W.feats[i], d = dist2(H.x, H.z, q.x, q.z); if (q.kind === "well" && d < dw) { dw = d; bw2 = q; } else if (q.kind === "portal" && d < dp) { dp = d; bp = q; } }
@@ -5079,23 +5080,31 @@ function drawHUD(now) {
     if (q > 0.02) ui.rect(bx3, by3 + 4 * u, bw2 * clamp(q, 0, 1), 1.6 * u, b.reel > 0 ? 0xffffff : 0x8ad0ff, 0.95); hudBoss(ui, bx3 - 2 * u, by3 + 2.8 * u, 5.4 * u, PINK); hudBoss(ui, bx3 + bw2 + 2 * u, by3 + 2.8 * u, 5.4 * u, PINK); const Q = BARW.boss; Q[0] = bx3 - 7.4 * u; Q[1] = by3 - 2.8 * u; Q[2] = bx3 + bw2 + 7.4 * u; Q[3] = by3 + 8.4 * u; }
   // what the button does here
   const nd = !H.dead && !H.act && nearNode();
-  if (nd && !(nd.kind === "urn")) { const label = nodeLabel(nd), k = 0.8 * u, lw = ui.width(label, k), kw = Math.max(ui.width(kl.a, k) + 5 * u, 11 * u), tw = lw + kw + 10 * u;
+  if (nd && !(nd.kind === "urn")) { const label = nodeLabel(nd), k = letterK(ui, 0.8 * u), lw = ui.width(label, k), kw = Math.max(ui.width(kl.a, k) + 5 * u, 11 * u), tw = lw + kw + 10 * u;
     if (project(nd.x, nd.y + 2.4, nd.z, w, h, PRJ)) { const x = clamp(PRJ[0] - tw / 2, M, w - M - tw), y = clamp(PRJ[1] - 7 * u, M, h - M - 14 * u); hudPlate(ui, x, y, tw, 14 * u, u, 1); ui.panel(x + 2 * u, y + 2 * u, kw, 10 * u, 2 * u, BRZ.pale, 1); ui.text(kl.a, x + 2 * u + kw / 2, y + 4.2 * u, k, INK, 1, 0.5); ui.text(label, x + kw + 5.5 * u, y + 4.2 * u, k, BONE, 1); } }
   if (E.mode !== "gl" && hidden() && project(H.x, H.y + 1.1, H.z, w, h, PRJ)) { ui.disc(PRJ[0], PRJ[1], 5 * S1, GREEN, 0.3); ui.arrow(PRJ[0], PRJ[1] - 10 * S1, 3 * S1, PI, GREEN, 0.9); }   // (2D: a mark where they stand behind a tree)
   if (H.gather) { const p = H.gather.t / H.gather.dur; if (project(H.x, H.y + 2.4, H.z, w, h, PRJ)) { ui.dial(PRJ[0], PRJ[1], 4 * u, 6 * u, 0, TAU, GLASS, 0.7); ui.dial(PRJ[0], PRJ[1], 4 * u, 6 * u, 0, TAU * clamp(p, 0, 1), GREEN, 1); } }
   // what just happened, right, over the buttons; what's said, high in the middle
   let ty = thumbs ? G.sayT > 0 ? Math.max(y0 + lr + 12 * u, h * 0.31 + 26 * u) : y0 + lr + 12 * u : h - M - 54 * u;  // (on a touch screen, down the left, clear of the buttons)
-  for (let i = G.toasts.length - 1; i >= 0; i--) { const q = G.toasts[i], a = clamp(q.t * 2, 0, 1), sl = clamp((3.2 - q.t) * 6, 0, 1), k = 0.78 * u, tw = ui.width(q.text, k), iw = q.em ? 11 * u : 0, off = (1 - sl) * (1 - sl) * 30 * u, x = thumbs ? M - off : w - M - dk - tw - iw - 12 * u + off;
-    ui.panel(x, ty, tw + iw + 12 * u, 13 * u, 2 * u, BRZ.mid, 0.9 * a); ui.panel(x + 0.8 * u, ty + 0.8 * u, tw + iw + 10.4 * u, 11.4 * u, 1.4 * u, 0x1b130d, a); if (q.em) q.em.draw(ui, x + 9 * u, ty + 6.5 * u, 4 * u, q.col, a); ui.text(q.text, x + 6 * u + iw, ty + 3.8 * u, k, q.col, a); ty += (thumbs ? 1 : -1) * 15.5 * u; }
+  for (let i = G.toasts.length - 1; i >= 0; i--) { const q = G.toasts[i], a = clamp(q.t * 2, 0, 1), sl = clamp((3.2 - q.t) * 6, 0, 1), k = letterK(ui, 0.78 * u), iw = q.em ? 11 * u : 0, L2_ = toastLines(ui, q, k, (thumbs ? w * 0.6 : w - M * 2 - dk) - iw - 12 * u), two = L2_.length > 1, tw = two ? Math.max(ui.width(L2_[0], k), ui.width(L2_[1], k)) : ui.width(q.text, k), lh = 9 * k, th = two ? lh : 0, off = (1 - sl) * (1 - sl) * 30 * u, x = thumbs ? M - off : w - M - dk - tw - iw - 12 * u + off;
+    if (!thumbs) ty -= th; ui.panel(x, ty, tw + iw + 12 * u, 13 * u + th, 2 * u, BRZ.mid, 0.9 * a); ui.panel(x + 0.8 * u, ty + 0.8 * u, tw + iw + 10.4 * u, 11.4 * u + th, 1.4 * u, 0x1b130d, a); if (q.em) q.em.draw(ui, x + 9 * u, ty + 6.5 * u + th / 2, 4 * u, q.col, a);
+    for (let j = 0; j < L2_.length; j++) ui.text(L2_[j], x + 6 * u + iw, ty + 3.8 * u + j * lh, k, q.col, a); ty += thumbs ? 15.5 * u + th : -15.5 * u; }
   if (G.sayT > 0 && !POPS.busy) { const cut = G.say.search(/ [\x18\u00b7] /), head = cut > 0 ? G.say.slice(0, cut) : G.say, sub = cut > 0 ? G.say.slice(cut + 3) : HS.titleT < 4 && G.say === G.title ? G.sub : "";
-    const a = clamp(G.sayT * 1.5, 0, 1), k = ui.fit(head, (thumbs ? 1.25 : 1.7) * u, w * (thumbs ? 0.6 : 0.8)), y = Math.round(h * (thumbs ? 0.31 : 0.2)), lw = ui.width(head, k), ln = Math.min(1, ((G.sayN || 3) - G.sayT) * 3) * Math.max(lw * 0.5, 30 * u);
+    const a = clamp(G.sayT * 1.5, 0, 1), k = letterK(ui, ui.fit(head, (thumbs ? 1.25 : 1.7) * u, w * (thumbs ? 0.6 : 0.8))), lw = ui.width(head, k), y = Math.round(!thumbs && w / 2 + lw / 2 > mcx - mr - 40 * u ? Math.max(h * 0.2, mcy + mr + 15 * u) : h * (thumbs ? 0.31 : 0.2)), ln = Math.min(1, ((G.sayN || 3) - G.sayT) * 3) * Math.max(lw * 0.5, 30 * u);
     ui.halo(w / 2, y + 3.5 * k, lw * 0.8, GLASS, 0.5 * a); ui.text(head, w / 2, y, k, BONE, a, 0.5, INK); if (sub) { ui.rect(w / 2 - ln, y + 11 * k, ln * 2, Math.max(1, u * 0.6), COIN, a * 0.8); ui.text(sub, w / 2, y + 13.5 * k, 0.85 * u, BONE, a * 0.9, 0.5, INK); } }
-  if (E.demo) ui.text(NAME + " \x18 playing itself", w / 2, M + 24 * u, 0.8 * u, GREEN, 0.8, 0.5, INK);
+  // (playing itself: said at the top left, clear of the map, the purse and the place's name; on a touch screen, whose left is the delver's life, in the middle)
+  if (E.demo) { const say_ = NAME + " \x18 playing itself", k = ui.fit(say_, 0.8 * u, thumbs ? w * 0.36 : mcx - mr - 62 * u - M); ui.text(say_, thumbs ? w / 2 : M, M + (thumbs ? 24 : 2) * u, k, GREEN, 0.9, thumbs ? 0.5 : 0, INK); }
   if (G.fest && G.fest.t < 0.3) ui.rect(0, 0, w, h, G.fest.cols[0], (0.3 - G.fest.t) * 1.3);       // (the moment lands with a flash of the skill's colour)
   FEST.draw(ui); if (POPS.busy) POPS.draw(ui, w, h, S1, 0.09);
   ui.end();
 }
-function hudHeld(ui, x, y, em, text, col, a, u) { const k = 0.8 * u, tw = ui.width(text, k); hudPlate(ui, x - tw - 14 * u, y - 5.6 * u, tw + 18 * u, 11.2 * u, u, a); em.draw(ui, x - 2.5 * u, y, 3.3 * u, col, a); ui.text(text, x - 8 * u, y - 2.8 * u, k, BONE, a, 1); }
+// a notice's words: in two lines where one would run off the picture (cut once, and kept)
+function toastLines(ui, q, k, room) {
+  if (q.ln && q.lr === room) return q.ln; q.lr = room; q.ln = [q.text]; if (ui.width(q.text, k) <= room) return q.ln;
+  let best = -1; const mid = q.text.length / 2; for (let i = q.text.indexOf(" "); i >= 0; i = q.text.indexOf(" ", i + 1)) if (best < 0 || Math.abs(i - mid) < Math.abs(best - mid)) best = i;
+  if (best > 0) q.ln = [q.text.slice(0, best), q.text.slice(best + 1)]; return q.ln;
+}
+function hudHeld(ui, x, y, em, text, col, a, u) { const k = letterK(ui, 0.8 * u), tw = ui.width(text, k); hudPlate(ui, x - tw - 14 * u, y - 5.6 * u, tw + 18 * u, 11.2 * u, u, a); em.draw(ui, x - 2.5 * u, y, 3.3 * u, col, a); ui.text(text, x - 8 * u, y - 2.8 * u, k, BONE, a, 1); }
 function edgeMark(ui, x, z, cx, cy, r, sc, u, col) {   // (on the round map's rim, pointing at something off it)
   const dx = (x - H.x) * sc, dz = (z - H.z) * sc, d = Math.sqrt(dx * dx + dz * dz); if (d < r - 2 * u) return;
   ui.arrow(cx + dx / d * r, cy + dz / d * r, 2.8 * u, Math.atan2(dx, -dz), col, 1);
