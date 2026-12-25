@@ -1305,7 +1305,7 @@ itself for 10 s, its work made 20 times as long). None lays anything of the page
 | Void Drifter | 59.9 | 0 of 600 | 0.1 / 2.2 | 4 (4) |
 | Neon Dodge (before it was made again) | 59.9 | 0 of 602 | 0.3 / 0.8 | 2.22 (229) |
 | Sky Hop (before it was made again) | 60 | 0 of 601 | 0.2 / 0.6 | 1.56 (127) |
-| Gloamwell (its own) | 4 to 20 | nearly all | 38 to 80 / 132 to 1245 | 2.26 (124) |
+| Gloamwell (its own, before it was made over) | 4 to 20 | nearly all | 38 to 80 / 132 to 1245 | 2.26 (124) |
 | Pair Up (before it was made over) | 58.3 to 59 | 4 to 7 of 590 | 2.1 / 4.2 to 6.1 | 1.5 (30 to 38) |
 
 Pair Up came onto Low2D after the rest of the table was made (it was cards on the page before). Its row is from a
@@ -1318,6 +1318,18 @@ and waits that out 20 times over too. Drawing isn't the script's work, a Mac doe
 figure swings from run to run. Without `#slow` its script is 0.5 ms a frame here (1 ms at the 95th), and it fills
 fewer screens of its picture than five of the games above it. What the stand-in can't price for any of them is the
 drawing itself (the last column): that is for the Pi's own line to say.
+
+**Gloamwell's looks.** It keeps its own loop and takes from the engine only what the computer is (`Low3D.probe` and `bench`), the smooth
+letters (`Ink`) and the light (`Low2D.Shade`, `pool`, `fan`, `corners`). `K` is the canvas's pixels to one of its 480x270: 1 on every
+Raspberry Pi and wherever no graphics chip is known, and there the picture is drawn as it always was. Where frames come late K goes
+down first, then the light, and only then half the frames. `FXQ` goes from 0 to 2 as before, and to 3, light in
+colour with walls that stop it, only where the computer was measured quick enough. `#letters=smooth` or `pixel` and `#fx=0` to `3` ask for
+one. Its creatures are drawn by code (`FIG`, a pen that shades by the lie of each part) into twelve poses, each made into a picture
+before it's wanted. One can take a Pi 3 a tenth of a second, so a worker (`HAND`: the same code, on another core) makes them while you play:
+this floor's, then the next guardian's, then the next zone's. Until one is there its nearest pose is drawn. A browser that refuses the
+worker has them made between floors and in the menus.
+`tests/test_box_gloamwell.py` plays it in node: its rules, a save from before, every zone, guardian and
+screen in both looks, and the worker.
 
 `#fps` shows the frame rate, the look, the pace and the work a frame; `#tier=light|full|rich` and `#pace=60|30` hold
 them; `#slow=N`, `#demo` and `#test` work as in Low3D. Cinder Knight (made over, on an M4

@@ -94,7 +94,7 @@ class TheList(unittest.TestCase):
             html = f.read()
         for online in ("fetch(", "XMLHttpRequest", "WebSocket", "<link", "@import"):
             self.assertNotIn(online, html)                             # Gloamwell plays offline
-        self.assertEqual(re.findall(r"<script src=\"([^\"]+)\"", html), ["../pad.js"])   # (only pad.js, for a touch screen)
+        self.assertEqual(re.findall(r"<script src=\"([^\"]+)\"", html), ["../pad.js", "../low3d.js", "../low2d.js"])   # (a touch screen's controls; the engine, for its letters, its light and what the computer is)
         self.assertIn("navigator.getGamepads", html)                   # with a controller,
         self.assertNotRegex(html, r"buttons\[16\]")                    # never Home, which is the box's
 
