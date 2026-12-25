@@ -3203,7 +3203,7 @@ function landColour(w) {
     return st.ground[v > 0.25 ? 2 : v > -0.2 ? 1 : 0];
   };
 }
-function lightOf(w) { const st = w.st; return { sun: st.sun, sunCol: st.sunCol, amb: st.amb, ground: st.low, fog: st.fog, fogSun: st.fog, top: st.fog, horizon: st.fog, wrap: PAINT.wrap }; }   // (wrap: the bodies, softly lit as the world is)
+function lightOf(w, st) { st = st || w.st; return { sun: st.sun, sunCol: st.sunCol, amb: st.amb, ground: st.low, fog: st.fog, fogSun: st.fog, top: st.fog, horizon: st.fog, wrap: PAINT.wrap }; }   // (wrap: the bodies, softly lit as the world is)
 function prepare() {
   if (!W || !E.ready && !E.g3 && !E.flat) return;
   freeGPU();
@@ -3214,7 +3214,7 @@ function freeGPU() {
   if (GPU && GPU.g3 && GPU.g3 === E.g3) {
     if (GPU.chunks) GPU.chunks.free(); for (const c of GPU.nodeCells) if (c.h) E.g3.free(c.h);
     if (GPU.sky) E.g3.gl.deleteTexture(GPU.sky);
-    E.g3.free(GPU.fx); E.g3.free(GPU.dot);             // (the sparks' and the dots' buffers: each place has its own)
+    E.g3.free(GPU.fx); E.g3.free(GPU.dot); if (GPU.air) E.g3.free(GPU.air);             // (the sparks' and the dots' buffers: each place has its own)
   }
   GPU = null;
 }
@@ -3467,7 +3467,7 @@ const HANDHELD = /iphone|ipad|ipod|android/i.test(navigator.userAgent || "") || 
 // a box that had to step its picture down with this look on does without it for five minutes, then tries once more; after a
 // second time it's off until the options are touched. (Or it would go up and down for ever, making the land again each time.)
 const RESTS = { till: 0, n: 0 }, rested = () => { RESTS.till = RESTS.n = 0; };
-const LUSHOFF = /[#&]lush=0/.test(location.hash), lushOn = () => !LUSHOFF && !HANDHELD && performance.now() >= RESTS.till && deepOn(), lushNow = () => !!(W && W.over) && lushOn();   // (lushNow: and out in the open, where the delver is)
+const LUSHOFF = /[#&]lush=0/.test(location.hash), lushOn = () => !LUSHOFF && !HANDHELD && performance.now() >= RESTS.till && deepOn(), lushNow = () => !!(W && (W.over || GPU && GPU.den)) && lushOn();   // (lushNow: and where the delver is was made so: the open country, or a hall)
 
 let GATHER = null, GRASS = null; const MOWN = [];
 // A chunk of it is a lot of work, so it's made in slices: maker() is a generator that stops wherever it may, and each
@@ -3674,16 +3674,172 @@ function hallGround(w, chunks) {
   const L = w.land, col = landColour(w), half = w.size / 2, step = 24, cut = v => clamp(Math.round((v + half) / L.cell), 0, L.n), k = Math.ceil(w.size / step);
   for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) { const x = i * step - half, z = j * step - half; L.part(chunks.mesh(x + step / 2, z + step / 2, "base"), cut(x), cut(z), cut(x + step), cut(z + step), col, SOFT); }
 }
+// ---- the halls under the ground, on a strong computer (lushOn): each stratum in its own light, its floor worn, stained
+// and furnished, its rocks weathered, with shafts of light, mist along the ground and small flames. What stands where in
+// a floor (rocks, props, ore, foes) is makeWorld's and isn't touched: this has numbers of its own (w.seed ^ DENSEED), so a
+// floor is the same floor on every machine. Nothing here is in anyone's way, and in a lair nothing on the floor stands up.
+// ground, wall: low to high; spot: two stains of another colour; way: where feet have gone; top: what lies on the rocks;
+// pool: standing water; vein: a crack that glows [its middle, its rim]; kit: what lies about, the likeliest first; edge:
+// what stands along the walls; mist: its colour and how thick; beam: how strong the shafts are; ember: what drifts up
+const DENSEED = 0x5d3a21, DENS = {
+  verdant: { ground: [0x2f3f2a, 0x42552f, 0x5d6a3a], wall: [0x363c36, 0x4b5146, 0x62664f], spot: [0x5a4630, 0x2c6450], way: 0x7a6a4a, top: 0x5f8a3a, sunCol: 0xffeec0, amb: 0x4c7084, low: 0x1c2a24, fog: 0x0c1e22, glow: 0x7af0b0,
+    kit: ["tuft", "tuft", "stones", "caplets", "leaf", "tuft", "roots", "stones"], edge: ["stalag", "roots", "caplets", "tuft"], cap: [0xa84a32, 0xb8843e, 0x7a4e34], tuft: [0x4f8a3c, 0x6fa24a, 0x3c7a4c, 0x93b455], root: 0x5a4630, mist: [0x9fd8c0, 26], beam: 1, ember: 0,
+    grade: { gain: 1.12, curve: 0.42, colour: 1.03, warm: [1.1, 1.02, 0.88], cool: [0.86, 0.98, 1.08], edge: 0.55 } },
+  tide: { ground: [0x2f4148, 0x43545a, 0x676a5e], wall: [0x2c3a44, 0x3f505a, 0x586a70], spot: [0x8a7a5a, 0x2c6a5c], way: 0x8a8468, top: 0x3f7a6a, sunCol: 0xd8f0ff, amb: 0x3c6690, low: 0x14262e, fog: 0x08202e, glow: 0x6ae8ff,
+    kit: ["puddle", "shells", "kelp", "stones", "kelp", "shells", "coral", "stones"], edge: ["stalag", "kelp", "coral", "stones"], cap: [0xd86a7a, 0xe0a070, 0x7a6ac8], tuft: [0x2e7a62, 0x3f9a78, 0x2a6a70, 0x5aae7e], root: 0x3a5a50, pool: 0x122c38, mist: [0x8fd0e8, 30], beam: 0.85, ember: 0, drip: true,
+    grade: { gain: 1.12, curve: 0.42, colour: 1.03, warm: [1.1, 1.02, 0.9], cool: [0.84, 0.98, 1.12], edge: 0.55 } },
+  bone: { ground: [0x40383a, 0x574c44, 0x74675a], wall: [0x3a3436, 0x504844, 0x6a6056], spot: [0x9a8a6e, 0x352c38], way: 0x8f8068, top: 0x9a8c74, sunCol: 0xffdca4, amb: 0x54527c, low: 0x201a20, fog: 0x14101c, glow: 0xffa04a,
+    kit: ["bones", "candles", "stones", "tiles", "bones", "stones", "tiles", "candles"], edge: ["stalag", "bones", "candles", "stones"], cap: [0xc8b890], tuft: [0x6a6048, 0x7a7054, 0x5a5444, 0x8a7e5c], root: 0x4a3e36, mist: [0xc8b8a8, 20], beam: 1.1, ember: 0,
+    grade: { gain: 1.12, curve: 0.42, colour: 1.03, warm: [1.12, 1.01, 0.86], cool: [0.9, 0.94, 1.14], edge: 0.6 } },
+  fungal: { ground: [0x2a2c3c, 0x3a3a4a, 0x504a54], wall: [0x302a3e, 0x423a52, 0x584e66], spot: [0x27625e, 0x5a3f5c], way: 0x6e6468, top: 0x4e7a6c, sunCol: 0xf0e4ff, amb: 0x4a5a94, low: 0x1e1a2c, fog: 0x12102a, glow: 0xc07cff,
+    kit: ["caplets", "caplets", "puffs", "stones", "threads", "caplets", "tuft", "puffs"], edge: ["stalag", "caplets", "caplets", "roots"], cap: [0x96406e, 0x3e5698, 0x6a4490, 0xa8644c], tuft: [0x3a7a78, 0x4a9088, 0x5a4a80, 0x6aa89a], root: 0x4e4058, vein: [0x58e8d0, 0x2c6a68], mist: [0xb09af0, 30], beam: 0.7, ember: 0x8af0dc,
+    grade: { gain: 1.12, curve: 0.42, colour: 1.03, warm: [1.1, 0.98, 0.98], cool: [0.86, 0.98, 1.12], edge: 0.55 } },
+  rust: { ground: [0x3c3634, 0x524540, 0x6a5648], wall: [0x342e2e, 0x4a403c, 0x62544a], spot: [0x9a5228, 0x241e20], way: 0x86705a, top: 0x8a5a38, sunCol: 0xffd4a0, amb: 0x50607e, low: 0x201818, fog: 0x161014, glow: 0xff7a2a,
+    kit: ["cogs", "stones", "plates", "cogs", "stones", "slag", "plates", "stones"], edge: ["stalag", "plates", "slag", "cogs"], cap: [0xb0683a], tuft: [0x6a5a48, 0x7a6a50, 0x5a4c40, 0x8a7656], root: 0x3a3230, vein: [0xffa040, 0xb83410], mist: [0xb89a88, 20], beam: 1, ember: 0xffa050,
+    grade: { gain: 1.12, curve: 0.42, colour: 1.03, warm: [1.12, 1.0, 0.86], cool: [0.86, 0.96, 1.14], edge: 0.6 } },
+  ash: { ground: [0x302c30, 0x443e42, 0x625a5a], wall: [0x2a262c, 0x3e383e, 0x565056], spot: [0x9a928e, 0x1c181c], way: 0x7c7472, top: 0x8e8684, sunCol: 0xffc8b0, amb: 0x5c5c80, low: 0x1c1418, fog: 0x180e14, glow: 0xff3a3a,
+    kit: ["shards", "stones", "slag", "shards", "stones", "cinders", "slag", "stones"], edge: ["stalag", "shards", "shards", "slag"], cap: [0x8a3a3a], tuft: [0x5a5254, 0x6a6262, 0x4a4448, 0x7a7070], root: 0x2a2226, vein: [0xff7a30, 0xa82008], mist: [0xb8a0a0, 24], beam: 0.8, ember: 0xff7a40,
+    grade: { gain: 1.12, curve: 0.42, colour: 1.03, warm: [1.12, 0.98, 0.88], cool: [0.9, 0.95, 1.12], edge: 0.6 } },
+  hollow: { ground: [0x352c36, 0x493c44, 0x625050], wall: [0x302a34, 0x443a44, 0x5a4e56], spot: [0x3e5240, 0x643c50], way: 0x7e6a62, top: 0x4e6a48, sunCol: 0xffd8dc, amb: 0x565490, low: 0x1e1822, fog: 0x140e1e, glow: 0xff2e88,
+    kit: ["roots", "petals", "stones", "bones", "tuft", "petals", "candles", "stones"], edge: ["roots", "stalag", "roots", "bones"], cap: [0xb83a6a], tuft: [0x4e6a48, 0x62804e, 0x7a4a62, 0x8a9a5e], root: 0x4e3a3a, mist: [0xd0a8d0, 26], beam: 1, ember: 0xff8ab8,
+    grade: { gain: 1.12, curve: 0.42, colour: 1.03, warm: [1.1, 1.0, 0.92], cool: [0.9, 0.94, 1.12], edge: 0.6 } }
+};
+const UNDER0 = Object.assign({}, GRADE.under);        // (how a plain hall is graded)
+const nearBlock = (w, x, z, out) => { const B = w.blocks, n = B.n, c = B.c; let k = 0;   // how near the foot of what stands there: 1 at it, 0 `out` away
+  const i0 = clamp(Math.floor((x - out + B.half) / c), 0, n - 1), i1 = clamp(Math.floor((x + out + B.half) / c), 0, n - 1), j0 = clamp(Math.floor((z - out + B.half) / c), 0, n - 1), j1 = clamp(Math.floor((z + out + B.half) / c), 0, n - 1);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const cell = B.cells[j * n + i]; if (cell) for (const b of cell) { const dx = x - b.x, dz = z - b.z, d = Math.sqrt(dx * dx + dz * dz) - b.r * 0.85; if (d < out) k = Math.max(k, 1 - Math.max(0, d) / out); } }
+  return k; };
+// the worn way from the waystone to the stair: how far off it a place is
+const wayOff = (w, x, z) => Math.abs(x - w.denway(z * 0.045, 3) * 9 * smooth(0, 9, w.rz * 0.84 - Math.abs(z)));
+function denPlan(w) {                                 // where its light comes in and what glows, before anything's built
+  const D = DENS[w.st.id] || DENS.verdant, r = rng((w.seed ^ DENSEED) | 0), lair = w.kind === "lair", den = { D, st: Object.assign({}, w.st, { ground: D.ground, wall: D.wall, sunCol: U.shade(D.sunCol, 0.6), amb: U.shade(D.amb, 0.74), low: D.low, fog: D.fog }), beams: [], mist: [], flames: [], pools: [], lamps: [], veins: [] };
+  w.denway = vnoise(w.seed + 91);
+  for (let k = 0, n = lair ? 5 : 9, q = 0; q < n && k < 90; k++) { const a = r() * TAU, d = lair ? 0.45 + r() * 0.35 : Math.sqrt(r()) * 0.86, x = Math.cos(a) * w.rx * d, z = Math.sin(a) * w.rz * d; if (!w.inside(x, z, 0.1) || den.beams.some(b => dist2(b[0], b[1], x, z) < 100)) continue;
+    den.beams.push([x, z, 1.1 + r() * 1.1, r() * TAU, 0.7 + r() * 0.3]); q++; }
+  for (let k = 0; k < (lair ? 16 : 34); k++) { const a = r() * TAU, d = Math.sqrt(r()); den.mist.push([Math.cos(a) * w.rx * d, Math.sin(a) * w.rz * d, 3.6 + r() * 3.4, r() * TAU, 0.6 + r() * 0.4]); }
+  if (D.vein) for (let k = 0; k < (lair ? 5 : 11); k++) { const a = r() * TAU, e = lair ? 0.74 + r() * 0.14 : 0.3 + r() * 0.62; let x = Math.cos(a) * w.rx * e, z = Math.sin(a) * w.rz * e, h = r() * TAU; const P = [];
+    for (let i = 0; i < 17; i++) { if (w.inside(x, z, 0.02) && nearBlock(w, x, z, 0.5) === 0 && (!lair || w.edge(x, z) > 0.68)) P.push(x, z); else if (P.length > 6) break; else P.length = 0; h += (r() - 0.5) * 1.5; const l = 0.42 + r() * 0.5; x += Math.cos(h) * l; z += Math.sin(h) * l; }
+    if (P.length >= 8) { den.veins.push([P, 0.06 + r() * 0.07, r()]); for (let f = 0; f < 2; f++) { const j = 2 * (2 + (r() * (P.length / 2 - 4) | 0)); let fx = P[j], fz = P[j + 1], fa = Math.atan2(P[j + 1] - P[j - 1], P[j] - P[j - 2]) + (r() < 0.5 ? -1 : 1) * (0.7 + r() * 0.6); const Q = [fx, fz]; for (let q = 0; q < 5; q++) { fa += (r() - 0.5) * 1.2; fx += Math.cos(fa) * 0.36; fz += Math.sin(fa) * 0.36; Q.push(fx, fz); } den.veins.push([Q, 0.045, 0]); } const i = (P.length >> 2) * 2; den.lamps.push([P[i], w.h(P[i], P[i + 1]) + 0.5, P[i + 1], 4.5, D.vein[0], 0.75]); } }
+  for (const p of w.props) if (p.name === "brazier") den.flames.push([p.x, p.y + 0.96 * p.s, p.z, 0.62 * p.s, 0.3 * p.s, 0xff8a2a, r() * 9, 1]);
+  return den;
+}
+function denColour(w, den) {
+  const D = den.D, n1 = vnoise(w.seed + 21), n2 = vnoise(w.seed + 53), G_ = D.ground, W_ = D.wall, lair = w.kind === "lair";
+  return (h, steep, x, z) => {
+    const big = n1(x * 0.07, z * 0.07), mid = n1(x * 0.21 + 40, z * 0.21), fine = n2(x * 1.3, z * 1.3), e = w.edge(x, z), a = clamp(mid * 1.15 + big * 0.55 + 1, 0, 2), i = a < 1 ? 0 : 1; let c = mix(G_[i], G_[i + 1], a - i);
+    c = mix(c, D.spot[0], 0.72 * smooth(0.1, 0.5, n2(x * 0.085 + 9, z * 0.085) + fine * 0.13)); c = mix(c, D.spot[1], 0.68 * smooth(0.14, 0.52, n2(x * 0.12 + 70, z * 0.12 - 30) + fine * 0.16));
+    if (lair) { const d = Math.sqrt(x * x + (z + 3) * (z + 3)) + fine * 0.5; c = mix(c, D.way, 0.5 * Math.exp(-(d - 8.6) * (d - 8.6) * 0.7) + 0.16 * (1 - smooth(6, 8, d))); }   // (where the power has gone round and round)
+    else { const d = wayOff(w, x, z) + fine * 0.35; if (d < 3) c = mix(c, D.way, 0.62 * (1 - smooth(0.9, 2.8, d))); }
+    const rock = smooth(0.3, 0.56, steep); if (rock > 0) { const q = clamp(h / 5 + big * 0.4, 0, 2), j = q < 1 ? 0 : 1; c = mix(c, U.shade(mix(W_[j], W_[j + 1], q - j), 1 + 0.13 * Math.sin(h * 2.7 + big * 5) + fine * 0.06), rock); }
+    let lit = 1 + fine * 0.1 - 0.26 * smooth(0.84, 1, e) * (1 - smooth(1, 1.1, e)); const f = nearBlock(w, x, z, 1.15); if (f > 0) lit *= 1 - 0.5 * f * f * (3 - 2 * f);
+    c = U.shade(c, lit); for (const b of den.beams) { const d2 = dist2(b[0], b[1], x, z), r = b[2] * 1.5; if (d2 < r * r * 2) c = mix(c, 0xfff0d0, 0.34 * D.beam * b[4] * Math.exp(-d2 / (r * r) * 2.2)); }
+    return c;
+  };
+}
+// its ground: every cell a delver can reach in sixteen, each corner its own colour and its own light
+function denGround(w, chunks, col) {
+  const L = w.land, N = L.N, h = L.h, C = L.cell, K = 4, W1 = K + 1, nv = [0, 1, 0], P = new Float64Array(W1 * W1 * 9);
+  for (let j = 0; j < L.n; j++) for (let i = 0; i < L.n; i++) {
+    const k = j * N + i, a = h[k], b = h[k + 1], d = h[k + N], e = h[k + N + 1], x0 = -L.half + i * C, z0 = -L.half + j * C, base = chunks.mesh(x0 + C / 2, z0 + C / 2, "base");
+    if (w.edge(x0 + C / 2, z0 + C / 2) > 1.12 || Math.max(a, b, d, e) - Math.min(a, b, d, e) > 1.7) { L.part(base, i, j, i + 1, j + 1, col, SOFT); continue; }
+    for (let q = 0, v = 0; v <= K; v++) for (let u = 0; u <= K; u++, q += 9) { const x = x0 + u / K * C, z = z0 + v / K * C, y = L.on(x, z); L.norm(x, z, nv); const c = col(y, 1 - nv[1], x, z); P[q] = x; P[q + 1] = y; P[q + 2] = z; P[q + 3] = nv[0]; P[q + 4] = nv[1]; P[q + 5] = nv[2]; P[q + 6] = c >> 16 & 255; P[q + 7] = c >> 8 & 255; P[q + 8] = c & 255; }
+    base.room(K * K * 6); const one = Math.abs(a - e) <= Math.abs(b - d), put = q => { q *= 9; base.put(P[q], P[q + 1], P[q + 2], P[q + 3], P[q + 4], P[q + 5], P[q + 6], P[q + 7], P[q + 8], 255, 0); };
+    for (let v = 0; v < K; v++) for (let u = 0; u < K; u++) { const A = v * W1 + u, B = A + 1, E1 = A + W1, E2 = E1 + 1; if (one) { put(A); put(E2); put(B); put(A); put(E1); put(E2); } else { put(A); put(E1); put(B); put(B); put(E1); put(E2); } }
+  }
+}
+// what the years have laid on a rock or a stone thing: its top in the stratum's own moss, dust or ash, its foot darker
+function weathered(m, from, y0, top, k) {
+  for (let i = from; i < m.n; i++) { const o = i * 20; if (m.i8[o + 15] > 40) continue; const up = m.i8[o + 13] / 127, t = k * smooth(0.25, 0.85, up), f = 0.62 + 0.38 * smooth(-0.1, 1.1, m.f[i * 5 + 1] - y0), T = [top >> 16 & 255, top >> 8 & 255, top & 255];
+    for (let q = 0; q < 3; q++) { const v = m.u8[o + 16 + q]; m.u8[o + 16 + q] = Math.min(255, (v + (T[q] - v) * t) * f); } }
+}
+// a thin thing along the ground through P (x, z, x, z…), narrowing to its ends: its middle and its rim each a colour, e how
+// much of it is its own light; up: how high its middle stands (a root)
+function along(w, m, P, half, mid, rim, e, lift, up) {
+  const n = P.length / 2, L = w.land, V = []; for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1) * 2, b = Math.min(n - 1, i + 1) * 2, dx = P[b] - P[a], dz = P[b + 1] - P[a + 1], l = Math.sqrt(dx * dx + dz * dz) || 1, hw = half * Math.pow(Math.sin(PI * (i + 0.35) / (n - 0.3)), 0.6) * (0.72 + 0.56 * hash1(i * 3 + P[0])); V.push([P[i * 2], P[i * 2 + 1], -dz / l * hw, dx / l * hw, hw]); }
+  m.room((n - 1) * 12); const C_ = (c, x, y, z, nx, nz, g) => m.put(x, y, z, nx, 0.85, nz, c >> 16 & 255, c >> 8 & 255, c & 255, m.alpha, g);
+  for (let i = 0; i + 1 < n; i++) for (let s = -1; s <= 1; s += 2) { const p = V[i], q = V[i + 1], M = v => { C_(mid, v[0], L.on(v[0], v[1]) + lift + (up ? v[4] * up : 0.012), v[1], 0, 0, e); }, R = v => { const x = v[0] + v[2] * s, z = v[1] + v[3] * s; C_(rim, x, L.on(x, z) + (up ? -0.02 : lift), z, v[2] / (v[4] || 1) * s * 0.6, v[3] / (v[4] || 1) * s * 0.6, e >> 1); };
+    if (s < 0) { M(p); M(q); R(q); M(p); R(q); R(p); } else { M(p); R(q); M(q); M(p); R(p); R(q); } }
+}
+// a flat patch on the ground, n corners: its middle one colour, its rim the ground's own
+function patchOn(w, m, x, z, r, n, seed, mid, rim, e, lift) {
+  const L = w.land, c = [mid >> 16 & 255, mid >> 8 & 255, mid & 255], R_ = i => r * (0.72 + 0.42 * hash1(seed + i % n)), at = (a, k, put) => { const px = x + Math.cos(a) * k, pz = z + Math.sin(a) * k; put(px, L.on(px, pz) + lift, pz); }, nv = [0, 1, 0]; m.room(n * 9);
+  const I = (px, py, pz) => m.put(px, py, pz, 0, 1, 0, c[0], c[1], c[2], m.alpha, e), O = (px, py, pz) => { L.norm(px, pz, nv); const q = rim(py, 1 - nv[1], px, pz), g = U.shade(q, 0.8); m.put(px, py - lift + 0.012, pz, nv[0], nv[1], nv[2], g >> 16 & 255, g >> 8 & 255, g & 255, 255, 0); };
+  for (let i = 0; i < n; i++) { const a = i / n * TAU, b = (i + 1) / n * TAU, ra = R_(i), rb = R_(i + 1); at(0, 0, I); at(b, rb * 0.72, I); at(a, ra * 0.72, I); at(a, ra * 0.72, I); at(b, rb * 0.72, I); at(b, rb, O); at(a, ra * 0.72, I); at(b, rb, O); at(a, ra, O); }
+}
+const blade = (m, x, y, z, a, len, hh, wd, root, tip) => {   // one bent blade: two pieces, seen from both sides
+  const c = Math.cos(a), s = Math.sin(a), wx = -s * wd, wz = c * wd, mx = x + c * len * 0.35, mz = z + s * len * 0.35, my = y + hh * 0.62, tx = x + c * len, tz = z + s * len, md = mix(root, tip, 0.5); m.room(18);
+  const V = (px, py, pz, q) => m.put(px, py, pz, c * 0.25, 0.94, s * 0.25, q >> 16 & 255, q >> 8 & 255, q & 255, 251, 0);
+  for (let k = 0; k < 2; k++) { const o = k ? -1 : 1, ax = wx * o, az = wz * o, bx = ax * 0.7, bz = az * 0.7; V(x - ax, y, z - az, root); V(x + ax, y, z + az, root); V(mx + bx, my, mz + bz, md); V(x - ax, y, z - az, root); V(mx + bx, my, mz + bz, md); V(mx - bx, my, mz - bz, md); V(mx - bx, my, mz - bz, md); V(mx + bx, my, mz + bz, md); V(tx, y + hh, tz, tip); m.room(18); }
+};
+// the small things that lie about, by name: (w, den, m, glow, x, y, z, how big, its own numbers, the ground's colour)
+const DENKIT = {
+  stones(w, den, m, glow, x, y, z, s, r) { const W_ = den.D.wall; for (let k = 0, n = 3 + r() * 3 | 0; k < n; k++) { const a = r() * TAU, d = k * 0.17 * s, f = m.n; m.seed = r() * 1e6 | 0; m.at(x + Math.cos(a) * d, y - 0.05, z + Math.sin(a) * d, a, s * (0.32 + r() * 0.42), s * (0.24 + r() * 0.3)); m.stack([[0.3, 0], [0.33, 0.2], [0.19, 0.42]], 6, U.shade(W_[1 + (k & 1)], 1.1), U.shade(W_[2], 1.22), 0.22); weathered(m, f, y, den.D.top, 0.4); } },
+  tuft(w, den, m, glow, x, y, z, s, r, gc) { const T = den.D.tuft, root = U.shade(gc(y, 0, x, z), 0.7), n = 9 + r() * 6 | 0; for (let k = 0; k < n; k++) { const a = r() * TAU, d = r() * 0.16 * s; blade(m, x + Math.cos(a) * d, y - 0.02, z + Math.sin(a) * d, a, (0.12 + r() * 0.24) * s, (0.24 + r() * 0.34) * s, 0.028 * s, root, U.shade(T[k & 3], 0.95 + r() * 0.35)); } },
+  leaf(w, den, m, glow, x, y, z, s, r, gc) { const T = den.D.tuft, root = U.shade(gc(y, 0, x, z), 0.8); for (let k = 0; k < 6; k++) { const a = k * 1.05 + r() * 0.4; blade(m, x, y, z, a, (0.34 + r() * 0.16) * s, (0.12 + r() * 0.1) * s, 0.1 * s, root, U.shade(T[k & 3], 1.05)); } },
+  caplets(w, den, m, glow, x, y, z, s, r) { const C_ = den.D.cap, col = C_[r() * C_.length | 0], fungal = den.D === DENS.fungal, n = 3 + r() * 4 | 0;
+    for (let k = 0; k < n; k++) { const a = r() * TAU, d = (0.05 + k * 0.07) * s, q = s * (0.3 + r() * (fungal ? 0.75 : 0.4)), lean = (r() - 0.5) * 0.4, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; m.at(px, y - 0.03, pz, a, q, q, q, lean); m.stack([[0.075, 0], [0.055, 0.42], [0.07, 0.6]], 5, [0xd8ccc0, 0xb8a8a4], null);
+      const f = m.n, low = U.shade(col, 0.42), top = mix(U.shade(col, 1.05), 0xf0e0d0, 0.16); m.ball(0, 0.6, 0, 0.4, 0.27, 0.4, col, 10, true); for (let i = f; i < m.n; i++) { const o = i * 20, c = mix(low, top, smooth(-0.45, 0.75, m.i8[o + 13] / 127)); m.u8[o + 16] = c >> 16 & 255; m.u8[o + 17] = c >> 8 & 255; m.u8[o + 18] = c & 255; }
+      for (let i = 0; i < 5; i++) { const b = i * 1.257 + k, d2 = i & 1 ? 0.17 : 0.29, hy = 0.6 + 0.27 * Math.sqrt(1 - d2 * d2 / 0.16) - 0.006, spot = fungal && i & 1 ? glow : m; if (spot === glow) glow.at(px, y - 0.03, pz, a, q, q, q, lean); spot.box(Math.cos(b) * d2, hy, Math.sin(b) * d2, 0.055, 0.02, 0.055, fungal && i & 1 ? mix(den.D.glow, 0xffffff, 0.3) : mix(col, 0xf4e8d8, 0.7)); } }
+    if (fungal && r() < 0.16) den.lamps.push([x, y + 0.7, z, 3.4, mix(col, den.D.glow, 0.3), 0.42]); },
+  puffs(w, den, m, glow, x, y, z, s, r) { for (let k = 0; k < 4; k++) { const a = r() * TAU, d = k * 0.14 * s, q = (0.09 + r() * 0.1) * s; m.at(0, 0, 0); m.ball(x + Math.cos(a) * d, y + q * 0.6, z + Math.sin(a) * d, q, q * 0.85, q, U.shade(0xb8a4b8, 0.8 + r() * 0.35), 8, true); } },
+  threads(w, den, m, glow, x, y, z, s, r) { const c = den.D.spot[0]; for (let k = 0; k < 4; k++) { let a = r() * TAU, px = x, pz = z; const P = [x, z]; for (let i = 0; i < 6; i++) { a += (r() - 0.5) * 1.2; px += Math.cos(a) * 0.26 * s; pz += Math.sin(a) * 0.26 * s; P.push(px, pz); } along(w, m, P, 0.035 * s, U.shade(c, 1.9), U.shade(c, 1.1), 22, 0.02); } },
+  roots(w, den, m, glow, x, y, z, s, r) { const c = den.D.root; for (let k = 0; k < 2 + (r() * 2 | 0); k++) { let a = r() * TAU, px = x, pz = z; const P = [x, z]; for (let i = 0; i < 9; i++) { a += (r() - 0.5) * 0.9; px += Math.cos(a) * 0.36 * s; pz += Math.sin(a) * 0.36 * s; P.push(px, pz); } along(w, m, P, (0.07 + r() * 0.06) * s, U.shade(c, 1.3), U.shade(c, 0.55), 0, 0, w.kind === "lair" ? 0.5 : 1.25); } },
+  puddle(w, den, m, glow, x, y, z, s, r, gc) { const R = (0.6 + r() * 0.9) * s; patchOn(w, m, x, z, R, 14, r() * 999 | 0, den.D.pool, gc, 0, 0.03); den.pools.push([x, z, R, r() * 9]); },
+  shells(w, den, m, glow, x, y, z, s, r) { for (let k = 0; k < 4; k++) { const a = r() * TAU, d = r() * 0.4 * s, c = [0xe8d8c0, 0xd8a898, 0xc8c8d8][k % 3], q = 0.07 + r() * 0.06; m.at(x + Math.cos(a) * d, y, z + Math.sin(a) * d, a, s * q * 2.2, s * q * 2.2, s * q * 2.2, 0.3); if (k === 0) for (let i = 0; i < 5; i++) { const b = i / 5 * TAU; m.tri(Math.cos(b) * 0.9, 0.05, Math.sin(b) * 0.9, Math.cos(b + 0.6) * 0.3, 0.16, Math.sin(b + 0.6) * 0.3, Math.cos(b - 0.6) * 0.3, 0.16, Math.sin(b - 0.6) * 0.3, 0xd86a4a, 0, -2, 0); }
+      else m.stack([[0.5, 0], [0.42, 0.18], [0.16, 0.36], [0, 0.4]], 7, [c, U.shade(c, 0.86), c], null); } },
+  kelp(w, den, m, glow, x, y, z, s, r) { const T = den.D.tuft; for (let k = 0; k < 6; k++) { const a = r() * TAU, d = r() * 0.2 * s; blade(m, x + Math.cos(a) * d, y - 0.03, z + Math.sin(a) * d, a, (0.2 + r() * 0.3) * s, (0.5 + r() * 0.6) * s, 0.055 * s, U.shade(T[k & 3], 0.5), U.shade(T[k & 3], 1.15)); } },
+  coral(w, den, m, glow, x, y, z, s, r) { const c = den.D.cap[r() * den.D.cap.length | 0]; if (!hallPiece(m, "hcoral", x, y, z, r() * TAU, s * 0.6, s * 0.6, [c, mix(c, 0xffe8e0, 0.35)])) DENKIT.shells(w, den, m, glow, x, y, z, s, r); },
+  bones(w, den, m, glow, x, y, z, s, r) { if (!hallPiece(m, "hbones", x, y, z, r() * TAU, s * 0.7, s * 0.7, [0xd8ccb0])) DENKIT.stones(w, den, m, glow, x, y, z, s, r); },
+  candles(w, den, m, glow, x, y, z, s, r) { patchOn(w, m, x, z, 0.34 * s, 9, r() * 999 | 0, 0x9a8a6c, () => 0x7a6c54, 0, 0.02); const n = 3 + (r() * 3 | 0);
+    for (let k = 0; k < n; k++) { const a = k / n * TAU + r(), d = (k ? 0.17 : 0) * s, hh = (0.14 + r() * 0.24) * s, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; m.at(px, y, pz, a, 1); m.stack([[0.052 * s, 0], [0.042 * s, hh], [0.02 * s, hh - 0.012]], 7, 0xc8b48e, 0xe8c890); den.flames.push([px, y + hh, pz, 0.13 * s, 0.045 * s, 0xffa040, r() * 9, 0]); }
+    den.lamps.push([x, y + 0.7, z, 4.4, 0xffb060, 0.5]); },
+  tiles(w, den, m, glow, x, y, z, s, r) { const W_ = den.D.wall; for (let k = 0; k < 4; k++) { m.at(x + (r() - 0.5) * 0.9 * s, y - 0.03, z + (r() - 0.5) * 0.9 * s, r() * TAU, 1, 1, 1, (r() - 0.5) * 0.22); m.box(0, 0, 0, 0.42 * s * (0.6 + r() * 0.5), 0.07, 0.36 * s * (0.6 + r() * 0.5), U.shade(W_[1], 0.9), U.shade(W_[2], 1.12 + r() * 0.2)); } },
+  cogs(w, den, m, glow, x, y, z, s, r) { const c = [0x8a5a38, 0x6a625e, 0xa8763e][r() * 3 | 0], R = (0.26 + r() * 0.34) * s, n = 9, flat = w.kind === "lair", up = 0.07; m.at(x, y + (flat ? 0 : 0.02), z, r() * TAU, 1, 1, 1, flat ? 0 : (r() - 0.5) * 0.5);
+    for (let i = 0; i < n; i++) { const a = i / n * TAU, b = (i + 1) / n * TAU, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), i0 = R * 0.45, o0 = R * 0.86; m.quad(ca * i0, up, sa * i0, ca * o0, up, sa * o0, cb * o0, up, sb * o0, cb * i0, up, sb * i0, U.shade(c, 1.15), 0, -1, 0); m.quad(ca * o0, 0, sa * o0, cb * o0, 0, sb * o0, cb * o0, up, sb * o0, ca * o0, up, sa * o0, U.shade(c, 0.7), 0, up / 2, 0); m.quad(ca * i0, 0, sa * i0, cb * i0, 0, sb * i0, cb * i0, up, sb * i0, ca * i0, up, sa * i0, U.shade(c, 0.5), ca * R, up / 2, sa * R);
+      const t0 = a + 0.12, t1 = a + 0.44; m.quad(Math.cos(t0) * o0 * 0.98, up * 0.9, Math.sin(t0) * o0 * 0.98, Math.cos(t0) * R, up * 0.9, Math.sin(t0) * R, Math.cos(t1) * R, up * 0.9, Math.sin(t1) * R, Math.cos(t1) * o0 * 0.98, up * 0.9, Math.sin(t1) * o0 * 0.98, c, 0, -1, 0); } },
+  plates(w, den, m, glow, x, y, z, s, r) { const c = [0x6a5a50, 0x8a5434, 0x5a5a60][r() * 3 | 0]; for (let k = 0; k < 2; k++) { m.at(x + (r() - 0.5) * 0.5 * s, y - 0.02 + k * 0.045, z + (r() - 0.5) * 0.5 * s, r() * TAU, 1, 1, 1, (r() - 0.5) * 0.12); const a = (0.5 + r() * 0.5) * s, b = (0.34 + r() * 0.3) * s; m.box(0, 0, 0, a, 0.05, b, U.shade(c, 0.75), U.shade(c, 1.1)); for (let i = 0; i < 4; i++) m.box((i & 1 ? 1 : -1) * a * 0.42, 0.05, (i & 2 ? 1 : -1) * b * 0.4, 0.045, 0.02, 0.045, U.shade(c, 1.4)); } },
+  slag(w, den, m, glow, x, y, z, s, r) { for (let k = 0; k < 4; k++) { const a = r() * TAU, d = k * 0.14 * s; m.seed = r() * 1e6 | 0; m.at(x + Math.cos(a) * d, y - 0.04, z + Math.sin(a) * d, a, s * (0.24 + r() * 0.3)); m.stack([[0.34, 0], [0.26, 0.18], [0.1, 0.3]], 6, [0x2a2224, 0x3a3030], 0x443a38, 0.3); }
+    if (r() < 0.55) { glow.at(x, y, z, r() * TAU, s); for (let k = 0; k < 4; k++) { const a = k * 1.7; glow.box(Math.cos(a) * 0.16, 0, Math.sin(a) * 0.16, 0.06, 0.035, 0.06, k & 1 ? 0xff7a2a : 0xffb050); } } },
+  shards(w, den, m, glow, x, y, z, s, r) { const low = w.kind === "lair"; for (let k = 0; k < 4; k++) { const a = r() * TAU, d = r() * 0.24 * s, hh = low ? 0.2 : 0.5 + r() * 0.9; m.seed = r() * 1e6 | 0; m.at(x + Math.cos(a) * d, y - 0.05, z + Math.sin(a) * d, a, s * 0.5, s * 0.6, s * 0.36, 0.25 + r() * 0.5); m.stack([[0.2, 0], [0.16, hh * 0.6], [0, hh]], 4, [0x2c2834, 0x5c5670], null, 0.12); } },
+  cinders(w, den, m, glow, x, y, z, s, r) { patchOn(w, m, x, z, 0.55 * s, 10, r() * 999 | 0, 0x1a1416, () => 0x3a3034, 0, 0.015); glow.at(x, y + 0.01, z, r() * TAU, s); for (let k = 0; k < 6; k++) { const a = r() * TAU, d = r() * 0.34; glow.box(Math.cos(a) * d, 0, Math.sin(a) * d, 0.05 + r() * 0.04, 0.03, 0.05, [0xff5a1a, 0xff8a30, 0xd8300a][k % 3]); } },
+  petals(w, den, m, glow, x, y, z, s, r) { for (let k = 0; k < 14; k++) { const a = r() * TAU, d = Math.sqrt(r()) * 0.9 * s, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, q = 0.05 + r() * 0.04; m.at(px, w.land.on(px, pz) + 0.02, pz, r() * TAU, 1, 1, 1, (r() - 0.5) * 0.5); m.quad(-q, 0, 0, 0, 0, -q * 0.6, q, 0.02, 0, 0, 0, q * 0.6, [0xe07a9a, 0xb84a72, 0xf0a8bc][k % 3], 0, -1, 0); } },
+  stalag(w, den, m, glow, x, y, z, s, r) { const W_ = den.D.wall; for (let k = 0, n = 2 + (r() * 3 | 0); k < n; k++) { const a = r() * TAU, d = (k ? 0.45 + r() * 0.3 : 0) * s, hh = (k ? 0.6 + r() * 0.8 : 1.5 + r() * 1.5), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, f = m.n, a0 = m.alpha; m.seed = r() * 1e6 | 0; m.alpha = L3.Mesh.STONE; m.at(px, w.h(px, pz) - 0.15, pz, a, s, s, s, (r() - 0.5) * 0.16);
+      m.stack([[0.42, 0], [0.3, hh * 0.3], [0.17, hh * 0.68], [0, hh]], 7, [U.shade(W_[0], 1.15), U.shade(W_[1], 1.15), U.shade(W_[2], 1.15)], null, 0.16); m.alpha = a0; weathered(m, f, w.h(px, pz), den.D.top, 0.5); } }
+};
+const DENFLAT = { stones: 0.42, tuft: 0, leaf: 0, caplets: 0, puffs: 0, kelp: 0, coral: 0, candles: 0, stalag: 0 };   // (in a lair's round: what may lie there, and how much smaller; the rest is flat as it is)
+const STONY = { stones: 1, tiles: 1, slag: 1, stalag: 1 };   // (what has the grain of rock; the rest is smooth)
+function furnish(w, den, chunks, gc) {
+  const D = den.D, r = rng((w.seed ^ DENSEED ^ 0x77aa1) | 0), lair = w.kind === "lair", taken = w.nodes.map(n => [n.x, n.z, n.kind === "gate" ? 3 : 1.1]).concat([[w.start.x, w.start.z, 2]]);
+  const lay = (name, x, z, s) => { const e = w.edge(x, z); if (e > 1.03 || taken.some(q => dist2(q[0], q[1], x, z) < q[2] * q[2])) return; if (lair && e < 0.8) { if (DENFLAT[name] === 0) return; s *= DENFLAT[name] || 0.8; } else if (!lair && wayOff(w, x, z) < 1.5 && DENFLAT[name] === 0) return;
+    if (nearBlock(w, x, z, 0.3) > 0) return; const m = chunks.mesh(x, z, "detail"), g = chunks.mesh(x, z, "glow"); m.at(0, 0, 0); m.glow = 0; m.alpha = STONY[name] ? 255 : 251; DENKIT[name](w, den, m, g, x, w.land.on(x, z), z, s, r, gc); m.alpha = 255; };
+  for (let k = 0; k < (lair ? 46 : 150); k++) {       // in drifts, each of one or two kinds, not strewn evenly
+    const a = r() * TAU, d = Math.sqrt(r()) * 0.98, cx = Math.cos(a) * w.rx * d, cz = Math.sin(a) * w.rz * d, A = D.kit[r() * D.kit.length | 0], B = D.kit[r() * D.kit.length | 0], n = A === "candles" || A === "puddle" ? 2 : 4 + r() * 6 | 0;
+    for (let q = 0; q < n; q++) { const b = r() * TAU, l = (r() + r()) * 1.35; lay(r() < 0.7 ? A : B === "candles" && q ? A : B, cx + Math.cos(b) * l, cz + Math.sin(b) * l, 0.75 + r() * 0.6); }
+  }
+  for (const q of w.blocks.list || []) if (r() < 0.8) for (let k = 0; k < 3; k++) { const a = r() * TAU, l = q.r + 0.45 + r() * 0.4; lay(r() < 0.5 ? "stones" : D.kit[0], q.x + Math.cos(a) * l, q.z + Math.sin(a) * l, 0.7 + r() * 0.4); }   // (and gathered at the foot of what stands)
+  for (let k = 0; k < (lair ? 70 : 130); k++) { const a = r() * TAU, e = 0.9 + r() * 0.12, x = Math.cos(a) * w.rx * e, z = Math.sin(a) * w.rz * e; lay(D.edge[r() * r() * D.edge.length | 0], x, z, 0.9 + r() * 0.8); }
+}
+function buildDen(w, chunks) {
+  const den = denPlan(w), D = den.D, gc = denColour(w, den), dw = Object.assign(Object.create(w), { st: den.st });
+  denGround(w, chunks, gc);
+  for (const [P, hw] of den.veins) { const m = chunks.mesh(P[0], P[1], "detail"); m.at(0, 0, 0); m.alpha = 251; along(w, m, P, hw * 3.6, mix(D.vein[1], 0x140c0c, 0.72), gc(0, 0, P[0], P[1]), 0, 0.012); along(w, m, P, hw, D.vein[0], D.vein[1], 120, 0.03); m.alpha = 255; }
+  for (const d of w.deco) { const m = chunks.mesh(d.x, d.z, d.kind === "crag" ? "base" : "detail"), f = m.n; decoMesh(dw, d, m, chunks.mesh(d.x, d.z, "glow")); if (d.kind === "crag") weathered(m, f, w.h(d.x, d.z), D.top, 0.62); }
+  for (const p of w.props) { const glow = p.name === "crystal", m = chunks.mesh(p.x, p.z, glow ? "glow" : "base"), f = m.n; m.alpha = glow ? 255 : L3.Mesh.STONE; putModel(m, p.name, p.x, p.y, p.z, p.yaw, p.s, p.tint ? tintTo(p.tint, glow ? 0.75 : 0.5) : null); m.alpha = 255; if (!glow) weathered(m, f, p.y, D.top, 0.3); }
+  furnish(w, den, chunks, gc);
+  return den;
+}
 function prepareGL() {
-  const g3 = E.g3, w = W, st = w.st, chunks = w.over ? null : new L3.Chunks(w.size, 24);
-  if (chunks) {
+  const g3 = E.g3, w = W, chunks = w.over ? null : new L3.Chunks(w.size, 24), den = chunks && lushOn() ? buildDen(w, chunks) : null, st = den ? den.st : w.st;   // (den: made the fuller way, and so till this place is left)
+  if (den) chunks.upload(g3, { light: stLight(st), shade: w.shade, sky: w.sky });
+  else if (chunks) {
     hallGround(w, chunks);
     for (const d of w.deco) decoMesh(w, d, chunks.mesh(d.x, d.z, d.kind === "crag" || d.kind === "house" || d.kind === "tree" ? "base" : "detail"), chunks.mesh(d.x, d.z, "glow"));
     for (const p of w.props) { const glow = p.name === "crystal", cm = chunks.mesh(p.x, p.z, glow ? "glow" : "base"); cm.alpha = glow ? 255 : L3.Mesh.STONE; putModel(cm, p.name, p.x, p.y, p.z, p.yaw, p.s, p.tint ? tintTo(p.tint, glow ? 0.75 : 0.5) : null); cm.alpha = 255; }
     chunks.upload(g3, { light: stLight(st), shade: w.shade, sky: w.sky });
   } else prepareOver(g3);
-  GPU = { g3, chunks, nodeCells: [], fxM: new L3.Mesh(12000), dotM: new L3.Mesh((PN + MN + 190) * 2), sky: null };
-  GPU.fx = g3.upload(GPU.fxM, true); GPU.dot = g3.upload(GPU.dotM, true);
+  GPU = { g3, chunks, den, airM: den ? new L3.Mesh(9000) : null, air: null, nodeCells: [], fxM: new L3.Mesh(12000), dotM: new L3.Mesh((PN + MN + 190 + (den ? DN : 0)) * 2), sky: null };
+  GPU.fx = g3.upload(GPU.fxM, true); GPU.dot = g3.upload(GPU.dotM, true); if (den) GPU.air = g3.upload(GPU.airM, true);
+  Object.assign(GRADE.under, UNDER0, den && den.D.grade);
   // a floor's nodes (ore, herbs, chests, urns, the gates): in a few meshes by place, built again when one changes
   const cell = 32, nc = chunks ? Math.ceil(w.size / cell) : 0;
   for (let i = 0; i < nc * nc; i++) GPU.nodeCells.push({ h: null, dirty: true });
@@ -3691,7 +3847,7 @@ function prepareGL() {
   if (chunks) for (const nd of w.nodes) nd.cell = GPU.cellOf(nd);
   buildNodeCells();
   if (w.kind === "town") GPU.sky = g3.picture(L3.Kit.sky(Object.assign({}, SKY, { w: Math.min(E.probe.maxTex || 2048, 2048), h: 256, sun: Object.assign({ az: Math.atan2(st.sun[0], st.sun[2]) }, SKY.sun) })), { round: true });
-  g3.light(lightOf(w)); AIRNOW.at[0] = 1e9;
+  g3.light(lightOf(w, st)); AIRNOW.at[0] = 1e9;
   g3.warm(["still", "move", "fx", "fxDots", "ui", "dome"]);
   if (rich()) g3.warm(["bright", "blur", "glowAdd"]);
   // the bodies this floor needs, each pose baked once (kept from floor to floor)
@@ -3714,7 +3870,7 @@ function buildNodeCells() {
       else if (w.kind !== "town" || nd.kind === "tree" || nd.kind === "ore") nodeMesh(w, nd, m, gm);
     }
     if (!m.n && !gm.n) continue;
-    m.light(stLight(st), { shade: w.shade, sky: w.sky });
+    m.light(stLight(GPU.den ? GPU.den.st : st), { shade: w.shade, sky: w.sky });
     for (let k = 0; k < gm.n; k++) gm.i8[k * 20 + 15] = 127;
     const all = L3.Mesh.join([m, gm]); c.h = g3.upload(all);
   }
@@ -4175,8 +4331,9 @@ function deepLook(g3, w, t) {
   if (!deepOn()) { g3.deep(null); return false; }
   const o = DEEP.o, m = w.over ? null : MADEOF[floorStratum(w.fi)] || MADEOF[0], L = DEEP.L.from(H.x, H.y + 1, H.z), fl = 0.92 + 0.08 * Math.sin(t * 9.1) * Math.sin(t * 5.3);
   o.top = deepTex(g3, m ? m[0] : "turf"); o.side = deepTex(g3, m ? m[1] : "rock"); o.shine = m ? m[2] : 0.08; o.relief = m ? 1.15 : 0.6; o.stain = m ? 0.5 : 0.26; o.tile = m ? 3.4 : 2.6; o.lamps = L;
-  if (m) L.add(H.x + Math.sin(H.yaw) * 0.5, H.y + 1.9, H.z + Math.cos(H.yaw) * 0.5, 9.5, 0xffd2a0, 0.5 * fl);
-  for (let i = 0; i < w.lamps.length; i++) { const q = w.lamps[i]; if (dist2(q[0], q[2], H.x, H.z) < 900) L.add(q[0], q[1], q[2], 8, w.st.glow || 0xffc27a, w.over ? 0.35 * fl : 0.8); }
+  const den = GPU.den; if (m) L.add(H.x + Math.sin(H.yaw) * 0.5, H.y + 1.9, H.z + Math.cos(H.yaw) * 0.5, 9.5, 0xffd2a0, (den ? 0.42 : 0.5) * fl);
+  if (den) for (let i = 0; i < den.lamps.length; i++) { const q = den.lamps[i]; if (dist2(q[0], q[2], H.x, H.z) < 500) L.add(q[0], q[1], q[2], q[3], q[4], q[5] * (0.9 + 0.1 * Math.sin(t * 7 + i * 3))); }
+  for (let i = 0; i < w.lamps.length; i++) { const q = w.lamps[i]; if (dist2(q[0], q[2], H.x, H.z) < 900) L.add(q[0], q[1], q[2], 8, w.st.glow || 0xffc27a, w.over ? 0.35 * fl : den ? 0.5 : 0.8); }
   for (let i = 0; i < w.nodes.length; i++) { const nd = w.nodes[i]; if (dist2(nd.x, nd.z, H.x, H.z) > 900) continue;
     if (nd.kind === "fire") { if (nd.on) L.add(nd.x, nd.y + 0.9, nd.z, 9, FLAMECOL[nd.tier] || 0xff9a3a, 1.1 * fl); }
     else if (nd.kind === "gate") L.add(nd.x, nd.y + 1.6, nd.z, 7, nd.sealed ? 0x7a5a9a : PINK, 0.8); else if (nd.kind === "portal" || nd.kind === "hollow") L.add(nd.x, nd.y + 1.6, nd.z, 6, PINK, 0.6);
@@ -4204,11 +4361,12 @@ function drawGL(now) {
   for (const c of GPU.nodeCells) if (c.h && g3.sees(c.h.x, c.h.y, c.h.z, c.h.r + 2) && (SEE === Infinity || dist2(c.h.x, c.h.z, cam.x, cam.z) < (SEE + c.h.r) * (SEE + c.h.r))) g3.still(c.h);
   movers(g3, t, false, DRAW);
   // everything see-through, in one mesh
+  if (GPU.den && lushNow()) { denAir(GPU.airM, t); g3.fx(GPU.air, GPU.airM); }
   const m = GPU.fxM; m.n = 0;
   fxWorld(m, t);
   if (m.n > fxTop) fxTop = m.n;
   g3.fx(GPU.fx, m);
-  const d = GPU.dotM, room = d.cap; d.n = 0; d.cap = PN + MN + 190; dotsWorld(d, t); d.cap = room;   // (the other half is for their glow)
+  const d = GPU.dotM, room = d.cap; d.n = 0; d.cap = room >> 1; dotsWorld(d, t); if (GPU.den && lushNow()) denDots(d, t); d.cap = room;   // (the other half is for their glow)
   const cores = d.n; if (lushNow()) halos(d, cores);
   if (d.n) g3.fx(GPU.dot, d, 0.11, 0, cores); if (d.n > cores) g3.fx(GPU.dot, null, 0.62, cores, d.n - cores);
   if (glowOn) g3.bloom(BLOOM);
@@ -4355,10 +4513,12 @@ function fxReel(m, f, t) {
   for (let k = 0; k < 4; k++) { const a = t * 5 + k * TAU / 4; fxDisc(m, f.x + Math.cos(a) * r, y + Math.sin(t * 7 + k) * 0.06, f.z + Math.sin(a) * r, 0.13, 170, 224, 255, 255, 127, 5); }
 }
 function fxWorld(m, t) {
+  const lush = lushNow(); if (lush) { eyeOn(); LIT = save.opts.glow && E.rung.h >= 720 ? 0.62 : 0.9; }
   const w = W, gy = (x, z) => w.h(x, z) + 0.06;
   // smoke from Brinkstead's chimneys: a few grey puffs that rise, drift with the wind, grow and thin
   if (w.houses) for (let i = 0; i < w.houses.length; i++) { const q = w.houses[i], sm = q.smoke; if (!sm || Math.abs(sm[0] - cam.tx) > 34 || Math.abs(sm[2] - cam.tz) > 30) continue;
-    for (let k = 0, n = rich() ? 5 : 3; k < n; k++) { const p = (t * 0.22 + k / n + i * 0.37) % 1, a = (1 - p) * Math.min(1, p * 7);
+    if (lush) fxSmoke(m, sm[0], sm[1], sm[2], 4.2, 0.26, 1.15, 0xaeaeb8, 105, 5, t, i, 1.7, -0.5);
+    else for (let k = 0, n = rich() ? 5 : 3; k < n; k++) { const p = (t * 0.22 + k / n + i * 0.37) % 1, a = (1 - p) * Math.min(1, p * 7);
       fxDisc(m, sm[0] + p * 1.5 + Math.sin(t * 0.9 + k) * 0.12, sm[1] + p * 3.4, sm[2] - p * 0.5, 0.28 + p * 0.75, 196, 196, 204, (a * 120) | 0, 0, 7); } }
   // shadows: a dark spot under each; where the sun throws real ones (GL.shadows), only a soft one where they touch the ground
   const sun = E.g3 && E.g3.sh && E.g3.sh.on, ka = sun ? 0.5 : 1, kr = sun ? 0.75 : 1;
@@ -4436,8 +4596,9 @@ function fxWorld(m, t) {
   // fires: tongues of flame, and their light on the ground
   for (let i = 0; i < w.nodes.length; i++) { const nd = w.nodes[i]; if (nd.kind !== "fire" || !nd.on) continue;
     col3(FLAMECOL[nd.tier]); const k = Math.min(1, nd.burn / 12) * (1 + (nd.flare > 0 ? nd.flare : 0)), fy = nd.y + 0.12;
-    fxDisc(m, nd.x, gy(nd.x, nd.z), nd.z, 2.6 + Math.sin(t * 9 + i) * 0.2, cR, cG, cB, 26 * k | 0, 127, 10);
-    for (let q = 0; q < 4; q++) { const ph = (t * (1.6 + q * 0.23) + q * 0.31 + i) % 1, a = q * 1.7 + t * 0.6, bx = nd.x + Math.cos(a) * 0.16, bz = nd.z + Math.sin(a) * 0.16, hh = (0.75 + 0.35 * Math.sin(t * 7 + q)) * k * (1 - ph * 0.5), wv = 0.2 * k;
+    if (lush) { const fr = 2.8 + Math.sin(t * 9 + i) * 0.2, c = FLAMECOL[nd.tier]; fxBand(m, nd.x, nd.z, 0, fr, 74 * k, 0, cR, cG, cB, 127, 16); fxFlame(m, nd.x, fy, nd.z, 1.15 * k, 0.3 * k, c, t, i, 1); fxSmoke(m, nd.x, fy + 0.9 * k, nd.z, 3, 0.2, 0.75, 0x6a6460, 60, 4, t, i, W.over ? 1 : 0.2, -0.3); }
+    else fxDisc(m, nd.x, gy(nd.x, nd.z), nd.z, 2.6 + Math.sin(t * 9 + i) * 0.2, cR, cG, cB, 26 * k | 0, 127, 10);
+    if (!lush) for (let q = 0; q < 4; q++) { const ph = (t * (1.6 + q * 0.23) + q * 0.31 + i) % 1, a = q * 1.7 + t * 0.6, bx = nd.x + Math.cos(a) * 0.16, bz = nd.z + Math.sin(a) * 0.16, hh = (0.75 + 0.35 * Math.sin(t * 7 + q)) * k * (1 - ph * 0.5), wv = 0.2 * k;
       fxQuad(m, bx - wv, fy, bz, bx + wv, fy, bz, bx + Math.sin(t * 11 + q) * 0.07, fy + hh, bz, bx + Math.sin(t * 11 + q) * 0.07, fy + hh, bz, cR, cG, cB, 200 - ph * 110 | 0, 127);
       fxQuad(m, bx, fy, bz - wv, bx, fy, bz + wv, bx, fy + hh * 0.8, bz + Math.cos(t * 10 + q) * 0.07, bx, fy + hh * 0.8, bz + Math.cos(t * 10 + q) * 0.07, 255, 240, 210, 150 - ph * 90 | 0, 127); } }
   // the healing light
@@ -4517,8 +4678,57 @@ const LOOKS = {
   "Moths": { draw: fxMothWake, col: 0xff8a30, hi: 1.9, r0: 5, p0: 0.6, r1: 6, p1: 0.4, in: 1.6, shade: 0, up: false },
   "Sea": { draw: fxSea, col: 0x7ad4ff, hi: 2.4, r0: 12, p0: 0.5, r1: 13, p1: 0.9, in: 0, shade: 0.35, up: false, fl: [0, 0.12, 0.26] }
 };
+// ---- the air of a hall, and fire and smoke everywhere, on a strong computer: soft shapes only (fxFace, fxLine, fxBand), in
+// a mesh of their own drawn before the rest, so a warning on the ground is always over them and never short of room
+// a flame, its foot at x y z: hh high, wd wide each side: tongues that lick, a bright heart, a glow about it (big: a fire's, not a candle's)
+function fxFlame(m, x, y, z, hh, wd, col, t, seed, big) {
+  const pale = mix(col, 0xfff4d0, 0.72), n = big ? 4 : 1, K = big ? 4 : 2, fl = 0.86 + 0.14 * Math.sin(t * 11 + seed * 7) * Math.sin(t * 6.3 + seed);
+  fxFace(m, x, y + hh * 0.42, z, 0, hh * (big ? 1.5 : 1.9), col, (big ? 60 : 74) * fl, col, 0, 127, big ? 14 : 7, 1);
+  for (let q = 0; q < n; q++) {
+    const ph = t * (3.1 + q * 0.7) + q * 2.1 + seed, off = big ? (q - 1.5) * wd * 0.42 : 0, tall = hh * (big ? 0.62 + 0.38 * Math.abs(Math.sin(ph * 0.8 + q)) : 0.9 + 0.1 * Math.sin(ph * 2)) * (q === 1 || q === 2 ? 1 : 0.72);
+    let px = x + EYE[0] * off, py = y, pz = z + EYE[2] * off;
+    for (let i = 1; i <= K; i++) { const u = i / K, v = (i - 1) / K, sw = Math.sin(ph * 1.7 - u * 3.4) * wd * 0.55 * u, nx = x + EYE[0] * (off * (1 - u * 0.7) + sw), ny = y + tall * u, nz = z + EYE[2] * (off * (1 - u * 0.7) + sw), w0 = wd * (0.62 + 0.38 * Math.sin(Math.min(1, v * 1.6) * PI)) * (1 - v * v), w1 = wd * (0.62 + 0.38 * Math.sin(Math.min(1, u * 1.6) * PI)) * (1 - u * u) + 0.004;
+      fxLine(m, px, py, pz, nx, ny, nz, w0, w1, col, 235 * (1 - v * 0.55), 235 * (1 - u) * 0.8, 127); if (u <= 0.76 || !big) fxLine(m, px, py, pz, nx, ny, nz, w0 * 0.45, w1 * 0.4, pale, 245 * (1 - v * 0.5), 215 * (1 - u), 127); px = nx; py = ny; pz = nz; }
+  }
+}
+// smoke, or steam, going up from there: n soft puffs one after another, each growing, turning and thinning; dx, dz: the wind
+function fxSmoke(m, x, y, z, up, r0, r1, col, a, n, t, seed, dx, dz) {
+  const lit = mix(col, 0xfff0dc, 0.28);
+  for (let k = 0; k < n; k++) { const p = (t * 0.2 + k / n + seed * 0.37) % 1, al = a * Math.min(1, p * 5) * (1 - p) * (1 - p), r = r0 + (r1 - r0) * Math.sqrt(p), w = Math.sin(t * 0.8 + k * 1.9 + seed) * 0.16 * p, px = x + p * dx + w, py = y + p * up, pz = z + p * dz + w * 0.5;
+    fxFace(m, px, py, pz, 0, r, col, al, col, 0, 0, 10, 0.92, r * 0.16, t * 0.5 + k); fxFace(m, px + r * 0.22, py + r * 0.3, pz - r * 0.1, 0, r * 0.62, lit, al * 0.6, lit, 0, 0, 8, 0.95); }
+}
+function denAir(m, t) {
+  const den = GPU.den, w = W, D = den.D, glow = save.opts.glow && E.rung.h >= 720, reach = 27 * 27; m.n = 0; eyeOn(); LIT = glow ? 0.62 : 0.9;
+  // mist along the floor: wide patches with no edge, hung a hand above the ground wherever it goes, thin about the delver
+  const S_ = m.s, mc = D.mist[0], mr = mc >> 16 & 255, mg = mc >> 8 & 255, mb = mc & 255, L = w.land;
+  for (const q of den.mist) { const x0 = q[0] + Math.sin(t * 0.07 + q[3]) * 3, z0 = q[1] + Math.cos(t * 0.06 + q[3] * 2) * 3, d = dist2(x0, z0, cam.tx, cam.tz); if (d > reach) continue;
+    const R0 = q[2] * (1 + 0.12 * Math.sin(t * 0.3 + q[3])), a = D.mist[1] * q[4], up = 0.5; if (m.n + 12 * 9 > m.cap) break;
+    const at = (r, an, al) => { const x = x0 + Math.cos(an) * r, z = z0 + Math.sin(an) * r, h = dist2(x, z, H.x, H.z), k = 0.35 + 0.65 * Math.min(1, h * 0.09); S_[0] = x; S_[2] = z; S_[1] = Math.min(L.at(x, z), 2.5) + up; m.v(mr, mg, mb, al * k | 0, 34); };
+    for (let i = 0; i < 12; i++) { const p = i / 12 * TAU, n = (i + 1) / 12 * TAU, rp = R0 * (0.82 + 0.18 * Math.sin(p * 3 + t * 0.2 + q[3])), rn = R0 * (0.82 + 0.18 * Math.sin(n * 3 + t * 0.2 + q[3])); at(0, 0, a); at(rn * 0.5, n, a * 0.6); at(rp * 0.5, p, a * 0.6); at(rp * 0.5, p, a * 0.6); at(rn * 0.5, n, a * 0.6); at(rn, n, 0); at(rp * 0.5, p, a * 0.6); at(rn, n, 0); at(rp, p, 0); } }
+  // light let in from high up: a slanting shaft, two softer ones inside it that drift, and where it falls
+  const sn = den.st.sun, sl = Math.sqrt(sn[0] * sn[0] + sn[1] * sn[1] + sn[2] * sn[2]), ux = sn[0] / sl, uy = sn[1] / sl, uz = sn[2] / sl, bc = mix(den.st.sunCol, 0xffffff, 0.25);
+  for (const b of den.beams) { if (dist2(b[0], b[1], cam.tx, cam.tz) > reach * 1.3) continue; const y0 = L.at(b[0], b[1]) + 0.1, k = D.beam * b[4] * (0.86 + 0.14 * Math.sin(t * 0.5 + b[3])), T = 13;
+    for (let i = 0; i < 3; i++) { const o = i ? (i - 1.5) * b[2] * 0.75 + Math.sin(t * 0.13 + b[3] + i) * 0.2 : 0, x = b[0] + EYE[0] * o, z = b[1] + EYE[2] * o, wd = b[2] * (i ? 0.38 : 1), a = (i ? 50 : 58) * k, mx = x + ux * T * 0.45, my = y0 + uy * T * 0.45, mz = z + uz * T * 0.45; fxLine(m, x, y0, z, mx, my, mz, wd, wd * 0.92, bc, a * 0.75, a, 127); fxLine(m, mx, my, mz, x + ux * T, y0 + uy * T, z + uz * T, wd * 0.92, wd * 0.8, bc, a, 0, 127); }
+    fxBand(m, b[0], b[1], 0, b[2] * 1.2, 56 * k, 0, bc >> 16 & 255, bc >> 8 & 255, bc & 255, 127, 14); }
+  // small flames and great ones, and a thread of smoke off the great
+  for (const f of den.flames) { if (dist2(f[0], f[2], cam.tx, cam.tz) > reach || m.n + 1000 > m.cap) continue; fxFlame(m, f[0], f[1], f[2], f[3], f[4], f[5], t, f[6], f[7]); if (f[7]) fxSmoke(m, f[0], f[1] + f[3] * 0.9, f[2], 3.2, 0.2, 0.8, 0x4a4440, 70, 4, t, f[6], 0.3, 0.1); }
+  // the drowned halls drip: a ring going out over a pool now and then
+  if (D.drip) for (const p of den.pools) { if (dist2(p[0], p[1], cam.tx, cam.tz) > 400) continue;
+    for (let i = 0; i < 3; i++) { const o = (i - 1) * p[2] * 0.42, l = p[2] * (i === 1 ? 0.6 : 0.4), sw = Math.sin(t * 0.7 + p[3] + i * 1.8) * 0.08, x = p[0] + EYE[0] * sw - EYE[6] * o, z = p[1] + EYE[2] * sw - EYE[7] * o, y = L.at(x, z) + 0.07, k = 70 + 46 * Math.sin(t * 1.1 + i * 2.2 + p[3]); fxSeam(m, x - EYE[0] * l, z - EYE[2] * l, x, z, 0.01, 0.075, 0xbfeaff, 0, k, 127, 1); fxSeam(m, x, z, x + EYE[0] * l, z + EYE[2] * l, 0.075, 0.01, 0xbfeaff, k, 0, 127, 1); }
+    const a = (t * 0.4 + p[3]) % 1.9; if (a < 1) { const r = p[2] * 0.7 * a; fxBand(m, p[0], p[1], Math.max(0, r - 0.12), r, 0, 120 * (1 - a), 170, 224, 240, 127, 14); fxBand(m, p[0], p[1], r, r + 0.03, 120 * (1 - a), 0, 170, 224, 240, 127, 14); } }
+  FOOT[0] = -1e9;
+}
+// and what floats in it, as dots: dust turning in the shafts; embers or spores going up from what glows
+const DN = 150;
+function denDots(m, t) {
+  const den = GPU.den, S_ = m.s, D = den.D, sn = den.st.sun, k0 = sn[0] / sn[1], k1 = sn[2] / sn[1], c = mix(den.st.sunCol, 0xffffff, 0.3); let n = 0;
+  for (let i = 0; i < den.beams.length; i++) { const b = den.beams[i]; if (dist2(b[0], b[1], cam.tx, cam.tz) > 500) continue; const y0 = W.land.at(b[0], b[1]);
+    for (let q = 0; q < 16 && n < DN && m.n < m.cap; q++, n++) { const s = hash1(i * 31 + q), v = hash1(i * 17 + q * 3), y = (v * 5 + t * (0.05 + s * 0.09)) % 5, a = s * TAU + t * (0.1 + v * 0.16), r = b[2] * (0.15 + 0.7 * hash1(q * 5 + i)); S_[0] = b[0] + Math.cos(a) * r + k0 * y; S_[1] = y0 + 0.2 + y; S_[2] = b[1] + Math.sin(a) * r + k1 * y; m.v(c >> 16 & 255, c >> 8 & 255, c & 255, 150 * Math.sin(y / 5 * PI) * (0.5 + 0.5 * Math.sin(t * 1.3 + q * 2)) | 0, 127); } }
+  if (D.ember) for (let i = 0; i < den.veins.length; i++) { const P = den.veins[i][0]; if (dist2(P[0], P[1], cam.tx, cam.tz) > 600) continue;
+    for (let q = 0; q < 9 && n < DN && m.n < m.cap; q++, n++) { const j = (hash1(i * 13 + q) * P.length / 2 | 0) * 2, p = (t * (0.16 + 0.14 * hash1(q * 7 + i)) + hash1(q + i * 5)) % 1, sw = Math.sin(t * 1.7 + q * 2.3 + p * 5) * 0.3 * p; S_[0] = P[j] + sw; S_[1] = W.land.at(P[j], P[j + 1]) + 0.05 + p * 2.8; S_[2] = P[j + 1] + sw * 0.6; m.v(D.ember >> 16 & 255, D.ember >> 8 & 255, D.ember & 255, 240 * (1 - p) * Math.min(1, p * 8) | 0, 127); } }
+}
 function artsFx(m, t) {
-  eyeOn(); const R_ = rich(), warn = G.tele.length ? 0.45 : 1; LIT = R_ && save.opts.glow && E.rung.h >= 720 ? lushNow() ? 0.4 : 0.52 : 1;   // (where the picture spreads what's bright, less is enough: or it all goes white)
+  eyeOn(); const R_ = rich(), warn = G.tele.length ? 0.45 : 1; LIT = R_ && save.opts.glow && E.rung.h >= 720 ? lushNow() ? W.over ? 0.4 : 0.46 : 0.52 : 1;   // (where the picture spreads what's bright, less is enough: or it all goes white)
   for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const cap = m.cap; m.cap = Math.min(cap, m.n + (R_ ? 3300 : 1000)); LOOKS[q.A.id].draw(m, q, t, R_, warn); if (m.n + 12 > m.cap) fxCut++; m.cap = cap; }
   fxMoths(m, t, R_, warn);
   if (lushNow()) { for (let i = 0; i < FXN; i++) if (FXA[i].on) fxDust(m, FXA[i]); fxTails(m); }
@@ -4713,7 +4923,7 @@ function artsDots(m) {
 }
 // the light of one, on stone that has lamps; and the breath the world holds while a great one is gathered
 function artsLamps(L) {
-  for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const a = q.t - q.at, O = LOOKS[q.A.id]; if (!q.struck) L.add(q.x, q.y + O.hi, q.z, O.r0, O.col, O.p0 * q.t / q.at); else if (a < 0.9) L.add(q.cx, W.h(q.cx, q.cz) + 1.6, q.cz, O.r1, O.col, (lushNow() ? Math.min(1.1, O.p1 * 0.5) : O.p1) * (1 - a / 0.9)); }
+  for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const a = q.t - q.at, O = LOOKS[q.A.id]; if (!q.struck) L.add(q.x, q.y + O.hi, q.z, O.r0, O.col, O.p0 * q.t / q.at); else if (a < 0.9) L.add(q.cx, W.h(q.cx, q.cz) + 1.6, q.cz, O.r1, O.col, (lushNow() && W.over ? Math.min(1.1, O.p1 * 0.5) : O.p1) * (1 - a / 0.9)); }
   let n = 0; for (const q of MOTHS) if (q.on && q.age > 0 && n < 2) { n++; L.add(q.x, q.y, q.z, 5, 0xff8a30, q.st === 2 ? 0.8 * (1 - q.t / 0.45) : 0.32); }
 }
 function artShade() { for (let i = 0; i < FXN; i++) { const q = FXA[i], sh = q.on && !q.struck ? LOOKS[q.A.id].shade : 0; if (sh) return 1 - sh * smooth(0.1, 0.45, q.t) * (1 - smooth(0.9, 1, q.t / q.at)); } return 1; }   // (the delver, a dark figure before what they have called up)
@@ -4799,7 +5009,7 @@ function fxTails(m) {
     fxTri(m, x + rx, y + ry, z + rz, PC[i], a, x - rx, y - ry, z - rz, PC[i], a, bx, by, bz, PC[i], 0, 127); fxTri(m, x + ux, y + uy, z + uz, PC[i], a, x - ux, y - uy, z - uz, PC[i], a, bx, by, bz, PC[i], 0, 127); }
 }
 function fxDust(m, q) {
-  const a = q.t - q.at; if (!q.struck || a > 1.5 || q.A.shape === "moths") return; const r0 = q.A.shape === "line" ? 0.8 : (q.A.r || 3) * 0.55, n = q.A.great ? 16 : 9, go = 1 - Math.exp(-a * 3.2), al = (1 - a / 1.5) * Math.min(1, a * 14), g = U.shade(REGIONS[W.region(q.cx, q.cz)].ground[1], 1.35), c = mix(g, 0xc8b090, 0.6);
+  const a = q.t - q.at; if (!q.struck || a > 1.5 || q.A.shape === "moths") return; const r0 = q.A.shape === "line" ? 0.8 : (q.A.r || 3) * 0.55, n = q.A.great ? 16 : 9, go = 1 - Math.exp(-a * 3.2), al = (1 - a / 1.5) * Math.min(1, a * 14), g = U.shade(W.over ? REGIONS[W.region(q.cx, q.cz)].ground[1] : W.st.ground[1], 1.35), c = mix(g, 0xc8b090, 0.6);
   for (let i = 0; i < n; i++) { const an = i / n * TAU + hash1(q.seed + i) * 0.7, r = r0 * (0.5 + go * (0.7 + 0.5 * hash1(i * 3 + q.seed))), x = q.cx + Math.sin(an) * r, z = q.cz + Math.cos(an) * r, s = 0.35 + go * (0.7 + 0.5 * hash1(i * 7)), y = W.h(x, z) + s * 0.55 + a * 0.35;
     fxFace(m, x, y, z, 0, s, c, 70 * al, c, 0, 0, 10, 0.75); }
 }
@@ -6192,7 +6402,7 @@ if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() 
   hold: on => { heldStill = !!on; }, bar: () => BARW, fxN: () => { const n = fxTop; fxTop = 0; return n; }, fxCut: () => { const n = fxCut; fxCut = 0; return n; }, sim: (sec) => { const was = heldStill; heldStill = false; for (let i = 0, n = Math.round(sec * 60); i < n; i++) { SPENT = 0; update(1 / 60); } heldStill = was; return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
   growGrass: () => { const s = STREAM; for (let i = 0; i < 40000 && s; i++) { followLook(); s.update(E.g3, H.x, H.z); if (!s.turn && !s.job && !s.more && !s.dirty.length) break; } growGrass(E.g3, true); return [s && s.list.length, GRASS && GRASS.list.length]; }, castWord, openWay, WELLS, ENDING, tie, openDock, closeDock, DOCK, press: b => onButton(b, "press"), go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
   killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI, ABIL, FXA, MOTHS, HAND, artIn, lairUp, fighting,
-  begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, lush: () => lushOn(), picture: () => { SPENT = 0; }, RESTS, rested, grow: () => { SPENT = 0; followLook(); STREAM.update(E.g3, H.x, H.z); growGrass(E.g3); return !!(STREAM.turn || STREAM.job || STREAM.more || STREAM.dirty.length || GRASS && (GRASS.job || GRASS.more || GRASS.dirty.length) || MOWN.length); }, optionTo: (k, v) => { save.opts[k] = v; optionChanged(k); }, grass: () => GRASS, nodeGone, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
+  begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, lush: () => lushOn(), den: () => GPU && GPU.den, picture: () => { SPENT = 0; }, RESTS, rested, grow: () => { SPENT = 0; followLook(); STREAM.update(E.g3, H.x, H.z); growGrass(E.g3); return !!(STREAM.turn || STREAM.job || STREAM.more || STREAM.dirty.length || GRASS && (GRASS.job || GRASS.more || GRASS.dirty.length) || MOWN.length); }, optionTo: (k, v) => { save.opts[k] = v; optionChanged(k); }, grass: () => GRASS, nodeGone, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
   gainSkill, lightFire, toggleRide, bind, kinOf, lv, WR, EMBLEMS, packCount, packMax, openShop, shopDo: i => shopDo({ dataset: { i } }), SHOP: () => SHOP, master,
   moves: on => { MOVE.off = !on; return !MOVE.off; },
   bodies: () => { const o = { bodies: BODIES.size, gl: 0, sprites: 0, heroes: 0, heroGl: 0, moved: 0, queued: BAKES.length };   // (what's baked: GL meshes, 2D sets of eight pictures)
