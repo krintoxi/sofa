@@ -189,6 +189,16 @@ class Gloamwell(unittest.TestCase):
         self.assertGreater(late, 0.9)
         self.assertLess(late, 2.2)
 
+    def test_a_guardian_does_not_strobe(self):
+        """A small creature goes white for the moment it's hit; a guardian, a quarter of the screen high and hit many times
+        a second, only lightens."""
+        got = self.play("""let how = 0; const proto = Object.getPrototypeOf(GW.S.ghoul), tint = proto.tint; proto.tint = function (p, col, flat) { how = +col.split(",")[3].slice(0, -1); return tint.call(this, p, col, flat); };
+            const white = k => { GW.S[k].drop(); GW.S[k].sure(0, 0, 0); how = 0; GW.S[k].pic(0, 0, 1); return how; }; return { small: white("ghoul"), big: GW.BOSSES.flatMap(b => [white(b.spr), white(b.spr + "3")]) };""")
+        self.assertGreater(got["small"], 0.7, got)
+        self.assertEqual(len(got["big"]), 12)
+        self.assertGreater(min(got["big"]), 0.1, got)
+        self.assertLess(max(got["big"]), 0.4, got)
+
     def test_nobody_waits_for_the_title_or_the_village(self):
         """Both are painted a few rows at a time: the menu works while its picture is still being made, a game begun before
         the village is done finds it finished, and floors made in between are as they would have been."""

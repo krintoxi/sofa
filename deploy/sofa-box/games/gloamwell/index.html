@@ -1827,6 +1827,7 @@ const FIGS = figsCode();
 // a Pi a tenth of a second at worst, so they are made ahead by a helper on another of its cores (see HAND), and warm()
 // says which. How it's coloured: 0 as it is, 1 white (struck), 2 red (about to strike), 3 its shadow, 4 a shade.
 const PIDLE = 0, PWALK = 2, PWIND = 6, PSTRIKE = 7, PFOLLOW = 8, PHURT = 9, PCAST = 10, PROLL = 12, PDASH = 14;
+// (a hit's white moment: a guardian only lightens: something that big, struck many times a second, would strobe)
 const TINT = [null, "rgba(255,246,232,0.84)", "rgba(255,84,60,0.5)", "#000", "rgba(26,8,46,0.82)", "#3a3446"];
 // one pose, as pixels: used here and by the helper, so it leans on nothing but what it's given
 function figPixels(FG, PENS, D, R, k, rage, pose, left, empty) {
@@ -1846,7 +1847,7 @@ FigSet.prototype = {
   // the picture to draw now: this pose, or one like it for the moment the helper takes over this one
   pic(pose, left, mode, empty) {
     const e = empty ? 1 : 0, at = (pose * 2 + left) * 2 + e, key = at * 6 + mode, had = this.pics[key]; if (had) return had;
-    if (mode) { const b = this.pic(pose, left, 0, e), k2 = b.at * 6 + mode; return this.pics[k2] || (this.pics[k2] = this.tint(b, TINT[mode], mode === 3 || mode === 5)); }
+    if (mode) { const b = this.pic(pose, left, 0, e), k2 = b.at * 6 + mode; return this.pics[k2] || (this.pics[k2] = this.tint(b, mode === 1 && b.width * b.height > 3000 ? "rgba(255,240,220,0.3)" : TINT[mode], mode === 3 || mode === 5)); }
     // (without the helper, on a slow box: the same, but a body winding up for a blow is drawn there and then: it's your warning)
     if (HAND.on || (mode0() && FXM < 3 && pose !== PWIND)) { const like = this.like(pose, left, e); if (like) { HAND.ask(this, at, true); return like; } }
     return this.sure(pose, left, e);
@@ -7422,7 +7423,7 @@ function drawMon(m, fr) {
   if (m.champ) dots(x, y - 1, 17, 22, ((fr >> 1) & 1) ? "#f2c14e" : "#a87a1e", gameTime * 2, 0, 0);
   if (m.kind !== K_BURROW && (FXQ || sw > 9)) ctx.drawImage(sw > 9 ? S.shadowH : S.shadowB, Math.round(x - sw), Math.round(y - sw * 0.32), sw * 2, Math.round(sw * 0.66));
   const wind = m.st === 1 && !(CASTS >> m.kind & 1) && m.kind !== K_SPIT && m.kind !== K_THIEF, pose = monPose(m);
-  const look = m.hit > 0.045 ? 1 : (wind && (fr & 1)) || (m.kind === K_CHARGE && m.st === 2 && (fr & 2)) ? 2 : 0;
+  const look = m.hit > 0.045 ? 1 : (wind && (m.kind === K_BOSS || (fr & 1))) || (m.kind === K_CHARGE && m.st === 2 && (fr & 2)) ? 2 : 0;
   if (shade1) { const keep = cur; if (PL[1]) use(m.tp); if (m.st === 1) ctx.globalAlpha = 0.55; drawFig(heroDoll(), x, y, m.face, m.st === 3 ? PSTRIKE : pose, look === 1 ? 1 : 4); ctx.globalAlpha = 1; use(keep);
     if (m.st === 3) { const a0 = Math.atan2(m.ay, m.ax) - 1; ctx.fillStyle = "#c79bff"; for (let k = 0; k < 10; k++) { const a = a0 + k * 0.2; ctx.fillRect(Math.round(x + Math.cos(a) * 18), Math.round(y - 9 + Math.sin(a) * 14), 2, 2); } } }
   else {
