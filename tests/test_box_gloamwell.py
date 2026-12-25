@@ -175,6 +175,20 @@ class Gloamwell(unittest.TestCase):
             step(400); const S = GW.S.ghoul, by = seen["ghoulfalse" + 28]; S.pics = []; S.sure(7, 0, 0); return { there: !!by, same: by === seen["ghoulfalse" + 28] };""", how="helper")
         self.assertEqual(got, {"there": True, "same": True})
 
+    def test_without_the_helper_a_fight_does_not_stop_and_a_warning_is_never_late(self):
+        """No worker, the plain look, in the middle of play: a pose not drawn yet is shown as one like it, then drawn, one
+        picture each half second at most; a wind-up is drawn the moment it's wanted."""
+        got = self.play(self.ALONE.replace("CLS", "0") + """
+            step(200); const s = GW.S.ghoul, at = (p, l) => (p * 2 + l) * 2; s.drop(); s.sure(0, 0, 0); s.sure(0, 1, 0);
+            const wind = s.pic(6, 0, 0).at === at(6, 0), like = [3, 8, 9].map(p => s.pic(p, 0, 0).at !== at(p, 0)); let made = 0, most = 0, n = 0;
+            const proto = Object.getPrototypeOf(s), keep = proto.keep; proto.keep = function (a, q) { made++; return keep.call(this, a, q); };
+            while (n < 240 && [3, 8, 9].some(p => s.pic(p, 0, 0).at !== at(p, 0))) { made = 0; step(1); n++; most = Math.max(most, made); }
+            return { helper: GW.HAND.on, wind, like, most, late: n / 60 };""")
+        late = got.pop("late")
+        self.assertEqual(got, {"helper": False, "wind": True, "like": [True, True, True], "most": 1})
+        self.assertGreater(late, 0.9)
+        self.assertLess(late, 2.2)
+
     def test_a_plain_box_keeps_its_plain_picture(self):
         """Where the engine finds no GPU it knows (as here) the canvas stays 480 by 270 and the richest look is never tried."""
         self.assertEqual(self.play("GW.newGame(0); step(1200); return { w: canvas.width, fx: GW.FXQ, top: GW.FXM };"), {"w": 480, "fx": 2, "top": 2})

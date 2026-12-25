@@ -1847,7 +1847,8 @@ FigSet.prototype = {
   pic(pose, left, mode, empty) {
     const e = empty ? 1 : 0, at = (pose * 2 + left) * 2 + e, key = at * 6 + mode, had = this.pics[key]; if (had) return had;
     if (mode) { const b = this.pic(pose, left, 0, e), k2 = b.at * 6 + mode; return this.pics[k2] || (this.pics[k2] = this.tint(b, TINT[mode], mode === 3 || mode === 5)); }
-    if (HAND.on || (mode0() && FXM < 3)) { const like = this.like(pose, left, e); if (like) { HAND.ask(this, at, true); return like; } }
+    // (without the helper, on a slow box: the same, but a body winding up for a blow is drawn there and then: it's your warning)
+    if (HAND.on || (mode0() && FXM < 3 && pose !== PWIND)) { const like = this.like(pose, left, e); if (like) { HAND.ask(this, at, true); return like; } }
     return this.sure(pose, left, e);
   },
   sure(pose, left, e) { const at = (pose * 2 + left) * 2 + e; return this.pics[at * 6] || this.keep(at, figPixels(FIGS, PENS, this.D, this.R, this.k, this.rage, pose, left, e)); },
