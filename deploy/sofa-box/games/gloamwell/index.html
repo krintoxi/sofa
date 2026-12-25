@@ -70,6 +70,7 @@ function measure() {
     FXM = FXH ? Math.max(2, +FXH) : (richTop = top === "rich" && !small ? 3 : 2) === 3 && !richNo ? 3 : 2; if (FXH) FXQ = +FXH; else if (OPT.fx === 1 || (OPT.fx === 0 && (FXQ > 2 || (at === "rich" && fxNew)))) FXQ = FXM;
     fit(); if (!FXH && !DEMO) saveOpts();
   };
+  if (small && !SMOOTH && !FXH) { most = 0; FXM = richTop = 2; if (FXQ > 2) FXQ = 2; fit(); return; }      // (nothing to test: the plain picture)
   let had = null; try { had = JSON.parse(lsGet(BOX) || "null"); } catch (e) { /* tested again */ }
   if (had && had.key === p.key && had.bench) go(had.bench);
   else window.Low3D.bench(null, b => { if (!DEMO) lsSet(BOX, JSON.stringify({ key: p.key, bench: b })); go(b); });
@@ -1837,7 +1838,7 @@ function figPixels(FG, PENS, D, R, k, rage, pose, left, empty) {
   F.u.fill(0); F.out(F.u, w, 0, 0, R, 0); const W = x1 - x0 + 1, H = y1 - y0 + 1, u = new Uint32Array(W * H); for (let y = 0; y < H; y++) u.set(F.u.subarray((y + y0) * w + x0, (y + y0) * w + x0 + W), y * W);
   return { w: W, h: H, ox: x0 - F.ax, oy: y0 - F.ay, u };
 }
-const PENS = {};
+const PENS = {}, mode0 = () => mode === M_PLAY && !isTown;
 // who: the drawing's name, or the look and gear of a Wickbearer (so the helper can find or make the same drawing)
 function FigSet(who, k, rage) { const D = typeof who === "string" ? FIGS.FIG[who] : FIGS.heroFig(who[0], who[1]); this.who = who; this.D = D; this.k = k || 1; this.rage = !!rage; this.pics = []; this.asked = []; this.R = [null].concat(D.ramps.map(FIGS.rampOf)); this.a = {}; }
 FigSet.prototype = {
@@ -1846,13 +1847,14 @@ FigSet.prototype = {
   pic(pose, left, mode, empty) {
     const e = empty ? 1 : 0, at = (pose * 2 + left) * 2 + e, key = at * 6 + mode, had = this.pics[key]; if (had) return had;
     if (mode) { const b = this.pic(pose, left, 0, e), k2 = b.at * 6 + mode; return this.pics[k2] || (this.pics[k2] = this.tint(b, TINT[mode], mode === 3 || mode === 5)); }
-    if (HAND.on) { const like = this.like(pose, left, e); if (like) { HAND.ask(this, at, true); return like; } }
+    if (HAND.on || (mode0() && FXM < 3)) { const like = this.like(pose, left, e); if (like) { HAND.ask(this, at, true); return like; } }
     return this.sure(pose, left, e);
   },
   sure(pose, left, e) { const at = (pose * 2 + left) * 2 + e; return this.pics[at * 6] || this.keep(at, figPixels(FIGS, PENS, this.D, this.R, this.k, this.rage, pose, left, e)); },
   like(pose, left, e) { const P = this.pics, o = pose ^ 1; let c = P[((o * 2 + left) * 2 + e) * 6]; for (let p = 0; !c && p < 15; p++) c = P[((p * 2 + left) * 2 + e) * 6]; return c; },
   keep(at, q) { const c = mk(q.w, q.h); c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(q.u.buffer), q.w, q.h), 0, 0); c.ox = q.ox; c.oy = q.oy; c.at = at; return (this.pics[at * 6] = c); },
   tint(p, col, flat) { const c = mk(p.width, p.height), g = g2(c); g.drawImage(p, 0, 0); g.globalCompositeOperation = flat ? "source-in" : "source-atop"; g.fillStyle = col; g.fillRect(0, 0, c.width, c.height); c.ox = p.ox; c.oy = p.oy; c.at = p.at; return c; },
+  drop() { if (this.pics.length) { this.pics = []; this.asked = []; this.a = {}; } },
   // (what the menus and a few others ask of any picture set: standing, breathing, its size, its outline)
   two(l) { return this.a[l] || (this.a[l] = [this.sure(0, l, 0), this.sure(1, l, 0)]); },
   get r() { return this.two(0); }, get l() { return this.two(1); }, get w() { return this.sure(0, 0, 0).width; }, get h() { return this.sure(0, 0, 0).height; }, get sil() { this.sure(0, 0, 0); return this.pic(0, 0, 5); }
@@ -1865,7 +1867,7 @@ const HAND = {
     if (typeof Worker !== "function" || this.tries > 1) { this.on = this.wait = false; return; }
     const src = "const FG=(" + figsCode + ")(),PENS={},KEPT=new Map();" + figPixels + ";onmessage=e=>{const q=e.data;let S=KEPT.get(q.key);if(!S){if(KEPT.size>60)KEPT.clear();const D=typeof q.who==='string'?FG.FIG[q.who]:FG.heroFig(q.who[0],q.who[1]);S={D,R:[null].concat(D.ramps.map(FG.rampOf))};KEPT.set(q.key,S);}" +
       "const p=q.at>>2,r=figPixels(FG,PENS,S.D,S.R,q.k,q.rage,p,(q.at>>1)&1,q.at&1);r.id=q.id;postMessage(r,[r.u.buffer]);};postMessage(0);";
-    const bad = () => { if (this.w) this.w.terminate(); this.w = null; this.on = false; for (const o of this.out) o.set.asked[o.at] = 0; this.out.length = 0; this.first.length = 0; this.tries++; this.start(); };
+    const bad = () => { if (this.w) this.w.terminate(); this.w = null; this.on = false; for (const o of this.out) o.set.asked[o.at] = 0; for (let i = 0; i < this.first.length; i += 2) this.first[i].asked[this.first[i + 1]] = 0; this.out.length = 0; this.first.length = 0; this.tries++; this.start(); };
     try {
       const url = this.tries ? "data:text/javascript;charset=utf-8," + encodeURIComponent(src) : URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
       this.w = new Worker(url); this.w.onerror = bad; this.w.onmessage = e => { if (!this.tries) URL.revokeObjectURL(url); this.w.onmessage = m => this.got(m.data); this.on = true; this.wait = false; this.pump(); };
@@ -1891,11 +1893,16 @@ function castFig(set, x, y, face, pose, lx, ly, empty) {
 }
 // What will be wanted soon, the soonest first: every pose, both ways, of each creature. The list is made afresh for each floor
 // (what's made already is passed over), so nothing asked for is ever lost.
-const WARM = []; let warmAt = 0;
+const WARM = []; let warmAt = 0, warmT = 0;
 function warmSet(s) { if (s && s.fig) for (let p = 0; p < 12; p++) for (let l = 0; l < 2; l++) if (!s.pics[(p * 2 + l) * 12]) WARM.push(s, (p * 2 + l) * 2); }
 function warmHero(s) { if (s && s.fig) for (let p = 0; p < 15; p++) for (let l = 0; l < 2; l++) { const a = (p * 2 + l) * 2; if (!s.pics[a * 6]) WARM.push(s, a); if (p >= PWIND && p <= PFOLLOW && !s.pics[(a + 1) * 6]) WARM.push(s, a + 1); } }
 function warmFor(d) {                 // d: the floor you're on, or about to go to
   WARM.length = 0; warmAt = 0; const z = zoneOf(Math.max(1, Math.min(FINAL, d))), B = BOSSES[z], boss = d > 0 && isBossFloor(d);
+  // (pictures of what lives more than a zone away, and of champions gone by, are let go: they're soon made again)
+  const near = new Set(); for (let q = z - 1; q <= z + 1; q++) if (ZONES[q]) { for (const t of ZONES[q].mon) near.add(S[MT[t].spr]); near.add(S[BOSSES[q].spr]); near.add(S[BOSSES[q].spr + "3"]); near.add(S[MT[BOSSES[q].minion].spr]); }
+  for (let i = 0; i < NM; i++) if (MON[i].on) near.add(MON[i].spr);
+  for (const m of MT) for (const s of [S[m.spr], S[m.spr + "_2"]]) if (s && s.fig && !near.has(s)) s.drop();
+  for (const q of BOSSES) for (const s of [S[q.spr], S[q.spr + "3"]]) if (s && !near.has(s)) s.drop();
   for (const Q of PL) if (Q) { const k = cur; use(PL.indexOf(Q)); warmHero(heroDoll()); use(k); if (Q.mount >= 0) warmSet(mountSet(Q.mount)); }
   const zone1 = q => { for (const t of ZONES[q].mon) warmSet(S[MT[t].spr]); if (q === 0) warmSet(S.ooze); if (q === 3) warmSet(S.thrall); };
   if (boss) { warmSet(S[B.spr]); warmSet(S[MT[B.minion].spr]); warmSet(S[B.spr + "3"]); }
@@ -1909,7 +1916,9 @@ function firstLook(d) {                // one picture each way of whatever stand
   if (HAND.on) HAND.pump();
 }
 function warmStep(ms) {               // (without the helper: made here, a little at a time)
-  if (HAND.on || (HAND.wait && ms < 10) || warmAt >= WARM.length) return; const t = performance.now();
+  if (HAND.on || (HAND.wait && ms < 10)) return;
+  while (HAND.first.length) { const s = HAND.first.shift(), a = HAND.first.shift(); s.asked[a] = 0; if (!s.pics[a * 6]) { s.sure(a >> 2, (a >> 1) & 1, a & 1); if (ms < 10) return; } }
+  if (warmAt >= WARM.length || !ms) return; const t = performance.now();
   do { const s = WARM[warmAt], a = WARM[warmAt + 1]; warmAt += 2; if (!s.pics[a * 6]) s.sure(a >> 2, (a >> 1) & 1, a & 1); } while (warmAt < WARM.length && performance.now() - t < ms);
   if (warmAt >= WARM.length) { WARM.length = 0; warmAt = 0; }
 }
@@ -2764,17 +2773,17 @@ const MV_SLAM = 0, MV_RING = 1, MV_SUMMON = 2, MV_LEAP = 3, MV_VOLLEY = 4, MV_PO
   MV_TOLL = 9, MV_BLINK = 10, MV_LINES = 11, MV_BEAM = 12, MV_PULSE = 13,
   MV_FLOP = 14, MV_FLARE = 15, MV_ECLIPSE = 16, MV_REQUIEM = 17, MV_MELT = 18, MV_NOVA = 19;      // (the last stands' own)
 const BOSSES = [
-  { name: "OLD MIRE", spr: "bossMire", hp: 260, dmg: 9, spd: 42, r: 15, minion: 0, ring: 10, blood: PC_MIRE, mv: [MV_LEAP, MV_VOLLEY, MV_SUMMON],
+  { name: "OLD MIRE", spr: "bossMire", hp: 260, dmg: 9, spd: 42, r: 11, minion: 0, ring: 10, blood: PC_MIRE, mv: [MV_LEAP, MV_VOLLEY, MV_SUMMON],
     title: "THE DROWNED GLUTTON", p3: "THE MIRE RISES WITH IT", mv3: [MV_FLOP, MV_VOLLEY, MV_LEAP, MV_FLOP, MV_SUMMON] },
-  { name: "MOTHER TALLOW", spr: "bossTallow", hp: 520, dmg: 14, spd: 34, r: 15, minion: 1, ring: 12, blood: PC_WAX, mv: [MV_POOLS, MV_RING, MV_SUMMON],
+  { name: "MOTHER TALLOW", spr: "bossTallow", hp: 520, dmg: 14, spd: 34, r: 11, minion: 1, ring: 12, blood: PC_WAX, mv: [MV_POOLS, MV_RING, MV_SUMMON],
     title: "WHO BURNS AND IS NOT CONSUMED", p3: "SHE MELTS, AND BURNS WHERE SHE GOES", mv3: [MV_FLARE, MV_POOLS, MV_RING, MV_FLARE, MV_SUMMON] },
-  { name: "THE MOTH REGENT", spr: "bossMoth", hp: 760, dmg: 18, spd: 58, r: 13, minion: 2, ring: 14, blood: PC_PURP, fly: 1, mv: [MV_DIVE, MV_SPIRAL, MV_DUST],
+  { name: "THE MOTH REGENT", spr: "bossMoth", hp: 760, dmg: 18, spd: 58, r: 11, minion: 2, ring: 14, blood: PC_PURP, fly: 1, mv: [MV_DIVE, MV_SPIRAL, MV_DUST],
     title: "LORD OF THE LAMPLESS DARK", p3: "IT SHEDS ITS SCALES: THE SWARMS GROW", mv3: [MV_ECLIPSE, MV_SPIRAL, MV_DIVE, MV_ECLIPSE, MV_DUST] },
-  { name: "SISTER KNELL", spr: "bossKnell", hp: 1000, dmg: 21, spd: 30, r: 15, minion: 15, ring: 16, blood: PC_TEAL, mv: [MV_TOLL, MV_BLINK, MV_SUMMON],
+  { name: "SISTER KNELL", spr: "bossKnell", hp: 1000, dmg: 21, spd: 30, r: 12, minion: 15, ring: 16, blood: PC_TEAL, mv: [MV_TOLL, MV_BLINK, MV_SUMMON],
     title: "THE BELL THAT CALLS THE DEAD", p3: "THE GREAT BELL CRACKS", mv3: [MV_REQUIEM, MV_TOLL, MV_BLINK, MV_REQUIEM, MV_SUMMON] },
-  { name: "THE KILNFATHER", spr: "bossKiln", hp: 1350, dmg: 25, spd: 30, r: 19, minion: 17, ring: 16, blood: PC_EMBER, mv: [MV_SLAM, MV_LINES, MV_RING],
+  { name: "THE KILNFATHER", spr: "bossKiln", hp: 1350, dmg: 25, spd: 30, r: 15, minion: 17, ring: 16, blood: PC_EMBER, mv: [MV_SLAM, MV_LINES, MV_RING],
     title: "WHO FIRED THE DEEP", p3: "THE KILN BURSTS", mv3: [MV_MELT, MV_SLAM, MV_LINES, MV_MELT, MV_RING] },
-  { name: "THE GLOAMHEART", spr: "heart", hp: 1800, dmg: 28, spd: 16, r: 18, minion: 16, ring: 18, blood: PC_PURP, mv: [MV_BEAM, MV_RING, MV_SUMMON, MV_PULSE],
+  { name: "THE GLOAMHEART", spr: "heart", hp: 1800, dmg: 28, spd: 16, r: 14, minion: 16, ring: 18, blood: PC_PURP, mv: [MV_BEAM, MV_RING, MV_SUMMON, MV_PULSE],
     title: "WHAT CHOKED THE WICK", p3: "THE HEART BREAKS OPEN", mv3: [MV_NOVA, MV_BEAM, MV_RING, MV_NOVA, MV_SUMMON, MV_PULSE] },
 ];
 const hpMul = d => 1 + 0.3 * (d - 1), dmgMul = d => 1 + 0.15 * (d - 1), xpMul = d => 1 + 0.22 * (d - 1);
@@ -3947,9 +3956,11 @@ function genTown() {
 let twU = null, twW = 0, twH = 0, twX = 0, twY = 0, twG = null, twTall = [];
 const TWMEM = {}, twI = Math.imul, twFl = Math.floor, twR = s => TWMEM[s] || (TWMEM[s] = s.split(" ").map(h => hexc("#" + h))), twC = h => TWMEM[h] || (TWMEM[h] = hexc(h)), twRd = v => twFl(v + 0.5);
 function twN(x, y) { let h = twI(x | 0, 374761393) + twI(y | 0, 668265263) | 0; h = twI(h ^ h >>> 13, 1274126177); h = twI(h ^ h >>> 15, 2246822519); return ((h ^ h >>> 16) >>> 0) / 4294967296; }
+const twKA = new Int32Array(1024).fill(1 << 30), twKB = new Int32Array(1024), twKV = new Float64Array(4096);      // (the last hills' corners, by place: most points share theirs with the one before)
 function twV(x, y, s) {              // slow noise, 0 to 1, a hill every s pixels
   x /= s; y /= s; const a = twFl(x), b = twFl(y); let u = x - a, v = y - b; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
-  return (twN(a, b) * (1 - u) + twN(a + 1, b) * u) * (1 - v) + (twN(a, b + 1) * (1 - u) + twN(a + 1, b + 1) * u) * v;
+  const k = (a * 31 + b * 17) & 1023, q = k * 4; if (twKA[k] !== a || twKB[k] !== b) { twKA[k] = a; twKB[k] = b; twKV[q] = twN(a, b); twKV[q + 1] = twN(a + 1, b); twKV[q + 2] = twN(a, b + 1); twKV[q + 3] = twN(a + 1, b + 1); }
+  return (twKV[q] * (1 - u) + twKV[q + 1] * u) * (1 - v) + (twKV[q + 2] * (1 - u) + twKV[q + 3] * u) * v;
 }
 const twDi = (x, y) => BAYER[(y & 3) * 4 + (x & 3)] / 16;
 function twOf(r, v) { return r[v < 0 ? 0 : v >= r.length ? r.length - 1 : v | 0]; }                          // (a shade of a ramp, as near as there is)
@@ -9151,7 +9162,8 @@ function frame(now) {
         case M_OPTS: drawOpts(); break; case M_HUNT: drawHunt(); break; case M_JOIN: drawJoin(); break;
       }
   }
-  if (mode !== M_PLAY || isTown || FXM === 3) { warmStep(1.5); }       // (the rest a little at a time, where a frame can spare it)
+  if (mode !== M_PLAY || isTown || FXM === 3) { warmStep(1.5); }
+  else if (!HAND.on && gameTime - warmT > 0.5) { warmT = gameTime; warmStep(0); }       // (no helper, on a slow box, in play: one that's wanted, twice a second; the rest a little at a time, where a frame can spare it)
   if (mode === M_SMITH && xpN > 0) drawXPDrops();
   // (a touch screen: in play, the game's controls; on the screens whose rows are tapped, none at all, so no button lies
   // over a row (X on the saves would let one go); on the rest, the stick, OK, BACK and the pages)

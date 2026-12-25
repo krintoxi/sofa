@@ -163,6 +163,13 @@ class Gloamwell(unittest.TestCase):
         got = self.play(body, how="no helper")
         self.assertEqual((got["on"], got["all"], got["right"]), (False, 24, True))
 
+    def test_pictures_do_not_pile_up(self):
+        """Down through all six zones and round again, with champions: what's kept levels off, well under what there is."""
+        got = self.play("""const kept = () => { let px = 0; for (const k in GW.S) { const s = GW.S[k]; if (s && s.fig) for (const i in s.pics) px += s.pics[i].width * s.pics[i].height; } return px * 4 / 1048576; }; const most = [];
+            GW.newGame(0); for (let r = 0; r < 3; r++) { let top = 0; for (let d = 1; d <= 24; d++) { GW.goFloorOmen(d, -1); GW.P.hp = GW.P.mhp = 1e9; for (let k = 0; k < 4; k++) { const m = GW.spawnMon(GW.MON.find(o => o.on && o.boss < 0 && o.spr.fig && o.mhp > 1).t, GW.P.x + 20, GW.P.y, false); if (m && m.spr.fig) GW.makeChampion(m); } for (const s of Object.values(GW.S)) if (s && s.fig && s.pics.length) for (let p = 0; p < 12; p++) for (const l of [0, 1]) for (const c of [0, 1, 2, 3]) s.pic(p, l, c); step(2); top = Math.max(top, kept()); } most.push(top); } return most;""")
+        self.assertLess(max(got), 40, got)
+        self.assertLess(got[2], got[1] * 1.15 + 0.5, got)
+
     def test_a_helper_draws_just_what_the_page_would(self):
         got = self.play("""step(5); let same = 0, all = 0; const px = [], D = GW.FIGS; GW.newGame(2); GW.goFloorOmen(2, -1); const keep = GW.S.ghoul.keep, seen = {}; Object.getPrototypeOf(GW.S.ghoul).keep = function (at, q) { seen[(this.who.length > 2 ? this.who : "hero") + this.rage + at] = q.u.join(); return keep.call(this, at, q); };
             step(400); const S = GW.S.ghoul, by = seen["ghoulfalse" + 28]; S.pics = []; S.sure(7, 0, 0); return { there: !!by, same: by === seen["ghoulfalse" + 28] };""", how="helper")
