@@ -4042,6 +4042,9 @@ const M = new L3.Model(B.worn), way = (refuse, q, w, h, m) => { const R = gpu(tr
 out.ways = { fine: way(), noCoat: way(x => /aCoat/.test(x)), noDeepCoat: way(x => /^#define DEEP[^]*aCoat/.test(x)), player: way(null, { MAX_VARYING_VECTORS: 0 }), odd: way(null, {}, 100, 64), big: way(null, {}, 8192), noPlaces: way(null, {}, 64, 64, new L3.Model(B.plain)) };
 const R = gpu(true, null, ask), g = R.g3, b = g.body(M, {}); out.none = [g.wear(null, {}), g.wear(b), g.wear(b, {}), g.wear(g.upload(new L3.Mesh(3)), { colour: sq(g, 64) }), g.wear(b, { colour: {} })]; g.unpicture(null);
 const p = g.body(new L3.Model(B.plain), {}); R.draws.length = 0; g.moved(p, I); const d = R.draws[0]; out.plain = [p.two.pic, p.two.buf.d.length === p.n * 36, corner(d, 0).c[3], 5 in d.a, d.p.s.some(x => /coat/i.test(x.x))];
+// what a player that carries the engine's calls goes by: the places once, before the body's first piece, its corners counted; and a picture let go of says so
+{ const R = gpu(true, null, ask), g = R.g3, log = []; for (const k of ["coords", "part"]) { const f = g[k]; g[k] = function (s, x, y) { log.push([k, s.n, (k === "coords" ? x : y) instanceof Uint8Array, k === "coords" ? x.length : 0]); return f.apply(this, arguments); }; }
+  const b = g.body(M, {}), t = sq(g, 64), n = b.n; g.body(b); while (g.sendShape(b)) {} g.wear(b, { colour: t }); const was = b.coat.colour === t && !t.gone; g.unpicture(t); out.seam = [log.map(x => x[0]), log[0][1] === n && log[0][3] === n * 4, log.every(x => x[2]), was, b.coat.colour.gone]; }
 // each change made to the movers' shader took
 const vs = g.prog("coat").p.s[0].x, fs = g.prog("coat").p.s[1].x, dv = g.prog("coatDeep").p.s[0].x, df = g.prog("coatDeep").p.s[1].x;
 out.text = [vs, dv].map(x => ["attribute vec2 aCoat;", "uTint.rgb * (aCol.a * 1.275); vCoat = aCoat;", "vOwn = vec4(c, max(uTint.a, aNor.w));", "vec4(facing(), 0.0)"].every(q => x.split(q).length === 2) && !x.includes("aCol.rgb") && !x.includes("vCol = mix("));
@@ -4060,6 +4063,7 @@ out.text.push(["varying vec3 vCol;", "vec3 own = vCol * texture2D(uCoat, vCoat).
         self.assertEqual(out["ways"], {"fine": [True] * 4, "noCoat": no * 2, "noDeepCoat": [True] * 4, "player": no * 2, "odd": [True, False] + no, "big": [True, False] + no, "noPlaces": [True, False] + no})
         self.assertEqual(out["none"], [False, False, False, False, True])
         self.assertEqual(out["plain"], [None, True, 255, False, False])
+        self.assertEqual(out["seam"], [["coords", "part", "part", "part"], True, True, True, True])
         self.assertEqual(out["text"], [True] * 4)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
