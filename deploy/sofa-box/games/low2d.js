@@ -954,12 +954,13 @@ Shade.prototype = {
 //     {f(x, y) -> [height, m] or null, box: [x0, y0, x1, y1]}   anything else
 //   mats: [[dark ... light] colours, {glow: 1: its own light, always the last colour; shine: how much it glints; flat}]...
 //   size: the picture's side in pixels; k: pixels to a unit; n: how many angles; sun: where the light is (radians, on the
-//   screen; -2.3: the top left), high: how far up it stands; line: the outline's colour (bare: none)
+//   screen; -2.3: the top left), high: how far up it stands; line: the outline's colour (bare: none); first, kept: only so
+//   many of the angles, from that one (a ship that only sways)
 const abgrOf = h => { const v = parseInt(h.slice(1), 16); return (0xff000000 | (v & 255) << 16 | (v >> 8 & 255) << 8 | v >> 16 & 255) >>> 0; };
 function Solid(parts, o) {
-  this.S = o.size; this.k = o.k || 1; this.n = this.left = o.n || 32; this.done = new Uint8Array(this.n); this.sun = o.sun == null ? -2.3 : o.sun; this.high = o.high || 0.75;
+  this.S = o.size; this.k = o.k || 1; this.n = o.n || 32; this.first = o.first || 0; this.left = o.kept || this.n; this.done = new Uint8Array(this.left); this.sun = o.sun == null ? -2.3 : o.sun; this.high = o.high || 0.75;
   this.mats = o.mats.map(m => ({ c: (Array.isArray(m[0]) ? m[0] : [m[0]]).map(abgrOf), glow: (m[1] || {}).glow || 0, shine: (m[1] || {}).shine || 0, flat: (m[1] || {}).flat || 0 })); this.line = abgrOf(o.line || "#06040c"); this.bare = !!o.bare;
-  this.cols = Math.min(this.n, Math.floor(2048 / this.S) || 1); this.c = mk(this.S * this.cols, this.S * Math.ceil(this.n / this.cols)); this.g = ctx(this.c); this.hit = null; this.parts = o.parts || parts; this.H = null; this.o = o; this.w = null; this.at = -1;
+  this.cols = Math.min(this.left, Math.floor(2048 / this.S) || 1); this.c = mk(this.S * this.cols, this.S * Math.ceil(this.left / this.cols)); this.g = ctx(this.c); this.hit = null; this.parts = o.parts || parts; this.H = null; this.o = o; this.w = null; this.at = -1;
 }
 const edgesOf = (L, f) => { const a = new Float64Array(L.length * 2); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; L.forEach((v, i) => { const x = v[0], y = f * v[1]; a[i * 2] = x; a[i * 2 + 1] = y; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }); return { a, x0, y0, x1, y1 }; };
 function near2(x, y, a, shut) { let m = 1e18; const n = a.length; for (let i = shut ? 0 : 2; i < n; i += 2) { const j = (i || n) - 2, ax = a[j], ay = a[j + 1], dx = a[i] - ax, dy = a[i + 1] - ay; let t = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1); t = t < 0 ? 0 : t > 1 ? 1 : t; const u = x - ax - dx * t, v = y - ay - dy * t, d = u * u + v * v; if (d < m) m = d; } return m; }
@@ -999,7 +1000,7 @@ Solid.prototype = {
   *painting(i) {
     if (!this.g) { this.done[i] = 1; this.left--; return; }
     if (!this.H) yield* this.shaping();
-    const { S, k, N, q, R, H, M, U, V, A, mats } = this, id = this.g.createImageData(S, S), out = new Uint32Array(id.data.buffer), th = i / this.n * Math.PI * 2, co = Math.cos(th), si = Math.sin(th), cnt = new Uint8Array(mats.length), full = new Uint8Array(S * S);
+    const { S, k, N, q, R, H, M, U, V, A, mats } = this, id = this.g.createImageData(S, S), out = new Uint32Array(id.data.buffer), th = (i + this.first) / this.n * Math.PI * 2, co = Math.cos(th), si = Math.sin(th), cnt = new Uint8Array(mats.length), full = new Uint8Array(S * S);
     const lz = this.high, lr = Math.sqrt(Math.max(0, 1 - lz * lz)), lx = Math.cos(this.sun) * lr, ly = Math.sin(this.sun) * lr;
     for (let y = 0; y < S; y++) {
       for (let x = 0; x < S; x++) {
@@ -1028,7 +1029,7 @@ Solid.prototype = {
   shape() { this.finish(); if (!this.H && this.left) for (const w = this.shaping(); !w.next().done;); },
   turn(i) { if (this.done[i]) return; this.finish(); if (!this.done[i]) for (const w = this.painting(i); !w.next().done;); },
   all() { for (let i = 0; this.left; i++) this.turn(i); return this; },
-  frame(a) { const n = this.n; return ((Math.round(a / (Math.PI * 2) * n) % n) + n) % n; },
+  frame(a) { const n = this.n; return Math.max(0, Math.min(this.done.length - 1, ((Math.round(a / (Math.PI * 2) * n) % n) + n) % n - this.first)); },
   draw(g, a, x, y, alpha) { const i = this.frame(a), S = this.S; if (!this.done[i]) this.turn(i); if (alpha != null) g.globalAlpha = alpha; g.drawImage(this.c, i % this.cols * S, Math.floor(i / this.cols) * S, S, S, Math.round(x - S / 2), Math.round(y - S / 2), S, S); if (alpha != null) g.globalAlpha = 1; }
 };
 

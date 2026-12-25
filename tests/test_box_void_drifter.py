@@ -85,6 +85,53 @@ class Solids(unittest.TestCase):
         got = play(self, self.SHIP + """const s = make({ size: 96, k: 4, n: 32 }), at = []; s.turn(25); s.draw({ drawImage(...a) { at.push(a.slice(1)); } }, 25 / 32 * Math.PI * 2, 50, 60); return { w: s.c.width, h: s.c.height, cols: s.cols, at: at[0] };""")
         self.assertEqual(got, {"w": 2016, "h": 192, "cols": 21, "at": [4 * 96, 96, 96, 96, 2, 12, 96, 96]})
 
+    def test_a_ship_that_only_sways_keeps_a_few_angles(self):
+        got = play(self, self.SHIP + """const a = make({ n: 32 }).all(), b = make({ n: 32, first: 22, kept: 5 }).all(); let same = 0, some = 0;
+            for (let i = 0; i < 5; i++) for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) { const v = b.c.u[y * b.c.width + i * 24 + x]; if (v) some++; if (v === a.c.u[y * a.c.width + (22 + i) * 24 + x]) same++; }
+            return { w: b.c.width, same, some, at: [20, 22, 24, 26, 30].map(i => b.frame(i / 32 * Math.PI * 2)) };""")
+        self.assertEqual((got["w"], got["same"], got["at"]), (120, 5 * 24 * 24, [0, 0, 2, 4, 4]))
+        self.assertGreater(got["some"], 200)
+
+
+@unittest.skipUnless(NODE, "needs node")
+class VoidDrifter(unittest.TestCase):
+    def test_every_screen_zone_and_boss_runs_in_both_looks(self):
+        """The title and its pages, the hangar, the map, each event, the shop, both endings, a fight, a field and a boss in
+        each zone, one ship and two: drawn in the plain look and the richest without an error."""
+        for look in ("light", "rich"):
+            got = play(self, """const seen = []; const on = (n, k) => { step(k || 6); seen.push(n + ":" + VD.mode); }; for (const m of ["options", "how", "records", "title"]) { VD.menu.show(m); on(m); }
+                VD.openHangar(); on("hangar", 30); for (const id in VD.SHIPS) VD.SAVE.ships[id] = 1; VD.openHangar(); on("hangar", 30);
+                for (const two of [0, 1]) for (const z of [0, 1, 2, 3]) for (const type of ["fight", "mine", "boss"]) {
+                  VD.start(Object.keys(VD.SHIPS)[z], [{ pad: 0, bot: true }].concat(two ? [{ pad: 1, bot: true, ship: Object.keys(VD.SHIPS)[z] }] : [])); VD.RUN.zone = z; VD.RUN.weapons = Object.keys(VD.WEAPONS).map(id => ({ id, lvl: 2 })); VD.RUN.mods = ["shield", "drone", "magnet"]; VD.fitStats(); for (const p of VD.PL) p.hull = p.max = 9000;
+                  VD.fly(type); for (let i = 0; i < 12; i++) { for (const p of VD.PL) p.wi = i % 6; if (i === 6) VD.bomb(VD.PL[0]); on("", 25); } if (VD.BOSS) { VD.damageThing(VD.BOSS, VD.BOSS.hp * 0.7); on("hurt", 40); VD.damageThing(VD.BOSS, 1e6); } on(type + z, 60); }
+                VD.start("vagrant", [{ pad: 0 }]); VD.RUN.col = VD.RUN.row = 0; VD.openMap(); on("map", 30); for (const e of VD.EVENTS) { VD.EVT = Object.assign({}, e); VD.mode = "event"; on(e.id, 40); VD.eventChoice(e.opts[0][1]); on(e.id); } VD.RUN.ore = 500; VD.openShop(); on("shop", 30);
+                for (const won of [false, true]) { VD.start("vagrant", [{ pad: 0 }, { pad: 1, ship: "wasp" }]); VD.RUN.zone = won ? 3 : 1; VD.fly("fight"); VD.RUN.won = won; VD.runOver(won); on("over", 120); } return { n: seen.length, last: seen.slice(-3), look: VD.G.tier.name };""", "#test&tier=" + look)
+            self.assertEqual((got["look"], got["last"]), (look, ["shop:shop", "over:over", "over:over"]))
+
+    def test_a_sector_waits_for_its_pictures(self):
+        """On a slow box a sector chosen before what it needs is painted waits on the map, moving, and starts by itself with
+        nothing it needs left to paint; what isn't needed yet is painted later."""
+        got = play(self, """const left = []; step(3); const title = VD.undone(); VD.start("vagrant", [{ pad: 0 }]); VD.openMap(); VD.RUN.map[0].forEach(s => s.type = "fight"); step(2); VD.goNode(0); left.push(VD.undone()); const from = VD.mode; let n = 0; const covered = VD.SCREENS.covers();
+            while (VD.mode !== "play" && n < 20000) { step(1); n++; if (n % 50 === 0) left.push(VD.undone()); } return { title, from, n, left, mode: VD.mode, now: VD.undone(), foes: VD.SEC.waves.flat().every(k => !VD.SHEETS["f" + k].left), later: VD.EASEL.length };""", how="slow")
+        self.assertGreater(got["title"], 0)
+        self.assertEqual((got["from"], got["mode"], got["now"], got["foes"]), ("fading", "play", 0, True))
+        self.assertGreater(got["n"], 30)
+        self.assertGreater(got["later"], 0)
+        self.assertEqual(got["left"], sorted(got["left"], reverse=True))
+
+    def test_the_rules_never_ask_how_it_looks(self):
+        """The same dice give the same battle in the plain look and the richest: nothing the picture does reaches the game."""
+        body = """const f = v => Math.round(v * 1e6), out = []; for (const [z, type] of [[0, "fight"], [1, "mine"], [2, "boss"], [3, "boss"]]) { VD.dice(z + 5); VD.start("spectre", [{ pad: 0, bot: true }, { pad: 1, bot: true, ship: "wasp" }]); VD.RUN.zone = z; VD.RUN.weapons = [{ id: "flak", lvl: 2 }, { id: "missile", lvl: 1 }];
+              for (const p of VD.PL) p.hull = p.max = 5000; VD.fly(type); VD.bomb(VD.PL[0]); VD.sim(25); out.push([VD.mode, VD.RUN.score, VD.RUN.ore, VD.RO.length, VD.PL.map(p => [f(p.x), f(p.y), f(p.hull)]), VD.BOSS && f(VD.BOSS.hp)]); } return out;"""
+        plain, rich = (play(self, body, "#test&tier=" + k) for k in ("light", "rich"))
+        self.assertEqual(plain, rich)
+        self.assertGreater(plain[0][1], 0)
+
+    def test_what_is_kept_on_the_box_is_as_it_was(self):
+        old = {"v": 2, "best": 4310, "deepest": 2, "runs": 7, "wins": 0, "ships": {"vagrant": 1, "wasp": 1, "bulwark": 1, "spectre": 0}, "opts": {"music": 3, "sound": 8, "rumble": 1, "shake": 1, "fx": "auto", "pace": "auto"}, "lastShip": "wasp"}
+        got = play(self, """return { save: VD.SAVE, now: JSON.parse(store["void-drifter"] || "null") };""", saves={"void-drifter": json.dumps(old)})
+        self.assertEqual({k: got["save"][k] for k in old}, old)
+
 
 if __name__ == "__main__":
     unittest.main()
