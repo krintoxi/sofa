@@ -1105,7 +1105,7 @@ function shard(m, bx, by, bz, dx, dy, dz, L, w, wz, k, cA, cB) {
 }
 const MINK = 0x14161c, MDARK = 0x1c1519, MBONE = 0xefe6d2;
 function buildMantle(m, look, c, poseName, f, mark) {
-  const s = MSTREAM[poseName] == null ? 0.12 : MSTREAM[poseName], g0 = m.glow, hi = L3.U.mix(c, 0xffffff, 0.45), em = (mark && EMBLEMS[mark]) || null, emc = L3.U.mix(c, 0x0b0d10, 0.1);   // (the emblem a shade under full bright: it stays sharp where lights are given a glow)
+  const even = f === 0 || f === 1, s = typeof poseName === "number" ? poseName : MSTREAM[poseName] == null ? 0.12 : MSTREAM[poseName], g0 = m.glow, hi = L3.U.mix(c, 0xffffff, 0.45), em = (mark && EMBLEMS[mark]) || null, emc = L3.U.mix(c, 0x0b0d10, 0.1);   // (the emblem a shade under full bright: it stays sharp where lights are given a glow)
   RIG.at(m, 1);
   const back = v => -0.17 - (0.1 + 0.55 * s) * Math.pow(v, 1.4), drop = (len, v) => 0.44 - len * v * (1 - 0.25 * s * v);
   const wave = (u, v, ph, k) => Math.sin(ph + u * 2.2 + v * 3.1 + f * Math.PI) * (k || 0.07) * v * v;
@@ -1134,7 +1134,7 @@ function buildMantle(m, look, c, poseName, f, mark) {
     m.glow = 127; m.box(0.02, 0.12, 0, 0.1, 0.012, 0.16, c); m.box(0.16, 0.0, 0, 0.012, 0.07, 0.3, c);
   } else if (look === "shard") {
     // no cloth: blades of crystal fanned from the shoulders, hanging apart in the air, a ring of them behind the head
-    const bob = i => ((i + f) & 1 ? 0.045 : -0.02), dk = L3.U.mix(c, 0x0b0d10, 0.72);
+    const bob = i => even ? ((i + f) & 1 ? 0.045 : -0.02) : 0.0125 - 0.0325 * Math.cos((i + f) * Math.PI), dk = L3.U.mix(c, 0x0b0d10, 0.72);
     m.glow = 127;
     for (let i = -3; i <= 3; i++) {
       const th = i * 0.3, tb = 0.28 + 0.55 * s + Math.abs(i) * 0.05, L = 1.5 - Math.abs(i) * 0.19;
@@ -1157,7 +1157,7 @@ function buildMantle(m, look, c, poseName, f, mark) {
     // "pyre": fur and horn on both shoulders, and a heavy cloak split up the middle, torn at the hem and alight there
     const rowCol = j => j < 2 ? MDARK : j === 2 ? L3.U.mix(MDARK, c, 0.3) : j === 3 ? L3.U.mix(c, MDARK, 0.35) : hi;
     for (const sd of [-1, 1]) {
-      cloth(m, 2, 5, (u, v, q, i, j) => { const gap = Math.max(0, v - 0.45) * 0.24, zig = j === 5 ? ((i + f + (sd > 0 ? 1 : 0)) & 1 ? 0.13 : -0.04) : 0;
+      cloth(m, 2, 5, (u, v, q, i, j) => { const gap = Math.max(0, v - 0.45) * 0.24, zig = j === 5 ? (even ? ((i + f + (sd > 0 ? 1 : 0)) & 1 ? 0.13 : -0.04) : i + (sd > 0 ? 1 : 0) & 1 ? 0.13 : -0.04) : 0;
         q[0] = sd * (0.015 + gap + u * (0.33 + 0.34 * v)); q[1] = drop(1.36, v) - zig; q[2] = back(v) - wave(sd * u, v, sd, 0.085) - (u * 0.06) * (1 - v); }, rowCol, j => j < 3 ? 0x2a1c22 : L3.U.mix(c, MDARK, 0.5), 3);
       manchor(m, sd < 0 ? 0 : 2, sd * 0.72, drop(1.36, 1), back(1));
       m.glow = g0; m.seed = 77 + sd;
@@ -1379,7 +1379,7 @@ function fineHead(m, st, piece, shd, tier, trim, shine) {
 }
 // one pose's body into m (at the hips' place on the ground, facing +z)
 const IRIS = [0x4a6a8a, 0x5a4428, 0x4a7450, 0x6a5630, 0x3a4a5a];
-function buildBody(m, st, poseName, scale, flut) {
+function buildBody(m, st, poseName, scale, flut, bare) {   // (bare: without its mantle, which is moved by itself: wornMoves)
   let P = POSES[poseName] || POSES.idle0; const bulk = st.bulk || 1, thin = st.thin || 1, S = scale || 1;
   if (!st.tool && (st.relic ? st.relic.kind === "bow" && st.relic.look === "signal" : st.weapon === "bow") && /^(idle|walk)/.test(poseName)) P = Object.assign({}, P, { foreL: [1.35, 0, 0], armL: [0.2, 0.1, 0] });   // (a bow held ready, upright)
   RIG.pose(P, S, bulk);
@@ -1548,7 +1548,7 @@ function buildBody(m, st, poseName, scale, flut) {
     else if (k === "bow") RIG.attach(m, 8, 0, -0.08, 0.02, 0, Math.PI / 2, 0, sz); else if (k === "staff") RIG.attach(m, 5, 0, -0.09 - 0.86 * sz, 0.07, 0, 0, 0, sz); else RIG.attach(m, 5, 0, -0.09, -0.1 * sz, 0, Math.PI / 2, 0, sz);
     buildRelic(m, st.relic.look, k, st.relic.col, flut ? 1 : 0, st.relic.fang, !!tool);
   }
-  if (st.mantle) buildMantle(m, st.mantle.look, st.mantle.col, poseName, flut ? 1 : 0, st.mantle.mark);
+  if (st.mantle && !bare) buildMantle(m, st.mantle.look, st.mantle.col, poseName, flut ? 1 : 0, st.mantle.mark);
   if (w && MODELS[w]) {
     const sz = (WSIZE[w] || 1) * (st.bulk ? Math.max(1, st.bulk * 0.9) : 1);
     if (tool) { const g = model(w); sling((g.y0 + g.h / 2) * sz, !/^(sword|edge|vanguard|valor|mourning|greatsword|dagger)$/.test(w), sz); }
@@ -4063,7 +4063,7 @@ function poseOf(b, p, sway, must) {
   }
   return sway && has[p + "~"] || has[p] || has.idle0;
 }
-function freeBody(b) { if (b.g3 && b.g3 === E.g3) { for (const p in b.h) E.g3.free(b.h[p]); if (b.mh) E.g3.free(b.mh); if (b.pool) for (const h of b.pool) E.g3.free(h); } b.h = {}; b.spr = {}; b.skin = b.mh = b.pool = b.mv = null; }
+function freeBody(b) { if (b.g3 && b.g3 === E.g3) { for (const p in b.h) E.g3.free(b.h[p]); if (b.mh) E.g3.free(b.mh); if (b.wornH) E.g3.free(b.wornH); if (b.pool) for (const h of b.pool) E.g3.free(h); } b.h = {}; b.spr = {}; b.skin = b.lit = b.mh = b.pool = b.mv = b.wornH = b.wornM = null; }
 // a new frame: what was put by since the last is given back now, before anything is drawn (never what this frame drew)
 // a foe's body, made again if it was made for the other way of drawing (the picture was changed from 3D to 2D, or back)
 function bodyNow(f) { const b = f.bodyRef; if (b && !b.gone && b.g3 === E.g3 && b.mode === E.mode && (E.mode !== "gl" || (b.style ? !!b.style.fine : b.fine) === rich())) { b.at = PLAYED; return b; } return (f.bodyRef = bodyFor(f, true)); }
@@ -4156,7 +4156,7 @@ function powerShows(f, b) {
     if (m === "spit" && g.has("spit")) return on("spit", "spit", "idle0", smooth(0.45, 0.95, t / f.dur), 0.07);
     if (m === "spores" || m === "summon") return on("open", g.has("open") ? "open" : "wind", "idle0", smooth(0.65, 1, t / f.dur), 0.16);
     return blow(t + f.lag, T, "wind", "strike"); }
-  if (f.mv) return beastStride(f, b, f.ph * 1.6);
+  if (f.go && striding() ? f.go.v > 0.15 : f.mv) return beastStride(f, b, stridePh(f, f.ph * 1.6));
   return beastMoves(f, b, "idle", "idle0", "idle1", 0.5 - 0.5 * Math.cos(f.walkT * 2), 0.25);
 }
 function beastShows(f, b, t) {                        // what a foe with shapes is doing
@@ -4168,11 +4168,15 @@ function beastShows(f, b, t) {                        // what a foe with shapes 
   if (f.st === "strike") { const p = 1 - f.t / SWINGT, q = clamp(p / 0.3, 0, 1); return p < 0.45 ? beastMoves(f, b, "strike" + f.more, "wind", "strike", 1 - (1 - q) * (1 - q), 0.03) : beastMoves(f, b, "strike" + f.more, "strike", "idle0", smooth(0.45, 1, p), 0.03); }
   if (f.flash > 0.05) return beastMoves(f, b, "hurt", "hurt", "hurt", 0, 0.05);
   if (beat) return beastStride(f, b, t * beat + f.side * 0.7 + f.x * 0.01);
-  if (f.mv) return beastStride(f, b, f.ph * 1.6);
+  if (f.go && striding() ? f.go.v > 0.15 : f.mv) return beastStride(f, b, stridePh(f, f.ph * 1.6));
   return beastMoves(f, b, "idle", "idle0", "idle1", 0.5 - 0.5 * Math.cos(f.walkT * PI), 0.2);
 }
+// (on the fuller look a creature's four shapes go by with the ground it covers, backwards when it backs away; and no quicker than eleven a second, or the eye can't follow them)
+const PACES = { spider: 0.62, shroom: 0.7, grub: 0.6, beetle: 0.66, worm: 0.8, wyrm: 0.9, salamander: 0.78, eel: 0.9 };
+function paced(g, model) { if (g.paceT === G.t) return; if (g.held) { g.paceT = G.t; return; } g.pace = ((g.pace || 0) + clamp(G.t - (g.paceT == null ? G.t : g.paceT), 0, 0.25) * Math.min(2.8, g.v / ((PACES[model] || 0.7) * (1 + 0.12 * g.v))) * (g.f < -0.1 ? -1 : 1) + 64) % 64; g.paceT = G.t; }
+const stridePh = (q, plain) => q.go && striding() ? (q.go.pace || 0) * 4 : plain;
 // a pet or a mount: at a walk, on the wing, or standing
-function kinShows(q, b, c, going, ph) { const beat = BEAT[c.model]; return beat ? beastStride(q, b, G.t * beat) : going ? beastStride(q, b, ph) : beastMoves(q, b, "idle", "idle0", "idle1", 0.5 - 0.5 * Math.cos(G.t * 2), 0.2); }
+function kinShows(q, b, c, going, ph) { const beat = BEAT[c.model]; return beat ? beastStride(q, b, G.t * beat) : going ? beastStride(q, b, stridePh(q, ph)) : beastMoves(q, b, "idle", "idle0", "idle1", 0.5 - 0.5 * Math.cos(G.t * 2), 0.2); }
 // a fire's logs and its ring of stones (the flames are among the see-through things)
 function fireLogs() {
   let b = BODIES.get("fire");
@@ -4188,6 +4192,96 @@ const FLAMECOL = [0xff9a3a, 0xffb84a, 0xff6a4a, 0xb06cff, 0x6ad8ff, 0xff2e88];  
 function bake8(m) { const out = []; for (let i = 0; i < 8; i++) out.push(L3.bake(m, { yaw: i / 8 * TAU, pitch: 0.75, ppu: 22, light: FLATLIGHT })); return out; }
 const FLATLIGHT = { sun: [-0.45, 0.8, 0.4], sunCol: [1, 0.95, 0.85], amb: [0.45, 0.48, 0.55], ground: [0.25, 0.22, 0.2] };
 
+// ---- strides (the fuller look of a strong computer: lushNow). A body's steps are worked out from the ground it really
+// covers, not played on a clock: how fast it goes and which way, against the way it faces, says how long its stride is,
+// how long each foot stays down and how high it's picked up, and the leg is bent to put the foot there. So a foot that's
+// down stays where it is on the ground, a walk grows into a run with a moment off the ground in it, and going sideways or
+// back looks like that. Looks alone: read from where the body already is as it's drawn, and nothing in play asks for it.
+// len: how long a stride is (1: a person's); lift: how high the feet come; low: how far it stoops; sway: how much it rolls
+// from foot to foot; wide: feet apart; arms: how much they swing; out: held from the sides; bow: the back bent; drag: a
+// leg that trails; bob: how much it rises and falls; float: no steps at all
+const GAIT = { len: 1, lift: 1, low: 0, sway: 0.035, wide: 0, arms: 1, out: 0, bow: 0, drag: 0, bob: 1, float: 0 }, gait = o => Object.assign({}, GAIT, o);
+const GAITS = {
+  drowned: gait({ len: 0.8, lift: 0.55, low: 0.03, sway: 0.13, arms: 0.35, bow: 0.22, drag: 0.65 }), skeleton: gait({ len: 0.92, lift: 1.25, sway: 0.06, arms: 0.8, out: 0.1, bow: 0.05 }),
+  wraith: gait({ float: 1 }), golem: gait({ len: 0.86, lift: 0.8, low: 0.02, sway: 0.12, wide: 0.07, arms: 0.7, out: 0.16, bow: 0.1, bob: 1.6 }), ashknight: gait({ len: 0.95, lift: 0.85, sway: 0.05, wide: 0.03, arms: 0.7, out: 0.06 }),
+  imp: gait({ len: 0.82, lift: 1.35, low: 0.09, sway: 0.09, arms: 0.7, out: 0.3, bow: 0.3, bob: 1.7 }), warden: gait({ len: 0.92, lift: 0.8, sway: 0.08, wide: 0.05, arms: 0.55, out: 0.1, bob: 1.3 }),
+  tyrant: gait({ lift: 1.1, sway: 0.08, wide: 0.03, arms: 0.7, out: 0.1, bow: 0.08 }), colossus: gait({ len: 0.84, lift: 0.8, sway: 0.13, wide: 0.09, arms: 0.6, out: 0.18, bow: 0.12, bob: 1.8 }),
+  thornking: gait({ sway: 0.06, arms: 0.6, out: 0.1, bow: 0.06 }), sovereign: gait({ sway: 0.04, arms: 0.55, out: 0.12 }) };
+const STRIDES = { off: false }, striding = () => !STRIDES.off && lushNow();   // (off: for #test's with and without)
+// how a body is going, kept with it: brought up to the moment being drawn, once however often it's drawn, and by
+// nothing when no time has passed. f, s: its speed ahead and to its left, for its size; v: both; ph: how far through its
+// stride (0 to 1: the right foot comes down at 0); push: gathering speed or losing it; bank: into a turn; shade: how deep in shade
+// (which place this is, as a number: a body keeps that and not the place itself)
+let PLACEN = 0, PLACEG = null;
+const placeNow = () => { if (PLACEG !== G) { PLACEG = G; PLACEN++; } return PLACEN; };
+const newGo = () => ({ t: -9, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, f: 0, s: 0, v: 0, ph: 0, push: 0, turn: 0, bank: 0, tilt: 0, tiltT: -9, shade: -1 });
+const strideLen = v => 0.8 + 0.44 * Math.min(v, 9);
+function going(q, x, z, yaw, size, len, held) {   // (held: hanging on a blow, as it was)
+  const g = q.go || (q.go = newGo()), dt = G.t - g.t; if (dt === 0 && g.w === placeNow()) return g;
+  const dx = x - g.x, dz = z - g.z, far = dt < 0 || dt > 0.25 || g.w !== placeNow() || dx * dx + dz * dz > 9 * size * size; g.t = G.t; g.x = x; g.z = z; g.w = PLACEN;
+  if (far) { g.yaw = yaw; g.vx = g.vz = g.f = g.s = g.v = g.push = g.turn = g.bank = 0; g.shade = -1; return g; }
+  if (held) { g.held = true; g.yaw = yaw; return g; } g.held = false;
+  const k = 1 - Math.exp(-dt * 18), j = 1 - Math.exp(-dt * 9), f0 = g.f, sn = Math.sin(yaw), cs = Math.cos(yaw);
+  g.vx += (dx / dt - g.vx) * k; g.vz += (dz / dt - g.vz) * k;
+  g.f = (g.vx * sn + g.vz * cs) / size; g.s = (g.vx * cs - g.vz * sn) / size; g.v = Math.hypot(g.f, g.s);
+  g.push += (clamp((g.f - f0) / dt, -40, 40) - g.push) * j; g.turn += (clamp(wrap(yaw - g.yaw) / dt, -9, 9) - g.turn) * j; g.yaw = yaw;
+  g.bank = clamp(-g.turn * g.v * 0.0065, -0.2, 0.2);
+  g.ph = (g.ph + dt * g.v / (strideLen(g.v) * (len || 1))) % 1; return g;
+}
+// the lean into a turn as it's shown: come to, and given up when a blow or a fall wants the body upright, in a moment and never at once
+function tilted(g, want) {
+  if (!g) return 0; const dt = G.t - g.tiltT; if (dt === 0) return g.tilt; g.tilt = !(dt > 0 && dt < 0.25) ? 0 : g.tilt + (want - g.tilt) * (1 - Math.exp(-dt * 14)); g.tiltT = G.t; return g.tilt;
+}
+const heroTilt = () => striding() ? tilted(HEROGO.go, (!H.act || H.act === "walk") && !H.ride && !H.dead && HEROGO.go ? HEROGO.go.bank : 0) : 0;
+const joint = (P, n) => P[n] || (P[n] = [0, 0, 0]), GOP = {}, FOOTP = [0, 0, 0];
+// (duty: how much of a stride a foot is down for: over half of it walking, under half running, and no longer than a leg can reach at a sprint)
+// where a foot is, p through its own stride: how far along the way it goes, how high its ankle, how far its toes point up
+function footPath(p, duty, A, lift, run) {
+  if (p < duty) { const s = p / duty, off = Math.max(0, (s - 0.58) / 0.42), o2 = off * off; FOOTP[0] = A * (1 - 2 * s); FOOTP[1] = 0.12 * o2; FOOTP[2] = (0.28 - 0.2 * run) * Math.max(0, 1 - s * 5) - 0.72 * o2; }
+  else { const q = (p - duty) / (1 - duty), q2 = q * q, q3 = q2 * q, m = -A * Math.min(2.4, 2 * (1 - duty) / duty);   // (picked up still going back with the ground, and put down already going back with it: no scuff at either end)
+    FOOTP[0] = -A * (2 * q3 - 3 * q2 + 1) + A * (3 * q2 - 2 * q3) + m * (q3 - 2 * q2 + q) + m * (q3 - q2); FOOTP[1] = 0.12 * (1 - q) * (1 - q) + lift * Math.pow(Math.sin(q * PI), 1.2) * (1.1 - 0.35 * q); FOOTP[2] = -0.72 + (1 - 0.2 * run) * smooth(0, 0.85, q); }
+}
+const dutyOf = (run, len) => Math.min(0.6 - 0.25 * run, 1.04 / len), runOf = v => smooth(2, 4.6, v);
+// the legs of a pose P, k of the way to where its steps would have them: each foot's place, then the hip, knee and ankle
+// that reach it (thigh 0.44, shin 0.43, the hip 0.92 up), on ground that rises and falls
+function stepLegs(P, g, c, k, at) {
+  const run = runOf(g.v), len = strideLen(g.v) * c.len, duty = dutyOf(run, len), A = Math.min(0.52, duty * len / 2), lean = P.lean || 0, sl = Math.sin(lean), cl = Math.cos(lean), y0 = P.y || 0, n = g.v > 0.05 ? 1 / g.v : 0, df = n ? g.f * n : 1, ds = n ? g.s * n : 0;
+  for (let i = 0; i < 2; i++) {
+    const sd = i ? 1 : -1, trail = i ? c.drag : 0, p = (g.ph + i * 0.5) % 1; footPath(p, duty, A * (1 - 0.35 * trail), (0.08 + 0.3 * run) * c.lift * (1 - 0.7 * trail), run);
+    const al = FOOTP[0] - 0.05 * run - 0.1 * trail; let x = al * ds + sd * (0.012 + c.wide), z = al * df, up = 0.05 + FOOTP[1]; const toe = FOOTP[2] * (df < -0.3 ? 0.35 : 1);
+    if (at) { const a = at.yaw, X = at.x + ((x + sd * 0.1) * Math.cos(a) + z * Math.sin(a)) * at.s, Z = at.z + (z * Math.cos(a) - (x + sd * 0.1) * Math.sin(a)) * at.s; up += clamp((at.on(X, Z) - at.y) / at.s, -0.3, 0.35); }
+    const h = 0.92 + y0 - up, Y = h * cl - z * sl, Z = z * cl + h * sl, d = Math.min(0.866, Math.max(0.3, Math.hypot(x, Y, Z))), bend = PI - Math.acos(clamp((0.3785 - d * d) / 0.3784, -1, 1)), hip = Math.acos(clamp((0.0087 + d * d) / (0.88 * d), -1, 1));
+    const L = joint(P, i ? "legL" : "legR"), S_ = joint(P, i ? "shinL" : "shinR"), F = joint(P, i ? "footL" : "footR"), a = Math.atan2(Z, Y) + hip, ro = Math.asin(clamp(x / d, -0.6, 0.6)) * sd, ft = clamp(toe + lean - a + bend, -0.9, 0.9);
+    L[0] += (a - L[0]) * k; L[1] += (ro - L[1]) * k; L[2] += (0 - L[2]) * k; S_[0] += (-bend - S_[0]) * k; S_[1] *= 1 - k; S_[2] *= 1 - k; F[0] += (ft - F[0]) * k; F[1] *= 1 - k; F[2] *= 1 - k;
+  }
+}
+// the whole body going along, or standing if it isn't, into P: idle, the pose it stands in, gives way to the steps as it gathers speed
+function stepPose(P, g, c, idle, at) {
+  const v = g.v, w = smooth(0.08, 0.45, v), run = runOf(v), duty = dutyOf(run, strideLen(v) * c.len), S_ = GOP, f = g.v > 0.05 ? g.f / g.v : 1, ph = g.ph * TAU, cy = Math.cos(ph), beat = Math.cos(2 * ph - duty * TAU), push = clamp(g.push * 0.011, -0.2, 0.2);
+  const out = Q => { L3.Rig.mix(idle, Q, w, P); joint(P, "chest")[0] += push; joint(P, "head")[0] -= 0.8 * push; return P; };   // (gathering speed or losing it: the same whether it's stepping or has just stopped)
+  if (w <= 0) return out(idle);
+  const set = (n, a, b, d) => { const J = joint(S_, n); J[0] = a; J[1] = b; J[2] = d; };
+  if (c.float) { const s = Math.sin(G.t * 2.3 + (at ? at.x : 0)); S_.y = 0; S_.lean = 0.16 * Math.min(1, v / 3) * f; set("chest", 0.12, 0.05 * s, 0.05 * s); set("head", -0.1, 0, 0); set("armR", 0.55, 0.3, 0); set("foreR", 0.5, 0, 0); set("armL", 0.4 + 0.1 * s, 0.35, 0); set("foreL", 0.5, 0, 0); for (const n of ["R", "L"]) { const e = n === "R" ? s : -s; set("leg" + n, -0.38 + 0.1 * e, 0.04, 0); set("shin" + n, -0.5 - 0.08 * e, 0, 0); set("foot" + n, -0.5, 0, 0); } }
+  else {
+    const pitch = (0.07 + 0.17 * run) * Math.max(-0.3, f) + c.bow, turn = -(0.12 + 0.13 * run) * cy * f, swing = (0.42 + 0.36 * run) * c.arms * f, el = 0.32 + 1.05 * run;
+    S_.y = -(0.035 + 0.04 * run + c.low) + c.bob * beat * (0.018 * (1 - run) - 0.042 * run); S_.lean = 0.05 * run * f;
+    set("chest", pitch, c.sway * (1 - 0.4 * run) * Math.cos(ph - duty * PI), turn); set("head", -0.8 * pitch, 0, -0.85 * turn);
+    set("armR", -0.7 * swing * cy - 0.1 * run, 0.12 + 0.06 * run + c.out, 0); set("foreR", el * 0.85 - 0.2 * run * cy, 0, 0); set("armL", swing * cy - 0.12 * run, 0.12 + 0.05 * run + c.out, 0); set("foreL", el + 0.3 * run * cy, 0, 0);
+    stepLegs(S_, g, c, 1, at);
+  }
+  return out(S_);
+}
+const HEROGO = {}, ATGO = { x: 0, y: 0, z: 0, yaw: 0, s: 1, on: null };
+const standing = (x, y, z, yaw, s) => { ATGO.x = x; ATGO.y = y; ATGO.z = z; ATGO.yaw = yaw; ATGO.s = s; ATGO.on = W.on || W.h; return ATGO; };
+// how dark a body stands, of the light on it: in the shade of a tree or a house it's as dim as the ground there, and a little
+// cooler; come to in a moment, not at a line. A foe that's about to strike is never lost in it. Into TINTED, r g b
+const TINTED = [1, 1, 1];
+function shaded(g, x, z, keep) {
+  TINTED[0] = TINTED[1] = TINTED[2] = 1; if (!g || !W.over) return TINTED;
+  if (g.shadeT !== G.t) { const s = shadeAt(W, x, z), dt = G.t - g.shadeT; g.shade = g.shade < 0 || !(dt > 0 && dt < 0.5) ? s : g.shade + (s - g.shade) * (1 - Math.exp(-dt * 9)); g.shadeT = G.t; }
+  const s = g.shade * (keep ? 0.4 : 1) * (1 - 0.4 * darkNow()); TINTED[0] = 1 - 0.42 * s; TINTED[1] = 1 - 0.38 * s; TINTED[2] = 1 - 0.28 * s; return TINTED;
+}
+
 // The delver between poses (the 3D look): its body built once (Low3D's Rig.bind) and moved each frame, the walk
 // blended between its four poses, the breath between the idle two, and each new pose (a swing, a cast, a roll) eased
 // in from what showed (0.12 s; an attack's stages 0.07 s). Nothing made new as it plays. A mantle or a relic hangs
@@ -4197,23 +4291,38 @@ const FLATLIGHT = { sun: [-0.45, 0.8, 0.4], sunCol: [1, 0.95, 0.85], amb: [0.45,
 const MOVE = { key: "", g3: null, b: null, at: -1, mv: new L3.Moves(), off: false };   // (off: a mesh a pose, for #test's before and after)
 function heroMoves(hb, hp) {
   const st = hb.style;
-  if (E.mode !== "gl" || st.mantle || st.relic || MOVE.off) return null;
-  if (!hb.skin) { hb.skin = RIG.bind(m => buildBody(m, st, "idle0", 1, 0), st.fine ? st.fine * 6144 : 2048); hb.mh = E.g3.upload(hb.skin.mesh, true); }
+  const live = striding(), g = live ? going(HEROGO, H.x, H.z, H.yaw, 1, 1, H.stop > 0 && !!H.act && H.act !== "walk") : null;
+  if (E.mode !== "gl" || !live && (st.mantle || st.relic) || MOVE.off) return null;
+  if (!hb.skin) { hb.skin = RIG.bind(m => buildBody(m, st, "idle0", 1, 0, true), st.fine ? st.fine * 6144 : 2048); if (st.relic) { hb.tips = MANCHOR.slice(12); hb.lit = RIG.bind(m => buildBody(m, st, "idle0", 1, 1, true), st.fine ? st.fine * 6144 : 2048); }   // (lit: its lights' other moment)
+    hb.mh = E.g3.upload(hb.skin.mesh, true); }
   if (MOVE.b !== hb) {
     if (MOVE.g3 !== E.g3) MOVE.mv.reset();
     MOVE.b = hb; MOVE.key = heroKey; MOVE.g3 = E.g3; MOVE.at = -1;   // (posed before it's drawn, even in the same moment)
   }
+  if (live && MOVE.in !== placeNow()) { MOVE.in = PLACEN; MOVE.mv.reset(); MOVE.at = -1; }   // (a new place, and its clock from nothing: what was being eased from is over)
   if (MOVE.at === G.t) return hb.mh;                 // (drawn twice a frame on the fuller look: once for its shadow)
-  const M_ = MOVE.mv, T = M_.P, act = H.act, clip = !H.dead && !workOf() && !(SHOW && SHOW.pose) && CLIPS[act === "atk" ? S.kind + H.combo : act === "finish" ? "finish" : act], bowUp = !st.tool && !st.relic && st.weapon === "bow"; let fam, ease = 0;
-  if (clip) { M_.clip(clip, POSES, H.dur ? clamp(H.at / H.dur, 0, 1) : 0); fam = act + H.combo + H.swing; ease = 0.07; if (H.step > 0) legsOf(T, H.walkT * 2, H.step * 0.85); }
+  const M_ = MOVE.mv, T = M_.P, act = H.act, clip = !H.dead && !workOf() && !(SHOW && SHOW.pose) && CLIPS[act === "atk" ? S.kind + H.combo : act === "finish" ? "finish" : act], bowUp = !st.tool && (st.relic ? st.relic.kind === "bow" && st.relic.look === "signal" : st.weapon === "bow"); let fam, ease = 0;
+  if (clip) { M_.clip(clip, POSES, H.dur ? clamp(H.at / H.dur, 0, 1) : 0); fam = act + H.combo + H.swing; ease = 0.07; if (H.step > 0) { if (live) stepLegs(T, g, GAIT, H.step * 0.85, standing(H.x, H.y, H.z, H.yaw, 1)); else legsOf(T, H.walkT * 2, H.step * 0.85); } }
+  else if (live && (!H.act || H.act === "walk") && (H.act || H.hurtT <= 0.08) && /^(walk|idle)\d$/.test(hp) && !(SHOW && SHOW.pose)) { L3.Rig.mix(POSES.idle0, POSES.idle1, 0.5 - 0.5 * Math.cos(G.t * 0.8 * PI), STAND); stepPose(T, g, GAIT, STAND, standing(H.x, H.y, H.z, H.yaw, 1)); fam = "go"; }
   else if (/^walk\d$/.test(hp)) { const ph = H.walkT * 2, i = Math.floor(ph); L3.Rig.mix(POSES[WALK[i % 4]], POSES[WALK[(i + 1) % 4]], ph - i, T); fam = "walk"; }
   else if (!H.act && H.hurtT > 0.08 && /^idle/.test(hp)) { L3.Rig.mix(POSES.hit, POSES.hit, 0, T); fam = "hurt"; ease = 0.05; }   // (knocked back a moment by a blow)
   else if (hp === "idle0" || hp === "idle1") { L3.Rig.mix(POSES.idle0, POSES.idle1, 0.5 - 0.5 * Math.cos(G.t * 0.8 * PI), T); fam = "idle"; }
   else { L3.Rig.mix(POSES[hp] || POSES.idle0, POSES[hp] || POSES.idle0, 0, T); fam = hp; ease = /\d$/.test(hp) ? 0.07 : 0.12; }
-  if (bowUp && (fam === "walk" || fam === "idle")) { const fl = T.foreL || (T.foreL = [0, 0, 0]), al = T.armL || (T.armL = [0, 0, 0]); fl[0] = 1.35; fl[1] = fl[2] = 0; al[0] = 0.2; al[1] = 0.1; al[2] = 0; }   // (a bow held ready, upright: as buildBody holds it)
+  if (fam === "go" && !st.tool && (st.relic ? st.relic.kind === "staff" && st.relic.look === "signal" : /^(staff|wand|halberd)$/.test(st.weapon || ""))) { const a = joint(T, "armR"), f = joint(T, "foreR"); a[0] = 0.1 + a[0] * 0.22; f[0] = 0.12 + f[0] * 0.18; }   // (a long one is carried at a run, its head up, and not swung)
+  if (bowUp && (fam === "walk" || fam === "idle" || fam === "go")) { const fl = T.foreL || (T.foreL = [0, 0, 0]), al = T.armL || (T.armL = [0, 0, 0]); fl[0] = 1.35; fl[1] = fl[2] = 0; al[0] = 0.2; al[1] = 0.1; al[2] = 0; }   // (a bow held ready, upright: as buildBody holds it)
   const P = M_.to(T, fam, G.t, ease || 0.12);
-  RIG.pose(P, 1, st.bulk || 1); hb.skin.pose(); E.g3.update(hb.mh, hb.skin.mesh);
+  RIG.pose(P, 1, st.bulk || 1); const sk = hb.lit && ((G.t * 5) & 1) ? hb.lit : hb.skin; sk.pose(); E.g3.update(hb.mh, sk.mesh); if (live && (st.mantle || st.relic)) wornMoves(hb, g);
   MOVE.at = G.t; return hb.mh;
+}
+// What hangs from the delver's shoulders, on the fuller look: made again each picture in the pose the body is in, streaming
+// out as far as it's really going and settling after, its sway never a step. And where its hem and the weapon's tip have
+// got to, for the light that's drawn at them (masteryFx)
+const STAND = {}, CLOAK = { s: 0.12, t: -9 };
+function wornMoves(hb, g) {
+  const st = hb.style, dt = clamp(G.t - CLOAK.t, 0, 0.1), to = H.act === "roll" ? 1 : H.act === "Whirl" ? 0.9 : Math.max(0.12 + 0.5 * smooth(0.4, 5.5, g.v), H.act && H.act !== "walk" ? 0.4 : 0); CLOAK.t = G.t; CLOAK.s += (to - CLOAK.s) * (1 - Math.exp(-dt * 7));
+  if (st.mantle) { const m = hb.wornM || (hb.wornM = new L3.Mesh(4096)); m.reset(); buildMantle(m, st.mantle.look, st.mantle.col, CLOAK.s, 0.5 - 0.48 * Math.cos(G.t * 5), st.mantle.mark); if (hb.wornH) E.g3.update(hb.wornH, m); else hb.wornH = E.g3.upload(m, true); }
+  if (hb.tips) for (let i = 0; i < 2; i++) { const w = RIG.W[st.tool ? 1 : st.relic.look === "signal" && st.relic.kind === "bow" ? 8 : 5], x = hb.tips[i * 3], y = hb.tips[i * 3 + 1], z = hb.tips[i * 3 + 2]; for (let k = 0; k < 3; k++) MANCHOR[12 + i * 3 + k] = w[k] * x + w[3 + k] * y + w[6 + k] * z + w[9 + k]; }
+  (hb.an || (hb.an = {})).now = hb.anNow || (hb.anNow = new Float32Array(18)); hb.anNow.set(MANCHOR);
 }
 // Every blow and skill as a movement: gathered, thrown (the third number 1: fast, then slowing), carried through. The
 // blow lands where the rules say it does (updateHero): 0.45 of the way, a bow's at 0.6, a finishing blow's at 0.47
@@ -4273,9 +4382,10 @@ function powerPose(f, M_) {
     if (t < T) { M_.clip(a, POSES, t / T); return M_.to(M_.P, "back" + f.step, G.t, 0.16); }
     M_.clip(c, POSES, clamp((t - T) / 0.38, 0, 1)); return M_.to(M_.P, "down" + f.step, G.t, 0.04); }
   if (m === "charge") { const run = t >= T, k = run ? 1 : smooth(0, 0.6, t / T); if (run) strideOf(M_, f.ph); else L3.Rig.mix(POSES.idle0, POSES.walk0, k, M_.P);
-    M_.P.lean = 0.32 * k; if (!run) M_.P.y = (M_.P.y || 0) + 0.1 * k; return M_.to(M_.P, run ? "run" : "back" + f.step, G.t, 0.12); }
+    if (run && striding() && f.go) { M_.P.lean = 0.32; stepLegs(M_.P, f.go, gaitOf(f), 1, null); joint(M_.P, "chest")[0] = 0.2; } M_.P.lean = 0.32 * k; if (!run) M_.P.y = (M_.P.y || 0) + 0.1 * k; return M_.to(M_.P, run ? "run" : "back" + f.step, G.t, 0.12); }
   return M_.to(L3.Rig.mix(POSES.roar, POSES.idle0, smooth(0.7, 1, t / f.dur), M_.P), "call" + f.step, G.t, 0.18);
 }
+const gaitOf = f => GAITS[f.def.rig] || GAIT;
 function foeShows(f, M_) {                            // what a foe is doing, as a pose on its way: its name (so a change is eased) and how fast it's come to
   const heavy = f.def.wind >= 0.48;
   if (f.st === "dead") { M_.clip(FOECLIP.fall, POSES, clamp(f.dieT / 0.55, 0, 1)); return M_.to(M_.P, "dead", G.t, 0.1); }
@@ -4285,12 +4395,14 @@ function foeShows(f, M_) {                            // what a foe is doing, as
   if (!f.boss && f.st === "strike") { M_.clip(f.def.act === "ranged" ? FOECLIP.thrown : heavy ? FOECLIP.chopped : FOECLIP.swung, POSES, clamp(1 - f.t / SWINGT, 0, 1)); return M_.to(M_.P, "strike" + f.more, G.t, 0.04); }
   if (f.boss) { const did = powerPose(f, M_); if (did) return did; }
   const name = foePose(f);
+  if (f.go && striding() && /^(walk|idle)/.test(name)) return M_.to(stepPose(M_.P, f.go, gaitOf(f), L3.Rig.mix(POSES.idle0, POSES.idle1, 0.5 - 0.5 * Math.cos(f.walkT * PI), STAND), f.fly ? null : standing(f.x, f.y, f.z, f.yaw, f.size)), "go", G.t, 0.14);
   if (/^walk/.test(name)) return M_.to(strideOf(M_, f.ph), "walk", G.t, 0.14);
   if (/^idle/.test(name)) return M_.to(L3.Rig.mix(POSES.idle0, POSES.idle1, 0.5 - 0.5 * Math.cos(f.walkT * PI), M_.P), "idle", G.t, 0.18);
   return M_.to(L3.Rig.mix(POSES[name], POSES[name], 0, M_.P), name, G.t, /[01]$/.test(name) ? 0.09 : 0.14);
 }
 function folkShows(p, M_) {
-  const name = folkPose(p, G.t); if (/^walk/.test(name)) return M_.to(strideOf(M_, p.walkT * 2), "walk", G.t, 0.2);
+  const name = folkPose(p, G.t); if (p.go && striding() && /^(walk|idle)/.test(name)) return M_.to(stepPose(M_.P, p.go, GAIT, L3.Rig.mix(POSES.idle0, POSES.idle1, 0.5 - 0.5 * Math.cos((G.t * 0.7 + p.x) * PI), STAND), standing(p.x, W.h(p.x, p.z), p.z, p.yaw || 0, 1)), "go", G.t, 0.2);
+  if (/^walk/.test(name)) return M_.to(strideOf(M_, p.walkT * 2), "walk", G.t, 0.2);
   if (/^idle/.test(name)) return M_.to(L3.Rig.mix(POSES.idle0, POSES.idle1, 0.5 - 0.5 * Math.cos((G.t * 0.7 + p.x) * PI), M_.P), "idle", G.t, 0.25);
   return M_.to(L3.Rig.mix(POSES[name], POSES[name], 0, M_.P), name, G.t, name === "smith1" ? 0.1 : 0.22);
 }
@@ -4301,6 +4413,7 @@ function bodyMoves(q, b, shows) {
   if (!b.skin) b.skin = RIG.bind(m => buildBody(m, st, "idle0", 1, 0), st.fine ? st.fine * 6144 : 2048);
   if (b.usedAt !== FRAME) { b.usedAt = FRAME; b.used = 0; }
   const M_ = q.moves || (q.moves = new L3.Moves()), pool = b.pool || (b.pool = []);
+  if (striding() && q.movesIn !== placeNow()) { q.movesIn = PLACEN; M_.reset(); }
   RIG.pose(shows(q, M_), 1, st.bulk || 1); b.skin.pose();
   const h = pool[b.used] || (pool[b.used] = E.g3.upload(b.skin.mesh, true)); b.used++; E.g3.update(h, b.skin.mesh);
   q.movedAt = FRAME; return (q.movedAs = h);
@@ -4320,6 +4433,7 @@ function foeMat(M, f, fy, s, sy, t) {
     else { const p = smooth(0, 0.5, f.dieT), over = TOPPLE[f.def.model] || 0; roll = over * p * f.side; up = 0.42 * (1 - Math.cos(roll)) + Math.sin(p * PI) * 0.2; }
   }
   if (f.jolt > 0 && f.st !== "dead") lean -= f.jolt * 2;
+  if (f.go && f.go.t === G.t && striding()) { roll += tilted(f.go, f.st === "dead" ? 0 : f.go.bank) * 1.2; if (f.st !== "dead") lean += clamp(f.go.push * 0.01, -0.16, 0.16); }   // (into a turn, and back on its heels as it stops)
   M4.model(M, f.x + Math.sin(f.yaw) * fwd * f.size, fy + up * f.size, f.z + Math.cos(f.yaw) * fwd * f.size, f.yaw, lean, roll, s); if (sy !== 1) { M[4] *= sy; M[5] *= sy; M[6] *= sy; } return M;
 }
 // which pose a body shows now
@@ -4467,13 +4581,14 @@ function hiddenFrom(ex, ey, ez, near) {
 }
 // where the delver stands and how: a roll goes right over, about the middle; a hop back leaves the ground a little
 function heroMat(M, up) {
-  if (H.act !== "roll" || H.dead) return matOf(M, H.x, H.y + up, H.z, H.yaw, 1);
+  const lie = heroTilt();
+  if (H.act !== "roll" || H.dead) return matOf(M, H.x, H.y + up, H.z, H.yaw, 1, 1, lie);
   const p = clamp(H.at / H.dur, 0, 1);
-  if (H.back) return matOf(M, H.x, H.y + up + Math.sin(p * PI) * 0.35, H.z, H.yaw, 1);
+  if (H.back) return matOf(M, H.x, H.y + up + Math.sin(p * PI) * 0.35, H.z, H.yaw, 1, 1, lie);
   const a = p * (2 - p) * TAU, c = 0.62, s = Math.sin(a) * c;
-  return M4.model(M, H.x - Math.sin(H.yaw) * s, H.y + up + c - Math.cos(a) * c + Math.sin(p * PI) * 0.12, H.z - Math.cos(H.yaw) * s, H.yaw, a, 0, 1), M;
+  return M4.model(M, H.x - Math.sin(H.yaw) * s, H.y + up + c - Math.cos(a) * c + Math.sin(p * PI) * 0.12, H.z - Math.cos(H.yaw) * s, H.yaw, a, lie, 1), M;
 }
-function matOf(M, x, y, z, yaw, s, sy) { M4.model(M, x, y, z, yaw, 0, 0, s); if (sy && sy !== 1) { M[4] *= sy; M[5] *= sy; M[6] *= sy; } return M; }
+function matOf(M, x, y, z, yaw, s, sy, roll) { M4.model(M, x, y, z, yaw, 0, roll || 0, s); if (sy && sy !== 1) { M[4] *= sy; M[5] *= sy; M[6] *= sy; } return M; }
 // The deep look (Low3D's GL.deep), where the machine has room: what the ground and the walls are made of, and what gives
 // light near the delver: their own lantern below ground, lamps, crystals and braziers, fires, wells and gates, what flies
 // lit, and what lies on the ground worth picking up.
@@ -4560,9 +4675,10 @@ const CAST = (h, M) => E.g3.caster(h, M);
 const RIDDEN = {};                                    // (what the mount shows: see beastMoves)
 function movers(g3, t, cast, fn) {
   const w = W, near = (x, y, z, r) => cast ? Math.abs(x - cam.tx) < 28 && Math.abs(z - cam.tz) < 28 : g3.sees(x, y, z, r) && (SEE === Infinity || dist2(x, z, cam.x, cam.z) < (SEE + r) * (SEE + r));
+  const live = striding();
   // the townsfolk
-  if (w.folk) for (const p of w.folk) { const b = BODIES.get("folk:" + p.who + p.x); if (!b) continue; const pose = folkPose(p, t);
-    const h = near(p.x, 1, p.z, 1.5) && (bodyMoves(p, b, folkShows) || poseOf(b, pose)); if (!h) continue; fn(h, matOf(MAT, p.x, w.h(p.x, p.z), p.z, p.yaw || 0, 1), 1, 1, 1, 0, 0.35); }
+  if (w.folk) for (const p of w.folk) { const b = BODIES.get("folk:" + p.who + p.x); if (!b) continue; const pose = folkPose(p, t), g = live ? going(p, p.x, p.z, p.yaw || 0, 1) : null;
+    const h = near(p.x, 1, p.z, 1.5) && (bodyMoves(p, b, folkShows) || poseOf(b, pose)); if (!h) continue; const T = shaded(cast ? null : g, p.x, p.z); fn(h, matOf(MAT, p.x, w.h(p.x, p.z), p.z, p.yaw || 0, 1), T[0], T[1], T[2], 0, 0.35); }
   // the foes and the powers
   for (let i = 0; i < G.foes.length; i++) {
     const f = G.foes[i];
@@ -4571,7 +4687,7 @@ function movers(g3, t, cast, fn) {
     if (!near(f.x, fy + f.size, f.z, f.size * 2)) { if (!cast) f.seen = false; continue; }
     if (!cast) f.seen = true;
     const b = bodyNow(f), def = f.def;
-    let h, s = f.size, sy = 1, yaw = f.yaw;
+    let h, s = f.size, sy = 1, yaw = f.yaw; const g = live ? going(f, f.x, f.z, yaw, s, b.model ? 1 : gaitOf(f).len, f.stop > 0) : null; if (g && b.model) paced(g, def.model);
     if (b.lively) { h = beastShows(f, b, t); if (f.jolt > 0 && f.st !== "dead") sy = 1 - f.jolt; }
     else if (b.model) {
       h = b.h.idle0;
@@ -4583,8 +4699,8 @@ function movers(g3, t, cast, fn) {
       if (f.jolt > 0 && f.st !== "dead") sy *= 1 - f.jolt * 1.4;
     } else h = bodyMoves(f, b, foeShows) || poseOf(b, foePose(f));
     if (!h) continue;
-    const fl = f.flash > 0 ? 2.4 : 1, cold = f.slow > 0 ? 0.75 : 1;
-    fn(h, b.model && !f.boss ? foeMat(MAT, f, fy, s, sy, t) : matOf(MAT, f.x, fy, f.z, yaw, s, sy), fl * cold, fl * cold, fl, f.elite || f.boss ? 0.04 : 0, f.elite ? 0.9 : 0.35);
+    const fl = f.flash > 0 ? 2.4 : 1, cold = f.slow > 0 ? 0.75 : 1, T = shaded(cast || fl > 1 ? null : g, f.x, f.z, f.st === "wind" || f.st === "strike" || f.st === "move");
+    fn(h, b.model && !f.boss ? foeMat(MAT, f, fy, s, sy, t) : matOf(MAT, f.x, fy, f.z, yaw, s, sy, g ? tilted(g, f.st === "dead" ? 0 : g.bank) : 0), fl * cold * T[0], fl * cold * T[1], fl * T[2], f.elite || f.boss ? 0.04 : 0, f.elite ? 0.9 : 0.35);
   }
   teethStones(fn);
   // the delver
@@ -4592,13 +4708,17 @@ function movers(g3, t, cast, fn) {
   const sway = (hb.style.mantle || hb.style.relic) && ((t * 5) & 1);
   let rideY = 0;
   if (H.ride && D.kin.ride) { const c = kinOf(D.kin.ride), b = modelBody(c.model, c.tint), g = model(c.model); rideY = (g.y0 + g.h) * c.size * 0.72 - 0.75;
-    if (!pendingWorld) fn(b.lively ? kinShows(RIDDEN, b, c, H.act === "walk", H.walkT * 2.4) : b.h.idle0, matOf(MAT, H.x, H.y, H.z, H.yaw, c.size, b.lively ? 1 : 1 + (H.act === "walk" ? Math.sin(t * 14) * 0.05 : 0)), 1, 1, 1, 0, 0.5); }
+    if (live && RIDDEN.showsIn !== placeNow()) { RIDDEN.showsIn = PLACEN; RIDDEN.shows = null; }   // (a new place: its legs start afresh)
+    if (live) paced(going(RIDDEN, H.x, H.z, H.yaw, c.size), c.model);
+    if (!pendingWorld) fn(b.lively ? kinShows(RIDDEN, b, c, H.act === "walk", H.walkT * 2.4) : b.h.idle0, matOf(MAT, H.x, H.y, H.z, H.yaw, c.size, b.lively ? 1 : 1 + (H.act === "walk" ? Math.sin(t * 14) * 0.05 : 0)), ...shaded(live && !cast ? RIDDEN.go : null, H.x, H.z), 0, 0.5); }
   if (D.kin.pet && G.pet && !pendingWorld) { const c = kinOf(D.kin.pet), b = modelBody(c.model, c.tint), q = G.pet, py = w.h(q.x, q.z) + (c.fly ? c.fly + Math.sin(t * 3) * 0.15 : 0);
-    if (near(q.x, py + 0.5, q.z, 1.5)) fn(b.lively ? kinShows(q, b, c, q.mv, t * 6) : b.h.idle0, matOf(MAT, q.x, py, q.z, q.yaw, c.size, b.lively ? 1 : 1 + (q.mv ? Math.sin(t * 13) * 0.07 : Math.sin(t * 2) * 0.03)), 1, 1, 1, 0.06, 0.6); }
+    if (live) paced(going(q, q.x, q.z, q.yaw || 0, c.size), c.model);
+    if (near(q.x, py + 0.5, q.z, 1.5)) fn(b.lively ? kinShows(q, b, c, q.mv, t * 6) : b.h.idle0, matOf(MAT, q.x, py, q.z, q.yaw, c.size, b.lively ? 1 : 1 + (q.mv ? Math.sin(t * 13) * 0.07 : Math.sin(t * 2) * 0.03)), ...shaded(live && !cast ? q.go : null, q.x, q.z), 0.06, 0.6); }
   for (let i = 0; i < w.nodes.length; i++) { const nd = w.nodes[i]; if (nd.kind === "fire" && nd.on && near(nd.x, nd.y + 0.5, nd.z, 1.5)) fn(fireLogs().h.idle0, matOf(MAT, nd.x, nd.y, nd.z, nd.x * 3, 1), 1, 1, 1, 0, 0.2); }
   const hm = !pendingWorld ? heroMoves(hb, hp) || poseOf(hb, hp, sway, true) : null;
-  if (hm && !cast && hidden()) fn(hm, heroMat(MAT, rideY), 0.35, 1.5, 0.8, 0.85, 0, true);   // (seen through what's in front, in the box's green)
-  else if (hm) { const dk = artShade(), hu = H.hurtT > 0; fn(hm, heroMat(MAT, rideY), (hu ? 2 : 1) * dk, (hu ? 0.8 : 1) * dk, (hu ? 0.8 : 1) * dk, 0, 0.45); }
+  const wh = hm && live && hb.style.mantle ? hb.wornH : null;
+  if (hm && !cast && hidden()) { fn(hm, heroMat(MAT, rideY), 0.35, 1.5, 0.8, 0.85, 0, true); if (wh) fn(wh, MAT, 0.35, 1.5, 0.8, 0.85, 0, true); }   // (seen through what's in front, in the box's green)
+  else if (hm) { const dk = artShade(), hu = H.hurtT > 0, T = shaded(cast || hu ? null : live ? HEROGO.go : null, H.x, H.z); fn(hm, heroMat(MAT, rideY), (hu ? 2 : 1) * dk * T[0], (hu ? 0.8 : 1) * dk * T[1], (hu ? 0.8 : 1) * dk * T[2], 0, 0.45); if (wh) fn(wh, MAT, (hu ? 2 : 1) * dk * T[0], (hu ? 0.8 : 1) * dk * T[1], (hu ? 0.8 : 1) * dk * T[2], 0, 0.45); }
 }
 // ---- the see-through things: shadows, warnings, rings, swings, what flies, what lies on the ground, the gate's light
 const SX = new Float32Array(3);
@@ -4780,7 +4900,7 @@ function fxWorld(m, t) {
     else fxQuad(m, ex.x - W2, y + 0.2, ex.z, ex.x + W2, y + 0.2, ex.z, ex.x + W2, y + Hh, ex.z, ex.x - W2, y + Hh, ex.z, rC, gC, bC, a, 127); }
   // what A would work: a soft ring
   const nd = !H.dead && nearNode(); if (nd) fxRing(m, nd.x, gy(nd.x, nd.z) + 0.04, nd.z, 1.1, 1.25, 57, 255, 136, 150 + (Math.sin(t * 6) * 60 | 0), 127, 18);
-  { const hb = BODIES.get(heroKey), st = hb && hb.style; if (hb && hb.an && !pendingWorld) masteryFx(m, t, hb.an[heroPose()] || hb.an.idle0, st.mantle, st.relic); }
+  { const hb = BODIES.get(heroKey), st = hb && hb.style; if (hb && hb.an && !pendingWorld) masteryFx(m, t, striding() && hb.an.now || hb.an[heroPose()] || hb.an.idle0, st.mantle, st.relic); }
   // fires: tongues of flame, and their light on the ground
   for (let i = 0; i < w.nodes.length; i++) { const nd = w.nodes[i]; if (nd.kind !== "fire" || !nd.on) continue;
     col3(FLAMECOL[nd.tier]); const k = Math.min(1, nd.burn / 12) * (1 + (nd.flare > 0 ? nd.flare : 0)), fy = nd.y + 0.12;
@@ -5256,8 +5376,8 @@ function artsFlat(ctx, flat) {
 // what the mastery gear adds each frame: the weapon's own light along it, and its look's small things (see dotsMastery)
 const AW = new Float32Array(18);
 function anchorsWorld(an) {
-  const c = Math.cos(H.yaw), s = Math.sin(H.yaw);
-  for (let i = 0; i < 6; i++) { const x = an[i * 3], y = an[i * 3 + 1], z = an[i * 3 + 2]; AW[i * 3] = H.x + x * c + z * s; AW[i * 3 + 1] = H.y + y; AW[i * 3 + 2] = H.z - x * s + z * c; }
+  const c = Math.cos(H.yaw), s = Math.sin(H.yaw), lie = heroTilt(), cl = Math.cos(lie), sl = Math.sin(lie);   // (leaning as the body does)
+  for (let i = 0; i < 6; i++) { const x0 = an[i * 3], y0 = an[i * 3 + 1], x = x0 * cl - y0 * sl, y = x0 * sl + y0 * cl, z = an[i * 3 + 2]; AW[i * 3] = H.x + x * c + z * s; AW[i * 3 + 1] = H.y + y; AW[i * 3 + 2] = H.z - x * s + z * c; }
 }
 function masteryFx(m, t, an, mantle, relic) {
   anchorsWorld(an);
@@ -5314,7 +5434,7 @@ function dotsWorld(m, t) {
   const S_ = m.s; artsDots(m);
   for (let i = 0; i < W.nodes.length; i++) { const nd = W.nodes[i]; if (nd.kind !== "fire" || !nd.on) continue; const c = FLAMECOL[nd.tier];      // sparks up off a fire
     for (let q = 0; q < 5 && m.n < m.cap; q++) { const ph = (t * 0.9 + q * 0.21 + i * 0.4) % 1; S_[0] = nd.x + Math.sin(q * 2.3 + t) * 0.3 * ph; S_[1] = nd.y + 0.5 + ph * 2.2; S_[2] = nd.z + Math.cos(q * 1.9 + t) * 0.3 * ph; m.v((c >> 16) & 255, (c >> 8) & 255, c & 255, (1 - ph) * 255 | 0, 127); } }
-  { const hb = BODIES.get(heroKey), st = hb && hb.style; if (hb && hb.an && !pendingWorld) dotsMastery(m, t, hb.an[heroPose()] || hb.an.idle0, st.mantle, st.relic); }
+  { const hb = BODIES.get(heroKey), st = hb && hb.style; if (hb && hb.an && !pendingWorld) dotsMastery(m, t, striding() && hb.an.now || hb.an[heroPose()] || hb.an.idle0, st.mantle, st.relic); }
   for (let i = 0; i < PN && m.n < m.cap; i++) if (PL[i] > 0) { const c = PC[i]; S_[0] = PX[i]; S_[1] = PY[i]; S_[2] = PZ[i]; m.v((c >> 16) & 255, (c >> 8) & 255, c & 255, clamp(PL[i] * 400, 0, 255) | 0, 127); }
   const mc = W.over ? REGIONS[G.reg || 0].motes : W.st.motes, r = (mc >> 16) & 255, g = (mc >> 8) & 255, b = mc & 255, A = 30, fly = darkNow() > 0.6 && (G.reg || 0) < 3, dry = SKYN.on && W.over ? 1 - 0.9 * SKYN.wet : 1;   // (after dark, over grass, fireflies; and none of it in the rain)
   for (let i = 0; i < MN && m.n < m.cap; i++) {
@@ -6702,7 +6822,8 @@ if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() 
   hold: on => { heldStill = !!on; }, bar: () => BARW, fxN: () => { const n = fxTop; fxTop = 0; return n; }, fxCut: () => { const n = fxCut; fxCut = 0; return n; }, sim: (sec) => { const was = heldStill; heldStill = false; for (let i = 0, n = Math.round(sec * 60); i < n; i++) { SPENT = 0; update(1 / 60); } heldStill = was; return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
   growGrass: () => { const s = STREAM; for (let i = 0; i < 40000 && s; i++) { followLook(); s.update(E.g3, H.x, H.z); if (!s.turn && !s.job && !s.more && !s.dirty.length) break; } growGrass(E.g3, true); return [s && s.list.length, GRASS && GRASS.list.length]; }, castWord, openWay, WELLS, ENDING, tie, openDock, closeDock, DOCK, press: b => onButton(b, "press"), go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
   killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI, ABIL, FXA, FXC, FXC, MOTHS, HAND, artIn, lairUp, fighting,
-  begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, lush: () => lushOn(), den: () => GPU && GPU.den, hurt: heroHurt, furnish: () => { const m = new L3.Mesh(4096), g = new L3.Mesh(256), den = denPlan(W); den.laid = []; den.spires = []; furnish(W, den, { mesh: (x, z, l) => l === "glow" ? g : m }, denColour(W, den)); return { m, g, den }; }, luck: n => { R = rng(n); }, under: () => JSON.stringify(GRADE.under), looks: () => LAMPSNOW(), sky: (p, kind) => { SKYN.pin = p == null ? null : p === "live" ? { live: true } : { p, kind: kind || "clear" }; SKYN.on = false; return SKYN; }, skyAt: (T, seed) => { const on = SKYN.pin, was = D.seed; SKYN.pin = null; D.seed = seed == null ? was : seed; skyStep(T, H.x, H.z, 0); SKYN.pin = on; D.seed = was; return { p: SKYN.p, dark: SKYN.dark, rain: SKYN.rain, mist: SKYN.mist, grey: SKYN.grey, wind: SKYN.wind, tint: SKYN.tint.slice() }; }, airNow: () => AIRNOW, skyNow: () => SKYN, rainVol: () => RAINS ? rainV : -1, sound: () => synth.start(), clouds: o => { CLOUDTEST = o; }, drawNow: () => drawGL(performance.now()), airMesh: () => GPU.airM, SKYPICS, FOGS, airN: () => GPU.airM ? [GPU.airM.n, GPU.airM.cap] : null, picture: () => { SPENT = 0; }, RESTS, rested, grow: () => { SPENT = 0; followLook(); STREAM.update(E.g3, H.x, H.z); growGrass(E.g3); return !!(STREAM.turn || STREAM.job || STREAM.more || STREAM.dirty.length || GRASS && (GRASS.job || GRASS.more || GRASS.dirty.length) || MOWN.length); }, optionTo: (k, v) => { save.opts[k] = v; optionChanged(k); }, grass: () => GRASS, nodeGone, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
+  spawn: spawnFoe, STRIDES, strides: { going, stepPose, stepLegs, GAITS, GAIT, shaded, dutyAt: (v, c) => dutyOf(runOf(v), strideLen(v) * c.len), hero: HEROGO, RIG, body: () => HB, cloak: CLOAK, shadeAt: (x, z) => shadeAt(W, x, z), heroMat, ridden: RIDDEN, shade: (g, x, z, k) => Array.from(shaded(g, x, z, k)) },
+  begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, lush: () => lushOn(), den: () => GPU && GPU.den, hurt: heroHurt, furnish: () => { const m = new L3.Mesh(4096), g = new L3.Mesh(256), den = denPlan(W); den.laid = []; den.spires = []; furnish(W, den, { mesh: (x, z, l) => l === "glow" ? g : m }, denColour(W, den)); return { m, g, den }; }, luck: n => { R = rng(n); }, under: () => JSON.stringify(GRADE.under), looks: () => LAMPSNOW(), sky: (p, kind) => { SKYN.pin = p == null ? null : p === "live" ? { live: true } : { p, kind: kind || "clear" }; SKYN.on = false; return SKYN; }, skyAt: (T, seed) => { const on = SKYN.pin, was = D.seed; SKYN.pin = null; D.seed = seed == null ? was : seed; skyStep(T, H.x, H.z, 0); SKYN.pin = on; D.seed = was; return { p: SKYN.p, dark: SKYN.dark, rain: SKYN.rain, mist: SKYN.mist, grey: SKYN.grey, wind: SKYN.wind, tint: SKYN.tint.slice() }; }, airNow: () => AIRNOW, skyNow: () => SKYN, rainVol: () => RAINS ? rainV : -1, sound: () => synth.start(), clouds: o => { CLOUDTEST = o; }, drawNow: () => { bodiesFrame(); drawGL(performance.now()); }, airMesh: () => GPU.airM, SKYPICS, FOGS, airN: () => GPU.airM ? [GPU.airM.n, GPU.airM.cap] : null, picture: () => { SPENT = 0; }, RESTS, rested, grow: () => { SPENT = 0; followLook(); STREAM.update(E.g3, H.x, H.z); growGrass(E.g3); return !!(STREAM.turn || STREAM.job || STREAM.more || STREAM.dirty.length || GRASS && (GRASS.job || GRASS.more || GRASS.dirty.length) || MOWN.length); }, optionTo: (k, v) => { save.opts[k] = v; optionChanged(k); }, grass: () => GRASS, nodeGone, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
   gainSkill, lightFire, toggleRide, bind, kinOf, lv, WR, EMBLEMS, packCount, packMax, openShop, shopDo: i => shopDo({ dataset: { i } }), SHOP: () => SHOP, master,
   moves: on => { MOVE.off = !on; return !MOVE.off; },
   bodies: () => { const o = { bodies: BODIES.size, gl: 0, sprites: 0, heroes: 0, heroGl: 0, moved: 0, queued: BAKES.length };   // (what's baked: GL meshes, 2D sets of eight pictures)

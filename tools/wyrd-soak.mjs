@@ -86,7 +86,10 @@ const ROUND = `async (n) => {
   const run = async secs => { for (let t = 0; t < secs; t += 5) { if (WY.H.dead) { back(); await until(() => WY.W.kind === "town" && !WY.H.dead); WY.H.hp = WY.S.hpMax; } WY.H.hp = Math.max(WY.H.hp, WY.S.hpMax * 0.5); WY.sim(5); await frame(); } };
   const place = async (go, ok) => { go(); await until(ok); await frame(); await frame(); };
   const kinds = ["blade", "axe", "bow", "staff"], slots = ["weapon", "helm", "chest", "gloves", "boots", "ring", "charm"];
-  const dress = i => { for (const s of slots) { const r = (n + i) % 5, it = WY.makeItem(s, (n * 3 + i) % 6, 20 + i, r, s === "weapon" ? kinds[(n + i) % 4] : null); D().gear[s] = r === 3 ? WY.makeSetPiece(it) || it : it; } WY.recalc(); };
+  const dress = i => { for (const s of slots) { const r = (n + i) % 5, it = WY.makeItem(s, (n * 3 + i) % 6, 20 + i, r, s === "weapon" ? kinds[(n + i) % 4] : null); D().gear[s] = r === 3 ? WY.makeSetPiece(it) || it : it; }
+    // two looks in three with a mastery mantle, a weapon to go with it in one of those: they're moved with the body
+    const k = ["smith", "wood", "fire", "mine", "summon", "weave"][n % 6], kind = { smith: "blade", wood: "bow", fire: "staff", mine: "axe", summon: "blade", weave: "staff" }[k]; D().gear.mantle = n % 3 ? { k: "mantle", m: k, n: "a mantle", a: [], p: 0, r: 4, lvl: 75, tier: 5 } : null;
+    if (n % 3 === 1) { const w = WY.makeItem("weapon", 5, 75, 4, kind); w.m = k; D().gear.weapon = w; } WY.recalc(); };
   WY.AI.on = true;
   // the trades, in the open world
   await place(() => WY.town(), () => WY.W.kind === "town");
@@ -115,7 +118,7 @@ const ROUND = `async (n) => {
 const HOLD = `(() => { const v = WY.E.gov, k = v.ladder.map(r => r.look || 0).lastIndexOf(${LOOK}); if (k < 0) throw new Error("no such look"); v.set(k); v.lock = true; if (WY.sky) WY.sky('live'); })(); `;   // (and the hours and the weather going by, as in play)
 const LISTS = `(() => { const WY = window.WY, G = WY.G || {}, over = WY.over && WY.over(), b = WY.bodies ? WY.bodies() : {};
   const n = a => a ? (a.size == null ? a.length : a.size) : 0; let save = 0; try { for (let i = 0; i < localStorage.length; i++) save += localStorage.key(i).length + localStorage.getItem(localStorage.key(i)).length; } catch (e) { /* none */ }
-  return { rung: WY.E.mode === "gl" ? "3D look " + (WY.E.rung.look || 0) + (WY.lush && WY.lush() ? " with grass, " + (WY.grass() ? WY.grass().list.length : 0) + " cells" : "") : "2D", drops: n(G.drops), foes: n(G.foes), nodes: n(WY.W && WY.W.nodes), blocks: WY.W && WY.W.blocks ? n(WY.W.blocks.list) : 0, nums: n(G.nums), flying: n(G.shots) + n(G.rings) + n(G.traps) + (WY.MOTHS || []).filter(m => m.on).length, toasts: n(G.toasts), spent: over ? n(over.spent) : 0, stash: n(WY.D && WY.D.stash), bodies: b.bodies || 0, baked: (b.gl || 0) + (b.sprites || 0), save, time: WY.D ? Math.round(WY.D.time) : 0, errs: window.__errs.slice() }; })()`;
+  return { rung: WY.E.mode === "gl" ? "3D look " + (WY.E.rung.look || 0) + (WY.lush && WY.lush() ? " with grass, " + (WY.grass() ? WY.grass().list.length : 0) + " cells" : "") + (WY.strides && WY.strides.hero.go && WY.strides.hero.go.t >= 0 ? ", steps worked out" : "") : "2D", drops: n(G.drops), foes: n(G.foes), nodes: n(WY.W && WY.W.nodes), blocks: WY.W && WY.W.blocks ? n(WY.W.blocks.list) : 0, nums: n(G.nums), flying: n(G.shots) + n(G.rings) + n(G.traps) + (WY.MOTHS || []).filter(m => m.on).length, toasts: n(G.toasts), spent: over ? n(over.spent) : 0, stash: n(WY.D && WY.D.stash), bodies: b.bodies || 0, baked: (b.gl || 0) + (b.sprites || 0), save, time: WY.D ? Math.round(WY.D.time) : 0, errs: window.__errs.slice() }; })()`;
 try {
   let port = 0; for (let i = 0; i < 600 && !port; i++) { try { port = +fs.readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch (e) { /* not yet */ } await sleep(100); }
   const tab = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })).json(), c = await connect(tab.webSocketDebuggerUrl);
