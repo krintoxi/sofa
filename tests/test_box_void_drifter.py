@@ -119,6 +119,28 @@ class VoidDrifter(unittest.TestCase):
         self.assertGreater(got["later"], 0)
         self.assertEqual(got["left"], sorted(got["left"], reverse=True))
 
+    def test_painting_ahead_is_not_a_slow_box(self):
+        """Frames filled with painting on purpose never count against the box: on the title, in the hangar, on the map and
+        in the wait before a sector the look stays where it was."""
+        got = play(self, """const at = []; const now = () => at.push([VD.mode, VD.G.gov.rung]); now(); step(300); now(); VD.openHangar(); step(200); now(); VD.start("vagrant", [{ pad: 0 }]); VD.openMap(); VD.RUN.map[0].forEach(s => s.type = "fight"); step(5); VD.goNode(0);
+            let n = 0; while (VD.mode !== "play" && n++ < 20000) step(1); now(); return { at, n };""", hash_="#test", how="slow")
+        self.assertGreater(got["n"], 30)
+        self.assertEqual({r for _, r in got["at"]}, {got["at"][0][1]}, got["at"])
+
+    def test_leaving_the_hangar_waits_for_no_picture(self):
+        """A ship launched before the hangar's own big pictures are painted: the page draws what it has and paints nothing on
+        the spot (each would be a good part of a second on a slow box)."""
+        got = play(self, """VD.openHangar(); step(2); VD.EASEL.length = 0; const left = () => ["hvagrant", "lwasp", "lbulwark", "lspectre"].map(k => VD.SHEETS[k].left); const a = left(); VD.mode = "fading"; step(3); return [a, left()];""", how="slow")
+        self.assertGreater(min(got[0]), 0)
+        self.assertEqual(got[0], got[1])
+
+    def test_a_fight_starts_with_its_bomb_and_a_second_ship_on_the_way(self):
+        """However quickly a first sector is chosen, the bomb and the dash are painted when it starts, the other big blasts come
+        next, and the ship a second pilot would bring is in the queue before anyone asks."""
+        got = play(self, """VD.start("vagrant", [{ pad: 0 }]); VD.openMap(); VD.RUN.map[0].forEach(s => s.type = "fight"); step(2); VD.goNode(0); let n = 0; while (VD.mode !== "play" && n++ < 20000) step(1); const some = k => { const u = VD.FX.P[k].c.u; return !!u && u.some(v => v); };
+            return { bomb: some("nova"), dash: some("whoosh"), next: VD.EASEL[0] && VD.EASEL[0].name, second: VD.EASEL.some(e => e.name === "ship 1") || !VD.SHEETS.vagrant1.left };""", how="slow")
+        self.assertEqual(got, {"bomb": True, "dash": True, "next": "blasts", "second": True})
+
     def test_the_rules_never_ask_how_it_looks(self):
         """The same dice give the same battle in the plain look and the richest: nothing the picture does reaches the game."""
         body = """const f = v => Math.round(v * 1e6), out = []; for (const [z, type] of [[0, "fight"], [1, "mine"], [2, "boss"], [3, "boss"]]) { VD.dice(z + 5); VD.start("spectre", [{ pad: 0, bot: true }, { pad: 1, bot: true, ship: "wasp" }]); VD.RUN.zone = z; VD.RUN.weapons = [{ id: "flak", lvl: 2 }, { id: "missile", lvl: 1 }];

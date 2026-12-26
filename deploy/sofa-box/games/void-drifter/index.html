@@ -104,7 +104,9 @@ function paint(ms) { const t = performance.now(); while (EASEL.length) { const e
 function finish() { for (const e of EASEL.slice()) if (e.need) { while (!e.f()); EASEL.splice(EASEL.indexOf(e), 1); } }
 function ahead() {                                   // each frame: the screens' own pictures take turns with the rest
   const busy = mode === "play" || mode === "pause"; let ms = busy ? 1.5 : NEXT ? 24 : G.tier.fps < 60 ? 14 : 6;
-  if (!busy && !NEXT && SCREENS.work(EASEL.length ? ms / 2 : ms)) ms /= 2; paint(ms);
+  const more = !busy && !NEXT && SCREENS.work(EASEL.length ? ms / 2 : ms); if (more) ms /= 2;
+  if (!busy && (more || EASEL.length)) G.gov.hold(400);   // (these frames are filled on purpose: they don't say how the box keeps up)
+  paint(ms);
 }
 // on to the next sector, once what it needs is painted
 let NEXT = null, nextN = 0, nextT = 0;
@@ -116,12 +118,14 @@ function wanted(type) {
   for (const k of POOL(z)) sheet("f" + k, 6, 1, foeSheet(k, true)); for (const k of ["mine", "mineon", "drone"]) sheet(k, 7, 0, small(k));
   if (type === "mine") for (const e of EASEL) if (e.name === "ore rocks") { e.need = 1; e.order = 3; }
   jobs("boss", 8, type === "boss" ? 1 : 0, bossSteps(BOSSES[z].id));
+  if (PL.length === 1) sheet("ship 1", 9.5, 0, shipSheet(RUN.ship, 1));   // (a second pilot may join in the middle of a fight)
+  if (type) jobs("blasts", -1, 0, FX.late());         // (what's left of these comes first while one's on)
 }
 
 // ---------------------------------------------------------------- the ships, the foes and the other things that fly
 // ---------------------------------------------------------------- the fleet: every ship, foe and drifting thing, as solids
 // FLEET[id] = { parts, mats, size, k, n, fine }: new Solid(F.parts, F). A ship also has big: { parts, size, k, fine }, the hangar's, with all its
-// rivets: new Solid(F.big.parts, Object.assign({}, F, F.big)); engines: [[x, y]…], where its fire comes out, and guns: [x, y], in its own units.
+// rivets: new Solid(F.big.parts, Object.assign({}, F, F.big)); engines: [[x, y]…], where its fire comes out, in its own units.
 // The big things (one angle each) have lamps: [[x, y]…], for the page to blink. livery(id, colour): a ship in another's colours; with none, a locked one.
 // Ours are smooth, rounded hulls; theirs are jagged plates round a hot eye.
 const FLEET = (() => {
@@ -132,7 +136,6 @@ const FLEET = (() => {
   const sym = p => p.concat(p.slice().reverse().filter(v => v[1]).map(v => [v[0], -v[1]]));      // (half an outline, nose to tail, and its other side)
   // chips and scratches in the paint; little boxes and pipes on a hull
   const worn = (seed, n, x0, y0, x1, y1, m, w) => { const r = U.rand(seed), o = []; for (let i = 0; i < n; i++) { const x = x0 + r() * (x1 - x0), y = y0 + r() * (y1 - y0), l = r() * r() * 1.4; o.push(L(m, [[x, y], [x - l, y + (r() - 0.5) * 0.3]], w * (0.7 + r() * 0.6), 0)); } return o; };
-  const grub = (seed, n, x0, y0, x1, y1, ms, z, w) => { const r = U.rand(seed), o = []; for (let i = 0; i < n; i++) { const x = x0 + r() * (x1 - x0), y = y0 + r() * (y1 - y0), a = w * (0.5 + r()), b = w * (0.4 + r() * 0.7); o.push(box(ms[(r() * ms.length) | 0], x - a, y - b, x + a, y + b, z + r() * 0.5, z - 0.3, 0.3)); } return o; };
   // ---- colours: seven to a ramp at most, cooler in the dark, warmer in the light
   const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), mix = (a, b, t) => { const p = hex(a), q = hex(b); return "#" + p.map((v, i) => Math.round(v + (q[i] - v) * t).toString(16).padStart(2, "0")).join(""); };
   const ramp = c => [mix(c, "#0a0822", 0.86), mix(c, "#141034", 0.68), mix(c, "#241c4c", 0.46), mix(c, "#2c2858", 0.22), c, mix(c, "#fff2d0", 0.55)], low = r => [mix(r[0], "#04030a", 0.5)].concat(r.slice(0, -1));
@@ -207,8 +210,6 @@ const FLEET = (() => {
     box(B, 2, -1.9, 12, 1.9, 5, 3, 1.5, dome), box(K, 9.8, -3, 12.4, 3, 5.4, 3.4, 1), P(H, sym([[4.8, 0], [5.8, -4.6], [0, -5.6], [-6, -3.8], [-4.8, 0]]), 5.8, 2.6, 1.8), L(K, [[-2.8, -3.6], [-2.8, 3.6]], 1, -0.8), L(X, [[1.2, -0.8], [1.2, 0.8]], 2, 0)];
   // ---- small things
   const drone = [P(T, [[3, -2], [3.6, -4.4], [-2.6, -5], [-3.8, -3.2], [-1, -1.8]], 1.8, 0.8, 0.9, two), box(K, 1, -0.9, 5.2, 0.9, 1.8, 1.2, 0.5), D(H, -0.4, 0, 3, 3, 1, { round: 1 }), dot(N, 0, 0, 2.2)];
-  const missile = [P(C, [[-1.4, 0], [-4.2, -2.8], [-4.4, 0]], 1, 0.6, 0.6, two), box(T, 2.4, -1.2, -3.6, 1.2, 2.2, 0.8, 1.1, dome), P(C, [[5, 0], [2, -1.3], [2, 1.3]], 2.4, 1, 1), box(E, -3.4, -1, -4.8, 1, 2.4, 2.4, 0)];
-  const emissile = [P(H, [[0, 0], [-2.4, -3.8], [-5.4, -3.2], [-3.4, 0]], 1.6, 0.8, 1, two), P(H, sym([[5.6, 0], [2, -2], [-3.6, -1.7]]), 2.8, 0.8, 1.5), L(X, [[2.4, 0], [-0.4, 0]], 1.3, 0), box(E, -3.4, -1.2, -5.2, 1.2, 2.8, 2.8, 0)];
   const mine = [P(B, cog(8, 3.2, 5.9), 2, 1.2, 0.8), D(H, 0, 0, 4.2, 4, 1, { round: 1 }), D(K, 0, 0, 2.2, 4.2, 4.2), dot(N, 0, 0, 2.6)];
   // ---- the big ones, seen once each: turned to the angle that flatters them. 10 and on: colours of their own
   const spin = (parts, a, x0, y0) => { const c = Math.cos(a), s = Math.sin(a), t = v => [v[0] * c - v[1] * s + (x0 || 0), v[0] * s + v[1] * c + (y0 || 0)], out = [];
@@ -268,17 +269,17 @@ const FLEET = (() => {
     L(B, [[12.2, 0.8], [12.2, 3.3]], 0.24, 0, two)], 0.86), ...spin([box(K, 9.8, -0.5, 13.4, 0.5, 2, 1.2, 0.3), box(12, 11.4, -3.4, 13, -0.7, 1.6, 1.2, 0.2), box(12, 11.4, 0.7, 13, 3.4, 1.6, 1.2, 0.2), L(B, [[11.4, 2], [13, 2]], 0.24, 0, two), L(B, [[12.2, 0.8], [12.2, 3.3]], 0.24, 0, two)], 5.35),
     D(H, 0, 0, 4.4, 3.6, 1.6, { b: 1.2 }), D(K, 0, 0, 3.4, 3.8, 3.6), D(T, 0, 0, 2.9, 4.8, 3.6, { b: 0.7 }), ...round(12, 3.8, (x, y, a, i) => dot(i % 4 ? X : K, x, y, 0.42)), P(C, [[-1.7, -0.5], [0.4, -0.5], [0.4, -1.4], [1.9, 0], [0.4, 1.4], [0.4, 0.5], [-1.7, 0.5]], 4.95, 4.95)];
   const PLAY = { size: 36, k: 1.36, n: 32 }, HB = { size: 96, k: 3.95, fine: 6 }, F = (parts, mats, size, k, o) => Object.assign({ parts, mats, size, k, n: 32 }, o);
-  const ship = (parts, mats, engines, guns) => Object.assign({ parts: parts.filter(p => !p.d), mats, big: Object.assign({ parts }, HB), engines, guns }, PLAY);
+  const ship = (parts, mats, engines) => Object.assign({ parts: parts.filter(p => !p.d), mats, big: Object.assign({ parts }, HB), engines }, PLAY);
   const CREAM = ["#1c1a2c", "#3c364a", "#6a6068", "#9c8e84", "#ccbca4", "#fff4d8"], HULK = ["#0e101c", "#222838", "#3a4454", "#5a6670", "#849088", "#ccd0b4"], ROCK = ["#120e1c", "#28202e", "#443844", "#64545a", "#86746e", "#bca890"];
   const big = (parts, mats, more, o) => F(parts, mats.concat(more.map(r => [r])), 140, 5, Object.assign({ n: 1, fine: 5 }, o));
   const at = (x, y, a) => [[x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)]];
   const O = {
-    vagrant: ship(vagrant, suit(BLUE, WHITE, ORANGE), [[-10, -1.5], [-10, 1.5]], [11.4, 0]),
-    wasp: ship(wasp, suit(GOLD, COAL, WHITE), [[-9.6, 0]], [11.4, 0]),
-    bulwark: ship(bulwark, suit(OLIVE, BRASS, WHITE), [[-9.8, -2.3], [-9.8, 2.3]], [11.4, 0]),
-    spectre: ship(spectre, suit(VIOLET, ICE, WHITE, { fire: "#5ae8ff", core: "#f0ffff", lamp: "#34b8e4", glass: ["#04101c", "#083048", "#0c6484", "#1ca8c0", "#80f0f4", "#f0ffff"] }), [[-9.2, 0]], [11.4, 0]),
+    vagrant: ship(vagrant, suit(BLUE, WHITE, ORANGE), [[-10, -1.5], [-10, 1.5]]),
+    wasp: ship(wasp, suit(GOLD, COAL, WHITE), [[-9.6, 0]]),
+    bulwark: ship(bulwark, suit(OLIVE, BRASS, WHITE), [[-9.8, -2.3], [-9.8, 2.3]]),
+    spectre: ship(spectre, suit(VIOLET, ICE, WHITE, { fire: "#5ae8ff", core: "#f0ffff", lamp: "#34b8e4", glass: ["#04101c", "#083048", "#0c6484", "#1ca8c0", "#80f0f4", "#f0ffff"] }), [[-9.2, 0]]),
     scout: F(scout, foe(RED), 24, 1), gunship: F(gunship, foe(RUST), 32, 1), dart: F(dart, foe(PINK, { fire: "#ff9a3a" }), 24, 1), layer: F(layer, foe(PLUM), 28, 1), turret: F(turret, foe(SLATE, { lamp: "#a83c2c" }), 30, 1),
-    drone: F(drone, suit(BLUE, WHITE, ORANGE, { lamp: "#9aff7a" }), 16, 1, { n: 16 }), missile: F(missile, suit(BLUE, WHITE, RED), 14, 1), emissile: F(emissile, foe(RED), 16, 1),
+    drone: F(drone, suit(BLUE, WHITE, ORANGE, { lamp: "#9aff7a" }), 16, 1, { n: 16 }),
     mine: F(mine, foe(PLUM, { lamp: "#8a2030" }), 16, 1, { n: 1 }), mineon: F(mine, foe(PLUM, { lamp: "#ff5a4a" }), 16, 1, { n: 1 }),
     freighter: big(freighter, suit(CREAM, STEEL, ORANGE, { glass: ["#0a1020", "#16283c", "#28485c", "#44707e", "#7ca4a4", "#e0f4e8"] }), [ramp("#a8543c"), ramp("#3c8c8c"), ramp("#c89a48")], { lamps: at(9.15, -5.5, -0.5).concat(at(8.6, 0, -0.5)) }),
     derelict: big(derelict, suit(HULK, STEEL, ramp("#a83a44"), { fire: "#ff6a3a", core: "#ffd890" }), [], { size: 146, k: 4.9, lamps: at(-8.6, -0.9, -0.42) }), trader: big(trader, suit(ramp("#e0a040"), WHITE, ramp("#6a4a3a"), { glass: ["#04181c", "#0a3c40", "#107068", "#2cb090", "#8cf4b8", "#f4fff0"], lamp: "#ff6a5a", core: "#c8ffd8" }), [ramp("#b0584a"), ramp("#4a7a9c"),
@@ -301,7 +302,7 @@ function foeSheet(k, some) { const s = solid("f" + k, FLEET[k]); if (!some && s.
 const small = k => solid(k, FLEET[k]);
 function bigSheet(id, own) { const F = own ? FLEET[id] : FLEET.livery(id); return SHEETS[(own ? "h" : "l") + id] || solid((own ? "h" : "l") + id, F, Object.assign({}, F, F.big, { first: 22, kept: 5 })); }   // (for the hangar, where it only sways)
 function shipBig(id, g, x, y, t) {                   // a ship in the hangar, and at a run's end
-  const s = bigSheet(id, SAVE.ships[id] || mode === "over"), a = -Math.PI / 2 + Math.sin(t) * 0.3; let i = s.frame(a); if (!s.done[i]) { if (mode === "hangar") { i = s.done.indexOf(1); if (i < 0) return; } else s.turn(i); }
+  const s = bigSheet(id, SAVE.ships[id] || mode === "over"), a = -Math.PI / 2 + Math.sin(t) * 0.3; let i = s.frame(a); if (!s.done[i]) { if (mode !== "over") { i = s.done.indexOf(1); if (i < 0) return; } else s.turn(i); }
   g.drawImage(s.c, i * s.S, 0, s.S, s.S, Math.round(x - s.S / 2), Math.round(y - s.S / 2), s.S, s.S);
 }
 const PLACES = { beacon: "freighter", derelict: "derelict", trader: "trader", cache: "cache", station: "station" };
@@ -321,7 +322,7 @@ function drawSheet(g, sh, a, x, y, alpha) { const S = sh.S, i = frameOf(a); if (
 const FX = (function () {
 const mk = L2.mk, ctx = L2.ctx, U = L2.U, clamp = U.clamp, TAU = Math.PI * 2, LX = -0.666, LY = -0.746;
 const B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], bay = (x, y) => (B4[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
-const hex = h => { const v = parseInt(h.slice(1), 16); return (0xff000000 | (v & 255) << 16 | (v >> 8 & 255) << 8 | v >> 16 & 255) >>> 0; };
+const hex = L2.Paint.hex;
 const ramp = s => Uint32Array.from(s.split(" ").map(hex)), INK = hex("#06040c");
 // n pictures w by h side by side on c at y0, `per` of them a job: f(dx, dy, i, x, y) gives a colour, or 0, from the picture's middle
 function cells(S, c, y0, n, w, h, per, f) {
@@ -499,7 +500,7 @@ function nova(S) {
 }
 const late = { S: [] };
 const LAMPS = []; let rich = false;
-// steps(): what a fight can't start without. late(): the rest of it (big blasts, the bomb, shields, dashes), which may still be
+// steps(): what a fight can't start without. late(): the rest of it (big blasts, wide rings, shields), which may still be
 // going on as one starts. more(): what only the richer looks draw (until it's made they do without)
 function steps() {
   const S = [], T = late.S = [], M = more.S; noiseSteps(S);
@@ -569,9 +570,9 @@ function steps() {
     const a = Math.abs(U.wrap(Math.atan2(dy, dx) - i / 16 * TAU)), wide = [0.75, 1.05, 1.2, 1.25, 1.2][f], e = 1 - a / wide - (1 - d / R) * 0.95; if (e < 0) return 0; const C = HUE[1], q = dome(dx, dy, d, R), id = (hexa.id * 37 & 15) / 15; if (id < f * 0.2 - 0.12 + (0.5 - e) * 0.4) return 0;
     if (q > 0.84 || d > R - 0.7) return C[clamp((f * 0.9 + (1 - e) * 1.2) | 0, 0, 4)]; return e > 0.25 + f * 0.1 && bay(x, y) < 0.8 - f * 0.16 ? C[Math.min(4, 2 + (f >> 1) + (id > 0.5 ? 1 : 0))] : 0; });
   // a dash: the shock it leaves behind, turned the way it went; and a long streak
-  put("whoosh", 41, 41, 32, 5, 0.22); for (let f = 0; f < 5; f++) turned(T, P.whoosh.c, f * 41, 41, 1, (u, v, x, y) => { const R = [6, 11, 15, 18, 19.5][f]; if (Math.abs(v) > R || Math.abs(u) > R * 0.42) return 0; const d = Math.sqrt((u / 0.42) ** 2 + v * v), w = [3, 2.6, 2.2, 1.6, 1.2][f];
+  put("whoosh", 41, 41, 32, 5, 0.22); for (let f = 0; f < 5; f++) turned(S, P.whoosh.c, f * 41, 41, 1, (u, v, x, y) => { const R = [6, 11, 15, 18, 19.5][f]; if (Math.abs(v) > R || Math.abs(u) > R * 0.42) return 0; const d = Math.sqrt((u / 0.42) ** 2 + v * v), w = [3, 2.6, 2.2, 1.6, 1.2][f];
     if (d > R || d < R - w * (1 + Math.abs(u) / R)) return 0; if (f > 2 && nz(x * 5, y * 5) < (f - 2) * 0.26) return 0; return HUE[1][Math.min(5, f + (d < R - w * 0.6 ? 1 : 0))]; });
-  put("streak", 256, 23, 1, 4); bands(T, P.streak.c, 0, 0, 256, 92, 6, (x, y) => { const f = y / 23 | 0, v = y % 23 - 11, u = x / 256, r = nz(v * 23, 5), l = 1 - Math.abs(v) / 11.5; if (r < 0.34 + f * 0.08 || u < 0.72 - l * 0.6 - (r - 0.5) * 0.5 + f * 0.05) return 0; const k = (1 - u) * 3.4 + f * 0.9 + Math.abs(v) * 0.14;
+  put("streak", 256, 23, 1, 4); bands(S, P.streak.c, 0, 0, 256, 92, 6, (x, y) => { const f = y / 23 | 0, v = y % 23 - 11, u = x / 256, r = nz(v * 23, 5), l = 1 - Math.abs(v) / 11.5; if (r < 0.34 + f * 0.08 || u < 0.72 - l * 0.6 - (r - 0.5) * 0.5 + f * 0.05) return 0; const k = (1 - u) * 3.4 + f * 0.9 + Math.abs(v) * 0.14;
     return bay(x, y) < 1.15 - f * 0.22 - (1 - u) * 0.5 ? HUE[1][clamp(k | 0, 1, 5)] : 0; });
   put("star", 128, 1, 1, 3); bands(S, P.star.c, 0, 0, 128, 3, 3, (x, y) => { const u = x / 128, C = [WISP, HUE[1], HUE[1]][y]; return C[clamp((4.9 - u * 4.9) | 0, y ? 0 : 0, 4)]; });
   // smoke, small, for a trail; the light laid on things; and the blasts, slowest last
@@ -583,7 +584,7 @@ function steps() {
   shock(M, "ring1", 22, 7, 0.26, HUE[0], 3); shock(T, "ring2", 46, 9, 0.36, HUE[0], 5); shock(T, "ring3", 92, 11, 0.5, HUE[0], 8);
   blast(S, "dust0", 9, 5, 9, 0.42, dust(5)); blast(S, "dust1", 14, 6, 10, 0.5, dust(7)); blast(S, "dust2", 21, 7, 11, 0.6, dust(9));
   for (let k = 0; k < 3; k++) blast(k ? M : S, "small" + k, 15, 11 + k * 7, 12, 0.5, hot(7, 1)); for (let k = 0; k < 2; k++) blast(k ? M : T, "mid" + k, 28, 40 + k * 9, 14, 0.72, hot(11, 2)); blast(T, "large", 52, 91, 16, 1, hot(18, 3));
-  nova(T); M.push(() => { rich = true; X = want; }); return S;
+  nova(S); M.push(() => { rich = true; X = want; }); return S;
 }
 
 // ---------------------------------------------------------------- playing them
@@ -1022,7 +1023,7 @@ function leaveSector() {
   for (const p of PL) if (p.down) { p.down = false; p.hull = Math.round(p.max * 0.3); }
   if (SEC.type === "boss") {
     if (RUN.zone === 3) { RUN.won = true; runOver(true); return; }
-    RUN.zone++; RUN.map = zoneMap(RUN.zone, RUN.seed); RUN.col = -1; RUN.row = -1; wantSky(RUN.zone);
+    RUN.zone++; RUN.map = zoneMap(RUN.zone, RUN.seed); RUN.col = -1; RUN.row = -1;   // (its sky: from the map on, which covers the change)
     for (const p of PL) p.hull = Math.min(p.max, p.hull + Math.round(p.max * 0.4));
     banner("ON TO " + ZONES[RUN.zone].name, 2.5);
   }
@@ -1171,9 +1172,8 @@ const padOf0 = () => PL[0] && !PL[0].bot ? PL[0].pad : G.input.players()[0] || 0
 //   skySteps(z, extras)               the small jobs that paint zone z's; the last one puts it up in place of the one before,
 //                                     which is let go then (extras 0: near is left out)
 //   drawSky(g, z, cx, cy, t, extras)  copies it (the one before, or plain dark, till z's is ready)
-//   dropSky()                         lets go of it, and its memory (and of one half made)
-//   titleSteps(), drawTitle(g, t, extras), dropTitle()    the same for the title's picture and its letters
-const { skySteps, drawSky, dropSky, skyReady, titleSteps, drawTitle, dropTitle, titleReady } = (() => {
+//   titleSteps(), drawTitle(g, t, extras, bare)            the same for the title's picture and its letters
+const { skySteps, drawSky, titleSteps, drawTitle, titleReady } = (() => {
 const P = L2.Paint, hexes = P.hexes, W = 480, H = 270, TAU = Math.PI * 2, FW = 560, FH = 312, SW = 640, MH = 352, DH = 400, NH = 480;
 const { floor, min, max, abs, sqrt, exp, sin, cos, round, pow } = Math, hypot = (a, b) => sqrt(a * a + b * b);
 const B4 = Float32Array.from([0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], v => ((v + 0.5) / 16 - 0.5) * 0.6 + 0.5);
@@ -1429,8 +1429,6 @@ function skySteps(z, extras) {
   J.push(() => { X.length = 0; free(SKY); SKY = S; }); return guard(J, X);
 }
 const free = S => { if (S) for (const k in S) if (S[k] && S[k].getContext) S[k].width = S[k].height = 0; };
-function dropSky() { free(SKY); SKY = null; scrap(HALF); }
-const skyReady = z => !!SKY && SKY.z === z;
 function strip(g, c, x, y, h) { const w = c.width; x = round(x) % w; if (x < 0) x += w; y = round(y); const n = min(W, w - x); g.drawImage(c, x, y, n, h, 0, 0, n, h); if (n < W) g.drawImage(c, 0, y, W - n, h, n, 0, W - n, h); }
 function drawSky(g, z, cx, cy, t, extras) {
   const S = SKY; if (!S) { g.fillStyle = FLAT[z] || FLAT[3]; g.fillRect(0, 0, W, H); return; }
@@ -1521,7 +1519,6 @@ function titleSteps() {
 }
 // a leaning band of the letters as they are in full light
 function rake(g, c, p, w, st) { for (let y = 0; y < LH; y += st) { const x = round(p - y * 0.62), a = max(0, x), b = min(LW, x + w), h = min(st, LH - y); if (b > a) g.drawImage(c, a, LH + y, b - a, h, LX0 + a, LY0 + y, b - a, h); } }
-function dropTitle() { free(TI); TI = null; scrap(HALFT); }
 const titleReady = () => !!TI;
 function drawTitle(g, t, extras, bare) {              // (bare: without its name, behind a page of the menu)
   const S = TI; if (!S) { g.fillStyle = FLAT[0]; g.fillRect(0, 0, W, H); return; }
@@ -1534,7 +1531,7 @@ function drawTitle(g, t, extras, bare) {              // (bare: without its name
   const p = (t % 7.5) / 2.6 * (LW + 110) - 30; if (p < LW + 80) { if (extras) { g.globalAlpha = 0.45; rake(g, S.logo, p - 12, 56, 4); g.globalAlpha = 1; } rake(g, S.logo, p, 32, extras ? 2 : 5); }
   if (extras && k < 1) { const a = max(0, round(sx - LX0 - 34)), b = min(LW, round(sx - LX0 + 30)); if (b > a) { g.globalAlpha = 0.5; g.drawImage(S.logo, a, LH + 62, b - a, LH - 62, LX0 + a, LY0 + 62, b - a, LH - 62); g.globalAlpha = 1; } }
 }
-return { skySteps, drawSky, dropSky, skyReady, titleSteps, drawTitle, dropTitle, titleReady };
+return { skySteps, drawSky, titleSteps, drawTitle, titleReady };
 })();
 let WANT = -1, skyFor = -1, richer = false, titled = false;
 function wantSky(z, again) { if (z === WANT && !again) return; WANT = z; skyFor = G.tier.extras ? 1 : -1; jobs("sky", 5, 0, skySteps(z, G.tier.extras)); }
@@ -1580,11 +1577,11 @@ function draw(g) {
 const COLD = { "#7af0ff": 1, "#e8f4ff": 1, "#9aff7a": 1 };   // (the shots that shine blue)
 // ---------------------------------------------------------------- the four bosses: bossSteps(id) makes one's pictures, drawBoss draws it
 // Each is modelled as a ground (how high it stands and what it's made of, two points to a pixel) and painted from it, lit
-// from the top left. bossSteps gives small functions to run while the screen's dark; the pictures of the boss before go.
+// from the top left. bossSteps gives small functions, for the queue to run ahead of the fight; the pictures of the boss before go.
 const { bossSteps, drawBoss } = (function () {
 const { sqrt, sin, cos, floor, ceil, min, max, abs, round, atan2, exp, PI } = Math, TAU = PI * 2;
 const BAY = Uint8Array.of(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5), LINE = 0xff0c0406;
-const ink = h => { const v = parseInt(h.slice(1), 16); return (0xff000000 | (v & 255) << 16 | (v >> 8 & 255) << 8 | v >> 16 & 255) >>> 0; };
+const ink = L2.Paint.hex;
 const fade = (c, a) => ((c & 0xffffff) | round(a * 255) << 24) >>> 0;
 const inks = s => Uint32Array.from(s.split(" "), ink), mat = (s, o) => Object.assign({ c: inks(s), glow: 0, shine: 0 }, o || {});
 const g2d = c => { const g = c.getContext("2d"); g.imageSmoothingEnabled = false; return g; };
@@ -1836,7 +1833,7 @@ MAKE.prism = (A, s) => {
     x += 0.5; y += 0.5; const d2 = x * x + y * y; if (d2 < 700 || d2 > 2024) return 0; const a = atan2(y, x) - a0, j = round(a / (TAU / 8)), th = a - j * TAU / 8, d = sqrt(d2), long = j & 1, u = d * cos(th) - (long ? 35 : 36), v = d * sin(th), L = long ? 5.6 : 8, e = abs(u) / L + abs(v) / (long ? 2.8 : 3.6); if (e > 1) return e < 1.42 ? LINE : 0;
     const fa = j * TAU / 8 + a0 + (v > 0 ? 1 : -1) * PI / 2, q = 0.46 + 0.32 * (cos(fa) * lx + sin(fa) * ly) + (abs(v) < 0.5 ? 0.22 : 0) + (u < -L * 0.4 ? 0.12 : 0); return R[p && !long ? 2 : long ? 1 : 0][max(1, min(6, floor(q * 7)))]; }); });
   // a beam: the white of all colours down the middle and each of them along its edges; as wide as it hurts, five each side
-  const E = inks("#1cd4ff #1cb0ff #2c84ff #5060ff #8448ff #bc44fc #f040e0 #ff4aa8 #ff6a80 #ff9a5c #d85ae8 #6c74ff"), P = A.run = 120, BL = 404, core = inks("#ffffff #eafcff #a8f0ff"), nz = lumps(23);
+  const E = inks("#1cd4ff #1cb0ff #2c84ff #5060ff #8448ff #bc44fc #f040e0 #ff4aa8 #ff6a80 #ff9a5c #d85ae8 #6c74ff"), P = A.run = 120, BL = 404, core = inks("#ffffff #eafcff #a8f0ff");
   A.beam = new Sheet(BL + P, 17, 1); s.push(() => A.beam.long(0, P, (X, y) => { const d = abs(y), c = E[((X / 10 + (y > 0 ? 6 : 0) | 0) + ((X % 10 > 6 && (X + y & 1)) ? 1 : 0)) % 12], big = sin(X / P * TAU * 3) * 0.8; if (d <= 1 + big * 0.7) return core[0]; if (d <= 2 + big * 0.6) return core[1];
     if (d <= 3) return (X + y & 1) || big > 0 ? core[2] : c; if (d <= 5) return c; if (d === 6) return X + y & 1 ? fade(c, 0.6) : fade(c, 0.35); return d === 7 && !(X + y * 2 & 3) ? fade(c, 0.45) : 0; }));
   A.tip = new Sheet(24, 17, 1); s.push(() => A.tip.dot(0, (x, y) => { x += 12; const d = abs(y), t = x / 24, c = E[((x / 8 | 0) + (y > 0 ? 6 : 0)) % 12]; if (BAY[(y + 8 & 3) * 4 + (x & 3)] / 16 < t * 2.6 - 1.4 || d > 6 - t * 2) return 0; return d < 2 - t ? core[0] : d < 3 ? core[2] : c; }));
@@ -1968,7 +1965,7 @@ const MODC = { shield: "#7ad8ff", magnet: "#ff6a6a", drone: "#9aff7a", armor: "#
 const SCREENS = (() => {
 const ICE = "#5ad8ff", AMBER = "#ffb04a", EMBER = "#ff8a5a", TWO = [ICE, EMBER], INK = [4, 6];
 const DIT = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-const hx = h => { const v = parseInt(h.slice(1), 16); return (0xff000000 | (v & 255) << 16 | (v >> 8 & 255) << 8 | v >> 16 & 255) >>> 0; }, ramp = R => R.map(hx);
+const hx = L2.Paint.hex, ramp = R => R.map(hx);
 const tone = (R, v, x, y) => { const f = v <= 0 ? 0 : v >= 1 ? R.length - 0.001 : v * R.length, i = f | 0; return R[i + ((f - i) * 16 > 10 + DIT[(y & 3) * 4 + (x & 3)] * 0.4 && i < R.length - 1 ? 1 : 0)]; };
 const mix = (a, b, k) => { const p = rgb(a), q = rgb(b); return "#" + p.map((v, i) => Math.round(v + (q[i] - v) * k).toString(16).padStart(2, "0")).join(""); };
 const hash = (x, y) => { let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 4294967296; };
@@ -2283,9 +2280,11 @@ function fight(g) {
   const dt = Math.max(0, Math.min(0.1, G.time - wasAt)); wasAt = G.time; if (wasRun !== RUN) { wasRun = RUN; WAS.fill(0); LAST.fill(0); HELD.fill(0); } if (wasBoss !== BOSS) { wasBoss = BOSS; WAS[4] = LAST[4] = HELD[4] = 0; }
   for (let i = 0; i < PL.length && i < 2; i++) {
     const p = PL[i], x = i ? VW - 112 : 4, W = RUN.weapons[p.wi] || RUN.weapons[0], next = RUN.weapons.length > 1 ? RUN.weapons[(p.wi + 1) % RUN.weapons.length] : null, k = p.hull / p.max, low = k < 0.3, y = next ? 7 : p.smax ? 9 : 13, h = next ? 7 : 9;   // (no second gun: the bars have the room)
+    g.globalAlpha = PL.some(q => !q.down && Math.abs(q.x - camX - x - 54) < 66 && q.y - camY < 44) ? 0.35 : 1;   // (a ship under it: it goes thin)
     g.drawImage(card(i, p, W, next), x, 4); bar(g, x + 28, y, 54, k, low ? (G.frame >> 3) & 1 ? "#ff8a6a" : "#ff4a4a" : "#7ae07a", faded(i, k, dt), h);
     if (p.smax) bar(g, x + 28, y + h, 54, p.shield / p.smax, ICE, faded(i + 2, p.shield / p.smax, dt), h - 2);
   }
+  g.globalAlpha = 1;
   // ore and bombs
   const w = purseW() + 8; if (!PURSE) PURSE = kept(160, 13); PURSE.n = 0; saw(PURSE, w); saw(PURSE, RUN.bombs); saw(PURSE, font.width(String(RUN.ore)));
   if (PURSE.old) { const q = PURSE.q, n = many() ? 1 : RUN.bombs; PURSE.old = false; q.clearRect(0, 0, 160, 13); panel(q, 0, 0, w, 13, "hud"); pic(q, "ore", 4, 2, "#3ac8b0"); for (let k = 0; k < n; k++) pic(q, "bomb", 23 + font.width(String(RUN.ore)) + k * 10, 2, "#ff8a3a"); }
@@ -2334,8 +2333,9 @@ function drawHangar(g) {
       who.forEach((s, j) => { const m = P.indexOf(s), t = "P" + (m + 1) + (s.done ? " READY" : ""), w = font.width(t) + 8, X = m ? x + 108 - w : x; corners(q, x - 2 - j * 2, 26 - j * 2, 112 + j * 4, 169 + j * 4, TWO[m]); panel(q, X, 28, w, 13, s.done ? "hot" : "p" + m); say(q, t, X + 4, 31, s.done ? 5 : INK[m]); });
     });
     // what each pilot's choice is like
-    P.forEach((s, i) => { const S = SHIPS[SHIP_IDS[s.i]], n = P.length, w = n > 1 ? 224 : 456, x = 12 + i * 232, W = WEAPONS[S.weapon]; panel(q, x, 199, w, 33, "p" + i); const L = font.wrap(S.about, w - 14); L.forEach((l, j) => say(q, l, x + 7, 204 + j * 10, 0));
-      const t = W.name + ": " + W.about; if (L.length < 3 && font.width(t) < w - 32) { gunPic(q, S.weapon, x + 7, 204 + L.length * 10 - (L.length > 1 ? 1 : -2)); say(q, t, x + 25, 205 + L.length * 10 - (L.length > 1 ? 1 : -2), 4); } });
+    P.forEach((s, i) => { const S = SHIPS[SHIP_IDS[s.i]], n = P.length, w = n > 1 ? 224 : 456, x = 12 + i * 232, W = WEAPONS[S.weapon]; panel(q, x, 199, w, 33, "p" + i); const L = font.wrap(S.about, w - 14);
+      const t = W.name + ": " + W.about, gun = L.length < 3 && font.width(t) < w - 32, three = gun && L.length > 1, h = three ? 9 : 10, y = three ? 202 : 204, v = y + L.length * h + (three ? 0 : 2);   // (three lines in all: a little closer)
+      L.forEach((l, j) => say(q, l, x + 7, y + j * h, 0)); if (gun) { gunPic(q, S.weapon, x + 7, v); say(q, t, x + 25, v + 1, 4); } });
     mid(q, P.length < 2 ? "2P: PRESS " + G.label("a") + " ON A SECOND CONTROLLER" : "", VW / 2, 243, 1); mid(q, "◀ ▶ SHIP   " + G.label("a") + " LAUNCH   " + G.label("b") + " BACK", VW / 2, 256, 0);
   });
   ships(g);
@@ -2490,7 +2490,7 @@ function hud(g) {
   if (NEXT && nextT > 0.35) SCREENS.bar(g, VW / 2 - 61, VH - 74, 122, 1 - undone() / Math.max(1, nextN), "#ffd27a", 0, 8);   // (still painting what's next: the jump drive charging)
 }
 
-function paintHangar() { SHIP_IDS.forEach(id => { const own = SAVE.ships[id]; sheet((own ? "h" : "l") + id, 1, 0, bigSheet(id, own)); }); }
+function paintHangar() { SHIP_IDS.forEach(id => { const own = SAVE.ships[id]; sheet((own ? "h" : "l") + id, mode === "hangar" ? -1 : 1, 0, bigSheet(id, own)); }); }
 // the hangar: a ship each (a second controller joins with A)
 let HG = null;
 function openHangar() { menu.hide(); mode = "hangar"; modeT = 0; paintHangar(); G.sit([G.lead]); HG = { p: [{ pad: G.lead, i: SHIP_IDS.indexOf(SAVE.lastShip || "vagrant"), done: false }] }; }
@@ -2582,7 +2582,7 @@ function onButton(b, how, who) {
 function demoRun() { newRun("vagrant", [{ pad: 0, bot: true }]); RUN.weapons.push({ id: "spread", lvl: 2 }); fitStats(); for (const p of PL) p.hull = p.max; openMap(); }
 function ready() {
   sounds(); G.options(SAVE.opts);
-  jobs("shots", 2, 1, FX.steps()); const rocks = rockSteps(); jobs("rocks", 3, 1, rocks); jobs("ore rocks", 7.5, 0, rocks.rich); jobs("blasts", 9, 0, FX.late());
+  jobs("shots", 2, 1, FX.steps()); const rocks = rockSteps(); jobs("rocks", 3, 1, rocks); jobs("ore rocks", 7.5, 0, rocks.rich); jobs("blasts", 7.2, 0, FX.late());
   for (const k in FOES) sheet("f" + k, 10, 0, foeSheet(k, true));
   GL = { red: L2.glowOf(5, [255, 80, 80], 0.6), blue: L2.glowOf(4, [120, 220, 255], 0.5), engine: L2.glowOf(6, [255, 170, 80], 0.6), boom: L2.glowOf(20, [255, 180, 90], 0.55), big: L2.glowOf(60, [255, 170, 90], 0.6), ice: L2.glowOf(5, [70, 130, 255], 0.6) };
   light = new L2.Light(G); onTier(G, G.tier);
