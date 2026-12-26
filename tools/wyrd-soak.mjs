@@ -89,7 +89,8 @@ const ROUND = `async (n) => {
   const dress = i => { for (const s of slots) { const r = (n + i) % 5, it = WY.makeItem(s, (n * 3 + i) % 6, 20 + i, r, s === "weapon" ? kinds[(n + i) % 4] : null); D().gear[s] = r === 3 ? WY.makeSetPiece(it) || it : it; }
     // two looks in three with a mastery mantle, a weapon to go with it in one of those: they're moved with the body
     const k = ["smith", "wood", "fire", "mine", "summon", "weave"][n % 6], kind = { smith: "blade", wood: "bow", fire: "staff", mine: "axe", summon: "blade", weave: "staff" }[k]; D().gear.mantle = n % 3 ? { k: "mantle", m: k, n: "a mantle", a: [], p: 0, r: 4, lvl: 75, tier: 5 } : null;
-    if (n % 3 === 1) { const w = WY.makeItem("weapon", 5, 75, 4, kind); w.m = k; D().gear.weapon = w; } WY.recalc(); };
+    if (n % 3 === 1) { const w = WY.makeItem("weapon", 5, 75, 4, kind); w.m = k; D().gear.weapon = w; }
+    if (WY.TWISTS) { D().twist = {}; Object.keys(WY.TWISTS).forEach((id, j) => { const t = (n + i + j) % 3; if (t) D().twist[id] = t; }); } WY.recalc(); };   // (each ability plain, one way, then the other)
   WY.AI.on = true;
   // the trades, in the open world
   await place(() => WY.town(), () => WY.W.kind === "town");

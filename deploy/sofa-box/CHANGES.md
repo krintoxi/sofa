@@ -8,6 +8,26 @@ Each version gets its own release on GitHub, "Sofa Box OS X.Y.Z", with its card 
 A new version: change the number in `deploy/sofa-box/VERSION`, add a section here, and merge to `main`.
 GitHub builds the card and makes the release by itself.
 
+## 1.1.165
+
+**Kharrow: your abilities, your way.** Each of the sixteen abilities can now be taken two other ways, thirty-two in all.
+
+- **A new screen, Abilities,** in the pause menu. Each ability comes as it always has, or one of two twists: Whirl can be three turns while
+  you walk, or one that pulls everyone in. Fell the Sun can leave the ground burning, or roll away down the field. The Sea Remembers can
+  fall twice, or set off as one great wave. Choosing is free, and you can change your mind whenever nothing is after you.
+- **They open as you grow:** the first ability's at level 5, then 10, 14 and 18, for all four weapons. The pause menu says when there's
+  something new.
+- **Press it again.** Out and Back darts you home through whoever followed; Blink Twice steps once more. It's the same button, lit with a
+  white rim while it can be used, so a remote or a thumb can do it.
+- **New sights to go with them,** drawn by our own engine: shears swung all the way round, strings that snap and lash out, a flame
+  left standing where you were. On a computer with a strong graphics card, whoever is held has a pale ring at their feet that closes
+  as it runs out.
+- **The lairs are as hard as they were.** A script fought two of the powers four hundred times with each twist, and the ones that made
+  them easier were made gentler. A few reach or strike less while a power is awake, and their cards say so. A delver with no twist
+  fights just as before.
+- On a TV's remote, the very first press of an arrow moves you too; it used to be lost while the sound started.
+- Your saves open as they are.
+
 ## 1.1.163
 
 **Void Drifter, drawn anew.** The same four zones, ships, weapons and bosses, the same rules and your own saves; everything you see is new.

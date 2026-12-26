@@ -133,7 +133,7 @@ class WyrdMenus(unittest.TestCase):
 
     def test_every_word_can_be_read(self):
         shops = ["loom", "smith", "stash", "kin", "herbalist", "furnace"]
-        screens = ["WY.menu.show('%s')" % s for s in ("title", "slots", "create", "pause", "bag", "skills", "options", "graphics", "box", "fallen", "ending")] + ["WY.openShop('%s')" % s for s in shops]
+        screens = ["WY.menu.show('%s')" % s for s in ("title", "slots", "create", "pause", "bag", "arts", "skills", "options", "graphics", "box", "fallen", "ending")] + ["WY.openShop('%s')" % s for s in shops]
         for size, least, row in (("tv", 11.5, 0), ("phone", 10, 43.9)):      # (the TV's page is drawn at twice: 23 px; the bag's thirty slots are the phone's 10)
             self.open(size)
             for show in screens:
@@ -184,7 +184,7 @@ class WyrdMenus(unittest.TestCase):
         self.assertEqual(self.p.value("(() => { const H = still(); WY.startAttack(); WY.sim(H.dur * 0.6); const a = H.act; tap(' '); return [a, H.act]; })()"), ["atk", "roll"])
         self.assertEqual(self.p.value("(() => { const H = still(); H.cdB = 0.2; tap(' '); const a = H.act; WY.sim(0.25); return [a, H.act]; })()"), [None, "roll"])
         # in a menu it says yes; it said back, and threw a player out of what they were choosing
-        self.assertEqual(self.p.value("(() => { WY.menu.show('pause'); WY.menu.focus(2); tap(' '); return WY.menu.at; })()"), "skills")
+        self.assertEqual(self.p.value("(() => { WY.menu.show('pause'); WY.menu.focus(2); tap(' '); return WY.menu.at; })()"), "arts")
 
     def test_blows_follow_on_and_land(self):
         self.open("tv")
