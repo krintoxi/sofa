@@ -8,6 +8,28 @@ Each version gets its own release on GitHub, "Sofa Box OS X.Y.Z", with its card 
 A new version: change the number in `deploy/sofa-box/VERSION`, add a section here, and merge to `main`.
 GitHub builds the card and makes the release by itself.
 
+## 1.1.163
+
+**Void Drifter, drawn anew.** The same four zones, ships, weapons and bosses, the same rules and your own saves; everything you see is new.
+
+- **Ships and foes with a shape.** Each is a solid thing lit from one side, painted at every angle it can turn to, so its flanks catch the
+  light as it comes about. The four ships are told apart by their outline, and the second player's by its colours too.
+- **Four zones that look like four places:** a ringed giant behind the outer belt, an amber hive, a violet reef of crystal, and a black hole
+  with its burning disc.
+- **Bosses to look at.** The Maw opens, the Hive's bays light up before they launch, the Prism splits the light, and the Dreadnought's
+  plates tear and burn as it's beaten. What's about to fire shows it first.
+- **Blasts, trails and shots of their own** for each weapon, a bomb worth saving, rocks that break into pieces of their own stone, and a
+  shield that flares on the side that's struck.
+- **Screens in pictures:** a title with its own lettering, a hangar with the ships on their pads, a star map, a picture for each event and
+  a station to shop at.
+- **Painted while you choose.** The pictures are made a little at a time while you're on the title, in the hangar and at the map. Go
+  straight in on a slow box and the first sector may take a few seconds: the map stays up with the jump drive charging, and the
+  sector starts by itself. The sectors after it come almost at once.
+- **A Sofa Box on a Raspberry Pi** gets the new drawings and keeps its plain light and its pace.
+
+**Gloamwell.** On a slow box the title is there sooner, and the village is painted while you're on it: after a few seconds there, it opens
+about four times as fast. A guardian that's hit lightens instead of flashing white, and the warning before its blow holds steady.
+
 ## 1.1.162
 
 **Kharrow: creatures and movement.** On a computer with a strong graphics card, bodies move as if they weigh something.
