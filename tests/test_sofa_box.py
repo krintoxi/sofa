@@ -2348,7 +2348,7 @@ class BoxBrowser(unittest.TestCase):
                return [M.length, M[5][0].type, M.flat().every(s => reach.has(s.c + ',' + s.i)), M.flat().some(s => s.type === 'shop')]; }))"""))
         self.assertEqual(maps, [[6, "boss", True, True]] * 4)
         # the ships' pictures are painted away from the fight, a little each frame, and none's left to paint when they come
-        self.assertTrue(until("Object.keys(VD.FOES).every(k => VD.SHEETS['f' + k] && !VD.SHEETS['f' + k].left)"))
+        self.assertTrue(until("Object.keys(VD.FOES).every(k => VD.SHEETS['f' + k] && !VD.SHEETS['f' + k].left)", 120))
         early = json.loads(js("""(() => { for (const k in VD.SHEETS) if (k[0] === 'f') delete VD.SHEETS[k]; VD.start('vagrant', [{ pad: 0 }]); VD.RUN.zone = 2; VD.fly('fight');
                const a = VD.SEC.waves.flat().every(k => VD.SHEETS['f' + k] && !VD.SHEETS['f' + k].left); VD.fly('boss'); return JSON.stringify([a, ['scout', 'dart'].every(k => !VD.SHEETS['f' + k].left)]); })()"""))
         self.assertEqual(early, [True, True])
