@@ -6275,7 +6275,7 @@ function hudAt(cx, cy) {                              // the part of the bar, or
   if (BARW.on) for (let i = 0; i < 6; i++) if (BARR[i] && dist2(x, y, BARW.x0 + BARX[i], BARW.y) < BARR[i] * BARR[i]) return BARB[i];
   return "";
 }
-const hudName = b => b === "rb" ? "drink a draught" : b === "b" ? "dodge" : b === "ride" ? (H.ride ? "dismount" : "ride") : b === "fire" ? (nearFire(3) ? "feed the fire" : "light a fire") : (q => q ? q.tname || q.name : "")(artIn(SLOT[b]));
+const hudName = b => b === "rb" ? "drink a draught" : b === "b" ? "dodge" : b === "ride" ? (H.ride ? "dismount" : "ride") : b === "fire" ? (nearFire(3) ? "feed the fire" : "light a fire") : (q => q ? q.name + (q.tname ? ": " + q.tname : "") : "")(artIn(SLOT[b]));
 function onPoint(b, cx, cy, e) {
   if (b === 0 && pointOk()) { const k = hudAt(cx, cy); if (k) { onButton(k, "press"); return; } }
   const style = playStyle(), touch = !!(e && e.pointerType === "touch");   // (a tap off the drawn controls walks and acts, whatever the style)
@@ -6611,7 +6611,7 @@ function newLines() {
   const had = save.asked || [], says = [], touch = !!(window.SofaPad && SofaPad.touch.on);
   if (had.includes("auto")) says.push("Attack once, and the blows go on by themselves.");
   if (had.includes("cam") && eyeLow()) says.push("The camera sits lower, with the sky ahead.");
-  if (had.includes("view") && E.mode === "gl") says.push(input.pad() || touch ? "The view stays where you turn it." : "The view stays where you turn it: Z and C, or drag the mouse.");
+  if (had.includes("view") && E.mode === "gl") says.push(input.pad() || touch ? "The view stays where you turn it." : remoteNow() ? "With a keyboard or a mouse, the view stays where you turn it." : "The view stays where you turn it: Z and C, or drag the mouse.");
   return says;
 }
 function renderRenewed() { hints(); $("renewedText").innerHTML = newLines().concat("Options has them all.").map(s => `<span>${esc(s)}</span>`).join(""); return 0; }
