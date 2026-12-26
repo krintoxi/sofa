@@ -133,7 +133,7 @@ class WyrdMenus(unittest.TestCase):
 
     def test_every_word_can_be_read(self):
         shops = ["loom", "smith", "stash", "kin", "herbalist", "furnace"]
-        screens = ["WY.menu.show('%s')" % s for s in ("title", "slots", "create", "pause", "bag", "skills", "options", "graphics", "box", "fallen", "ending")] + ["WY.openShop('%s')" % s for s in shops]
+        screens = ["WY.menu.show('%s')" % s for s in ("title", "slots", "create", "pause", "bag", "arts", "skills", "options", "graphics", "box", "fallen", "ending")] + ["WY.openShop('%s')" % s for s in shops]
         for size, least, row in (("tv", 11.5, 0), ("phone", 10, 43.9)):      # (the TV's page is drawn at twice: 23 px; the bag's thirty slots are the phone's 10)
             self.open(size)
             for show in screens:
