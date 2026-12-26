@@ -22,8 +22,9 @@ GitHub builds the card and makes the release by itself.
 - **New sights to go with them,** drawn by our own engine: shears swung all the way round, strings that snap and lash out, a flame
   left standing where you were. On a computer with a strong graphics card, whoever is held has a pale ring at their feet that closes
   as it runs out.
-- **The lairs are as hard as they were.** We fought the powers over and over by script with every twist: none brings one down faster than
-  the plain ability does. A delver with no twist fights just as before.
+- **The lairs are as hard as they were.** A script fought two of the powers four hundred times with each twist, and the ones that made
+  them easier were made gentler. A few reach or strike less while a power is awake, and their cards say so. A delver with no twist
+  fights just as before.
 - On a TV's remote, the very first press of an arrow moves you too; it used to be lost while the sound started.
 - Your saves open as they are.
 
