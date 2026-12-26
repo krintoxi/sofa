@@ -16,14 +16,15 @@ GitHub builds the card and makes the release by itself.
   light as it comes about. The four ships are told apart by their outline, and the second player's by its colours too.
 - **Four zones that look like four places:** a ringed giant behind the outer belt, an amber hive, a violet reef of crystal, and a black hole
   with its burning disc.
-- **Bosses to look at.** The Maw opens, the Hive's bays light up before they launch, the Prism splits the light, and the Dreadnought
-  comes apart as it's beaten. What's about to fire shows it first.
-- **Blasts, trails and shots of their own** for each weapon, a bomb worth saving, rocks that break the way they were hit, and a shield that
-  flares on the side that's struck.
+- **Bosses to look at.** The Maw opens, the Hive's bays light up before they launch, the Prism splits the light, and the Dreadnought's
+  plates tear and burn as it's beaten. What's about to fire shows it first.
+- **Blasts, trails and shots of their own** for each weapon, a bomb worth saving, rocks that break into pieces of their own stone, and a
+  shield that flares on the side that's struck.
 - **Screens in pictures:** a title with its own lettering, a hangar with the ships on their pads, a star map, a picture for each event and
-  a shop with a keeper.
-- **Nobody waits for it.** The pictures are painted a little at a time while you're on the title, in the hangar and at the map. On a slow box
-  that isn't ready, the map stays up with the jump drive charging, and the sector starts by itself.
+  a station to shop at.
+- **Painted while you choose.** The pictures are made a little at a time while you're on the title, in the hangar and at the map. Go
+  straight in on a slow box and the first sector may take a few seconds: the map stays up with the jump drive charging, and the
+  sector starts by itself. The sectors after it come almost at once.
 - **A Sofa Box on a Raspberry Pi** gets the new drawings and keeps its plain light and its pace.
 
 **Gloamwell.** The title and the village come up without a pause on a slow box. A guardian that's hit lightens instead of flashing white,
