@@ -144,6 +144,16 @@
   #skillabout { width: calc(var(--u) * 164); height: calc(var(--u) * 37); margin-top: calc(var(--u) * 3.6); padding: calc(var(--u) * 3.4) calc(var(--u) * 5); display: grid; grid-template-columns: 34% 1fr; gap: calc(var(--u) * 5); align-items: center; font-size: calc(var(--u) * 2.4); line-height: 1.42; }
   #skillabout .nm { font-size: calc(var(--u) * 4); margin-bottom: calc(var(--u) * 1); } #skillabout .r { border-left: calc(var(--u) * .4) solid var(--mid); padding-left: calc(var(--u) * 4); } #skillabout .r b { color: var(--pale); }
 
+  /* the abilities: one to a row, and across it the three ways to take it; the one in use wears the thread's colour */
+  #arts .grid3 { position: relative; display: grid; grid-template-columns: calc(var(--u) * 27) repeat(3, calc(var(--u) * 44)); gap: calc(var(--u) * 1.3) calc(var(--u) * 1.6); }
+  #arts .ab { position: relative; display: flex; align-items: center; gap: calc(var(--u) * 1.4); font-size: calc(var(--u) * 2.5); font-weight: 700; line-height: 1.15; color: var(--pale); } #arts .ab svg.emblem { flex: none; width: calc(var(--u) * 5); height: calc(var(--u) * 5); } #arts .ab svg.emblem path { fill: var(--pale); } #arts .ab svg.emblem path + path { fill: var(--c); }
+  #arts .tw { position: relative; box-sizing: border-box; min-height: 0; height: calc(var(--u) * 12.6); padding: calc(var(--u) * 1.3) calc(var(--u) * 2.4); border-image-width: calc(var(--u) * 3); display: flex; flex-direction: column; justify-content: center; }
+  #arts .tw .nm { font-size: calc(var(--u) * 2.8); line-height: 1.15; } #arts .tw .info { font-size: calc(var(--u) * 2.2); line-height: 1.25; margin-top: calc(var(--u) * .5); } #arts .tw.off .nm, #arts .tw.off .info { color: #b3a68a; } #arts .tw.on.off .nm { color: var(--bone); }
+  #arts .tw.mine::after { content: ""; position: absolute; left: calc(var(--u) * 1); right: calc(var(--u) * 1); bottom: calc(var(--u) * .9); height: calc(var(--u) * .7); border-radius: calc(var(--u) * .35); background: var(--c); } #arts .tw.mine .nm::after { content: " ✓"; color: var(--pale); }
+  .nu { margin-left: .7em; color: var(--hi); }
+  #arts .wide { grid-column: 1 / -1; justify-self: center; min-height: calc(var(--u) * 6.4); }
+  #artabout { box-sizing: border-box; width: calc(var(--u) * 164); height: calc(var(--u) * 13); padding: calc(var(--u) * 1.8) calc(var(--u) * 5); font-size: calc(var(--u) * 2.4); line-height: 1.4; border-image-width: calc(var(--u) * 4); display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 5); } #artabout b { color: var(--pale); } #artabout .fig { flex: none; text-align: right; }
+
   /* a shop, a waystone: what can be done, and beside it what the chosen one takes */
   .counter { display: grid; grid-template-columns: calc(var(--u) * 114) calc(var(--u) * 50); gap: calc(var(--u) * 2); height: calc(var(--u) * 74); }
   #shop .tag, #way .tag { min-height: 1.35em; }
@@ -221,6 +231,8 @@
   .hand #skills .menu { width: 96%; max-width: none; flex: none; margin-top: 4px; overflow: visible; } .hand #skills .menu::before { left: 0; right: 0; top: 14px; height: 36px; border-image-width: 0 48px; }
   .hand .sk { flex: 1; width: auto; min-width: 0; padding: 68px 11px 2px; font-size: 12px; } .hand .sk .cap { margin: -2px -6px; padding: 3px 0; } .hand .sk b { font-size: 16px; } .hand .sk .bigring { width: 62px; height: 62px; left: 50%; margin-left: -31px; }
   .hand #skillabout { width: 94%; height: auto; min-height: 0; flex: 0 1 auto; margin-top: 2px; padding: 12px 20px; overflow-y: auto; font-size: 13px; line-height: 1.35; gap: 14px; } .hand #skillabout .nm { font-size: 17px; }
+  .hand #arts .grid3 { box-sizing: border-box; width: 97%; grid-template-columns: 74px repeat(3, 1fr); gap: 5px; padding: 3px; flex: 1 1 0; min-height: 0; overflow-x: hidden; overflow-y: auto; align-content: start; } .hand #arts .ab { flex-direction: column; justify-content: center; gap: 3px; font-size: 12px; text-align: center; } .hand #arts .ab svg.emblem { width: 24px; height: 24px; }
+  .hand #arts .tw { height: auto; min-height: 58px; padding: 7px 10px 9px; border-image-width: 14px; } .hand #arts .tw .nm { font-size: 14px; } .hand #arts .tw .info { font-size: 12px; margin-top: 2px; } .hand #arts .tw.mine::after { height: 3px; bottom: 3px; left: 6px; right: 6px; } .hand #artabout { width: 97%; height: auto; min-height: 44px; flex: none; padding: 5px 16px; font-size: 12px; line-height: 1.3; gap: 12px; border-image-width: 12px; }
   .hand .bagwrap { display: flex; flex: 1 1 0; min-height: 0; gap: 8px; } .hand .grid { display: grid; grid-template-columns: repeat(6, 48px); gap: 2px; align-content: start; } .hand .worn { display: grid; grid-template-columns: repeat(2, 48px); gap: 2px; align-content: start; } .hand #worn { background-image: none; } .hand #worn .slot { position: relative !important; left: auto; top: auto; width: auto; }
   .hand .slot { height: 48px; font-size: 11px; } .hand .slot .up { font-size: 11px; } .hand .slot.on { transform: none; }
   .hand .baglow { display: flex; flex-direction: column; height: 100%; width: 238px; } .hand .baglow .about { flex: 1; min-height: 0; font-size: 12.5px; overflow-y: auto; padding: 12px 14px; } .hand .baglow .stats { display: none; } .hand .about .nm { font-size: 16px; } .hand .about .kind, .hand .was { font-size: 12px; } .hand .verdict { font-size: 14px; }
@@ -237,6 +249,7 @@
     .hand .lintel { --b: 2.7px; } .hand #shop .lintel { --b: 2.2px; } .hand .row-buttons { gap: 6px; } .hand .row-buttons .item:not(.slot) { padding-left: 14px; padding-right: 14px; } .hand .held { font-size: 12px; gap: 6px; } .hand .sofa-tbar { left: 8px; gap: 4px; } .hand .sofa-tbtn { padding: 0 8px; font-size: 12px; }
     .hand .cards { margin-top: 4px; gap: 5px; min-height: 0; overflow-y: auto; } .hand .card { padding: 9px; min-height: 0; } .hand .card .bigring { display: none; } .hand #title .menu { width: 90%; } .hand #title h1.logo { width: 200px; height: 46px; } .hand .item.row:not(.slot):not(.card) { padding-left: 34px; gap: 8px; }
     .hand #bag .bagwrap { flex-direction: column; align-items: center; width: 96%; } .hand .grid { flex: 1 1 0; min-height: 0; overflow-y: auto; } .hand .worn { display: none; } .hand .baglow { width: 100%; height: 62px; flex: none; }
+    .hand #arts .grid3 { grid-template-columns: repeat(3, 1fr); } .hand #arts .grid3 { gap: 3px 5px; } .hand #arts .ab { grid-column: 1 / -1; flex-direction: row; justify-content: flex-start; gap: 6px; } .hand #arts .ab svg.emblem { width: 16px; height: 16px; } .hand #artabout { padding: 3px 14px; } .hand #arts .tw { padding: 6px 7px 8px; } .hand #arts .tw .nm { font-size: 13px; }
     .hand .sk { padding: 48px 6px 2px; font-size: 10px; letter-spacing: -.045em; } .hand .sk .bigring { width: 44px; height: 44px; margin-left: -22px; } .hand #skills .menu { width: 100%; } .hand #skills .menu::before { top: 9px; height: 28px; border-image-width: 0 36px; } .hand .sk .cap { margin: -2px -5px; } .hand #skillabout { grid-template-columns: 1fr; gap: 4px; }
   }
 </style>
@@ -295,6 +308,8 @@
     <div class="slab list"><div class="menu" id="waylist"></div></div><p class="hint" id="wayHint"></p></div>
   <div id="skills" class="screen solid hidden"><div class="lintel beam"><h2>Skills</h2></div>
     <div class="menu" id="skilllist"></div><div class="slab" id="skillabout"></div><p class="hint" id="skillsHint"></p></div>
+  <div id="arts" class="screen solid hidden"><div class="lintel beam"><h2>Abilities</h2><div class="held" id="artKind"></div></div>
+    <div class="grid3" id="artlist"></div><div class="slab" id="artabout"></div><p class="hint" id="artsHint"></p></div>
   <div id="options" class="screen solid hidden"><div class="lintel beam"><h2>Options</h2></div><div class="menu" id="optlist"></div><p class="hint" id="optionsHint"></p></div>
   <div id="graphics" class="screen solid hidden"><div class="lintel beam"><h2>Graphics</h2></div><div class="menu" id="gfxlist"></div><p class="tag" id="gfxNow"></p><p class="hint" id="graphicsHint"></p></div>
   <div id="box" class="screen solid hidden"><div class="lintel beam"><h2>This box</h2></div><table class="box slab" id="boxtable"></table>
@@ -2550,7 +2565,7 @@ function stepMoths(dt) {
 }
 function dodge() {
   if (H.dead || H.cdB > 0 || H.act === "roll") return false;
-  const art = artNow(), out = art && art.shape && !H.hit, loose = art && art.out && H.hit;   // (one of the newer abilities, still being gathered: a dodge gives it up, and its focus. loose: a long one, let go of half way)
+  const art = artNow(), out = art && art.shape && !H.hit, loose = art && art.out && H.hit && H.at > 0.38;   // (one of the newer abilities, still being gathered: a dodge gives it up, and its focus. loose: a long one, let go of half way)
   if (H.act && H.act !== "walk" && H.act !== "atk" && !breaks() && !out && !loose) return false;   // (out of any swing, at any moment; out of a skill once it has struck)
   if (out) { H.cds[art.slot] = Math.min(H.cds[art.slot], art.great ? 6 : 3); artOff(); }
   if (lairUp()) { H.auto = false; H.keep = null; } H.art = null;
@@ -2851,7 +2866,7 @@ function gainXp(n) {
   D.xp += n;
   while (D.level < 50 && D.xp >= xpNeed(D.level)) {
     D.xp -= xpNeed(D.level); D.level++; recalc(); H.hp = S.hpMax; H.focus = 100;
-    toast("Level " + D.level + "!", GREEN); { const A = KINDS[S.kind].arts.find(q => q && q.lvl === D.level); if (A && D.level > 1) toast("New: " + A.name + ", " + A.says, KINDCOL[S.kind], A.pic); } sfx("level"); burst(H.x, H.y + 1, H.z, 30, GREEN, 6); G.rings.push({ x: H.x, z: H.z, r: 0.4, grow: 9, life: 0.6, col: GREEN });
+    toast("Level " + D.level + "!", GREEN); { const A = KINDS[S.kind].arts.find(q => q && q.lvl === D.level); if (A && D.level > 1) toast("New: " + A.name + ", " + A.says, KINDCOL[S.kind], A.pic); const t = TWIST_AT.indexOf(D.level); if (t >= 0) { const B = KINDS[S.kind].arts[t]; toast("Two new ways to use " + B.name + ": see Abilities", KINDCOL[S.kind], B.pic); } } sfx("level"); burst(H.x, H.y + 1, H.z, 30, GREEN, 6); G.rings.push({ x: H.x, z: H.z, r: 0.4, grow: 9, life: 0.6, col: GREEN });
   }
 }
 // ---------------------------------------------------------------- the skills: xp won, levels, and what a level opens
@@ -3254,7 +3269,7 @@ function setTwist(id, k) { D.twist[id] = k; if (!k) delete D.twist[id]; twistsOf
 // ---- the twists themselves. (cast: how one of the first two begins; step: each moment of it; then: what follows its blow;
 // second: a blow that comes later by itself; out: a dodge may leave it half way, once its first blow has landed)
 // a turn that draws them in: all within r, each to a step and a half from the delver and no nearer
-const TOW = { knock: 0.01, quiet: true, sure: false, poise: 1.5 }, CUTS = { knock: 1.5, quiet: true, sure: false, poise: 0.85 }, DART = { knock: 3, quiet: true, sure: false, poise: 1.4 }, PINS = { knock: 0.01, quiet: true, sure: false, poise: 1.6, root: 0 };
+const TOW = { knock: 0.01, quiet: true, sure: false, poise: 1.5 }, CUTS = { knock: 1.5, quiet: true, sure: false, poise: 0.5 }, DART = { knock: 3, quiet: true, sure: false, poise: 0.95 }, PINS = { knock: 0.01, quiet: true, sure: false, poise: 1.6, root: 0 };
 function drawIn(r, mult) {
   let n = 0; for (const f of G.foes) { if (f.st === "dead" || f.st === "sleep") continue; const dx = H.x - f.x, dz = H.z - f.z, d = Math.sqrt(dx * dx + dz * dz); if (d > r + f.r) continue; TOW.knock = Math.max(0.01, Math.min(3, d - 1.5) / 0.75); hitFoe(f, mult, dx, dz, TOW); n++; }
   for (const nd of W.nodes) if (nd.kind === "urn" && nd.on && dist2(nd.x, nd.z, H.x, H.z) < (r + 0.5) * (r + 0.5)) breakUrn(nd); return n;
@@ -3264,13 +3279,13 @@ function dashing(dt, v) { H.x += Math.sin(H.yaw) * v * dt; H.z += Math.cos(H.yaw
 // (each foe once a dash: marked with the cast's own number, so a dash cut short leaves nothing to clear up)
 function dashHits(mult, o) { let n = 0; for (const f of G.foes) if (f.st !== "dead" && f.st !== "sleep" && f.cut !== H.castN && dist2(f.x, f.z, H.x, H.z) < (1.6 + f.r) * (1.6 + f.r)) { f.cut = H.castN; hitFoe(f, mult, Math.sin(H.yaw), Math.cos(H.yaw), o); n++; } landed(n); return n; }
 twist("Whirl", {
-  tname: "Thrice Round", about: "Three turns instead of one, and you walk as you turn. A dodge can end it early.", out: true, look: "Whirl",
+  tname: "Thrice Round", about: "Three turns instead of one, and you walk as you turn, though hardly at all before a power. A dodge can end it early.", out: true, look: "Whirl",
   cast() { H.dur = 1.2; H.turns = 0; sfx("whirl"); castFx("Whirl", H.x, H.z); },
-  step(dt, p) { H.yaw += dt * 17; const mv = moveInput(), v = S.speed * 0.62; H.x += mv[0] * v * dt; H.z += mv[1] * v * dt; H.walkT += dt * v * Math.min(1, Math.abs(mv[0]) + Math.abs(mv[1])) / 1.9;
+  step(dt, p) { H.yaw += dt * 17; const mv = moveInput(), v = S.speed * (lairUp() ? 0.2 : 0.62); H.x += mv[0] * v * dt; H.z += mv[1] * v * dt; H.walkT += dt * v * Math.min(1, Math.abs(mv[0]) + Math.abs(mv[1])) / 1.9;
     if (H.turns < 3 && p > [0.14, 0.47, 0.8][H.turns]) { H.turns++; H.hit = true; CUTS.knock = H.turns === 3 ? 3 : 0.01; landed(swingHits(3.2, TAU, 0.85, CUTS)); G.rings.push({ x: H.x, z: H.z, r: 0.6, grow: 6, life: 0.3, col: 0xefe6d2 }); if (H.turns < 3) { sfx("whirl"); castFx("Whirl", H.x, H.z); } } } }, {
   tname: "Draw In", about: "One turn that reaches further and pulls everyone it cuts in to you.", look: "Draw In",
   cast() { H.dur = 0.62; sfx("whirl"); castFx("Draw In", H.x, H.z); },
-  step(dt, p) { H.yaw += dt * 20; if (!H.hit && p > 0.3) { H.hit = true; landed(drawIn(5, 1.5)); G.rings.push({ x: H.x, z: H.z, r: 5, grow: -4.2, life: 0.3, col: 0xb48cff }); } } });
+  step(dt, p) { H.yaw += dt * 20; if (!H.hit && p > 0.3) { H.hit = true; landed(drawIn(5, 1.3)); G.rings.push({ x: H.x, z: H.z, r: 5, grow: -4.2, life: 0.3, col: 0xb48cff }); } } });
 const LUNGEBACK = { id: "Lunge", name: "Lunge", twist: 1, slot: 1, cost: 0, cast(A, t, x, z) { const dx = x - H.x, dz = z - H.z, d = Math.min(9, Math.sqrt(dx * dx + dz * dz)), x0 = H.x, z0 = H.z; if (d > 0.3) H.yaw = Math.atan2(dx, dz); H.dur = clamp(d / 20, 0.12, 0.45); H.dashV = d / H.dur; H.inv = Math.max(H.inv, 0.3); sfx("dash"); castFx("Lunge", x0, z0); }, step(dt) { dashing(dt, H.dashV); dashHits(1.4, DART); } };
 twist("Lunge", {
   tname: "Out and Back", about: "Press it again within two seconds to dart back to where you began, cutting them a second time.", cd: 4, look: "Lunge", back: LUNGEBACK,
@@ -3278,15 +3293,15 @@ twist("Lunge", {
   step(dt) { dashing(dt, 18); dashHits(1.4, DART); } }, {
   tname: "Pin", about: "The first foe you reach is held where it stands, and your next blow is a critical one.", look: "Lunge",
   cast() { H.dur = 0.36; H.inv = Math.max(H.inv, 0.3); H.turns = 0; sfx("dash"); castFx("Lunge", H.x, H.z); },
-  step(dt) { dashing(dt, H.turns ? 5 : 18); let n = 0; for (const f of G.foes) if (f.st !== "dead" && f.st !== "sleep" && f.cut !== H.castN && dist2(f.x, f.z, H.x, H.z) < (1.6 + f.r) * (1.6 + f.r)) { f.cut = H.castN; const first = !H.turns; H.turns = 1; PINS.root = first && !f.boss ? 1.5 : 0; hitFoe(f, 1.6, Math.sin(H.yaw), Math.cos(H.yaw), PINS); if (first) { H.edge = Math.max(H.edge, 2); G.rings.push({ x: f.x, z: f.z, r: 1.6, grow: -4, life: 0.3, col: BONE }); } n++; } landed(n); } });
-const SNAPPED = { id: "Strings", name: "Nine Strings", twist: 2, slot: 2, second: true, late: true, shape: "cone", r: 5.5, arc: 1.75, mult: 1.3, poise: 1.3, knock: 3, linger: 0.6, look: "Snapped", snd: ["", "harp"] };
+  step(dt) { dashing(dt, H.turns ? 5 : 18); let n = 0; for (const f of G.foes) if (f.st !== "dead" && f.st !== "sleep" && f.cut !== H.castN && dist2(f.x, f.z, H.x, H.z) < (1.6 + f.r) * (1.6 + f.r)) { f.cut = H.castN; const first = !H.turns; H.turns = 1; PINS.root = first && !f.boss ? 1.5 : 0; hitFoe(f, 1.5, Math.sin(H.yaw), Math.cos(H.yaw), PINS); if (first) { H.edge = Math.max(H.edge, 2); G.rings.push({ x: f.x, z: f.z, r: 1.6, grow: -4, life: 0.3, col: BONE }); } n++; } landed(n); } });
+const SNAPPED = { id: "Strings", name: "Nine Strings", twist: 2, slot: 2, second: true, late: true, shape: "cone", r: 5.5, arc: 1.75, mult: 0.7, poise: 0.7, knock: 3, linger: 0.6, look: "Snapped", snd: ["", "harp"] };
 twist("Strings", { tname: "Long Note", about: "A softer blow, and they are held more than twice as long.", mult: 1.5, root: 2.6, linger: 1.1 }, {
-  tname: "Breaking Strings", about: "It holds no one. A moment later the strings break, and cut them again.", mult: 1.5, root: 0, linger: 0.8, then(A, q) { secondFx(SNAPPED, q.x, q.z, q.yaw, q.x, q.z, 0.8); } });
+  tname: "Breaking Strings", about: "It holds no one. A moment later the strings break, and cut them again.", mult: 1.5, poise: 0.8, root: 0, linger: 0.8, then(A, q) { secondFx(SNAPPED, q.x, q.z, q.yaw, q.x, q.z, 0.8); } });
 twist("Shear", { tname: "Full Circle", about: "The shears go all the way round you: weaker, and there is no side to stand on.", shape: "round", r: 7, len: 0, w: 0, mult: 3.5, side: 3.5, knock: 4, look: "Circle" }, {
   tname: "Cut Short", about: "Any lesser foe left with under a fifth of its life falls at once, and each that falls brings the shears back four seconds sooner.", side: 2.5,
   then(A, q, fell) { const f0 = H.cds[3]; for (let i = 0; i < G.foes.length; i++) { const f = G.foes[i]; if (!f.boss && f.st !== "dead" && f.hp < f.hpMax * 0.2 && artFinds(A, q, f, 1)) { f.hp = 0; killFoe(f); } } if (!lairUp()) H.cds[3] = Math.max(0, f0 - Math.min(12, 4 * (D.kills - fell))); } });
 // the axe's
-const HEW = { knock: 4.5, quiet: true, sure: false, poise: 2.3 }, HEWN = { knock: 4.5, quiet: true, sure: false, poise: 2 };
+const HEW = { knock: 4.5, quiet: true, sure: false, poise: 1.5 }, HEWN = { knock: 4.5, quiet: true, sure: false, poise: 2 };
 const FURROW = { id: "Cleave", name: "Cleave", twist: 1, slot: 0, second: true, late: true, echo: true, shape: "line", len: 9, w: 1.8, mult: 0.8, knock: 2, linger: 1.1, look: "Furrow", snd: ["", "teeth"] };
 const castHew = () => { H.dur = 0.55; sfx("swing"); castFx("Cleave", H.x, H.z); };
 twist("Cleave", {
@@ -3304,7 +3319,7 @@ twist("Warcry", {
   cast() { let n = 0; for (const f of G.foes) { if (f.st === "dead" || f.st === "sleep") continue; const dx = H.x - f.x, dz = H.z - f.z, d = Math.sqrt(dx * dx + dz * dz); if (d > 10) continue; n++; if (f.boss) continue; const v = Math.min(5, Math.max(0, d - 2)) / 0.75, l = d || 1; f.kx += dx / l * v; f.kz += dz / l * v; if (f.st === "idle" || f.st === "home") { f.st = "chase"; f.t = 0; } } shout(Math.min(lairUp() ? 1.4 : 1.49, 1.25 + 0.08 * Math.max(0, n - 1)), 0); } });
 twist("Teeth", { tname: "Ring of Teeth", about: "The stones burst up in a ring about you, and throw back whoever stood too close.", shape: "round", r: 4.5, len: 0, w: 0, mult: 1.7, look: "Tooth Ring" }, {
   tname: "Millstones", about: "The stones stay up and grind for four seconds. Who stands among them is slowed, and hurt.", mult: 1.4, stagger: 0, stay: 3.2, linger: 4.6,
-  then(A, q) { patch("mill", q.x, q.z, q.yaw, 0, A.len, A.w + 0.6, 4, 0.3, 0.6, 0xffb040); } });
+  then(A, q) { patch("mill", q.x, q.z, q.yaw, 0, A.len, A.w + 0.6, 4, 0.25, 0.6, 0xffb040); } });
 twist("Sun", { tname: "Banked Fire", about: "A smaller sun, and the ground it fell on burns for five seconds.", mult: 3.6, side: 2.1, then(A, q) { patch("fire", q.cx, q.cz, 0, 5, 0, 0, 5, 0.25, 0, 0xff8a20); } }, {
   tname: "Rolling Sun", about: "It isn't dragged down. It rolls away from you, over everyone in its road.", shape: "line", len: 12, w: 5, ahead: 0, r: 5.5, mult: 3.6, side: 3.6, look: "SunRoll" });
 // the bow's
@@ -3316,7 +3331,7 @@ twist("Volley", {
   step(dt, p) { if (!H.hit && p > 0.5) { H.hit = true; const fx = Math.sin(H.yaw), fz = Math.cos(H.yaw), q = secondFx(FLIGHT, H.x, H.z, H.yaw, H.x + fx * 7, H.z + fz * 7, 0.6); bestPlace(AIM, q); sfx("loose"); } } });
 // (traps with a twist: A says what they do. Three at a time go down, and of one throw of them no foe is hurt by more than two)
 function trapHits(tr, f) { const A = tr.A; if (f.snT !== tr.n) { f.snT = tr.n; f.snN = 0; } if (f.snN >= 2) return; f.snN++; SPRUNG.root = f.boss && !A.root ? 0 : A.root; SPRUNG.slow = f.boss ? 0 : A.slow; hitFoe(f, A.mult, 0, 0, SPRUNG); }
-const SPRUNG = { root: 0, slow: 0, sure: false }, THREE = { mult: 0.8, root: 2, slow: 0 }, TEASEL = { mult: 2.1, root: 0, slow: 3.5 };
+const SPRUNG = { root: 0, slow: 0, sure: false }, THREE = { mult: 0.8, root: 2, slow: 0 }, TEASEL = { mult: 2, root: 0, slow: 3.5 };
 function setTraps(A, n) { H.dur = 0.35; sfx("set"); for (let i = G.traps.length - 1; i >= 0; i--) if (G.traps[i].A === A) G.traps.splice(i, 1); const fx = Math.sin(H.yaw), fz = Math.cos(H.yaw); for (let i = 0; i < n; i++) { const s = n > 1 ? (i - (n - 1) / 2) * 2.6 : 0, a = n > 1 && i !== (n - 1) / 2 ? 1.2 : 1.9; G.traps.push({ x: H.x + fx * a + fz * s, z: H.z + fz * a - fx * s, t: 14, armed: 0.4, A, n: H.castN }); } }
 twist("Snare", { tname: "Three Snares", about: "Three smaller snares side by side. Setting more takes up the last ones.", look: "Snare", step: idle, cast() { setTraps(THREE, 3); } }, {
   tname: "Teasel", about: "It bites much harder. It only slows them, and doesn't hold.", look: "Snare", step: idle, cast() { setTraps(TEASEL, 1); } });
@@ -3326,12 +3341,12 @@ function pickThem(A, q) { const to = q.to || (q.to = []); to.length = 0; for (co
 twist("Loomfall", { tname: "Tied Down", about: "Weaker, and lesser foes caught under it are held for three seconds.", mult: 3.8, side: 2.4, root: 3 }, {
   tname: "Eight Threads", about: "One thread each for the eight nearest foes, wherever they stand, and every one strikes in full.", picks: 8, shape: "each", ahead: 0, mult: 3.6, side: 3.6, look: "Threads" });
 // the staff's
-const QUELL = { slow: 3.5, knock: 0.01, stun: 1.2, quiet: true, sure: false, poise: 1.1 }, FLING = { slow: 2, knock: 3, quiet: true, sure: false, poise: 0.8 };
-const EBB = { id: "Frost Ring", name: "Frost Ring", twist: 2, slot: 0, second: true, late: true, shape: "round", r: 7, mult: 0.8, poise: 0.8, pull: 4, slow: 3.5, linger: 0.7, look: "Ebb", snd: ["", "seafall"] };
+const QUELL = { slow: 3.5, knock: 0.01, stun: 1.2, quiet: true, sure: false, poise: 1.1 }, FLING = { slow: 2, knock: 3, quiet: true, sure: false, poise: 0.7 };
+const EBB = { id: "Frost Ring", name: "Frost Ring", twist: 2, slot: 0, second: true, late: true, shape: "round", r: 5.6, mult: 0.7, poise: 0.7, pull: 4, slow: 3.5, linger: 0.7, look: "Ebb", snd: ["", "seafall"] };
 function frost(mult, o) { H.hit = true; let n = 0; for (const f of G.foes) if (f.st !== "dead" && f.st !== "sleep" && dist2(f.x, f.z, H.x, H.z) < 30) { hitFoe(f, mult, f.x - H.x, f.z - H.z, o); n++; } landed(n); G.rings.push({ x: H.x, z: H.z, r: 0.6, grow: 13, life: 0.4, col: 0x9ad8ff }); }
 const castFrost = () => { H.dur = 0.5; sfx("frost"); castFx("Frost Ring", H.x, H.z); };
 twist("Frost Ring", { tname: "Still Water", about: "A softer cold that stops lesser foes dead for a moment.", look: "Frost Ring", cast: castFrost, step(dt, p) { if (!H.hit && p > 0.4) frost(1.1, QUELL); } }, {
-  tname: "Ebb", about: "The cold goes out, and comes back: it throws them off, then drags them in.", look: "Frost Ring", cast: castFrost, step(dt, p) { if (!H.hit && p > 0.4) { frost(0.8, FLING); secondFx(EBB, H.x, H.z, H.yaw, H.x, H.z, 0.5); } } });
+  tname: "Ebb", about: "The cold goes out, and comes back: it throws them off, then drags them in.", look: "Frost Ring", cast: castFrost, step(dt, p) { if (!H.hit && p > 0.4) { frost(0.7, FLING); secondFx(EBB, H.x, H.z, H.yaw, H.x, H.z, 0.5); } } });
 function blinkOff() { const mv = moveInput(), yaw = mv[0] || mv[1] ? Math.atan2(mv[0], mv[1]) : H.yaw, x0 = H.x, z0 = H.z; let x = x0, z = z0; for (let k = 0; k < 14; k++) { const nx = x + Math.sin(yaw) * 0.5, nz = z + Math.cos(yaw) * 0.5; if (!W.inside(nx, nz, 0.02)) break; x = nx; z = nz; }
   H.dur = 0.18; H.inv = Math.max(H.inv, 0.35); burst(x0, H.y + 1, z0, 16, 0x9ad8ff, 5); H.x = x; H.z = z; H.yaw = yaw; burst(x, H.y + 1, z, 16, 0x9ad8ff, 5); sfx("blink"); castFx("Blink", x0, z0); }
 const ALIGHT = { id: "Blink", name: "Blink", twist: 1, slot: 1, second: true, late: true, echo: true, shape: "round", r: 3, mult: 0.8, knock: 3, linger: 0.8, look: "Alight", snd: ["", "boom"] };
@@ -3344,8 +3359,8 @@ const SCATTER = { knock: 3 };
 function mothGuards(dmg) { for (const m of MOTHS) if (m.on && m.st === 0) { m.st = 2; m.t = 0; sfx("mothpop"); burst(m.x, m.y, m.z, 9, 0xff8a2a, 3.5); return dmg * 0.75; } return dmg; }
 twist("Moths", { tname: "Lone Moth", about: "One great moth in place of five, that bursts on whoever it reaches.", count: 1, mult: 2.6, big: 1.6, burst: 2.5 }, {
   tname: "Hearth Moths", about: "Three that stay by you. Each takes a quarter off one blow, and is spent.", count: 3, hearth: true, r: 0, life: 12 });
-const AFTERSEA = { id: "Sea", name: "The Sea Remembers", twist: 1, slot: 3, second: true, late: true, great: true, shape: "round", r: 7, mult: 2, side: 1.3, poise: 1, pull: 2, slow: 2, linger: 1.7, look: "Sea", snd: ["", "seafall"] };
-twist("Sea", { tname: "Twice Remembered", about: "It falls softer, stands up again, and falls once more.", mult: 2.8, side: 1.8, linger: 0.7, then(A, q) { secondFx(AFTERSEA, q.x, q.z, q.yaw, q.cx, q.cz, 1); } }, {
+const AFTERSEA = { id: "Sea", name: "The Sea Remembers", twist: 1, slot: 3, second: true, late: true, great: true, shape: "round", r: 7, mult: 2, side: 1.3, poise: 0.7, pull: 2, slow: 2, linger: 1.7, look: "Sea", snd: ["", "seafall"] };
+twist("Sea", { tname: "Twice Remembered", about: "It falls softer, stands up again, and falls once more.", mult: 2.8, side: 1.8, poise: 1.3, linger: 0.7, then(A, q) { secondFx(AFTERSEA, q.x, q.z, q.yaw, q.cx, q.cz, 1); } }, {
   tname: "The Sea Walks", about: "One wave that sets off the way you face, and carries them along with it.", shape: "line", len: 15, w: 7, mult: 3.8, side: 3.8, pull: 0, knock: 9, look: "Wave" });
 const hash1 = n => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 // ---------------------------------------------------------------- sparks: a fixed pool (no garbage), drawn as dots
@@ -6318,7 +6333,7 @@ function hints() {
   if (window.SofaPad && SofaPad.touch.on) {          // (a touch screen: what to tap)
     for (const id of ["titleHint", "shopHint", "wayHint", "boxHint", "pauseHint", "endHint", "fallenHint"]) $(id).textContent = "tap to choose";
     $("slotsHint").textContent = "tap a delver to play, or Let go of one"; $("createHint").textContent = "tap the left or right of a choice to change it, then Begin";
-    $("bagHint").textContent = "tap a thing to wear it, or Salvage the one chosen"; $("skillsHint").textContent = "tap a skill to read it";
+    $("bagHint").textContent = "tap a thing to wear it, or Salvage the one chosen"; $("skillsHint").textContent = "tap a skill to read it"; $("artsHint").textContent = "tap a way to use it";
     $("optionsHint").textContent = $("graphicsHint").textContent = "tap the left or right of a choice to change it";
     return;
   }
@@ -6327,6 +6342,7 @@ function hints() {
   $("createHint").innerHTML = "◀ ▶ change &nbsp; " + act("a", "on Begin") + " &nbsp; " + act("b", "back");
   $("bagHint").innerHTML = act("a", "wear it") + " &nbsp; " + act("x", "salvage") + " &nbsp; " + act("b", "back");
   $("shopHint").innerHTML = $("wayHint").innerHTML = act("a", "choose") + " &nbsp; " + act("b", "back");
+  $("artsHint").innerHTML = act("a", "use it") + " &nbsp; " + act("b", "back");
   $("skillsHint").innerHTML = "◀ ▶ look &nbsp; " + act("b", "back");
   $("optionsHint").innerHTML = $("graphicsHint").innerHTML = "◀ ▶ change &nbsp; " + act("b", "back"); $("boxHint").innerHTML = act("a", "choose") + " &nbsp; " + act("b", "back");
   $("pauseHint").innerHTML = kb("a") + " choose &nbsp; " + kb("start") + " carry on &nbsp; " + (input.pad() ? "right stick: the camera" + (CAM.mode === "action" ? ", " + kb("rt") + " held: look freely" : "") : (CAM.mode === "orbit" ? "arrows or a mouse drag" : "<kbd>Z</kbd> <kbd>C</kbd> or a mouse drag") + ": the camera, <kbd>V</kbd> its height");
@@ -6386,6 +6402,7 @@ const menu = new L3.Menu({
     shop: { back: () => closeMenu(), enter: renderShop },
     way: { back: () => closeMenu(), enter: renderWay },
     skills: { grid: 6, back: () => menu.show("pause"), enter: renderSkills },
+    arts: { grid: 3, back: () => menu.show("pause"), enter: renderArts },
     options: { options: OPTS, values: save.opts, back: () => menu.show(pausedFrom ? "pause" : "title"), changed: optionChanged, tilt: "Tilt to move", extra: '<div class="item" data-do="graphics">Graphics</div>' },
     graphics: { options: GFX_OPTS, values: save.opts, back: () => menu.show("options"), changed: optionChanged, enter: () => { gfxNow(); return 0; } },
     box: { row: true, back: "title", enter: renderBox },
@@ -6407,6 +6424,9 @@ const menu = new L3.Menu({
     else if (act === "resume") closeMenu();
     else if (act === "bag") menu.show("bag");
     else if (act === "skills") menu.show("skills");
+    else if (act === "arts") { artsKind = S.kind; menu.show("arts"); }
+    else if (act === "art") pickArt(+el.dataset.i);
+    else if (act === "artkind") { artsKind = KIND_LIST[(KIND_LIST.indexOf(artsKind) + 1) % 4]; const i = menu.i; menu.show("arts", true); menu.focus(i); }
     else if (act === "kin") { shopKind = "kin"; menu.show("shop"); }
     else if (act === "fire") { closeMenu(); lightFire(); }
     else if (act === "ride") { closeMenu(); toggleRide(); }
@@ -6494,7 +6514,7 @@ function play(i, fresh) {
 }
 function toTitle() { state = "title"; D = GHOST; recalc(); H = hero(); enterWorld("town", 0); H.x = 0; H.z = 6; menu.show("title"); }
 function renderPause() {
-  const items = ['<div class="item" data-do="resume">Carry on</div>', '<div class="item" data-do="bag">The bag</div>', '<div class="item" data-do="skills">Skills</div>', '<div class="item" data-do="kin">Your creatures</div>'];
+  const items = ['<div class="item" data-do="resume">Carry on</div>', '<div class="item" data-do="bag">The bag</div>', '<div class="item" data-do="arts">Abilities' + (artsNew() ? '<small class="nu">new</small>' : "") + '</div>', '<div class="item" data-do="skills">Skills</div>', '<div class="item" data-do="kin">Your creatures</div>'];
   if (D.logs.some(n => n > 0)) items.push('<div class="item" data-do="fire">' + (nearFire(3) ? "Feed the fire" : "Light a fire") + '</div>');
   if (D.kin.ride) items.push('<div class="item" data-do="ride">' + (H.ride ? "Dismount" : "Ride the " + esc(kinOf(D.kin.ride).name)) + '</div>');
   if (W && W.kind !== "town") items.push('<div class="item" data-do="home">Back to Brinkstead</div>');
@@ -6502,6 +6522,32 @@ function renderPause() {
   const m = $("pausemenu"); m.innerHTML = items.join(""); m.style.setProperty("--n", Math.max(6, items.length)); m.classList.toggle("many", items.length > 7); return 0;   // (as tall a row as there's room for)
 }
 function openPause() { if (H.dead) return; state = "menu"; menu.show("pause"); }
+// ---- the abilities: a row for each of a weapon's four, the way it comes and its two twists. Choosing one is free
+let artsKind = "blade", artsI = -1;
+const artsOpen = () => { let n = 0; for (const l of TWIST_AT) if (D.level >= l) n++; return n; }, artsNew = () => !!D && artsOpen() > (D.twSaw || 0);
+const PLAIN = { "Whirl": "Spin, and cut everyone about you.", "Lunge": "Dart forward through whoever is in the way.", "Strings": "Nine strings struck at once: everyone before you is held where they stand.", "Shear": "A pair of great shears opens before you, and shuts.", "Cleave": "One wide sweep that throws them back.", "Warcry": "Lesser foes near you are stunned, and you hit harder for eight seconds.", "Teeth": "Stones burst up out of the ground in a line.", "Sun": "Hook a low sun, and drag it down on them.",
+  "Volley": "Seven arrows at once, in a fan.", "Snare": "A trap that holds the first to step in it.", "Thistle": "Leap back, and what chased you is slowed.", "Loomfall": "Threads hang down from the sky, and are pulled.", "Frost Ring": "A ring of cold that throws them off and slows them.", "Blink": "Step seven strides in an instant.", "Moths": "Five burning moths fly at those who come near.", "Sea": "A ring of water stands up about you, and falls in." };
+// (what each does to one foe, in blows of the weapon: plain, one, two. A word where it isn't one blow)
+const FIGS = { "Whirl": [1.7, "3 × 0.85", 1.3], "Lunge": [1.9, "2 × 1.4", 1.5], "Strings": [2.2, 1.5, "1.5, then 0.7"], "Shear": ["5, or 3 to the side", 3.5, "5, or 2.5 to the side"], "Cleave": [2.3, "1.5, then 0.8", 2], "Warcry": ["", "", ""], "Teeth": [2, 1.7, "1.4, then 0.25 a second"], "Sun": ["5, or 3 about it", "3.6, then 0.25 a second", 3.6],
+  "Volley": ["0.77 an arrow", "0.5 an arrow", 1.7], "Snare": [1.6, "0.8 a snare", 2], "Thistle": [1.2, 0.8, "0.9, then 0.25 a second"], "Loomfall": ["5, or 3 about it", "3.8, or 2.4 about it", 3.6], "Frost Ring": [1.4, 1.1, "0.7, then 0.7"], "Blink": ["", 0.8, ""], "Moths": ["0.6 a moth", "2.6, and 1 about it", ""], "Sea": ["5, or 3 about it", "2.8, then 2", 3.8] };
+const PLAIN2 = {"Whirl": "Everyone about you", "Lunge": "Dart through them", "Strings": "Holds everyone before you", "Shear": "One great cut ahead", "Cleave": "A wide sweep", "Warcry": "Stuns, and you hit harder", "Teeth": "Stones in a line", "Sun": "A sun, dragged down", "Volley": "Seven in a fan", "Snare": "Holds one", "Thistle": "Leap back", "Loomfall": "Threads from the sky", "Frost Ring": "Throws them off", "Blink": "Seven strides at once", "Moths": "Five that hunt", "Sea": "Falls in on them"}, WAY2 = {"Whirl": ["Three turns, walking", "Pulls them in"], "Lunge": ["Again to dart back", "Holds one; next blow critical"], "Strings": ["Held twice as long", "Breaks, and cuts again"], "Shear": ["All the way round you", "Finishes the weak"], "Cleave": ["Splits the ground ahead", "Gives back life"], "Warcry": ["Much harder to hurt", "Calls them all to you"], "Teeth": ["Stones in a ring", "Stones that stay and grind"], "Sun": ["Leaves the ground burning", "A sun that rolls away"], "Volley": ["Five in a row, through all", "Falls on the thick of them"], "Snare": ["Three smaller ones", "Bites, and slows"], "Thistle": ["Twice as far; next critical", "Leaves thorns behind"], "Loomfall": ["Holds who it catches", "One for each of eight"], "Frost Ring": ["Stops them dead", "Out, and back in"], "Blink": ["Leaves a flame that bursts", "Twice in a row"], "Moths": ["One great one that bursts", "Three that guard you"], "Sea": ["Falls twice", "A wave that walks"]};
+function renderArts() {
+  const K = KINDS[artsKind], c = hex(KINDCOL[artsKind]); $("artKind").textContent = K.name + (artsKind === S.kind ? ", in your hand" : ""); $("arts").style.setProperty("--c", c); D.twSaw = artsOpen(); let h = "";
+  K.arts.forEach((A, i) => { const T = TWISTS[A.id], open = D.level >= TWIST_AT[i], at = open ? D.twist[A.id] | 0 : 0; h += `<div class="ab">${A.pic.svg(KINDCOL[artsKind])}<span>${esc(A.name)}</span></div>`;
+    for (let k = 0; k < 3; k++) { const off = k ? !open : D.level < A.lvl; h += `<div class="item card tw${k === at ? " mine" : ""}${off ? " off" : ""}" data-do="art" data-i="${i * 3 + k}"><span class="nm">${k ? esc(T[k].tname) : "As it comes"}</span><span class="info">${off ? "Opens at level " + (k ? TWIST_AT[i] : A.lvl) : esc(k ? WAY2[A.id][k - 1] : PLAIN2[A.id])}</span></div>`; } });
+  $("artlist").innerHTML = h + '<div class="item wide" data-do="artkind">' + KINDS[KIND_LIST[(KIND_LIST.indexOf(artsKind) + 1) % 4]].name + "'s abilities</div>"; artsI = -1; return Math.min(menu.i || 0, 12);
+}
+function artAbout() {
+  artsI = menu.i; const el = $("artabout"); if (artsI > 11) { el.innerHTML = "<span>Each weapon has four abilities of its own, and each of those can be taken three ways.</span>"; return; }
+  const i = artsI / 3 | 0, k = artsI % 3, P = KINDS[artsKind].arts[i], A = k ? TWISTS[P.id][k] : P, f = FIGS[P.id][k], w = artsKind === S.kind && typeof f === "number" ? `, about ${Math.round(f * S.dmg)}` : "";
+  el.innerHTML = `<span><b>${esc(P.name)}${k ? ": " + esc(A.tname) : ""}</b><br>${esc(k ? A.about : PLAIN[P.id])}</span><span class="fig">${f ? "<b>" + f + "</b> × your blow" + w + "<br>" : ""}<b>${A.cost}</b> focus, back in <b>${A.cd}</b> s</span>`;
+}
+function pickArt(n) {
+  const i = n / 3 | 0, k = n % 3, A = KINDS[artsKind].arts[i], open = k ? D.level >= TWIST_AT[i] : D.level >= A.lvl, say = t => { $("artabout").innerHTML = "<span><b>" + t + "</b></span>"; };
+  if (!open) { sfx("no"); say("That opens at level " + (k ? TWIST_AT[i] : A.lvl) + "."); return; }
+  if (!calm()) { sfx("no"); say("Not while something is after you."); return; }
+  setTwist(A.id, k); sfx("skillup"); renderArts(); menu.focus(n); artAbout();
+}
 // ---- the skills: each one's level and how far through it; the one chosen, set out below
 function renderSkills() {
   $("skilllist").innerHTML = WR.SKILLS.map((k, i) => { const sk = WR.SKILL[k], L = lv(k);
@@ -7008,6 +7054,8 @@ const AI = { mx: 0, mz: 0, attack: false, god: false, t: 0, on: false, stay: fal
 function aiArt(f) {
   let near = 0; for (const g of G.foes) if (g.st !== "dead" && g.st !== "sleep" && dist2(g.x, g.z, H.x, H.z) < 12) near++;
   if (near < 2 && !f.boss && !f.elite) return "";
+  if (H.again.t > 0 && H.again.wait <= 0 && H.again.i >= 0) { const a = Math.atan2(H.again.x - H.x, H.again.z - H.z); if (H.again.art.id === "Lunge" && Math.abs(wrap(Math.atan2(f.x - H.x, f.z - H.z) - a)) < 0.7) return "s2"; }   // (back through whoever stands on the way back)
+  if (S.arts[1] && S.arts[1].id === "Blink" && S.arts[1].twist === 1 && H.cds[1] <= 0 && H.focus >= S.arts[1].cost + 20 && dist2(f.x, f.z, H.x, H.z) < (2.6 + f.r) * (2.6 + f.r)) { const a = Math.atan2(H.x - f.x, H.z - f.z); AI.mx = Math.sin(a); AI.mz = Math.cos(a); return "s2"; }
   for (let i = 3; i >= 0; i--) { const A = artIn(i); if (A && A.id !== "Blink" && H.cds[i] <= 0 && H.focus >= A.cost && !(A.shape === "round" && !A.far && !A.ahead && dist2(f.x, f.z, H.x, H.z) > (A.r + f.r) * (A.r + f.r))) return "s" + (i + 1); }
   return "";
 }
@@ -7075,6 +7123,7 @@ function update(dt) {
   if (KICK[0] || KICK[1]) { const k = Math.exp(-14 * dt); KICK[0] *= k; KICK[1] *= k; if (Math.abs(KICK[0]) + Math.abs(KICK[1]) < 0.002) KICK[0] = KICK[1] = 0; }
   if (menu.at === "bag" && menu.i !== bagI) bagAbout();
   if (menu.at === "skills" && menu.i !== skillI) skillAbout();
+  if (menu.at === "arts" && menu.i !== artsI) artAbout();
   if (G.trackT > 0) G.trackT -= dt;
   if (G.cheerT > 0) G.cheerT -= dt;
   G.titleT = (G.titleT || 0) - dt; if (G.titleT <= 0) { G.titleT = 0.5; titles(); }
