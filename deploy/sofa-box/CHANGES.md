@@ -8,6 +8,21 @@ Each version gets its own release on GitHub, "Sofa Box OS X.Y.Z", with its card 
 A new version: change the number in `deploy/sofa-box/VERSION`, add a section here, and merge to `main`.
 GitHub builds the card and makes the release by itself.
 
+## 1.1.162
+
+**Kharrow: creatures and movement.** On a computer with a strong graphics card, bodies move as if they weigh something.
+
+- **A real run.** The delver's steps are worked out from the ground they cover: a foot that's down stays where it is, a walk grows into a
+  run with a moment off the ground in it, and going back or sideways looks like that. They lean into a start, sit back as they stop and
+  bank into a turn, and their feet find the ground on a slope.
+- **Everyone has a walk of their own.** A Drowned One drags a leg, a golem rocks from foot to foot, an imp scampers bent low, a wraith
+  drifts with no steps at all. Creatures on many legs step by the ground they cover, quicker as they go faster and backwards as they back away.
+- **A mantle that streams.** With a mastery mantle or weapon on, the delver moves as smoothly as without: the mantle lifts out behind at a
+  run and settles when you stop. A bow is held ready and a staff is carried upright.
+- **Shade falls on bodies too.** Under a tree or beside a house, whoever's there is as dim as the ground; a foe about to strike stays easy to see.
+- How fast anyone goes, how hard they hit and how the lairs play are just as they were. A Raspberry Pi, a phone and a plainer computer draw
+  what they drew.
+
 ## 1.1.161
 
 **Gloamwell, made over.** The same well, the same twenty-four floors and your own saves; how it answers, how it hits and how it looks
