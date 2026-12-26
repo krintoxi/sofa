@@ -121,7 +121,7 @@ class WyrdTwists(unittest.TestCase):
     def test_an_arrow_meets_each_foe_once(self):
         """Side by Side goes through everyone in its way: two that stand in each other are struck once by each arrow, not again every moment"""
         self.open()
-        r = self.p.value("""(() => { arm("Volley", 1); WY.S.crit = 0; crowd(0, 3); const H = WY.H; WY.G.foes.forEach((f, i) => { f.x = H.x + (i - 1) * 0.3; f.z = H.z - 6; f.r = 1.4; f.root = 9; }); WY.press("s1"); WY.sim(1.4); return WY.G.foes.map(f => (f.hpMax - f.hp) / WY.S.dmg); })()""")
+        r = self.p.value("""(() => { arm("Volley", 1); WY.S.crit = 0; crowd(0, 3); const H = WY.H; WY.G.foes.forEach((f, i) => { f.x = H.x + (i - 1) * 0.3; f.z = H.z - 6; f.r = 1.4; f.root = 9; }); const F = WY.G.foes.slice(); WY.press("s1"); WY.sim(1.4); return F.map(f => (f.hpMax - f.hp) / WY.S.dmg); })()""")   # (those three: the land may put others about)
         for v in r:
             self.assertGreater(v, 0.4)
             self.assertLess(v, 5 * 0.5 * 1.12, r)
