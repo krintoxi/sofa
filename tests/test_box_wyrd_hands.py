@@ -7,7 +7,8 @@ from unittest import mock
 
 from tests import test_box_wyrd_menus as menus
 
-KEYS = """window.tap = k => { for (const type of ["keydown", "keyup"]) (document.activeElement || document.body).dispatchEvent(new KeyboardEvent(type, { key: k, bubbles: true })); }; 1"""
+# (one press's two halves carry one time, as a remote's do: how long this machine takes between them isn't the question)
+KEYS = """window.tap = k => { const at = performance.now(); for (const type of ["keydown", "keyup"]) { const e = new KeyboardEvent(type, { key: k, bubbles: true }); Object.defineProperty(e, "timeStamp", { value: at }); (document.activeElement || document.body).dispatchEvent(e); } }; 1"""
 # where the delver is drawn: their feet, their head and their sides, in the bar's own measure
 STANDS = """window.stands = () => { const W = WY, H = W.H, [w, h] = W.E.size(), at = (x, y, z) => { const o = [0, 0, 0]; return W.project(x, y, z, w, h, o) ? [o[0], o[1]] : null; }; const f = at(H.x, H.y, H.z), t = at(H.x, H.y + 1.75, H.z), k = Math.abs(f[1] - t[1]) * 0.28;
   return [Math.min(f[0], t[0]) - k, t[1], Math.max(f[0], t[0]) + k, f[1]]; }; window.over = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]; 1"""
@@ -187,7 +188,6 @@ class WyrdHands(unittest.TestCase):
         self.page()
         self.p.value(self.READY)
         hand = "[WY.HAND.remote, WY.keyLabel('a')]"
-        self.p.value("tap('ArrowRight'); 1")                                       # (the first press of all wakes the sound: a made-up press's two halves are then a tenth of a second apart)
         self.p.value("tap('ArrowRight'); 1")
         self.assertEqual(self.p.value(hand), [True, "OK"])
         self.p.value("document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })); 1")
