@@ -802,6 +802,13 @@ const ABIL = {
   "Sea": { kind: "staff", slot: 3, lvl: 8, name: "The Sea Remembers", cost: 60, cd: 40, dur: 1.4, hit: 0.62, shape: "round", r: 8, mult: 5, side: 3, poise: 2, pull: 2.5, slow: 3, great: true, linger: 1.7, snd: ["seaup", "seafall"], says: "a ring of standing water, and it falls" }
 };
 for (const id in ABIL) { const A = ABIL[id], K = KINDS[A.kind], old = A.slot === 0 ? K.x : A.slot === 1 ? K.y : null; A.id = id; if (old) { A.name = id; A.cost = old.cost; A.cd = old.cd; } (K.arts || (K.arts = [null, null, null, null]))[A.slot] = A; }
+// Twists: two ways to take each ability, or it stays plain, as above. The delver chooses one at a time, free, whenever
+// nothing is after them (D.twist: by the ability's id, 1 or 2); those of the bar's first place open at level 5, then 10, 14
+// and 18. Each is a copy of its ability, made once here and never again, with what it changes laid over it: it keeps its
+// id and its name (the poses, the pictures and the save go by those), and has its own word (tname), line (about) and mark.
+// A blow of theirs says all it does: none is a sure one, and what a cast gives back is held to one cast's worth.
+const TWIST_AT = [5, 10, 14, 18], TWISTS = {};
+function twist(id, one, two) { TWISTS[id] = [null, Object.assign({}, ABIL[id], one, { twist: 1 }), Object.assign({}, ABIL[id], two, { twist: 2 })]; }
 const SLOT = { x: 0, y: 1, s1: 0, s2: 1, s3: 2, s4: 3 }, KINDCOL = { blade: 0x9a5cff, axe: 0xffa61a, bow: 0x2ee0c8, staff: 0x2aa8ff };
 
 // ---------------------------------------------------------------- what's found: seven places to wear it, five kinds of
@@ -2161,7 +2168,8 @@ function ensure(d) {
   d.kin = d.kin || { have: [], found: [], pet: null, ride: null, seek: {}, at: {} };
   d.mastered = d.mastered || []; d.best = d.best || null;
   d.gems = d.gems || Array(WR.GEMS.length * 3).fill(0);   // (a gem: kind * 3 + grade)
-  d.well = d.well || 0; d.wells = d.wells || {}; d.gates = d.gates || [0]; d.hollow = d.hollow || 0;
+  d.well = d.well || 0; d.wells = d.wells || {}; d.twist = d.twist || {}; d.twSaw = d.twSaw || 0;   // (twSaw: how many of the four openings have been looked at)
+  d.gates = d.gates || [0]; d.hollow = d.hollow || 0;
   if (!("mantle" in d.gear)) d.gear.mantle = null;
   if (!d.best) for (const it of d.bag.concat(d.stash, [d.gear.weapon])) if (it && it.k === "weapon" && !it.m && WR.betterDrop(d.best, it)) d.best = { p: it.p, lvl: it.lvl, tier: it.tier };
   return d;
@@ -2184,7 +2192,9 @@ function recalc() {
   for (const set of WR.SETS) { const w = setWorn(set.id); if (w.n < 2) continue;   // (a set's bonuses: two worn, then all three)
     for (const [a, k] of w.n >= 3 ? set.two.concat(set.three) : set.two) s[a] += setVal(a, w.lo, k); }
   const wpn = D.gear.weapon, L = D.level;
-  s.kind = wpn ? wpn.kind : "blade";
+  s.kind = wpn ? wpn.kind : "blade"; s.arts = [null, null, null, null];
+  for (let i = 0; i < 4; i++) { const A = KINDS[s.kind].arts[i], k = A && L >= TWIST_AT[i] && D.twist ? D.twist[A.id] | 0 : 0; s.arts[i] = k && TWISTS[A.id] && TWISTS[A.id][k] || A; }
+  if (H && S && S.kind !== s.kind) twistsOff();       // (what the last weapon left behind it goes with it)
   s.armour = Math.round(armour + s.guard);
   s.hpMax = Math.round(80 + (L - 1) * 14 + s.vigor);
   s.dmg = (wpn ? power(wpn) : 4) * (1 + s.might / 100) * (1 + 0.035 * (L - 1));
@@ -2202,13 +2212,13 @@ function hero() {
   return { x: 0, z: 0, y: 0, yaw: PI, r: 0.45, hp: S.hpMax, focus: 60, act: null, at: 0, dur: 0, cds: [0, 0, 0, 0], get cdX() { return this.cds[0]; }, set cdX(v) { this.cds[0] = v; }, get cdY() { return this.cds[1]; }, set cdY(v) { this.cds[1] = v; }, cdB: 0, cdD: 0, inv: 0, hurtT: 0, heal: 0,
     buff: { might: 0, haste: 0, guard: 0, focus: 0, cry: 0 }, swing: 0, walkT: 0, moving: 0, aimX: 0, aimZ: 0, target: null, hit: false, dead: false, gather: null, vx: 0, vz: 0, flash: 0,
     want: "", wantT: 0, combo: 0, comboT: 0, stop: 0, pace: 0, dir: 0, back: false, lunge: 0, slip: false, edge: 0, sure: false, fresh: 0, step: 0,
-    auto: false, keep: null, still: 0, moved: 0, castF: 0, castL: 0, last: null, lastT: 0, rx: 0, rz: 0 };   // (last, lastT: the foe last struck by hand, and when. auto: a round of blows that goes on by itself; keep: whom it's at. castF and castL: what one ability has given back)
+    auto: false, keep: null, still: 0, moved: 0, art: null, castN: 0, cdOf: [0, 0, 0, 0], again: { i: -1, t: 0, of: 1, wait: 0, x: 0, z: 0, art: null }, castF: 0, castL: 0, castCap: 15, castLk: 2, last: null, lastT: 0, rx: 0, rz: 0 };   // (last, lastT: the foe last struck by hand, and when. auto: a round of blows that goes on by itself; keep: whom it's at. castF and castL: what one ability has given back, and castCap and castLk the most it may. art: the ability under way; cdOf: what each wait began at; again: one that can be pressed a second time)
 }
 function spawnFoe(key, x, z, lvl, elite, boss) {
   const B = boss ? BOSSES[key] : null, def = B || FOES[key], k = elite ? 2.8 : 1, L = lvl;
   const f = { key, def, boss: !!boss, elite: !!elite, x, z, y: 0, yaw: R() * TAU, home: [x, z], lvl: L, hpMax: Math.round(def.hp * lvlHp(L) * k), dmg: def.dmg * lvlDmg(L) * (elite ? 1.35 : 1),
     spd: def.spd * (elite ? 1.08 : 1), size: (def.size || 1) * (elite ? 1.35 : 1), st: "idle", t: R() * 2, cd: 0, flash: 0, slow: 0, root: 0, stun: 0, kx: 0, kz: 0,
-    walkT: R() * 4, dieT: 0, r: 0.45 * (def.size || 1) * (elite ? 1.3 : 1), aim: 0, mv: 0, ph: 0, side: G.foes.length & 1 ? 1 : -1, poise: 0, poiseMax: 0, poiseT: 0, reel: 0, struck: 0, more: 0, phase: 0, step: 0, lag: 0, tele: null, fly: def.fly || 0, seen: false, adds: 0 };
+    walkT: R() * 4, dieT: 0, r: 0.45 * (def.size || 1) * (elite ? 1.3 : 1), aim: 0, mv: 0, ph: 0, side: G.foes.length & 1 ? 1 : -1, poise: 0, poiseMax: 0, poiseT: 0, reel: 0, struck: 0, cut: 0, softN: 0, more: 0, phase: 0, step: 0, lag: 0, tele: null, fly: def.fly || 0, seen: false, adds: 0 };
   f.hp = f.hpMax; f.poise = f.poiseMax = boss ? 24 : clamp(1.7 + def.hp / 22, 2.5, 5) * (elite ? 1.9 : 1);
   if (boss) f.r = 0.42 * def.size * (def.model ? 0.55 : 1);
   G.foes.push(f);
@@ -2223,7 +2233,7 @@ function enterWorld(kind, fi, place) {
   R = rng((Date.now() ^ (fi * 131)) | 0);
   G = { foes: [], shots: [], drops: [], tele: [], nums: [], traps: [], rings: [], gemFx: [], t: 0, boss: null, shake: 0, say: "", sayT: 0, toasts: [], openT: 0, done: false, endT: 0, hud: 0 };
   if (!H) H = hero();
-  for (const q of FXA) q.on = false; for (const q of FXC) q.on = false; mothsOff(); H.last = null;
+  for (const q of FXA) q.on = false; for (const q of FXC) q.on = false; mothsOff(); twistsOff(); H.last = null; H.art = null;
   H.x = W.start.x; H.z = W.start.z; H.yaw = W.start.yaw; H.ox = H.oz = null; H.act = null; H.auto = false; H.keep = null;
   if (kind === "town" && place && W.inside(place.x, place.z)) { H.x = place.x; H.z = place.z; } H.dead = false; H.inv = 1.2; H.gather = H.deed = null; H.target = null; H.vx = H.vz = 0;
   H.y = W.h(H.x, H.z);
@@ -2354,7 +2364,7 @@ function autoStep(dt, mv) {
   H.keep = f; startAttack(false, f);
 }
 function heroDamage(mult, crit) {
-  let d = S.dmg * mult * (H.buff.might > 0 ? 1.3 : 1) * (H.buff.cry > 0 ? 1.4 : 1) * (0.9 + R() * 0.2);
+  let d = S.dmg * mult * (H.buff.might > 0 ? 1.3 : 1) * shoutK() * (0.9 + R() * 0.2);
   const c = crit != null ? crit : R() * 100 < S.crit;
   if (c) d *= 1.75;
   return [Math.max(1, Math.round(d)), c];
@@ -2377,8 +2387,8 @@ function hitFoe(f, mult, kx, kz, o) {
   if (o && o.root) f.root = Math.max(f.root, o.root);
   if (o && o.stun && !f.boss) f.stun = Math.max(f.stun, o.stun);
   num(f.x, f.y + 1.6 * f.size + (f.fly || 0), f.z, d, c ? PINK : BONE);
-  { const q = c ? 7 : 5; if (!quiet) H.focus = Math.min(100, H.focus + q); else if (!alone && H.castF < 15) { H.focus = Math.min(100, H.focus + q); H.castF += q; } }
-  const lch = alone ? 0 : stat("leech"); if (lch) { const k = quiet ? Math.min(d, Math.max(0, S.dmg * 2 - H.castL)) : d; if (quiet) H.castL += k; H.hp = Math.min(S.hpMax, H.hp + k * lch / 100); }
+  { const q = c ? 7 : 5; if (!quiet) H.focus = Math.min(100, H.focus + q); else if (!alone && H.castF < H.castCap) { H.focus = Math.min(100, H.focus + q); H.castF += q; } }
+  const lch = alone ? 0 : stat("leech"); if (lch) { const k = quiet ? Math.min(d, Math.max(0, S.dmg * H.castLk - H.castL)) : d; if (quiet) H.castL += k; H.hp = Math.min(S.hpMax, H.hp + k * lch / 100); }
   if (!f.boss && (f.st === "idle" || f.st === "home")) { f.st = "chase"; f.t = 0; }   // (a power has its own round of moves: a blow doesn't put it off)
   // it lands: the blow and what it hits hang a moment, the eye is knocked along with it, and a heavy one breaks a stride
   const melee = H.act === "atk" || H.act === "finish" ? S.kind === "blade" || S.kind === "axe" : H.act !== null && H.act !== "roll" && H.act !== "walk", hang = !melee || alone ? 0 : c || o && o.stagger ? 0.085 : 0.045;
@@ -2389,6 +2399,23 @@ function hitFoe(f, mult, kx, kz, o) {
   if (f.hp <= 0) killFoe(f);
   else if (f.poise <= 0 && !open && !(f.boss && f.st !== "idle")) reel(f);
 }
+// An echo: what lands by itself, a moment after or from the ground: burning ground, a crack that runs on, a flame left
+// standing. Never a critical one, it gives nothing back, breaks no one, and touches a power only while the delver is at it
+// with their own hand (soft: a tick of what lies on the ground, its numbers added up and shown once a second)
+function echoHit(f, mult, kx, kz, o) {
+  if (f.st === "dead" || f.st === "sleep" || f.boss && !(f === H.last && G.t - H.lastT < 4)) return 0;
+  const d = Math.max(1, Math.round(S.dmg * mult * (H.buff.might > 0 ? 1.3 : 1) * shoutK() * (0.9 + R() * 0.2))), soft = !!(o && o.soft); f.hp -= d;
+  if (soft) f.softN += d; else { f.flash = 0.1; num(f.x, f.y + 1.6 * f.size + (f.fly || 0), f.z, d, BONE); burst(f.x, f.y + 0.9 * f.size + (f.fly || 0), f.z, 5, KINDCOL[S.kind], 3); }
+  if (!f.boss) {
+    if (o && o.knock && (kx || kz)) { const l = Math.sqrt(kx * kx + kz * kz) || 1; f.kx += kx / l * o.knock; f.kz += kz / l * o.knock; }
+    if (o && o.slow) f.slow = Math.max(f.slow, o.slow); if (o && o.root) f.root = Math.max(f.root, o.root); if (o && o.stun) f.stun = Math.max(f.stun, o.stun);
+    if (f.reel <= 0) f.poise = Math.max(0.05, f.poise - 0.1);
+    if (f.st === "idle" || f.st === "home") { f.st = "chase"; f.t = 0; }
+  }
+  if (f.hp <= 0) killFoe(f);
+  return d;
+}
+const shoutK = () => H.buff.cry > 0 ? 1.4 : 1;
 const KICK = [0, 0];                                 // (the eye, knocked along by a blow: springs back in update)
 function kick(dx, dz, k) { if (CALM) return; const l = Math.sqrt(dx * dx + dz * dz) || 1; KICK[0] += dx / l * k; KICK[1] += dz / l * k; }
 // a melee swing's reach: every foe within r and the arc either side of where it faces
@@ -2408,7 +2435,11 @@ function shoot(x, z, yaw, o) {                       // something flying: an arr
   G.shots.push(Object.assign({ x, z, y: 1.2, vx: Math.sin(yaw) * o.speed, vz: Math.cos(yaw) * o.speed, yaw, life: o.life || 1.4, r: 0.45, pierce: 0 }, o));
 }
 // the ability in a slot of the bar (null: none there, or not learned yet)
-function artIn(i) { const A = KINDS[S.kind].arts[i]; return A && D.level >= A.lvl ? A : null; }
+function artIn(i) { const A = S.arts[i]; return A && D.level >= A.lvl ? A : null; }
+const artNow = () => H.art && H.art.id === H.act ? H.art : ABIL[H.act];   // (the ability under way, with its twist)
+// how an ability stands: "again" (it can be pressed a second time, for a moment), "cooling", "short" of focus, or "ready"
+function artState(i) { const A = artIn(i); return !A ? "" : H.again.i === i && H.again.t > 0 && H.again.wait <= 0 ? "again" : H.cds[i] > 0 ? "cooling" : H.focus < A.cost ? "short" : "ready"; }
+const cdPart = (i, A) => clamp(1 - H.cds[i] / (H.cdOf[i] || A.cd), 0, 1);   // (how much of its wait is over)
 // which way to lay a line so it goes through the most of them (towards a foe within its reach, in front; a power before all)
 function bestLine(A, yaw) {
   let best = yaw, most = 0; for (const f of G.foes) { if (f.st === "dead" || f.st === "sleep" || dist2(f.x, f.z, H.x, H.z) > A.len * A.len) continue; const a = Math.atan2(f.x - H.x, f.z - H.z); if (Math.abs(wrap(a - yaw)) > 1.4) continue;
@@ -2418,19 +2449,21 @@ function bestLine(A, yaw) {
 }
 function skill(which) {                              // which: "x" and "y", or a place on the bar ("s1" to "s4")
   const i = SLOT[which], sk = artIn(i); if (!sk) return;
+  if (H.again.i === i && H.again.t > 0) { if (H.again.wait <= 0 && (canAct() || breaks())) again(); return; }   // (a press too soon after the first is that first press, tapped twice: it's let go)
   const cd = H.cds[i], mine = H.autoSwing && H.act === "atk";   // (a hand's asking breaks a blow that began by itself)
   if (!canAct() && !breaks() && !mine || cd > 0) { if (cd > 0) { sfx("no"); HS.no[i] = 0.3; } return; }
   H.ride = false;
   if (H.focus < sk.cost) { HS.no[i] = 0.3; toast("Not enough focus", PINK); sfx("no"); return; }
-  H.focus -= sk.cost; H.cds[i] = sk.cd; H.castF = H.castL = 0; H.stop = 0;
+  H.focus -= sk.cost; H.cds[i] = H.cdOf[i] = sk.cd; H.castF = H.castL = 0; H.stop = 0; H.castCap = sk.twist && i < 2 ? 20 : 15; H.castLk = sk.twist && i < 2 ? 4 : 2;
   const t = nearestFoe(H.x, H.z, 12, H.yaw, 1.2) || nearestFoe(H.x, H.z, 8);
   if (t && sk.name !== "Blink" && sk.name !== "Snare") H.yaw = Math.atan2(t.x - H.x, t.z - H.z);
   if (sk.len) H.yaw = bestLine(sk, H.yaw);
-  H.act = sk.id; H.at = 0; H.hit = false; H.autoSwing = false;
+  H.act = sk.id; H.at = 0; H.hit = false; H.autoSwing = false; H.art = sk; H.castN++;
   if (sk.shape) { H.dur = sk.dur; sfx(sk.snd[0]); const q = artFx(sk); if (sk.far) bestPlace(sk, q);
     if (sk.late) { const mv = moveInput(), go = mv[0] || mv[1]; H.hit = true; H.inv = Math.max(H.inv, 0.3); H.dir = go ? Math.atan2(mv[0], mv[1]) : H.yaw + PI; }   // (off at once: there's nothing here for a dodge to give up)
     return; }
   const x0 = H.x, z0 = H.z;
+  if (sk.cast) { sk.cast(sk, t); return; }            // (a twist of one of the first two, with a way of its own)
   switch (sk.name) {
     case "Whirl": H.dur = 0.62; sfx("whirl"); break;
     case "Lunge": H.dur = 0.36; H.inv = 0.3; sfx("dash"); break;
@@ -2455,7 +2488,7 @@ function bestPlace(A, q) {
   if (best) { q.cx = best.x; q.cz = best.z; H.yaw = q.yaw = Math.atan2(best.x - H.x, best.z - H.z); }
 }
 // one of the newer abilities strikes: each foe it finds once, and for all of them one hang, one knock of the eye, one sound
-const LAND = { quiet: true, sure: false, end: false, poise: 0, knock: 0, stagger: 0, slow: 0, root: 0 };
+const LAND = { quiet: true, alone: false, sure: false, end: false, poise: 0, knock: 0, stagger: 0, slow: 0, root: 0 };
 function artFinds(A, q, f, pad) {                    // (does it reach f, from where it was thrown?)
   if (f.st === "dead" || f.st === "sleep") return false; const dx = f.x - q.x, dz = f.z - q.z;
   if (A.shape === "line") { const fx = Math.sin(q.yaw), fz = Math.cos(q.yaw), l = dx * fx + dz * fz, sd = Math.abs(dx * fz - dz * fx); return l > -0.5 && l < A.len + f.r && sd < A.w / 2 + f.r; }
@@ -2467,12 +2500,12 @@ function artLands(A, q) {
   q = q || artStruck(A); if (!q) return; if (A.shape === "moths") { mothsWake(A); sfx(A.snd[1]); return; }
   const fx = Math.sin(q.yaw), fz = Math.cos(q.yaw), cx = q.cx, cz = q.cz, round = A.shape === "round", O = LAND; let best = null, bd = 1e9, n = 0;
   if (A.great && !A.w) for (const f of G.foes) if (artFinds(A, q, f, 1)) { const d = dist2(f.x, f.z, cx, cz); if (d < bd) { bd = d; best = f; } }
-  O.poise = A.poise; O.end = !!A.great;
+  O.poise = A.poise; O.end = !!A.great; O.alone = !!A.alone;
   for (let i = 0; i < G.foes.length; i++) { const f = G.foes[i]; if (!artFinds(A, q, f, 1)) continue; n++;
     const mid = !A.great || (A.w ? Math.abs((f.x - q.x) * fz - (f.z - q.z) * fx) < A.w / 2 + f.r * 0.5 : f === best); let kx = round ? f.x - cx : fx, kz = round ? f.z - cz : fz; O.knock = A.knock || 0.01;
     if (A.pull) { O.knock = Math.max(0.01, Math.min(A.pull, Math.sqrt(kx * kx + kz * kz) - 1.5) / 0.75); kx = -kx; kz = -kz; }   // (drawn in, and never past the middle: what's thrown at k goes three quarters of k metres)
     O.stagger = f.boss ? 0 : A.stagger || 0; O.slow = f.boss ? 0 : A.slow || 0; O.root = f.boss ? 0 : A.root || 0;
-    hitFoe(f, mid ? A.mult : A.side, kx, kz, O); }
+    if (A.echo) echoHit(f, A.mult, kx, kz, O); else hitFoe(f, mid ? A.mult : A.side, kx, kz, O); }
   for (const nd of W.nodes) if (nd.kind === "urn" && nd.on) { URN.x = nd.x; URN.z = nd.z; if (artFinds(A, q, URN, 0)) breakUrn(nd); }
   artSparks(A, q); sfx(A.snd[1]); if (!A.late && (n || A.great)) H.stop = A.great ? 0.13 : 0.07;
   if (!A.late || n) { kick(fx, fz, A.great ? 0.4 : A.late ? 0.08 : 0.2); if (!CALM) G.shake = Math.max(G.shake, A.great ? 0.34 : A.late ? 0.05 : 0.16); }
@@ -2513,10 +2546,10 @@ function stepMoths(dt) {
 }
 function dodge() {
   if (H.dead || H.cdB > 0 || H.act === "roll") return false;
-  const art = ABIL[H.act], out = art && art.shape && !H.hit;   // (one of the newer abilities, still being gathered: a dodge gives it up, and its focus)
-  if (H.act && H.act !== "walk" && H.act !== "atk" && !breaks() && !out) return false;   // (out of any swing, at any moment; out of a skill once it has struck)
+  const art = artNow(), out = art && art.shape && !H.hit, loose = art && art.out && H.hit;   // (one of the newer abilities, still being gathered: a dodge gives it up, and its focus. loose: a long one, let go of half way)
+  if (H.act && H.act !== "walk" && H.act !== "atk" && !breaks() && !out && !loose) return false;   // (out of any swing, at any moment; out of a skill once it has struck)
   if (out) { H.cds[art.slot] = Math.min(H.cds[art.slot], art.great ? 6 : 3); artOff(); }
-  if (lairUp()) { H.auto = false; H.keep = null; }
+  if (lairUp()) { H.auto = false; H.keep = null; } H.art = null;
   // the way the stick or the keys say: a roll. Standing still, a quick hop back from what's faced, eyes on it
   const mv = moveInput(), go = mv[0] || mv[1]; H.back = !go; H.dir = go ? Math.atan2(mv[0], mv[1]) : H.yaw + PI; if (go) H.yaw = H.dir;
   H.act = "roll"; H.at = 0; H.rx = H.x; H.rz = H.z; H.dur = go ? 0.42 : 0.3; H.inv = 0.42; H.cdB = 0.55; H.stop = 0; H.combo = 0; H.comboT = 0; H.gather = null; H.ride = false; H.slip = false; sfx("roll"); puff(H.x, H.z);
@@ -2546,7 +2579,7 @@ function heroHurt(dmg, from) {
   if (H.hp <= 0) heroFalls();
 }
 function heroFalls() {
-  H.hp = 0; H.dead = true; H.act = "fall"; H.at = 0; H.dur = 1.2; H.stop = 0; H.auto = false; H.keep = null; artOff(); sfx("fall");
+  H.hp = 0; H.dead = true; H.act = "fall"; H.at = 0; H.dur = 1.2; H.stop = 0; H.auto = false; H.keep = null; artOff(); twistsOff(); H.art = null; sfx("fall");
   D.falls++;
   const lost = Math.floor(D.coin * 0.15); D.coin -= lost;
   G.fallen = { t: 0, lost };
@@ -2609,6 +2642,7 @@ function updateHero(dt) {
           H.focus = Math.min(100, H.focus + 22); H.hp = Math.min(S.hpMax, H.hp + S.hpMax * 0.05); G.rings.push({ x: f.x, z: f.z, r: 0.5, grow: 9, life: 0.32, col: 0xffd28a }); burst(f.x, f.y + f.size, f.z, 22, 0xffd28a, 7); sfx("boom");
           for (const g of G.foes) if (g !== f && g.st !== "dead" && g.st !== "sleep" && !g.boss && dist2(g.x, g.z, f.x, f.z) < 9) { const l = Math.sqrt(dist2(g.x, g.z, f.x, f.z)) || 1; g.kx += (g.x - f.x) / l * 5; g.kz += (g.z - f.z) / l * 5; g.stun = Math.max(g.stun, 0.4); } } }   // (and those about it are thrown back)
     } else if (a === "roll") { const v = (H.back ? 10.5 : 12.5) * (1 - p * p * 0.75); H.x += Math.sin(H.dir) * v * dt; H.z += Math.cos(H.dir) * v * dt; if (!H.back) H.pace = s.speed; }
+    else if (H.art && H.art.step && H.art.id === a) H.art.step(dt, p, H.art);   // (a twist with a way of its own)
     else if (a === "Whirl") { H.yaw += dt * 20; if (!H.hit && p > 0.3) { H.hit = true; swingHits(3.2, TAU, 1.7, { knock: 3 }); G.rings.push({ x: H.x, z: H.z, r: 0.6, grow: 6, life: 0.3, col: 0xefe6d2 }); } }
     else if (a === "Lunge") { const v = 18; H.x += Math.sin(H.yaw) * v * dt; H.z += Math.cos(H.yaw) * v * dt;
       for (const f of G.foes) if (f.st !== "dead" && f.st !== "sleep" && !f.lunged && dist2(f.x, f.z, H.x, H.z) < (1.6 + f.r) * (1.6 + f.r)) { f.lunged = 1; hitFoe(f, 1.9, Math.sin(H.yaw), Math.cos(H.yaw), { knock: 3 }); }
@@ -2617,10 +2651,10 @@ function updateHero(dt) {
     else if (a === "Volley") { if (!H.hit && p > 0.5) { H.hit = true; for (let k = -3; k <= 3; k++) shoot(H.x, H.z, H.yaw + k * 0.13, { speed: 28, from: "hero", kind: "arrow", mult: K.k * 0.85, life: 0.6, pierce: 1 }); sfx("loose"); } }
     else if (a === "Frost Ring") { if (!H.hit && p > 0.4) { H.hit = true; G.rings.push({ x: H.x, z: H.z, r: 0.6, grow: 13, life: 0.4, col: 0x9ad8ff });
       for (const f of G.foes) if (f.st !== "dead" && f.st !== "sleep" && dist2(f.x, f.z, H.x, H.z) < 30) hitFoe(f, 1.4, f.x - H.x, f.z - H.z, { slow: 3.5, knock: 1 }); } }
-    else if (ABIL[a] && ABIL[a].shape) { if (!H.hit && p >= ABIL[a].hit) { H.hit = true; artLands(ABIL[a]); }
-      if (ABIL[a].late) { const v = 20 * Math.max(0, 1 - p); H.x += Math.sin(H.dir) * v * dt; H.z += Math.cos(H.dir) * v * dt; } }
+    else if (ABIL[a] && ABIL[a].shape) { const A = artNow(); if (!H.hit && p >= A.hit) { H.hit = true; artLands(A); }
+      if (A.late) { const v = (A.leap || 20) * Math.max(0, 1 - p); H.x += Math.sin(H.dir) * v * dt; H.z += Math.cos(H.dir) * v * dt; } }
     if (H.at >= H.dur) {
-      H.act = null; if (a !== "roll") H.sure = false; if (a === "atk") H.comboT = 0.45; else if (a === "roll") { puff(H.x, H.z); H.fresh = 0.14; if (!(mv[0] || mv[1])) H.pace = 0; }
+      H.act = null; H.art = null; if (a !== "roll") H.sure = false; if (a === "atk") H.comboT = 0.45; else if (a === "roll") { puff(H.x, H.z); H.fresh = 0.14; if (!(mv[0] || mv[1])) H.pace = 0; }
       if ((a === "atk" || a === "finish") && (E.demo || AI.on ? AI.attack : input.held("a") || input.key("enter") && !DOCK.on) && !nearNode()) startAttack();   // (held: it goes on swinging)
     }
   }
@@ -3186,6 +3220,33 @@ function artStruck(A) { for (const q of FXA) if (q.on && q.A === A && !q.struck)
 function stepArts(dt) { if (H && H.stop > 0 && H.act && H.act !== "walk") return;   // (a blow's hang holds them while it lasts; one left over from an act that has ended doesn't)
   for (let i = 0; i < FXC.length; i++) { const q = FXC[i]; if (!q.on) continue; const was = q.t; q.t += dt; if (q.at && was < q.at && q.t >= q.at && lushNow()) castSparks(q); if (q.t > q.end) q.on = false; }
   for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; q.t += dt; if (!q.struck && q.t > q.at) { q.t = q.at; if (q.A.late) { q.struck = true; artLands(q.A, q); } } if (q.t > q.end) q.on = false; } }
+// what a twist leaves for a moment after: a second blow of its own (one of SECONDS), laid with the rest and landing by itself
+// (from: where it's thrown from, and c its middle)
+function secondFx(A, x, z, yaw, cx, cz, wait) {
+  const q = FXA[fxaNext = (fxaNext + 1) % FXN]; q.on = true; q.A = A; q.x = x; q.z = z; q.y = W.h(x, z); q.yaw = yaw; q.cx = cx; q.cz = cz; q.t = 0; q.at = wait; q.end = wait + A.linger; q.struck = false; q.seed = (q.seed * 7 + 17 + (x * 31 | 0)) & 1023; return q;
+}
+// and ground that goes on: r round, or len by w ahead of x z, for end seconds; k: blows a second, given in half-second
+// ticks. A foe standing in two is hurt by the stronger alone. Fixed, like FXA
+const PATCHES = Array.from({ length: 6 }, () => ({ on: false, look: "", x: 0, z: 0, yaw: 0, r: 0, len: 0, w: 0, t: 0, end: 1, k: 0, slow: 0, col: 0, seed: 0 })), TICK = { soft: true, slow: 0 };
+let patchT = 0, patchN = 0;
+function patch(look, x, z, yaw, r, len, w, end, k, slow, col) {
+  let q = PATCHES[0]; for (const p of PATCHES) { if (!p.on) { q = p; break; } if (p.end - p.t < q.end - q.t) q = p; }
+  q.on = true; q.look = look; q.x = x; q.z = z; q.yaw = yaw; q.r = r; q.len = len; q.w = w; q.t = 0; q.end = end; q.k = k; q.slow = slow; q.col = col; q.seed = (q.seed * 7 + 11 + (x * 31 | 0)) & 1023; return q;
+}
+function inPatch(p, f) { const dx = f.x - p.x, dz = f.z - p.z; if (!p.len) return dx * dx + dz * dz < (p.r + f.r) * (p.r + f.r); const s = Math.sin(p.yaw), c = Math.cos(p.yaw), l = dx * s + dz * c; return l > -0.5 && l < p.len + f.r && Math.abs(dx * c - dz * s) < p.w / 2 + f.r; }
+function stepPatches(dt) {
+  let any = false; for (const p of PATCHES) if (p.on) { p.t += dt; if (p.t >= p.end) p.on = false; else any = true; }
+  if (!any) { patchT = 0; return; } patchT += dt; if (patchT < 0.5) return; patchT -= 0.5; patchN++;
+  for (let i = 0; i < G.foes.length; i++) { const f = G.foes[i]; if (f.st === "dead" || f.st === "sleep") continue; let k = 0, slow = 0; for (const p of PATCHES) if (p.on && inPatch(p, f)) { k = Math.max(k, p.k); slow = Math.max(slow, p.slow); }
+    if (k) { TICK.slow = slow; echoHit(f, k * 0.5, 0, 0, TICK); } if (f.softN && (patchN & 1 || f.st === "dead")) { num(f.x, f.y + 1.6 * f.size + (f.fly || 0), f.z, f.softN, BONE); f.softN = 0; } }
+}
+function againOff() { H.again.i = -1; H.again.t = 0; H.again.art = null; }
+function twistsOff() { for (const p of PATCHES) p.on = false; for (const q of FXA) if (q.on && q.A.second) { q.on = false; if (q.to) q.to.fill(null); } if (H) againOff(); }
+function stepTwists(dt) { stepPatches(dt); const g = H.again; if (g.t > 0) { if (g.wait > 0) g.wait -= dt; else if ((g.t -= dt) <= 0) againOff(); } }
+function again() { const g = H.again, A = g.art; if (!A) return; const x = g.x, z = g.z; againOff(); H.ride = false; H.autoSwing = false; H.act = A.id; H.at = 0; H.hit = false; H.stop = 0; H.art = A.back; H.castN++; A.back.cast(A.back, null, x, z); }
+// may a twist be changed now? Not while a foe is after the delver, nor while a power is up (one still asleep doesn't mind)
+function calm() { if (!H || H.dead || pendingWorld || G.boss && G.boss.st !== "sleep") return false; for (const f of G.foes) if (AFTER[f.st] && dist2(f.x, f.z, H.x, H.z) < 900) return false; return !H.act || H.act === "walk"; }
+function setTwist(id, k) { D.twist[id] = k; if (!k) delete D.twist[id]; twistsOff(); recalc(); store(); }
 const hash1 = n => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 // ---------------------------------------------------------------- sparks: a fixed pool (no garbage), drawn as dots
 const PN = 400, PX = new Float32Array(PN), PY = new Float32Array(PN), PZ = new Float32Array(PN), PVX = new Float32Array(PN), PVY = new Float32Array(PN), PVZ = new Float32Array(PN), PL = new Float32Array(PN), PC = new Uint32Array(PN);
@@ -4466,7 +4527,7 @@ function heroPose() {
   if (a === "Warcry") return "roar";
   if (a === "Volley" || a === "Snare") return p < 0.5 ? "draw0" : "draw1";
   if (a === "Frost Ring" || a === "Blink") return p < 0.4 ? "cast0" : "cast1";
-  if (ARTPOSE[a]) return ARTPOSE[a][p < ABIL[a].hit ? 0 : 1];
+  if (ARTPOSE[a]) return ARTPOSE[a][p < artNow().hit ? 0 : 1];
   if (H.hurtT > 0) return "hit";
   if (G.cheerT > 0) return "cheer";
   if (H.ride) return "ride";
@@ -5144,7 +5205,7 @@ function denDots(m, t) {
 function artsFx(m, t, coming) {
   const all = m.cap; if (lushNow()) m.cap = all - 6000;   // (what's left is the warnings', whatever is thrown)
   eyeOn(); const R_ = rich(), warn = G.tele.length ? 0.45 : coming ? 0.75 : 1; LIT = R_ && save.opts.glow && E.rung.h >= 720 ? lushNow() ? 0.4 : 0.52 : 1;   // (where the picture spreads what's bright, less is enough: or it all goes white)
-  for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const cap = m.cap; m.cap = Math.min(cap, m.n + (R_ ? 3300 : 1000)); LOOKS[q.A.id].draw(m, q, t, R_, warn); if (m.n + 12 > m.cap) fxCut++; m.cap = cap; }
+  for (let i = 0; i < FXN; i++) { const q = FXA[i]; if (!q.on) continue; const cap = m.cap; m.cap = Math.min(cap, m.n + (R_ ? 3300 : 1000)); (LOOKS[q.A.look] || LOOKS[q.A.id]).draw(m, q, t, R_, warn); if (m.n + 12 > m.cap) fxCut++; m.cap = cap; }
   fxMoths(m, t, R_, warn); if (lushNow()) castsFx(m, t, warn);
   if (lushNow()) { for (let i = 0; i < FXN; i++) if (FXA[i].on) fxDust(m, FXA[i]); fxTails(m); }
   m.cap = all;
@@ -5600,12 +5661,13 @@ function drawBar(ui, u0, w, h, M, left, right, t) {
   if (BARR[0]) { const x = x0 + BARX[0], r = BARR[0], ok = D.draughts > 0; hudSocket(ui, x, y, r, u); HICON.flask.draw(ui, x, y, r * 0.6, ok ? 0xff8a9a : 0x6a6470, ok ? 1 : 0.6, ok ? 0xffd0d6 : 0x8a8490); if (H.cdD > 0) ui.dial(x, y, 0, r * 0.95, TAU * (1 - H.cdD / 1.2), TAU, 0x0b0910, 0.7);
     const dk_ = letterK(ui, 0.66 * u), dr_ = ui.fine ? 4.6 * u : Math.max(4.6 * u, 5.5 * dk_), dy_ = y - r * 0.8; ui.disc(x + r * 0.85, dy_, dr_, BRZ.dark, 1); ui.disc(x + r * 0.85, dy_, dr_ - 0.8 * u, ok ? 0xc83a50 : 0x4a4450, 1); ui.text(HS.drS, x + r * 0.85, ui.fine ? dy_ - 2.3 * u : Math.round(dy_ - 3.5 * dk_), 0.66 * u, 0xffffff, 1, 0.5); if (!HAND.remote) hudKeyPlate(ui, HS.kl.rb || "Q", x, y + r - 1.5 * u, u); }
   if (BARR[5]) { const x = x0 + BARX[5], r = BARR[5]; hudSocket(ui, x, y, r, u); HICON.dodge.draw(ui, x, y, r * 0.62, 0x9fdcff, H.cdB > 0 ? 0.4 : 1); if (H.cdB > 0) ui.dial(x, y, r * 0.8, r * 0.97, 0, TAU * (1 - H.cdB / 0.55), 0x9fdcff, 0.9); hudKeyPlate(ui, HAND.remote ? "OK" : HS.kl.b || "Space", x, y + r - 1.5 * u, u); }
-  for (let i = 0; i < 4; i++) { const r = BARR[i + 1]; if (!r) continue; const A = K.arts[i], cd = H.cds[i], cooling = cd > 0, short = H.focus < A.cost, ready = !cooling && !short, casting = H.act === A.id && !H.hit, kept = H.want && SLOT[H.want] === i, no = HS.no[i], pop = Math.max(0, HS.rd[i]) / 0.4;
+  for (let i = 0; i < 4; i++) { const r = BARR[i + 1]; if (!r) continue; const A = artIn(i), cd = H.cds[i], how = artState(i), cooling = how === "cooling", short = how === "short", twice = how === "again", ready = how === "ready" || twice, casting = H.act === A.id && !H.hit, kept = H.want && SLOT[H.want] === i, no = HS.no[i], pop = Math.max(0, HS.rd[i]) / 0.4;
     const x = x0 + BARX[i + 1] + (no > 0 ? Math.sin(no * 60) * 1.6 * u : 0), yy = y + (casting ? 1.6 * u : 0);
     if (ready || casting) ui.halo(x, yy, r * (casting ? 2.3 : 1.75), col, casting ? 0.8 : i === 3 ? 0.42 + 0.14 * Math.sin(t * 3) : 0.26); if (pop > 0) ui.halo(x, yy, r * 2.6, col, pop);
     hudSocket(ui, x, yy, r, u, !ready ? 0x2a2420 : kept ? mix(col, 0xffffff, 0.35 + 0.35 * Math.sin(t * 24)) : col); if (ready) ui.halo(x, yy, r * 1.15, col, 0.5);
     A.pic.draw(ui, x, yy, r * 0.62 * (1 + 0.28 * pop), ready || casting ? BRZ.pale : short && !cooling ? 0x7a7680 : 0x9a8c74, ready || casting ? 1 : cooling ? 0.26 : 0.7, ready || casting ? col : 0x8a8490);
-    if (cooling) { ui.dial(x, yy, r - 1.9 * u, r - 0.1 * u, 0, TAU * (1 - cd / A.cd), col, 0.95); if (cd > 1 && !casting) { const k = (i === 3 ? 1.75 : 1.4) * u; ui.text(SECS[Math.min(99, Math.ceil(cd))], x, yy - 3.4 * k, k, BRZ.pale, 1, 0.5, INK); } }
+    if (twice) { ui.dial(x, yy, r - 2.4 * u, r + 0.8 * u, 0, TAU * clamp(H.again.t / H.again.of, 0, 1), 0xffffff, 1); }
+    else if (cooling) { ui.dial(x, yy, r - 1.9 * u, r - 0.1 * u, 0, TAU * cdPart(i, A), col, 0.95); if (cd > 1 && !casting) { const k = (i === 3 ? 1.75 : 1.4) * u; ui.text(SECS[Math.min(99, Math.ceil(cd))], x, yy - 3.4 * k, k, BRZ.pale, 1, 0.5, INK); } }
     else if (short) { const f = PI * clamp(H.focus / A.cost, 0, 1); ui.dial(x, yy, r - 1.9 * u, r - 0.1 * u, PI - f, PI + f, CALMCOL, 0.75); }
     else if (i === 3) { const a = t * 1.6; ui.dial(x, yy, r - 2.6 * u, r + 1.4 * u, a, a + 0.7, 0xffffff, 0.95); ui.dial(x, yy, r - 2.2 * u, r + 0.6 * u, a - 0.8, a, BRZ.pale, 0.7); }
     hudKeyPlate(ui, HS.sk[i], x, yy + r - 1.5 * u, u); }
@@ -5613,7 +5675,7 @@ function drawBar(ui, u0, w, h, M, left, right, t) {
 function drawFan(ui, u, w, h, t) {
   if (!(HAND.open > 0) || !project(H.x, H.y + 1, H.z, w, h, PRJ)) return; const a = clamp((2.2 - HAND.open) * 9, 0, 1) * clamp(HAND.open * 5, 0, 1), cx = PRJ[0], cy = clamp(PRJ[1], 72 * u, h - 66 * u), D_ = 38 * u * (0.6 + 0.4 * a), col = KINDCOL[S.kind];
   for (let i = 0; i < 5; i++) { const x = cx + (i === 0 ? -D_ : i === 1 ? D_ : 0), y = cy + (i === 2 ? D_ : i === 3 ? -D_ : 0), r = (i === 3 ? 15 : i === 4 ? 9 : 13) * u; if (i === 4) { hudSocket(ui, x, y, r, u); HICON.dodge.draw(ui, x, y, r * 0.62, 0x9fdcff, a); hudKeyPlate(ui, "OK", x, y + r - 1.5 * u, u); continue; }
-    const A = artIn(i); if (!A) continue; const ok = H.cds[i] <= 0 && H.focus >= A.cost; hudSocket(ui, x, y, r, u, ok ? col : 0x2a2420); A.pic.draw(ui, x, y, r * 0.62, ok ? BRZ.pale : 0x8a8074, ok ? a : 0.4 * a, ok ? col : 0x8a8490); if (H.cds[i] > 0) ui.dial(x, y, r - 1.9 * u, r - 0.1 * u, 0, TAU * (1 - H.cds[i] / A.cd), 0x6a5f50, a);
+    const A = artIn(i); if (!A) continue; const how = artState(i), ok = how === "ready" || how === "again"; hudSocket(ui, x, y, r, u, ok ? col : 0x2a2420); A.pic.draw(ui, x, y, r * 0.62, ok ? BRZ.pale : 0x8a8074, ok ? a : 0.4 * a, ok ? col : 0x8a8490); if (how === "cooling") ui.dial(x, y, r - 1.9 * u, r - 0.1 * u, 0, TAU * cdPart(i, A), 0x6a5f50, a);
     ui.arrow(x + (i === 0 ? -r - 7 * u : i === 1 ? r + 7 * u : 0), y + (i === 2 ? r + 8 * u : i === 3 ? -r - 8 * u : 0), 4 * u, i === 0 ? -PI / 2 : i === 1 ? PI / 2 : i === 2 ? PI : 0, BRZ.pale, a); }
 }
 // on a touch screen each of the thumb's buttons shows what it does: the ability's own picture, its rim filling as it
@@ -5626,11 +5688,12 @@ function drawTouchBar(ui, w, h, t) {
   for (let q = 0; q < T.ctl.length; q++) { const c = T.ctl[q]; if (c.pause || c.small) continue; if (c.was == null) { c.was = c.label; c.wasWord = c.word; c.wasCol = c.col; }
     let i = TPLACE[c.i]; if (i > 1 && !fight) i = -1; const A = i >= 0 ? artIn(i) : null, em = A ? A.pic : c.i === 1 ? HICON.dodge : c.i === 5 ? HICON.flask : c.i === 0 && !nd ? ITEMIC[S.kind] : c.i === 4 ? EMBLEMS.fire : null;
     if (!em) { c.label = c.was; c.word = c.wasWord; c.col = c.wasCol; continue; } c.label = ""; c.word = "";
-    const x = (c.x - b.l) * kx, y = (c.y - b.t) * ky, r = c.r * k, cd = A ? H.cds[i] : 0, ok = A ? cd <= 0 && H.focus >= A.cost : c.i === 5 ? D.draughts > 0 : c.i !== 1 || H.cdB <= 0; c.col = ok ? (A || c.i === 0 ? col : BRZ.hi) : 0x6a5f50;
+    const x = (c.x - b.l) * kx, y = (c.y - b.t) * ky, r = c.r * k, twice = !!A && artState(i) === "again", cd = A && !twice ? H.cds[i] : 0, ok = A ? twice || cd <= 0 && H.focus >= A.cost : c.i === 5 ? D.draughts > 0 : c.i !== 1 || H.cdB <= 0; c.col = ok ? (A || c.i === 0 ? col : BRZ.hi) : 0x6a5f50;
     ui.disc(x, y, r, 0x0b0910, 0.62); if (ok && A) ui.halo(x, y, r * 1.5, col, i === 3 ? 0.45 : 0.22); if (A && HS.no[i] > 0) ui.halo(x, y, r * 1.4, HURT, HS.no[i] * 2);
     em.draw(ui, x, y, r * (c.big ? 0.52 : 0.56), ok ? 0xffffff : 0xa09a90, ok ? 1 : 0.5, ok && A ? col : c.i === 5 ? 0xff8a9a : BRZ.hi);
-    if (cd > 0) { ui.dial(x, y, r * 0.84, r * 0.98, 0, TAU * (1 - cd / A.cd), col, 1); if (cd > 1) { const f = r / 9.5; ui.text(SECS[Math.min(99, Math.ceil(cd))], x, y - 3.5 * f, f, 0xffffff, 1, 0.5, INK); } }
-    else if (A && !ok) { const f = PI * clamp(H.focus / A.cost, 0, 1); ui.dial(x, y, r * 0.84, r * 0.98, PI - f, PI + f, CALMCOL, 0.9); }
+    if (twice) ui.dial(x, y, r * 0.8, r, 0, TAU * clamp(H.again.t / H.again.of, 0, 1), 0xffffff, 1);
+    else if (cd > 0) { ui.dial(x, y, r * 0.84, r * 0.98, 0, TAU * cdPart(i, A), col, 1); if (cd > 1) { const f = r / 9.5; ui.text(SECS[Math.min(99, Math.ceil(cd))], x, y - 3.5 * f, f, 0xffffff, 1, 0.5, INK); } }
+    else if (A && !ok) { const f = PI * clamp(H.focus / Math.max(1, A.cost), 0, 1); ui.dial(x, y, r * 0.84, r * 0.98, PI - f, PI + f, CALMCOL, 0.9); }
     if (c.i === 5) { ui.disc(x + r * 0.72, y - r * 0.72, r * 0.4, ok ? 0xc83a50 : 0x4a4450, 1); const f = r / 16; ui.text(HS.drS, x + r * 0.72, y - r * 0.72 - 3.5 * f, f, 0xffffff, 1, 0.5); } }
 }
 function drawHUD(now) {
@@ -6793,7 +6856,7 @@ function update(dt) {
   if (pendingWorld) return;
   if (E.demo || AI.on) aiThink(dt);
   D.time += dt; PLAYED += dt;
-  stepArts(dt); stepMoths(dt); updateHero(dt); updateNodes(dt); updatePet(dt); const fd = dt * (G.slow > 0 ? 0.28 : 1); G.slow = Math.max(0, (G.slow || 0) - dt); updateFoes(fd);
+  stepArts(dt); stepMoths(dt); stepTwists(dt); updateHero(dt); updateNodes(dt); updatePet(dt); const fd = dt * (G.slow > 0 ? 0.28 : 1); G.slow = Math.max(0, (G.slow || 0) - dt); updateFoes(fd);
   if (W.over && STREAM) { W.clock += dt; if (E.mode === "gl") followLook(); STREAM.update(E.mode === "gl" && E.g3 ? E.g3 : NOGPU, H.x, H.z); growGrass(E.mode === "gl" ? E.g3 : null); } else { noGrass(); if (GPU && GPU.den) { const on = lushOn(); if (GPU.lit && !on) restLush(); GPU.lit = on; } }
   if (BAKES.length) bakeStep(); updateShots(dt, fd); updateTele(fd); pickUp(dt); updateFallen(dt);
   if (G.endT > 0) { G.endT -= dt; if (G.endT <= 0) startEnding(); }
@@ -6822,7 +6885,7 @@ if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() 
   hold: on => { heldStill = !!on; }, bar: () => BARW, fxN: () => { const n = fxTop; fxTop = 0; return n; }, fxCut: () => { const n = fxCut; fxCut = 0; return n; }, sim: (sec) => { const was = heldStill; heldStill = false; for (let i = 0, n = Math.round(sec * 60); i < n; i++) { SPENT = 0; update(1 / 60); } heldStill = was; return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
   growGrass: () => { const s = STREAM; for (let i = 0; i < 40000 && s; i++) { followLook(); s.update(E.g3, H.x, H.z); if (!s.turn && !s.job && !s.more && !s.dirty.length) break; } growGrass(E.g3, true); return [s && s.list.length, GRASS && GRASS.list.length]; }, castWord, openWay, WELLS, ENDING, tie, openDock, closeDock, DOCK, press: b => onButton(b, "press"), go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
   killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI, ABIL, FXA, FXC, FXC, MOTHS, HAND, artIn, lairUp, fighting,
-  spawn: spawnFoe, STRIDES, strides: { going, stepPose, stepLegs, GAITS, GAIT, shaded, dutyAt: (v, c) => dutyOf(runOf(v), strideLen(v) * c.len), hero: HEROGO, RIG, body: () => HB, cloak: CLOAK, shadeAt: (x, z) => shadeAt(W, x, z), heroMat, ridden: RIDDEN, shade: (g, x, z, k) => Array.from(shaded(g, x, z, k)) },
+  spawn: spawnFoe, TWISTS, TWIST_AT, PATCHES, patch, echoHit, artNow, artState, setTwist, calm, twistsOff, STRIDES, strides: { going, stepPose, stepLegs, GAITS, GAIT, shaded, dutyAt: (v, c) => dutyOf(runOf(v), strideLen(v) * c.len), hero: HEROGO, RIG, body: () => HB, cloak: CLOAK, shadeAt: (x, z) => shadeAt(W, x, z), heroMat, ridden: RIDDEN, shade: (g, x, z, k) => Array.from(shaded(g, x, z, k)) },
   begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, lush: () => lushOn(), den: () => GPU && GPU.den, hurt: heroHurt, furnish: () => { const m = new L3.Mesh(4096), g = new L3.Mesh(256), den = denPlan(W); den.laid = []; den.spires = []; furnish(W, den, { mesh: (x, z, l) => l === "glow" ? g : m }, denColour(W, den)); return { m, g, den }; }, luck: n => { R = rng(n); }, under: () => JSON.stringify(GRADE.under), looks: () => LAMPSNOW(), sky: (p, kind) => { SKYN.pin = p == null ? null : p === "live" ? { live: true } : { p, kind: kind || "clear" }; SKYN.on = false; return SKYN; }, skyAt: (T, seed) => { const on = SKYN.pin, was = D.seed; SKYN.pin = null; D.seed = seed == null ? was : seed; skyStep(T, H.x, H.z, 0); SKYN.pin = on; D.seed = was; return { p: SKYN.p, dark: SKYN.dark, rain: SKYN.rain, mist: SKYN.mist, grey: SKYN.grey, wind: SKYN.wind, tint: SKYN.tint.slice() }; }, airNow: () => AIRNOW, skyNow: () => SKYN, rainVol: () => RAINS ? rainV : -1, sound: () => synth.start(), clouds: o => { CLOUDTEST = o; }, drawNow: () => { bodiesFrame(); drawGL(performance.now()); }, airMesh: () => GPU.airM, SKYPICS, FOGS, airN: () => GPU.airM ? [GPU.airM.n, GPU.airM.cap] : null, picture: () => { SPENT = 0; }, RESTS, rested, grow: () => { SPENT = 0; followLook(); STREAM.update(E.g3, H.x, H.z); growGrass(E.g3); return !!(STREAM.turn || STREAM.job || STREAM.more || STREAM.dirty.length || GRASS && (GRASS.job || GRASS.more || GRASS.dirty.length) || MOWN.length); }, optionTo: (k, v) => { save.opts[k] = v; optionChanged(k); }, grass: () => GRASS, nodeGone, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
   gainSkill, lightFire, toggleRide, bind, kinOf, lv, WR, EMBLEMS, packCount, packMax, openShop, shopDo: i => shopDo({ dataset: { i } }), SHOP: () => SHOP, master,
   moves: on => { MOVE.off = !on; return !MOVE.off; },
