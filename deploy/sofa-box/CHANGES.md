@@ -27,8 +27,8 @@ GitHub builds the card and makes the release by itself.
   sector starts by itself. The sectors after it come almost at once.
 - **A Sofa Box on a Raspberry Pi** gets the new drawings and keeps its plain light and its pace.
 
-**Gloamwell.** On a slow box the game starts sooner and the village opens about four times as fast. A guardian that's hit lightens
-instead of flashing white, and the warning before its blow holds steady.
+**Gloamwell.** On a slow box the title is there sooner, and the village is painted while you're on it: after a few seconds there, it opens
+about four times as fast. A guardian that's hit lightens instead of flashing white, and the warning before its blow holds steady.
 
 ## 1.1.161
 
