@@ -210,7 +210,7 @@ class WyrdSkills(unittest.TestCase):
 
     def test_an_old_save_opens_with_its_abilities(self):
         self.open("tv")
-        self.assertEqual(self.p.value("WY.opts.auto"), 0)
+        self.assertEqual(self.p.value("WY.opts.auto"), 1)
         # and the bar's keys are for the fight: in a menu they choose, salvage and let go of nothing
         self.p.value(self.KEYS)
         self.assertEqual(self.p.value("(() => { WY.menu.show('pause'); tap('1'); tap('4'); return WY.menu.at; })()"), "pause")

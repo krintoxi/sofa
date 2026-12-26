@@ -16,7 +16,7 @@ SAME = """(() => { const w = WY.W, r = n => Math.round(n * 1000) / 1000; return 
 # what a box with the plain look draws, in corners: two floors as they're built (and a number for all their shapes and
 # colours), then each effect on its own. PLAIN has what 1.1.155 drew, before halls could be made the fuller way: a change
 # meant for the plain look changes these too
-DRAWN = """(async () => { const g3 = WY.E.g3, up = g3.upload, dn = Date.now; const out = []; WY.D.seed = 4242;
+DRAWN = """(async () => { const g3 = WY.E.g3, up = g3.upload, dn = Date.now; const out = []; WY.D.seed = 4242; WY.cam(0, 0);   // (from the high eye: a low one sees more of a hall's foes at once)
   for (const fi of [0, 9]) { let n = 0, h = 2166136261; Date.now = () => 1e12; g3.upload = (m, dyn) => { if (!dyn) { for (let i = 0; i < m.n * 20; i++) h = Math.imul(h ^ m.u8[i], 16777619); n += m.n; } return up.call(g3, m, dyn); }; WY.hold(false); WY.go(fi);
     const t0 = performance.now(); while (!(WY.W.fi === fi && WY.W.kind !== "town") && performance.now() - t0 < 20000) await new Promise(r => setTimeout(r, 30)); WY.hold(true); g3.upload = up; Date.now = dn; out.push(n, h >>> 0); }
   const G = WY.G, H = WY.H, frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), n = async () => { WY.fxN(); await frame(); return WY.fxN(); }; const foe = G.foes[0]; for (const l of [G.foes, G.drops, G.shots, G.traps, G.rings, G.tele]) l.length = 0;
@@ -155,7 +155,7 @@ class WyrdHalls(unittest.TestCase):
     def test_what_a_hall_held_is_given_back(self):
         self.open()
         self.p.value("""(() => { const gl = g3.gl, mk = gl.createBuffer.bind(gl), rm = gl.deleteBuffer.bind(gl), live = window.live = new Set(); gl.createBuffer = () => { const b = mk(); live.add(b); return b; }; gl.deleteBuffer = b => { live.delete(b); rm(b); }; return 1; })()""")
-        for floor in (0, 3):
+        for floor in (0, 3, 0, 3):                                           # (twice round first: a body seen for the first time, wherever it's met, is kept to be used again)
             self.go(floor)
         first = self.p.value("live.size")
         for floor in (0, 3, 0, 3, 0, 3):
