@@ -24,7 +24,8 @@ see is new.
 - **Blasts of ragged fire and smoke,** chains, cables, icicles and drifts of snow about the place, and a title with company in it.
 - **The great ones' own halls are drawn taller than they are,** so that you can see their heads. They fight as they did.
 - **Painted beside the game.** Most of the pictures are made on another of the processor's cores, from the title on and while you play;
-  until one is ready, the nearest there is stands in for it.
+  until one is ready, the nearest there is stands in for it. (Options → Picture and speed → Drawing: on one core is about the picture
+  on the screen; this goes on beside it.)
 - **A Sofa Box on a Raspberry Pi** gets the new drawings, a little coarser.
 - **Mended on the way:** seen from the side, an enemy faced the wrong way, so the Bulwark's plate showed at its back; the exit's switch
   never lit where the picture is drawn on several cores.
