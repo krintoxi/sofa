@@ -118,7 +118,7 @@ function wanted(type) {
   for (const k of POOL(z)) sheet("f" + k, 6, 1, foeSheet(k, true)); for (const k of ["mine", "mineon", "drone"]) sheet(k, 7, 0, small(k));
   if (type === "mine") for (const e of EASEL) if (e.name === "ore rocks") { e.need = 1; e.order = 3; }
   jobs("boss", 8, type === "boss" ? 1 : 0, bossSteps(BOSSES[z].id));
-  if (PL.length === 1) sheet("ship 1", 9.5, 0, shipSheet(RUN.ship, 1));   // (a second pilot may join in the middle of a fight)
+  if (PL.length === 1) sheet("ship 1", 0.5, 0, shipSheet(RUN.ship, 1));   // (a second pilot may join in the middle of a fight: before all that can wait)
   if (type) jobs("blasts", -1, 0, FX.late());         // (what's left of these comes first while one's on)
 }
 
