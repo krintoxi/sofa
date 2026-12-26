@@ -8,6 +8,28 @@ Each version gets its own release on GitHub, "Sofa Box OS X.Y.Z", with its card 
 A new version: change the number in `deploy/sofa-box/VERSION`, add a section here, and merge to `main`.
 GitHub builds the card and makes the release by itself.
 
+## 1.1.164
+
+**Ironmaw, drawn anew.** The same nine levels, six arenas, weapons and enemies, the same rules and your own saves; the whole world you
+see is new.
+
+- **A foundry and a frozen lab you can believe in.** Riveted plate that weeps rust, fire brick with the heat behind it, lava under a dark
+  crust; white lab panels, blue ice, snow under an aurora, a reactor with light in its floor. Lamps light the floor under them, walls
+  stand in their own shade, and but for what flows, hardly two cells side by side are the same.
+- **Enemies with a shape.** Those that walk have knees and a stride; each has a breath, and a way of standing that says what it's about to
+  do: the gunner levels its rifle, the sapper's bomb glows as it goes up, the Bulwark's hammer rises over its plate. The Coldheart's chest
+  swings open on a blazing core, and it's open for just as long as it can be hurt.
+- **Seven weapons in gloved hands,** each with a kick or a swing of its own, and things to pick up that you can tell apart. A key card
+  carries the sign of the door it opens.
+- **Blasts of ragged fire and smoke,** chains, cables, icicles and drifts of snow about the place, and a title with company in it.
+- **The great ones' own halls are drawn taller than they are,** so that you can see their heads. They fight as they did.
+- **Painted beside the game.** Most of the pictures are made on another of the processor's cores, from the title on and while you play;
+  until one is ready, the nearest there is stands in for it. (Options → Picture and speed → Drawing: on one core is about the picture
+  on the screen; this goes on beside it.)
+- **A Sofa Box on a Raspberry Pi** gets the new drawings, a little coarser.
+- **Mended on the way:** seen from the side, an enemy faced the wrong way, so the Bulwark's plate showed at its back; the exit's switch
+  never lit where the picture is drawn on several cores.
+
 ## 1.1.163
 
 **Void Drifter, drawn anew.** The same four zones, ships, weapons and bosses, the same rules and your own saves; everything you see is new.
