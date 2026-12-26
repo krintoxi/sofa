@@ -2350,7 +2350,7 @@ function startAttack(dash, auto) {
   // three in a row: one way, back the other, and a heavy one down (each as much for its time as the others)
   const melee = !ranged, end = melee && t && t.reel > 0 && (!auto || save.opts.auto === 2 && !t.boss && !lairUp()); H.combo = dash ? 3 : H.comboT > 0 ? (H.combo + 1) % 3 : 0; H.comboT = 0;
   H.act = end ? "finish" : "atk"; H.at = 0; H.dur = end ? 0.62 : dash ? (ranged ? 0.34 : 0.36) / Math.sqrt(haste) : K.t / haste * (H.combo === 2 ? HEAVY : 1); H.hit = false; H.swing = (H.swing + 1) % 2; H.stop = 0;
-  H.sure = H.edge > 0 && (!auto || H.owed); if (!auto || H.owed) H.edge = 0; H.owed = false; H.fresh = 0; if (end) { H.combo = 0; H.inv = 0.6; }
+  { const mine = !auto || H.owed && !lairUp(); H.sure = mine && H.edge > 0; if (mine) { H.edge = 0; H.owed = false; } } H.fresh = 0; if (end) { H.combo = 0; H.inv = 0.6; }
   // a step in, to what's just out of reach
   H.lunge = 0; if (melee && t) { const gap = Math.sqrt(dist2(t.x, t.z, H.x, H.z)) - t.r - K.reach * 0.62; if (gap > 0) H.lunge = Math.min(gap, dash ? 3.6 : 2.2) / (H.dur * 0.45); }
   else if (dash && melee) H.lunge = 2 / (H.dur * 0.45);
@@ -3271,8 +3271,8 @@ function setTwist(id, k) { if (H.act && ABIL[H.act]) { H.act = null; H.art = nul
 // second: a blow that comes later by itself; out: a dodge may leave it half way, once its first blow has landed)
 // a turn that draws them in: all within r, each to a step and a half from the delver and no nearer
 const TOW = { knock: 0.01, quiet: true, sure: false, poise: 1.5 }, CUTS = { knock: 1.5, quiet: true, sure: false, poise: 0.5 }, DART = { knock: 3, quiet: true, sure: false, poise: 0.95 }, PINS = { knock: 0.01, quiet: true, sure: false, poise: 1.6, root: 0 };
-function drawIn(r, mult) {                             // (a power from no further off than a plain Whirl)
-  let n = 0; for (const f of G.foes) { if (f.st === "dead" || f.st === "sleep") continue; const dx = H.x - f.x, dz = H.z - f.z, d = Math.sqrt(dx * dx + dz * dz); if (d > (f.boss ? Math.min(r, 3.2) : r) + f.r) continue; TOW.knock = Math.max(0.01, Math.min(3, d - 1.5) / 0.75); hitFoe(f, mult, dx, dz, TOW); n++; }
+function drawIn(r, mult) {                             // (while a power wakes, from no further off than a plain Whirl: to cut down all its helpers at once was half the fight)
+  let n = 0; const far = lairUp() ? Math.min(r, 3.2) : r; for (const f of G.foes) { if (f.st === "dead" || f.st === "sleep") continue; const dx = H.x - f.x, dz = H.z - f.z, d = Math.sqrt(dx * dx + dz * dz); if (d > far + f.r) continue; TOW.knock = Math.max(0.01, Math.min(3, d - 1.5) / 0.75); hitFoe(f, mult, dx, dz, TOW); n++; }
   for (const nd of W.nodes) if (nd.kind === "urn" && nd.on && dist2(nd.x, nd.z, H.x, H.z) < (r + 0.5) * (r + 0.5)) breakUrn(nd); return n;
 }
 function landed(n) { if (n) { H.stop = Math.max(H.stop, 0.06); sfx("hit"); kick(Math.sin(H.yaw), Math.cos(H.yaw), 0.12); if (!CALM) G.shake = Math.max(G.shake, 0.08); } }
@@ -3284,7 +3284,7 @@ twist("Whirl", {
   cast() { H.dur = 1.2; H.turns = 0; sfx("whirl"); castFx("Whirl", H.x, H.z); },
   step(dt, p) { H.yaw += dt * 17; const mv = moveInput(), v = S.speed * (lairUp() ? 0.2 : 0.62); H.x += mv[0] * v * dt; H.z += mv[1] * v * dt; H.walkT += dt * v * Math.min(1, Math.abs(mv[0]) + Math.abs(mv[1])) / 1.9;
     if (H.turns < 3 && p > [0.14, 0.47, 0.8][H.turns]) { H.turns++; H.hit = true; CUTS.knock = H.turns === 3 ? 3 : 0.01; landed(swingHits(3.2, TAU, 0.85, CUTS)); G.rings.push({ x: H.x, z: H.z, r: 0.6, grow: 6, life: 0.3, col: 0xefe6d2 }); if (H.turns < 3) { sfx("whirl"); castFx("Whirl", H.x, H.z); } } } }, {
-  tname: "Draw In", about: "One turn that reaches further, though not to a power, and pulls everyone it cuts in to you.", look: "Draw In",
+  tname: "Draw In", about: "One turn that reaches further, though not while a power wakes, and pulls everyone it cuts in to you.", look: "Draw In",
   cast() { H.dur = 0.62; sfx("whirl"); castFx("Draw In", H.x, H.z); },
   step(dt, p) { H.yaw += dt * 20; if (!H.hit && p > 0.3) { H.hit = true; landed(drawIn(5, 1.3)); G.rings.push({ x: H.x, z: H.z, r: 5, grow: -4.2, life: 0.3, col: 0xb48cff }); } } });
 const LUNGEBACK = { id: "Lunge", name: "Lunge", twist: 1, slot: 1, cost: 0, cast(A, t, x, z) { const dx = x - H.x, dz = z - H.z, d = Math.min(9, Math.sqrt(dx * dx + dz * dz)), x0 = H.x, z0 = H.z; if (d > 0.3) H.yaw = Math.atan2(dx, dz); H.dur = clamp(d / 20, 0.12, 0.45); H.dashV = d / H.dur; H.inv = Math.max(H.inv, 0.3); sfx("dash"); castFx("Lunge", x0, z0); }, step(dt) { dashing(dt, H.dashV); dashHits(1.4, DART); } };
@@ -3292,7 +3292,7 @@ twist("Lunge", {
   tname: "Out and Back", about: "Press it again within two seconds to dart back to where you began, cutting them a second time.", cd: 4, look: "Lunge", back: LUNGEBACK,
   cast(A) { H.dur = 0.36; H.inv = Math.max(H.inv, 0.3); sfx("dash"); const g = H.again; g.i = 1; g.of = g.t = 2; g.wait = 0.56; g.x = H.x; g.z = H.z; g.art = A; castFx("Lunge", H.x, H.z); },
   step(dt) { dashing(dt, 18); dashHits(1.4, DART); } }, {
-  tname: "Pin", about: "The first foe you reach is held where it stands, and your next blow is a critical one.", look: "Lunge",
+  tname: "Pin", about: "The first foe you reach is held where it stands, and your next blow is a critical one; while a power wakes, the next you strike yourself.", look: "Lunge",
   cast() { H.dur = 0.36; H.inv = Math.max(H.inv, 0.3); H.turns = 0; sfx("dash"); castFx("Lunge", H.x, H.z); },
   step(dt) { dashing(dt, H.turns ? 5 : 18); const sx = Math.sin(H.yaw), sz = Math.cos(H.yaw); let n = 0, at = null, nd = 1e9; const near = f => f.st !== "dead" && f.st !== "sleep" && f.cut !== H.castN && dist2(f.x, f.z, H.x, H.z) < (1.6 + f.r) * (1.6 + f.r);
     if (!H.turns) for (const f of G.foes) if (near(f) && (f.x - H.x) * sx + (f.z - H.z) * sz > 0) { const d = dist2(f.x, f.z, H.x, H.z); if (d < nd) { nd = d; at = f; } }
@@ -3339,7 +3339,7 @@ const SPRUNG = { root: 0, slow: 0, poise: 0, sure: false }, THREE = { mult: 0.8,
 function setTraps(A, n) { H.dur = 0.35; sfx("set"); for (let i = G.traps.length - 1; i >= 0; i--) if (G.traps[i].A === A) G.traps.splice(i, 1); const fx = Math.sin(H.yaw), fz = Math.cos(H.yaw); for (let i = 0; i < n; i++) { const s = n > 1 ? (i - (n - 1) / 2) * 2.6 : 0, a = n > 1 && i !== (n - 1) / 2 ? 1.2 : 1.9; G.traps.push({ x: H.x + fx * a + fz * s, z: H.z + fz * a - fx * s, t: 14, armed: 0.4, A, n: H.castN }); } }
 twist("Snare", { tname: "Three Snares", about: "Three smaller snares side by side. Setting more takes up the last ones.", look: "Snare", step: idle, cast() { setTraps(THREE, 3); } }, {
   tname: "Teasel", about: "It bites harder, though not into a power. It only slows them, and doesn't hold.", look: "Snare", step: idle, cast() { setTraps(TEASEL, 1); } });
-twist("Thistle", { tname: "Long Leap", about: "You leap twice as far, and your next shot is a critical one.", mult: 0.8, leap: 40, then() { H.edge = Math.max(H.edge, 2.5); H.owed = true; } }, {
+twist("Thistle", { tname: "Long Leap", about: "You leap twice as far, and your next shot is a critical one; while a power wakes, the next you loose yourself.", mult: 0.8, leap: 40, then() { H.edge = Math.max(H.edge, 2.5); H.owed = true; } }, {
   tname: "Thorn Cloud", about: "The seeds stay where you stood for four seconds. Who follows through them is slowed, and hurt.", mult: 0.9, then(A, q) { patch("thorn", q.x, q.z, 0, 3.2, 0, 0, 4, 0.25, 0.6, 0x9af0d0); } });
 function pickThem(A, q) { const to = q.to || (q.to = []); to.length = 0; for (const f of G.foes) if (f.st !== "dead" && f.st !== "sleep" && dist2(f.x, f.z, H.x, H.z) < A.far * A.far) to.push(f); to.sort((a, b) => (b.boss ? 1 : 0) - (a.boss ? 1 : 0) || dist2(a.x, a.z, H.x, H.z) - dist2(b.x, b.z, H.x, H.z)); if (to.length > A.picks) to.length = A.picks; }
 twist("Loomfall", { tname: "Tied Down", about: "Weaker, and lesser foes caught under it are held for three seconds.", mult: 3.8, side: 2.4, root: 3 }, {

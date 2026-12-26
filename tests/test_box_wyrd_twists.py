@@ -113,8 +113,10 @@ class WyrdTwists(unittest.TestCase):
         """the second press breaks an automatic blow, as any ability does; and a sure blow a twist has earned goes to the next blow, whoever began it"""
         self.open()
         r = self.p.value("""(() => { const W = WY, H = W.H, out = []; arm("Lunge", 1); crowd(0, 1); H.x = 60; H.z = 60; W.press("s2"); W.sim(0.7); W.G.foes[0].x = H.x; W.G.foes[0].z = H.z - 2; out.push(W.artState(1)); W.startAttack(false, W.G.foes[0]); out.push(H.act, H.autoSwing); W.press("s2"); out.push(H.act, H.art && H.art.id);
-          for (const own of [true, false]) { arm("Lunge", 2); crowd(0, 1); W.press("s2"); W.sim(0.5); if (!own) { H.owed = false; } H.act = null; W.startAttack(false, W.G.foes[0]); out.push(H.sure); } H.act = null; return out; })()""")
-        self.assertEqual(r, ["again", "atk", True, "Lunge", "Lunge", True, False])
+          for (const own of [true, false]) { arm("Lunge", 2); crowd(0, 1); W.press("s2"); W.sim(0.5); if (!own) { H.owed = false; } H.act = null; W.startAttack(false, W.G.foes[0]); out.push(H.sure); }
+          { arm("Lunge", 2); crowd(0, 1); W.press("s2"); W.sim(0.5); const f = W.G.foes[0], kind = W.W.kind; W.W.kind = "lair"; W.G.boss = f; f.boss = true; f.st = "sit"; for (const auto of [f, undefined]) { H.act = null; W.startAttack(false, auto); out.push(H.sure); } W.W.kind = kind; W.G.boss = null; } H.act = null; return out; })()""")
+        # (in a lair it isn't an automatic blow's to spend: it waits for the delver's own)
+        self.assertEqual(r, ["again", "atk", True, "Lunge", "Lunge", True, False, False, True])
 
     def test_an_arrow_meets_each_foe_once(self):
         """Side by Side goes through everyone in its way: two that stand in each other are struck once by each arrow, not again every moment"""
@@ -124,10 +126,10 @@ class WyrdTwists(unittest.TestCase):
             self.assertGreater(v, 0.4)
             self.assertLess(v, 5 * 0.5 * 1.12, r)
 
-    def test_a_longer_reach_is_not_for_powers(self):
-        """Draw In cuts a lesser foe four metres off, and a power only from where a plain Whirl would"""
+    def test_a_longer_reach_is_not_for_lairs(self):
+        """Draw In cuts a foe four metres off; while a power wakes, it and its helpers only from where a plain Whirl would"""
         self.open()
-        r = self.p.value("""[[4.2, false], [4.2, true], [2.6, true]].map(([d, power]) => { arm("Whirl", 2); crowd(0, 1); const f = WY.G.foes[0], H = WY.H; f.boss = power; f.r = 0.5; f.st = "sit"; f.x = H.x; f.z = H.z - d; WY.press("s1"); WY.sim(0.5); return f.hp < f.hpMax; })""")
+        r = self.p.value("""[[4.2, false], [4.2, true], [2.6, true]].map(([d, up]) => { const W = WY, H = W.H, kind = W.W.kind; arm("Whirl", 2); crowd(0, 2); const [f, b] = W.G.foes; f.r = 0.5; f.st = b.st = "sit"; f.x = H.x; f.z = H.z - d; b.x = H.x + 12; b.z = H.z; if (up) { W.W.kind = "lair"; W.G.boss = b; b.boss = true; b.reel = 99; } W.press("s1"); W.sim(0.5); W.W.kind = kind; W.G.boss = null; return f.hp < f.hpMax; })""")
         self.assertEqual(r, [True, False, True])
 
     def test_a_power_is_spared_what_belongs_to_the_field(self):
@@ -194,6 +196,21 @@ class WyrdTwists(unittest.TestCase):
             self.p.value("WY.menu.button('b', 'press'); 1")
             self.assertEqual(self.p.value("WY.menu.at"), "pause")
         self.assertEqual(self.p.value("bad"), [])
+
+    def test_every_card_and_its_words_fit(self):
+        """each card of each weapon, chosen in turn: its words inside it, and what's said of it inside its slab, on a TV, a phone either way up and a tablet"""
+        menus.SIZES.setdefault("upright", (375, 667, 2, True)); menus.SIZES.setdefault("tablet", (1024, 768, 1, True))
+        for size in ("tv", "phone", "upright", "tablet"):
+            self.open(size)
+            r = self.p.value("""(async () => { const out = [], box = e => e.getBoundingClientRect(), words = e => { const R = document.createRange(); R.selectNodeContents(e); return R.getBoundingClientRect(); }, v = box(document.getElementById("view")); let n = 0, most = 0;
+              for (const id of ["Whirl", "Cleave", "Volley", "Frost Ring"]) { arm(id, 0); WY.G.foes.length = 0; WY.H.act = null; WY.menu.show("arts"); const items = WY.menu.items();
+                for (let i = 0; i < items.length; i++) { WY.menu.focus(i); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); for (const a of document.getAnimations()) a.finish(); WY.sim(0.02); n++; const e = WY.menu.items()[i], q = box(e), w = words(e), s = document.getElementById("artabout"), S = box(s), T = words(s), name = id + " " + i + " " + e.textContent.slice(0, 24); most = Math.max(most, T.height / S.height);
+                  if (w.left < q.left - 1 || w.right > q.right + 1 || w.top < q.top - 1 || w.bottom > q.bottom + 1) out.push("card: " + name);
+                  if (T.width && (T.top < S.top - 1 || T.bottom > S.bottom + 1 || T.left < S.left - 1 || T.right > S.right + 1)) out.push("slab: " + name + " " + [T.top - S.top, S.bottom - T.bottom].map(Math.round));
+                  if (S.bottom > v.bottom + 1 || S.top < v.top || q.bottom > S.top + 1 && q.top < S.top - 1) out.push("place: " + name); } } return { n, out, most }; })()""")
+            self.assertGreaterEqual(r["n"], 48, size)
+            self.assertGreater(r["most"], 0.2, size)                           # (there were words to measure)
+            self.assertEqual(r["out"], [], size)
 
     def test_a_save_keeps_them_and_an_older_one_opens(self):
         """as written down in the browser, and read again by a page opened anew"""
