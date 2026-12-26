@@ -8,6 +8,24 @@ Each version gets its own release on GitHub, "Sofa Box OS X.Y.Z", with its card 
 A new version: change the number in `deploy/sofa-box/VERSION`, add a section here, and merge to `main`.
 GitHub builds the card and makes the release by itself.
 
+## 1.1.164
+
+**Ironmaw, drawn anew.** The same nine levels, six arenas, weapons and enemies, the same rules and your own saves; everything you see is
+new.
+
+- **A foundry and a frozen lab you can believe in.** Riveted plate that weeps rust, fire brick with the heat behind it, lava under a dark
+  crust; white lab panels, blue ice, snow under an aurora, a reactor with light in its floor. Lamps light the floor under them, walls
+  stand in their own shade, and no two cells side by side are the same.
+- **Enemies with a shape.** Each has knees and elbows, a stride, a breath, and a way of standing that says what it's about to do: the
+  gunner levels its rifle, the sapper's bomb glows as it goes up, the Bulwark's hammer rises over its plate. The Coldheart's chest swings
+  open on a blazing core, and it's open for just as long as it can be hurt.
+- **Seven weapons in gloved hands,** each with parts that move as it fires, and things to pick up that you can tell apart.
+- **Blasts of ragged fire and smoke,** chains, cables, icicles and drifts of snow about the place, and a title with company in it.
+- **The great ones have halls taller than they are,** so that you can see their heads.
+- **Painted beside the game.** The pictures are made on a core of the processor's own while you play, what a level needs first, so nothing
+  waits for them.
+- **A Sofa Box on a Raspberry Pi** gets the new drawings, a little coarser, at the size and the pace it had.
+
 ## 1.1.161
 
 **Gloamwell, made over.** The same well, the same twenty-four floors and your own saves; how it answers, how it hits and how it looks
