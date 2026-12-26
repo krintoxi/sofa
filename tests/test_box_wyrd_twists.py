@@ -11,7 +11,7 @@ CAST = """(() => { const W = WY; W.hold(true); W.AI.on = false;
   window.crowd = (hp, n) => { const G = W.G, H = W.H; G.foes.length = 0; G.traps.length = 0; G.tele.length = 0; W.twistsOff(); for (const q of W.FXA) q.on = false; H.x = 60; H.z = 60; H.yaw = Math.PI; H.act = null; H.want = ""; H.focus = 100; H.cds.fill(0); H.hp = W.S.hpMax; H.inv = 1e6; H.edge = 0; H.buff.cry = 0;
     for (let i = 0; i < (n || 8); i++) { const a = (i - 3) * 0.4, r = 2.6 + (i % 3) * 1.3; W.spawn(["skeleton", "drowned", "imp"][i % 3], H.x + Math.sin(a) * r, H.z - Math.cos(a) * r, 30, false, false); const f = G.foes[G.foes.length - 1]; f.st = "chase"; f.hp = f.hpMax = hp || 1e6; f.cd = 99; f.poise = f.poiseMax = 1e6; } };
   window.arm = (id, k) => { const A = W.ABIL[id]; if (W.S.kind !== A.kind) W.D.gear.weapon = W.makeItem("weapon", 4, 30, 2, A.kind); W.D.twist = k ? { [id]: k } : {}; W.recalc(); return W.artIn(A.slot); };
-  window.cast = (id, k, secs, hp) => { const A = arm(id, k); crowd(hp); W.luck(7); W.press("s" + (A.slot + 1)); const act = W.H.act; W.sim(secs || 3.2); const F = W.G.foes; return { act, name: A.tname || A.name, hits: F.filter(f => f.hp < f.hpMax).length, dealt: F.reduce((n, f) => n + (f.hpMax - f.hp) / W.S.dmg, 0), dead: F.filter(f => f.st === "dead").length, after: W.H.act, errs: 0 }; };
+  window.cast = (id, k, secs, hp) => { const A = arm(id, k); crowd(hp); W.luck(7); W.press("s" + (A.slot + 1)); const act = W.H.act, way = W.H.art ? W.H.art.twist | 0 : (W.artNow() || {}).twist | 0; W.sim(secs || 3.2); const F = W.G.foes; return { act, way, name: A.tname || A.name, hits: F.filter(f => f.hp < f.hpMax).length, dealt: F.reduce((n, f) => n + (f.hpMax - f.hp) / W.S.dmg, 0), dead: F.filter(f => f.st === "dead").length, after: W.H.act, errs: 0 }; };
   return 1; })()"""
 
 
@@ -26,7 +26,7 @@ class WyrdTwists(unittest.TestCase):
 
     def open(self, size="tv", more=""):
         menus.WyrdMenus.open(self, size)
-        self.p.value("window.bad = []; addEventListener('error', e => bad.push(e.message)); 1")
+        self.p.value("window.bad = []; window.said = f => { try { return f(); } catch (e) { return String(e.stack); } }; addEventListener('error', e => bad.push(e.message)); 1")
         self.assertEqual(self.p.value(CAST), 1)
 
     def test_every_ability_has_two_and_each_does_something(self):
@@ -44,6 +44,7 @@ class WyrdTwists(unittest.TestCase):
                     self.assertTrue(two[k - 1][1].endswith("."))
                     r = self.p.value("(() => { const r = cast(%s, %d, 0.5); for (let i = 0; i < 9; i++) { WY.drawNow(); WY.sim(0.3); } const F = WY.G.foes; r.hits = F.filter(f => f.hp < f.hpMax).length; r.moved = Math.hypot(WY.H.x - 60, WY.H.z - 60); r.after = WY.H.act; return r; })()" % (json.dumps(id_), k))
                     self.assertEqual(r["act"], id_)
+                    self.assertEqual((r["name"], r["way"]), (two[k - 1][0], k))
                     self.assertIn(r["after"], (None, "", "walk"))
                     if (id_, k) in quiet:
                         self.assertEqual(r["hits"], 0)
@@ -51,13 +52,41 @@ class WyrdTwists(unittest.TestCase):
                         self.assertGreater(r["hits"], 0, r)
         self.assertEqual(self.p.value("bad"), [])
 
-    def test_none_staggers_more_than_what_it_takes_the_place_of(self):
-        """and a blow that comes by itself, or a shape of its own, is never a sure one"""
+    def test_each_is_unlike_the_plain_way(self):
+        """the same foes, dice and moment: what's left of them, where they are, how they're held and where the delver is differ from the plain ability's, and the plain one's are its own each time"""
         self.open()
-        for id_, k in (("Whirl", 1), ("Whirl", 2), ("Lunge", 2), ("Strings", 1), ("Strings", 2), ("Shear", 1), ("Shear", 2), ("Cleave", 1), ("Cleave", 2), ("Teeth", 1), ("Teeth", 2), ("Sun", 1), ("Sun", 2), ("Loomfall", 1), ("Loomfall", 2), ("Frost Ring", 1), ("Frost Ring", 2), ("Sea", 1), ("Sea", 2)):
-            with self.subTest(ability=id_, twist=k):
-                took = [self.p.value("(() => { arm(%s, %d); let most = 0; for (let s = 1; s < 5; s++) { crowd(); WY.S.crit = 0; const p = WY.G.foes.map(f => f.poise = f.poiseMax = 90); WY.luck(s); const A = WY.artIn(WY.ABIL[%s].slot); WY.press('s' + (A.slot + 1)); let low = 90; for (let i = 0; i < 30; i++) { WY.sim(0.1); for (const f of WY.G.foes) low = Math.min(low, f.poise); } most = Math.max(most, 90 - low); } return most; })()" % (json.dumps(id_), j, json.dumps(id_))) for j in (0, k)]
-                self.assertLessEqual(took[1], took[0] * 1.35 + 0.15, took)     # (a critical blow counts for 1.3)
+        after = """(() => { cast(%s, %d, 2.2); const r = v => Math.round(v * 20) / 20, H = WY.H; return JSON.stringify([WY.G.foes.map(f => [r((f.hpMax - f.hp) / WY.S.dmg), r(f.x), r(f.z), r(f.root), r(f.slow), r(f.stun)]), r(H.x), r(H.z), r(H.edge), H.cryArm, H.buff.cry > 0 ? H.cryK : 0, WY.G.traps.length, WY.MOTHS.filter(m => m.on).length, WY.artState(1)]); })()"""
+        for id_ in self.p.value("Object.keys(WY.ABIL)"):
+            with self.subTest(ability=id_):
+                self.p.value("arm(%s, 0); WY.S.crit = 0; 1" % json.dumps(id_))
+                ways = [self.p.value(after % (json.dumps(id_), k)) for k in (0, 1, 2)]
+                self.assertEqual(len(set(ways)), 3)
+
+    def test_the_plain_ones_are_what_they_were(self):
+        """what each does to a foe before it, its cost and its wait, as numbers written down here"""
+        self.open()
+        r = self.p.value("""Object.keys(WY.ABIL).map(id => { const A = arm(id, 0); return [id, A.cost, A.cd, A.mult || 0, A.side || 0, A.poise || 0, A.root || 0, A.slow || 0, A.twist | 0]; })""")
+        self.assertEqual(r, [["Whirl", 30, 3.5, 0, 0, 0, 0, 0, 0], ["Lunge", 25, 3, 0, 0, 0, 0, 0, 0], ["Strings", 35, 8, 2.2, 0, 1.5, 1.2, 0, 0], ["Shear", 60, 40, 5, 3, 2, 0, 0, 0], ["Cleave", 30, 3.5, 0, 0, 0, 0, 0, 0], ["Warcry", 40, 12, 0, 0, 0, 0, 0, 0], ["Teeth", 35, 8, 2, 0, 2, 0, 0, 0], ["Sun", 60, 40, 5, 3, 2, 0, 0, 0],
+                             ["Volley", 35, 4, 0, 0, 0, 0, 0, 0], ["Snare", 25, 8, 0, 0, 0, 0, 0, 0], ["Thistle", 30, 9, 1.2, 0, 1, 0, 3, 0], ["Loomfall", 60, 40, 5, 3, 2, 0, 0, 0], ["Frost Ring", 40, 5, 0, 0, 0, 0, 0, 0], ["Blink", 20, 3, 0, 0, 0, 0, 0, 0], ["Moths", 40, 10, 0.6, 0, 0.3, 0, 0, 0], ["Sea", 60, 40, 5, 3, 2, 0, 3, 0]])
+        r = self.p.value("""["Whirl", "Lunge", "Cleave", "Volley", "Snare", "Frost Ring", "Warcry"].map(id => { arm(id, 0); WY.S.crit = 0; let sum = 0, stag = 0; for (let s = 1; s < 13; s++) { crowd(0, 1); const f = WY.G.foes[0], H = WY.H; f.x = H.x; f.z = H.z - (id === "Volley" ? 9 : 2.4); f.stun = 9; WY.luck(s); WY.press("s" + (WY.ABIL[id].slot + 1)); let low = 1e6; for (let i = 0; i < 9; i++) { WY.sim(0.1); low = Math.min(low, f.poise); } sum += (f.hpMax - f.hp) / WY.S.dmg; stag += 1e6 - low; } return [id, sum / 12, stag / 12, WY.H.buff.cry > 0 ? WY.H.cryK : 0]; })""")
+        want = {"Whirl": 1.7, "Lunge": 1.9, "Cleave": 2.3, "Volley": 0.77, "Snare": 1.6, "Frost Ring": 1.4, "Warcry": 0}
+        for id_, dealt, stag, cry in r:
+            with self.subTest(ability=id_):
+                self.assertAlmostEqual(dealt, want[id_], delta=0.08 * max(1, want[id_]), msg=r)
+                self.assertAlmostEqual(stag, want[id_], delta=0.03, msg=r)     # (a plain blow staggers by what it's worth)
+                self.assertEqual(cry, 1.4 if id_ == "Warcry" else 0)
+
+    def test_none_staggers_a_power_more_than_the_plain_way(self):
+        """every one that strikes, at a power standing before the delver: what's taken from its footing in all"""
+        self.open()
+        far = {"Volley": 7, "Snare": 2.2, "Thistle": 1.6, "Loomfall": 7}
+        for id_ in self.p.value("Object.keys(WY.ABIL)"):
+            if id_ in ("Warcry", "Blink", "Moths"):                            # (they never touch it, or fly by themselves, which breaks no power)
+                continue
+            took = self.p.value("""[0, 1, 2].map(k => { const A = arm(%s, k); WY.S.crit = 0; crowd(0, 1); const f = WY.G.foes[0], H = WY.H; f.boss = true; f.x = H.x; f.z = H.z - %s; f.stun = 0; f.hp = f.hpMax = 1e8; f.st = "chase"; WY.luck(5); H.focus = 100; let all = 0, was = f.poise = f.poiseMax = 1e6; const go = secs => { for (let i = 0; i < secs * 20; i++) { f.x = 60; f.z = 60 - %s; f.kx = f.kz = 0; f.st = "sit"; WY.sim(0.05); if (f.poise < was) all += was - f.poise; was = f.poise; } }; WY.press("s" + (A.slot + 1)); go(0.8); if (WY.artState(A.slot) === "again") WY.press("s" + (A.slot + 1)); go(2.4); return +all.toFixed(2); })""" % (json.dumps(id_), far.get(id_, 2.2), far.get(id_, 2.2)))
+            with self.subTest(ability=id_, took=took):
+                self.assertGreater(took[0], 0.5)
+                self.assertLessEqual(max(took[1:]), took[0] + 0.35)            # (Side by Side's middle three can all find a wide one)
 
     def test_they_open_by_level_and_wait_for_quiet(self):
         self.open()
@@ -80,16 +109,39 @@ class WyrdTwists(unittest.TestCase):
             self.assertNotEqual(r[id_]["then"], "again", id_)
             self.assertNotEqual(r[id_]["late"], "again", id_)
 
+    def test_with_attacking_that_goes_on_by_itself(self):
+        """the second press breaks an automatic blow, as any ability does; and a sure blow a twist has earned goes to the next blow, whoever began it"""
+        self.open()
+        r = self.p.value("""(() => { const W = WY, H = W.H, out = []; arm("Lunge", 1); crowd(0, 1); H.x = 60; H.z = 60; W.press("s2"); W.sim(0.7); W.G.foes[0].x = H.x; W.G.foes[0].z = H.z - 2; out.push(W.artState(1)); W.startAttack(false, W.G.foes[0]); out.push(H.act, H.autoSwing); W.press("s2"); out.push(H.act, H.art && H.art.id);
+          for (const own of [true, false]) { arm("Lunge", 2); crowd(0, 1); W.press("s2"); W.sim(0.5); if (!own) { H.owed = false; } H.act = null; W.startAttack(false, W.G.foes[0]); out.push(H.sure); } H.act = null; return out; })()""")
+        self.assertEqual(r, ["again", "atk", True, "Lunge", "Lunge", True, False])
+
+    def test_an_arrow_meets_each_foe_once(self):
+        """Side by Side goes through everyone in its way: two that stand in each other are struck once by each arrow, not again every moment"""
+        self.open()
+        r = self.p.value("""(() => { arm("Volley", 1); WY.S.crit = 0; crowd(0, 3); const H = WY.H; WY.G.foes.forEach((f, i) => { f.x = H.x + (i - 1) * 0.3; f.z = H.z - 6; f.r = 1.4; f.root = 9; }); WY.press("s1"); WY.sim(1.4); return WY.G.foes.map(f => (f.hpMax - f.hp) / WY.S.dmg); })()""")
+        for v in r:
+            self.assertGreater(v, 0.4)
+            self.assertLess(v, 5 * 0.5 * 1.12, r)
+
     def test_a_power_is_spared_what_belongs_to_the_field(self):
         """before a power that's awake: no life back from Last Sheaf, no quicker shears from Cut Short, moths that guard and never hunt; one nobody has struck isn't hurt by what goes off by itself"""
         self.open()
-        r = self.p.value("""(() => { const W = WY, H = W.H, out = {}; const go = (id, k, boss) => { arm(id, k); crowd(W.S.dmg * 0.4); if (boss) { const b = W.spawn("skeleton", 60, 50, 30, false, true); b.boss = true; b.st = "idle"; b.hp = b.hpMax = 1e7; W.G.boss = b; } else W.G.boss = null; H.hp = W.S.hpMax * 0.3; W.luck(3); const A = W.artIn(W.ABIL[id].slot); W.press("s" + (A.slot + 1)); W.sim(1.35); const v = [H.hp / W.S.hpMax, H.cds[A.slot]]; W.G.boss = null; W.G.foes.length = 0; return v; };
+        r = self.p.value("""said(() => { const W = WY, H = W.H, out = {}; const go = (id, k, boss) => { arm(id, k); crowd(W.S.dmg * 0.4); if (boss) { const b = W.spawn("skeleton", 60, 50, 30, false, true); b.boss = true; b.st = "idle"; b.reel = 99; b.hp = b.hpMax = 1e7; W.G.boss = b; W.W.kind = "lair"; } H.hp = W.S.hpMax * 0.3; W.luck(3); const A = W.artIn(W.ABIL[id].slot); W.press("s" + (A.slot + 1)); W.sim(1.35); const v = [H.hp / W.S.hpMax, H.cds[A.slot]]; W.G.boss = null; W.W.kind = "town"; W.G.foes.length = 0; return v; };
           out.sheaf = [go("Cleave", 2, false)[0], go("Cleave", 2, true)[0]]; out.shears = [go("Shear", 2, false)[1], go("Shear", 2, true)[1]];
-          arm("Moths", 2); crowd(); W.press("s3"); W.sim(2); const live = W.MOTHS.filter(m => m.on).length; H.inv = 0; H.hp = W.S.hpMax; out.moths = [live]; return out; })()""")
+          arm("Moths", 2); crowd(); W.press("s3"); W.sim(2); const live = W.MOTHS.filter(m => m.on).length; H.inv = 0; H.hp = W.S.hpMax; out.moths = [live]; return out; })""")
+        self.assertIsInstance(r, dict, r)
         self.assertGreater(r["sheaf"][0], 0.33)
         self.assertLess(r["sheaf"][1], r["sheaf"][0] - 0.02)
         self.assertLess(r["shears"][0], r["shears"][1] - 5)
         self.assertEqual(r["moths"], [3])
+        r = self.p.value("""said(() => { const W = WY, H = W.H, out = {}; const power = () => { crowd(0, 1); const f = W.G.foes[0]; f.boss = true; f.st = "sit"; f.reel = 99; f.hp = f.hpMax = 1e6; f.x = H.x + 1; f.z = H.z; return f; };
+          arm("Sun", 1); let f = power(); W.patch("fire", H.x, H.z, 0, 5, 0, 0, 5, 0.25, 0, 0xffe6a0); W.sim(2); const spared = f.hpMax - f.hp; f.handT = W.G.t; W.sim(1.4); out.fire = [spared, f.hpMax - f.hp > 0]; W.twistsOff();
+          const blow = moths => { arm("Moths", 2); crowd(0, 1); W.G.foes.length = 0; for (const m of W.MOTHS) m.on = false; if (moths) { W.press("s3"); W.sim(1.2); } H.inv = 0; H.act = null; H.buff.guard = H.buff.cry = 0; H.hp = W.S.hpMax; W.luck(9); const h0 = H.hp; W.hurt(40); return [h0 - H.hp, W.MOTHS.filter(m => m.on && m.st === 0).length]; }; out.blow = [blow(false), blow(true)]; H.inv = 1e6; return out; })""")
+        self.assertIsInstance(r, dict, r)
+        self.assertEqual(r["fire"], [0, True])
+        self.assertAlmostEqual(r["blow"][1][0] / r["blow"][0][0], 0.75, delta=0.06)
+        self.assertEqual(r["blow"][1][1], 2)                                   # (one of the three is spent on it)
 
     def test_nothing_is_left_behind(self):
         """fires, thorns and blows still to come go with the weapon that left them, with a fall and with the place"""
@@ -99,6 +151,14 @@ class WyrdTwists(unittest.TestCase):
         self.assertEqual(r[1], 0)
         self.assertGreater(r[2], 0)
         self.assertEqual(r[3:], [0, 0, 6, 12])
+        r = self.p.value("""said(() => { const W = WY, H = W.H, on = () => W.PATCHES.filter(p => p.on).length + W.FXA.filter(q => q.on && (q.A.second || q.A.stay)).length, out = []; cast("Teeth", 2, 1.0); out.push(on()); H.inv = 0; H.act = null; W.hurt(1e9); out.push(H.dead, on()); return out; })""")
+        self.assertIsInstance(r, list, r)
+        self.assertGreater(r[0], 1)                                            # (the stones, and the ground they grind)
+        self.assertEqual(r[1:], [True, 0])
+        self.open()
+        self.p.value("cast('Loomfall', 2, 0.4); cast('Lunge', 1, 0.7); WY.patch('fire', 60, 60, 0, 5, 0, 0, 5, 0.25, 0, 0xffe6a0); WY.hold(false); WY.go(0); 1")
+        self.until("WY.W.kind !== 'town' && WY.W.fi === 0", 30)
+        self.assertEqual(self.p.value("[WY.PATCHES.filter(p => p.on).length, WY.H.again.t, WY.FXA.filter(q => q.to && q.to.length).length]"), [0, 0, 0])
 
     def test_the_screen_by_keys_a_mouse_and_a_finger(self):
         for size in ("tv", "phone"):
@@ -130,9 +190,23 @@ class WyrdTwists(unittest.TestCase):
         self.assertEqual(self.p.value("bad"), [])
 
     def test_a_save_keeps_them_and_an_older_one_opens(self):
+        """as written down in the browser, and read again by a page opened anew"""
         self.open()
-        r = self.p.value("""(() => { const W = WY; W.G.foes.length = 0; arm("Whirl", 0); W.setTwist("Whirl", 2); const kept = JSON.stringify(W.D.twist); W.play(0); const again = JSON.stringify(W.D.twist), use = W.S.arts[0].tname; delete W.D.twist; delete W.D.twSaw; W.play(0); return [kept, again, use, W.D.twist, W.D.twSaw, W.S.arts[0].id, W.S.arts[0].twist | 0]; })()""")
-        self.assertEqual(r, ['{"Whirl":2}', '{"Whirl":2}', "Draw In", {}, 0, "Whirl", 0])
+        key = self.p.value("""(() => { WY.G.foes.length = 0; arm("Whirl", 0); WY.D.level = 30; WY.setTwist("Whirl", 2); return Object.keys(localStorage).find(k => (localStorage.getItem(k) || "").includes('"twist":{"Whirl":2}')); })()""")
+        self.assertTrue(key)
+        again = "WY.play(0); WY.G && 1"
+        self.p.call("Page.navigate", {"url": "about:blank"})
+        url = "http://127.0.0.1:%d/games/wyrd/index.html?again#test" % self.server.server_port
+        for old in (False, True):
+            self.p.call("Page.navigate", {"url": url})
+            self.until("!!(window.WY && WY.E.ready && WY.W)")
+            if old:                                                            # (a save from before there were any)
+                self.p.value("(() => { const k = %s, v = JSON.parse(localStorage.getItem(k)); for (const s of v.slots) if (s) { delete s.twist; delete s.twSaw; } localStorage.setItem(k, JSON.stringify(v)); window.WY = null; return 1; })()" % json.dumps(key))
+                self.p.call("Page.navigate", {"url": url.replace("again", "older")})
+                self.until("!!(window.WY && WY.E.ready && WY.W)")
+            self.p.value(again)
+            self.until("WY.D && WY.D.level === 30", 10)
+            self.assertEqual(self.p.value("[WY.D.twist, WY.S.arts[0].tname || WY.S.arts[0].name]"), [{}, "Whirl"] if old else [{"Whirl": 2}, "Draw In"])
 
 
 if __name__ == "__main__":

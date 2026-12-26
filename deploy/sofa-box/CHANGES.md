@@ -19,10 +19,12 @@ GitHub builds the card and makes the release by itself.
   something new.
 - **Press it again.** Out and Back darts you home through whoever followed; Blink Twice steps once more. It's the same button, lit with a
   white rim while it can be used, so a remote or a thumb can do it.
-- **Each has a look of its own,** drawn by our own engine: shears swung all the way round, strings that snap and lash out, a flame
-  left standing where you were. Whoever is held has a pale ring at their feet that closes as it runs out.
+- **New sights to go with them,** drawn by our own engine: shears swung all the way round, strings that snap and lash out, a flame
+  left standing where you were. On a computer with a strong graphics card, whoever is held has a pale ring at their feet that closes
+  as it runs out.
 - **The lairs are as hard as they were.** We fought the powers over and over by script with every twist: none brings one down faster than
   the plain ability does. A delver with no twist fights just as before.
+- On a TV's remote, the very first press of an arrow moves you too; it used to be lost while the sound started.
 - Your saves open as they are.
 
 ## 1.1.163
