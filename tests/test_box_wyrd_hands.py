@@ -187,6 +187,7 @@ class WyrdHands(unittest.TestCase):
         self.page()
         self.p.value(self.READY)
         hand = "[WY.HAND.remote, WY.keyLabel('a')]"
+        self.p.value("tap('ArrowRight'); 1")                                       # (the first press of all wakes the sound: a made-up press's two halves are then a tenth of a second apart)
         self.p.value("tap('ArrowRight'); 1")
         self.assertEqual(self.p.value(hand), [True, "OK"])
         self.p.value("document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })); 1")
