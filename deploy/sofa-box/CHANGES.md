@@ -10,21 +10,24 @@ GitHub builds the card and makes the release by itself.
 
 ## 1.1.164
 
-**Ironmaw, drawn anew.** The same nine levels, six arenas, weapons and enemies, the same rules and your own saves; everything you see is
-new.
+**Ironmaw, drawn anew.** The same nine levels, six arenas, weapons and enemies, the same rules and your own saves; the whole world you
+see is new.
 
 - **A foundry and a frozen lab you can believe in.** Riveted plate that weeps rust, fire brick with the heat behind it, lava under a dark
   crust; white lab panels, blue ice, snow under an aurora, a reactor with light in its floor. Lamps light the floor under them, walls
-  stand in their own shade, and no two cells side by side are the same.
-- **Enemies with a shape.** Each has knees and elbows, a stride, a breath, and a way of standing that says what it's about to do: the
-  gunner levels its rifle, the sapper's bomb glows as it goes up, the Bulwark's hammer rises over its plate. The Coldheart's chest swings
-  open on a blazing core, and it's open for just as long as it can be hurt.
-- **Seven weapons in gloved hands,** each with parts that move as it fires, and things to pick up that you can tell apart.
+  stand in their own shade, and hardly two cells side by side are the same.
+- **Enemies with a shape.** Those that walk have knees and a stride; each has a breath, and a way of standing that says what it's about to
+  do: the gunner levels its rifle, the sapper's bomb glows as it goes up, the Bulwark's hammer rises over its plate. The Coldheart's chest
+  swings open on a blazing core, and it's open for just as long as it can be hurt.
+- **Seven weapons in gloved hands,** each with a kick or a swing of its own, and things to pick up that you can tell apart. A key card
+  carries the sign of the door it opens.
 - **Blasts of ragged fire and smoke,** chains, cables, icicles and drifts of snow about the place, and a title with company in it.
-- **The great ones have halls taller than they are,** so that you can see their heads.
-- **Painted beside the game.** The pictures are made on a core of the processor's own while you play, what a level needs first, so nothing
-  waits for them.
-- **A Sofa Box on a Raspberry Pi** gets the new drawings, a little coarser, at the size and the pace it had.
+- **The great ones' own halls are drawn taller than they are,** so that you can see their heads. They fight as they did.
+- **Painted beside the game.** Most of the pictures are made on another of the processor's cores, from the title on and while you play;
+  until one is ready, the nearest there is stands in for it.
+- **A Sofa Box on a Raspberry Pi** gets the new drawings, a little coarser.
+- **Mended on the way:** seen from the side, an enemy faced the wrong way, so the Bulwark's plate showed on the wrong arm; the exit's switch
+  never lit where the picture is drawn on several cores.
 
 ## 1.1.161
 

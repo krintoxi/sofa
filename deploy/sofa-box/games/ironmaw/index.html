@@ -100,7 +100,7 @@ SofaPad.touch.layout({ stick: "stick", look: true, buttons: [["rt", "FIRE"], ["a
 /* Ironmaw: a fast shooter for Sofa Box OS, in the old style (rooms and corridors, keys and doors, secrets, a lot to
    shoot), with a controller made for it: the left stick moves, the right stick turns, the triggers aim and fire.
    Everything is the game's own and made in code: two episodes (the Foundry, and the Ice under it), nine levels, seven
-   weapons, nine kinds of enemy and two great ones, the textures, the sound; and an arena (six maps, four ways to play)
+   weapons, seven kinds of enemy and two great ones, the textures, the sound; and an arena (six maps, four ways to play)
    against bots, on a split screen for up to four players with a controller each. It's drawn a pixel at a time by the box's
    engine (Low3D's Ray, ../low3d.js) so a Raspberry Pi 3 plays it whether or not it has a GPU, with helpers drawing
    strips of the picture on the processor's other cores; light has colour (lava, ice, alarms), and walls and floors
@@ -109,7 +109,8 @@ SofaPad.touch.layout({ stick: "stick", look: true, buttons: [["rt", "FIRE"], ["a
    (Low3D's UI), which is 640 × 360 on a Pi 3 whatever size the picture under them is. Options → Picture and speed
    holds the picture's size and rate and turns its effects on and off (a Pi 3 starts on the light set).
    Offline; records kept on the box. In the address: #fps, #rung=N, #test (window.IM, for checks), #demo (it plays
-   itself), #slow=N and #threads=N (for checks: a slower processor, the helpers). */
+   itself), #slow=N, #threads=N and #fine=N (for checks: a slower
+   processor, the helpers, how finely the creatures are painted). */
 (function () {
 "use strict";
 const L3 = window.Low3D, U = L3.U, TAU = U.TAU, clamp = U.clamp, lerp = U.lerp, wrap = U.wrap, $ = id => document.getElementById(id);
@@ -169,15 +170,16 @@ const maps0 = pal.maps; pal.maps = function (fog, haze) {
       cm[t * 8192 + L * 256 + i] = v >>> 0;
     }
   }
+  if (haze < 0.2) this.fogPx = cm[3 * 256 + 12 * 16 + 5];
   return cm;
 };
 
 // ---------------------------------------------------------------- the paints: every surface, creature, weapon and thing
-// All of it in one function that needs nothing of the page, so that it can run beside the game on a core of its own (see
+// All of it in one function that needs nothing of the page, so that it can run beside the game on another core (see
 // PAINTER) as well as in the page. paint(job) gives a picture:
 //   ["big", name] a surface, { r, k }   ["body", kind, pose, i, side, fine]   ["gun", id, i, fine]   ["thing", letter, fine]
 function PAINTS(Tex) {
-const TAU = Math.PI * 2, hyp = (a, b) => Math.sqrt(a * a + b * b), N1 = Tex.noise(7), N2 = Tex.noise(19), N3 = Tex.noise(33), unit = x => x < 0 ? 0 : x > 1 ? 1 : x, mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const TAU = Math.PI * 2, N1 = Tex.noise(7), N2 = Tex.noise(19), N3 = Tex.noise(33), unit = x => x < 0 ? 0 : x > 1 ? 1 : x, mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 // a colour's number: a ramp and how bright (0 to 1), its sixteen steps dotted into each other. hue(): the two in one number,
 // as a surface gives them
 const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -788,7 +790,7 @@ function ppGun(o, g, G, len, fat, fire) {
   return [p(0, -0.014, 0.1 + len * 0.3), p(0, -0.026, -0.018)];
 }
 // where the gun is in each pose: its grip, then down, across, over
-const ppGunAt = (T, pose, i, P) => { const q = T[pose + i] || T[pose] || T.rest; return { g: [q[0], q[1] - (pose === "idle" ? i * 0.006 : pose === "walk" && !(i & 1) ? 0.016 : 0), q[2]], G: both(turnY(q[4]), both(turnX(q[3]), turnZ(q[5] || 0))), one: q[6] }; };
+const ppGunAt = (T, pose, i) => { const q = T[pose + i] || T[pose] || T.rest; return { g: [q[0], q[1] - (pose === "idle" ? i * 0.006 : pose === "walk" && !(i & 1) ? 0.016 : 0), q[2]], G: both(turnY(q[4]), both(turnX(q[3]), turnZ(q[5] || 0))), one: q[6] }; };
 
 // the gunner: an armoured guard, square in the shoulders, a cold light across its visor. Its rifle hangs across it, and comes up level before it fires
 const PP_GUNNER = { hip: 0.35, hw: 0.068, th: 0.178, sh: 0.163, an: 0.045, bl: 0.066, bw: 0.04, to: 0.245, sw: 0.15, ua: 0.145, fa: 0.145, nk: 0.075, nz: 0.022 };
@@ -810,7 +812,7 @@ BODIES.gunner = { ppu: 88, parts(pose, i) {
   o.push(box(at(0, 0.17, dead ? -0.04 : -0.062), [0.085, 0.075, 0.035], 12, 0.44, { m: M, bev: 0.03 }), box(at(0, 0.232, -0.01), [0.105, 0.026, 0.062], 1, 0.54, { m: M, gl: 0.3, bev: 0.03 }), box(at(0, 0.085, 0.07), [0.062, 0.022, 0.024], 1, 0.5, { m: M, gl: 0.3, bev: 0.02 }));
   // the helmet: a brow, a lit slit, a breather, a fin
   o.push(egg(hd(0, 0.012, -0.004), [0.062, 0.07, 0.072], 1, 0.68, { m: HM, gl: 0.4, shine: 16 }), box(hd(0, -0.03, 0.03), [0.042, 0.036, 0.046], 12, 0.42, { m: HM, bev: 0.025, gl: 0.2 }), box(hd(0, 0.026, 0.048), [0.055, 0.016, 0.032], 1, 0.56, { m: HM, bev: 0.018, gl: 0.3 }), box(hd(0, 0.0, 0.053), [0.05, 0.0135, 0.025], dead ? 12 : 15, dead ? 0.12 : 1, { m: HM, glow: dead ? 0 : 13 }), box(hd(0, 0.068, -0.014), [0.012, 0.022, 0.056], 5, 0.6, { m: HM }), limb(hd(0.024, -0.045, 0.06), at(0.05, 0.13, 0.09), 0.011, 0.012, 12, 0.6));
-  const a = ppGunAt(PP_GUNNERS.gun, pose, i, P); a.hands = ppGun(o, a.g, a.G, 0.2, 0.0115, pose === "attack" ? i + 1 : pose === "wind" && i ? 1 : 0);
+  const a = ppGunAt(PP_GUNNERS.gun, pose, i); a.hands = ppGun(o, a.g, a.G, 0.2, 0.0115, pose === "attack" ? i + 1 : pose === "wind" && i ? 1 : 0);
   for (const A of ppArms(R, P, a)) o.push(limb(A.a, A.e, 0.043, 0.036, 12, 0.46), limb(ppMid(A.e, A.h, 0.08), ppMid(A.e, A.h, 0.8), 0.039, 0.033, 1, 0.6, st), egg(A.h, [0.03, 0.028, 0.03], 12, 0.5));
   return ppDown(o, P);
 } };
@@ -900,7 +902,7 @@ BODIES.fighter = { ppu: 86, parts(pose, i) {
     o.push(ppHang(at(s * 0.062, 0.045, 0.06), [0.04, l, 0.01], dead ? 1.5 : Math.max(0.14, a * 0.85), s * 0.14, 10, 0.68), ppHang(at(s * 0.092, 0.045, 0.005), [0.012, l, 0.056], dead ? 1.5 : a * 0.6, s * (dead ? 0.3 : 0.26), 10, 0.62), ppHang(at(s * 0.045, 0.045, -0.07), [0.05, l * 1.06, 0.01], dead ? 1.5 : P.lying > 1 ? 0.7 : Math.min(-0.2, a * 0.8), s * 0.1, 10, 0.62)); }
   o.push(box(at(0, 0.27, -0.055), [0.058, 0.04, 0.013], 10, 0.66, { m: M }), limb(at(0, 0.24, 0), hd(0, -0.03, -0.01), 0.04, 0.036, 12, 0.35));
   o.push(egg(hd(0, 0.01, -0.004), [0.063, 0.068, 0.072], 1, 0.66, { m: HM, gl: 0.4 }), box(hd(0, -0.032, 0.028), [0.04, 0.032, 0.042], 1, 0.5, { m: HM, bev: 0.025, gl: 0.3 }), box(hd(0, 0.07, -0.006), [0.019, 0.016, 0.058], 10, 0.72, { m: HM, bev: 0.012 }), egg(hd(0, 0.002, 0.044), [0.05, 0.026, 0.036], 12, 0.16, { m: HM, gl: 0.6, shine: 20 }), box(hd(0, 0.0, 0.071), [0.034, 0.0095, 0.012], dead ? 12 : 15, dead ? 0.1 : 1, { m: HM, glow: dead ? 0 : 11 }));
-  const a = ppGunAt(PP_FIGHTERS.gun, pose, i, P); a.hands = ppGun(o, a.g, a.G, 0.1, 0.017, pose === "attack" ? i + 1 : 0);
+  const a = ppGunAt(PP_FIGHTERS.gun, pose, i); a.hands = ppGun(o, a.g, a.G, 0.1, 0.017, pose === "attack" ? i + 1 : 0);
   for (const A of ppArms(R, P, a)) o.push(limb(A.a, A.e, 0.044, 0.04, 10, 0.68), limb(A.e, ppMid(A.e, A.h, 0.55), 0.041, 0.043, 10, 0.64), limb(ppMid(A.e, A.h, 0.5), ppMid(A.e, A.h, 0.9), 0.031, 0.03, 1, 0.56, st), egg(A.h, [0.029, 0.027, 0.029], 12, 0.45));
   return ppDown(o, P);
 } };
@@ -1022,7 +1024,7 @@ const BSWALK = {
   walk: i => bsStride(i, 1, { ol: 0.24, or: 0.24 }),
   idle: i => bsP(0.08, 0.12, -0.08, 0.1, 0.1, 0.35 + i * 0.08, 0.06, 0.4 + i * 0.08, 0.24 + i * 0.04, 0.24 + i * 0.04, { lean: 0.03 + i * 0.025, heat: 10 + i * 2 }),
   wind: i => i ? bsP(0.28, 0.4, -0.28, 0.3, -0.35, 1.0, -0.35, 1.0, 0.6, 0.6, { lean: -0.16, heat: 14, open: 0.7 }) : bsP(0.15, 0.3, -0.15, 0.25, 0.3, 1.2, 0.3, 1.2, 0.35, 0.35, { lean: 0.12, heat: 13 }),
-  attack: i => i ? bsP(0.4, 0.45, -0.35, 0.2, -0.6, 0.5, -0.6, 0.5, 0.75, 0.75, { lean: 0.16, heat: 15, open: 2.3, burst: 1 }) : bsP(0.3, 0.4, -0.3, 0.25, 0.1, 1.2, 0.1, 1.2, 0.85, 0.85, { lean: -0.1, heat: 15, open: 2.2 }),
+  attack: i => i ? bsP(0.4, 0.45, -0.35, 0.2, -0.6, 0.5, -0.6, 0.5, 0.35, 0.35, { lean: 0.16, heat: 15, open: 2.3, burst: 1 }) : bsP(0.3, 0.4, -0.3, 0.25, 0.1, 1.2, 0.1, 1.2, 0.35, 0.35, { lean: -0.1, heat: 15, open: 2.2 }),
   pain: () => bsP(0.25, 0.4, -0.25, 0.2, 0.5, 0.9, -0.2, 0.7, 0.5, 0.6, { lean: -0.2, tw: 0.2, heat: 7 })
 };
 BODIES.warden = { ppu: 62, parts: (pose, i) => pose === "die" ? bsFell(i, bsWarden, 0.5) : bsWarden(BSWALK[pose](i)) };
@@ -1074,7 +1076,7 @@ const BSCREEP = {
   walk: i => bsStride(i, 1, { ol: 0.2, or: 0.2 }),
   idle: i => bsP(0.07, 0.1, -0.07, 0.08, 0.08, 0.3 + i * 0.07, 0.05, 0.35 + i * 0.07, 0.2 + i * 0.04, 0.2 + i * 0.04, { lean: 0.03 + i * 0.03 }),
   wind: i => i ? bsP(0.3, 0.5, -0.2, 0.4, 0.75, 1.7, 0.75, 1.7, 0.1, 0.1, { lean: 0.26, in: 0.75 }) : bsP(0.15, 0.3, -0.15, 0.25, 0.4, 1.2, 0.4, 1.2, 0.2, 0.2, { lean: 0.14, in: 0.4 }),
-  attack: i => i ? bsP(0.4, 0.45, -0.35, 0.2, -0.4, 0.6, -0.4, 0.6, 0.95, 0.95, { lean: 0.12, heat: 15, open: 0.75, burst: 1 }) : bsP(0.25, 0.3, -0.25, 0.2, 0.15, 0.9, 0.15, 0.9, 0.95, 0.95, { lean: -0.1, heat: 15, open: 0.75 }),
+  attack: i => i ? bsP(0.4, 0.45, -0.35, 0.2, -0.4, 0.6, -0.4, 0.6, 0.35, 0.35, { lean: 0.12, heat: 15, open: 0.75, burst: 1 }) : bsP(0.25, 0.3, -0.25, 0.2, 0.15, 0.9, 0.15, 0.9, 0.35, 0.35, { lean: -0.1, heat: 15, open: 0.75 }),
   pain: () => bsP(0.25, 0.4, -0.25, 0.2, 0.5, 0.9, -0.2, 0.7, 0.45, 0.55, { lean: -0.2, tw: 0.2 })
 };
 BODIES.coldheart = { ppu: 58, parts: (pose, i) => pose === "die" ? bsFell(i, bsCold, 0.32) : bsCold(BSCREEP[pose](i)) };
@@ -1264,7 +1266,7 @@ HANDS.cutter = { flash: [0, 0.2, 0.3], parts(i, hands) {
 const arThing = (c, ppu, yaw, pitch, parts) => { THING[c] = { ppu, yaw, pitch, parts }; };
 const arCross = (at, w, M) => [box(at, [w, w * 0.36, 0.004], 5, 0.74, { m: M, bev: 0.001, gl: 0, rough: 0 }), box(at, [w * 0.36, w, 0.004], 5, 0.74, { m: M, bev: 0.001, gl: 0, rough: 0 })];
 // medkits: white cases with a red cross, steel corners on the big one
-arThing("+", 120, 0.6, 0.45, () => [box([0, 0.035, 0], [0.08, 0.033, 0.06], 0, 0.74, { bev: 0.014, gl: 0.3 }), box([0, 0.046, 0], [0.082, 0.004, 0.062], 12, 0.6, { bev: 0.003 }), ...arCross([0, 0.068, 0], 0.05, arAlong), box([0, 0.046, -0.062], [0.016, 0.01, 0.005], 1, 0.75, { gl: 0.5 }), box([0.055, 0.03, -0.061], [0.006, 0.006, 0.003], 15, 0, { glow: 13 })]);
+arThing("+", 120, 0.6, 0.45, () => [box([0, 0.035, 0], [0.08, 0.033, 0.06], 0, 0.74, { bev: 0.014, gl: 0.3 }), box([0, 0.046, 0], [0.082, 0.004, 0.062], 12, 0.6, { bev: 0.003 }), box([0, 0.012, 0], [0.086, 0.012, 0.066], 12, 0.3, { bev: 0.003 }), ...arCross([0, 0.068, 0], 0.05, arAlong), ...arCross([0.03, 0.035, -0.061], 0.024), box([0, 0.046, -0.062], [0.016, 0.01, 0.005], 1, 0.75, { gl: 0.5 }), box([0.055, 0.03, -0.061], [0.006, 0.006, 0.003], 15, 0, { glow: 13 })]);
 arThing("m", 120, 0.6, 0.42, () => {
   const L = [box([0, 0.072, 0], [0.13, 0.068, 0.09], 0, 0.76, { bev: 0.016, gl: 0.3 }), box([0, 0.094, 0], [0.132, 0.004, 0.092], 12, 0.6, { bev: 0.003 }), ...arCross([0, 0.14, 0], 0.072, arAlong), ...arCross([0, 0.048, -0.091], 0.036), limb([-0.04, 0.1, -0.1], [0.04, 0.1, -0.1], 0.008, 0.008, 12, 0.7, { gl: 0.4 })];
   for (const x of [-1, 1]) { for (const z of [-1, 1]) L.push(box([x * 0.118, 0.072, z * 0.078], [0.015, 0.071, 0.015], 1, 0.7, { bev: 0.005, gl: 0.5 })); L.push(box([x * 0.075, 0.094, -0.094], [0.012, 0.014, 0.005], 1, 0.75, { gl: 0.5 })); } L.push(box([0.088, 0.045, -0.092], [0.008, 0.008, 0.003], 15, 0, { glow: 13 })); return L;
@@ -1289,11 +1291,11 @@ arThing("k", 130, 0.6, 0.35, () => {
   for (const x of [-0.036, 0.036]) L.push(...arDrum([x, 0.09, 0], 0.028, 0.056, 15, 0.62, { gl: 0.3 }), ...arDrum([x, 0.042, 0], 0.033, 0.009, 13, 0.7, { gl: 0.5 }), ...arDrum([x, 0.093, 0], 0.031, 0.005, 12, 0.7, { gl: 0.3 }), ...arDrum([x, 0.152, 0], 0.033, 0.012, 13, 0.7, { gl: 0.5 }), limb([x, 0.16, 0], [x, 0.182, 0], 0.01, 0.01, 1, 0.7, { gl: 0.5 })); return L;
 });
 arThing("r", 120, 0.6, 0.35, () => [...arDrum([0, 0.02, 0], 0.074, 0.02, 12, 0.62, { gl: 0.3 }, 6), ...arDrum([0, 0.11, 0], 0.062, 0.075, 14, 0.55, { rough: 1.2 }, 6), ...[0, 1, 2, 3, 4, 5].map(k => limb([Math.cos(k * 1.047) * 0.066, 0.03, Math.sin(k * 1.047) * 0.066], [Math.cos(k * 1.047) * 0.066, 0.19, Math.sin(k * 1.047) * 0.066], 0.012, 0.012, 12, 0.7, { gl: 0.35 })), ...arDrum([0, 0.105, 0], 0.071, 0.007, 12, 0.7, { gl: 0.3 }, 6), ...arDrum([0, 0.2, 0], 0.074, 0.018, 2, 0.62, { gl: 0.3 }, 6), ...arDrum([0, 0.224, 0], 0.045, 0.008, 12, 0.7, { gl: 0.3 }), limb([-0.04, 0.23, 0], [0, 0.265, 0], 0.009, 0.009, 1, 0.7, { gl: 0.4 }), limb([0, 0.265, 0], [0.04, 0.23, 0], 0.009, 0.009, 1, 0.7, { gl: 0.4 })]);
-// the three keys: a card in its own colour, lit round its edge, with a sign of its own: copper a bar across, cobalt a square on its point, amber three steps
+// the three keys: a card in its own colour, lit round its edge, with its door's own sign: copper a ring, cobalt a square on its point, amber a triangle
 const arCard = (ramp, k, light, g, sign) => () => [box([0, 0.23, 0], [0.086, 0.115, 0.011], ramp, k, { bev: 0.01, gl: 0.6, shine: 16 }), box([0, 0.23, 0.006], [0.095, 0.124, 0.006], light, 0, { glow: g }), box([0, 0.215, -0.01], [0.066, 0.068, 0.006], 12, 0.32, { bev: 0.004 }), box([0, 0.318, -0.01], [0.062, 0.011, 0.005], light, 0, { glow: g }), limb([-0.018, 0.352, 0], [0.018, 0.352, 0], 0.01, 0.01, 1, 0.8, { gl: 0.6 }), ...sign.map(([x, y, w, h, a]) => box([x, y, -0.016], [w, h, 0.004], light, 0, { glow: g, m: turnZ(a || 0) })), box([0, 0.131, -0.01], [0.062, 0.007, 0.005], ramp, 0.95)];
-arThing("q", 130, 0.35, 0.1, arCard(13, 0.72, 14, 9, [[0, 0.215, 0.048, 0.012], [-0.03, 0.215, 0.012, 0.036], [0.03, 0.215, 0.012, 0.036]]));
+arThing("q", 130, 0.35, 0.1, arCard(13, 0.72, 14, 9, [[0, 0.215, 0.012, 0.012], ...[0, 1, 2, 3, 4, 5, 6, 7].map(k => [Math.cos(k * Math.PI / 4) * 0.038, 0.215 + Math.sin(k * Math.PI / 4) * 0.038, 0.009, 0.018, k * Math.PI / 4])]));
 arThing("u", 130, 0.35, 0.1, arCard(9, 0.72, 15, 12, [[0, 0.215, 0.032, 0.032, Math.PI / 4]]));
-arThing("y", 130, 0.35, 0.1, arCard(7, 0.78, 14, 14, [[-0.032, 0.187, 0.012, 0.02], [0, 0.2, 0.012, 0.034], [0.032, 0.213, 0.012, 0.048]]));
+arThing("y", 130, 0.35, 0.1, arCard(7, 0.78, 14, 14, [-0.5, 1 / 6, 5 / 6].map(k => [Math.cos(k * Math.PI) * 0.024, 0.205 + Math.sin(k * Math.PI) * 0.024, 0.009, 0.046, k * Math.PI])));
 // a lamp on its stand
 arThing("l", 90, 0.6, 0.1, () => {
   const L = [limb([0, 0.1, 0], [0, 0.7, 0], 0.016, 0.014, 12, 0.7, { gl: 0.4 }), ...arDrum([0, 0.3, 0], 0.026, 0.02, 13, 0.6, { gl: 0.4 }), ...arDrum([0, 0.71, 0], 0.06, 0.014, 12, 0.7, { gl: 0.3 }), limb([0, 0.75, 0], [0, 0.8, 0], 0.05, 0.046, 15, 0, { glow: 13 }), limb([-0.012, 0.75, -0.04], [-0.012, 0.8, -0.04], 0.016, 0.014, 15, 0, { glow: 15 }), ...arDrum([0, 0.852, 0], 0.064, 0.012, 12, 0.72, { gl: 0.3 }), ...arDrum([0, 0.872, 0], 0.036, 0.01, 1, 0.6, { gl: 0.4 })];
@@ -1341,17 +1343,17 @@ function paint(job) {
 }
 return { paint, forge, egg, box, limb, turnX, turnY, turnZ, both, by, dot, hue, f2, near, unit, BAY, N1, N2, N3, SURFACE, PLATE, VEIL, BODIES, HANDS, THING, LYING };
 }
-const SHOP = PAINTS(L3.Tex), { forge, egg, box, limb, turnX, turnY, turnZ, both, by, dot, hue, f2, near, unit, BAY, N1, N2, N3 } = SHOP;
+const SHOP = PAINTS(L3.Tex), { forge, egg, box, limb, turnY, turnZ, both, dot, unit, BAY, N1, N2, N3 } = SHOP;
 
 // ---------------------------------------------------------------- the painter: pictures made beside the game
 // A creature is 93 pictures, and a slow box takes a few milliseconds over each. So they're made ahead of time by a worker
-// (PAINTS on a core of its own), what a level needs first; what's wanted and isn't there yet goes to the front, and the
+// (PAINTS on another core), what a level needs first; what's wanted and isn't there yet goes to the front, and the
 // nearest there is stands in for it. Without a worker the page makes them itself, a few a frame under the title and the menus.
-const POSED = { walk: 4, idle: 2, wind: 2, attack: 2, pain: 1, die: 5 }, SPR = {}, GUNS = {}, ITEMS = {}, BIGS = {}, STUDIO = [], FIRST = [];
+const POSED = { walk: 4, idle: 2, wind: 2, attack: 2, pain: 1, die: 5 }, SPR = {}, GUNS = {}, ITEMS = {}, BIGS = {}, STUDIO = [], FIRST = [], NEED = new Set();
 let FINE = 1, HELD = 1.5, budget = 2;               // (how fine creatures and the gun in hand are painted, by what the box can show; pictures a frame may still stop for)
 function sprOf(k) {
-  let S = SPR[k]; if (S) return S; S = SPR[k] = { all: 0, done: 0, asked: new Set() };
-  for (const p in POSED) { S[p] = []; for (let i = 0; i < POSED[p]; i++) S[p].push(p === "die" ? null : new Array(8).fill(null)); S.all += POSED[p] * (p === "die" ? 1 : 8); }
+  let S = SPR[k]; if (S) return S; S = SPR[k] = { all: 0, done: 0 };
+  for (const p in POSED) { const n = k === "coldheart" && p === "wind" ? 0 : POSED[p]; S[p] = []; for (let i = 0; i < n; i++) S[p].push(p === "die" ? null : new Array(8).fill(null)); S.all += n * (p === "die" ? 1 : 8); }   // (the Coldheart opens the moment it winds up)
   return S;
 }
 function keepPic(job, s) {                           // a picture that's done, put where it's looked for
@@ -1374,21 +1376,25 @@ const PAINTER = {
   stop() { if (this.w) this.w.terminate(); this.on = false; this.out.clear(); },   // (what was on its way is still to do)
   got(q) { const job = this.out.get(q.id); if (!job) return; this.out.delete(q.id); if (!havePic(...job)) keepPic(job, q.s); if (state !== "play") this.pump(2); },
   pump(most) {                                       // the next to be made, no more than this many on their way (in play one at a time, a frame apart: the game has the cores first)
-    while (this.on && this.out.size < most) { const job = nextPic(); if (!job) { if (!this.out.size) this.stop(); return; } this.out.set(++this.n, job); this.w.postMessage({ id: this.n, job, slow: this.slow }); }
+    while (this.on && this.out.size < most) { const job = nextPic(); if (!job) { if (!this.out.size && !STUDIO.length) this.stop(); return; } this.out.set(++this.n, job); this.w.postMessage({ id: this.n, job, slow: this.slow }); }
   },
   busy(job) { for (const j of this.out.values()) if (j[0] === job[0] && j[1] === job[1] && j[2] === job[2] && j[3] === job[3] && j[4] === job[4]) return true; return false; }
 };
 // what's to be painted ahead: "body husk", "gun arc", "big snow"; those a level needs come first
-function wantArt(what) { if (!nextOf(what)) return; if (!STUDIO.includes(what)) STUDIO.push(what); if (PAINTER.w && !PAINTER.on) { PAINTER.w = null; PAINTER.start(PAINTER.slow); } }
-function wantFirst(kinds) {                          // a level's own, as it starts: one picture of each kind at once (whatever isn't made yet has that to stand in for it), each weapon at rest next, then the rest
+function painterMay() {                               // the painter, when the option and the box let it run; else none
+  if (E.threads !== 0 && save.opts.cores !== "one") PAINTER.start(E.slow); else { PAINTER.stop(); PAINTER.w = null; }
+}
+function wantArt(what) { NEED.add(what); if (!nextOf(what)) return; if (!STUDIO.includes(what)) STUDIO.push(what); if (PAINTER.w && !PAINTER.on) { PAINTER.w = null; PAINTER.start(PAINTER.slow); } }
+function wantFirst(kinds) {                          // a level's own, as it starts: one picture of each kind at once (whatever isn't made yet has that to stand in for it), each weapon at rest next, then the rest; other levels' wait for a menu
   for (const k of kinds) if (!sprOf(k).done) keepPic(["body", k, "walk", 0, 0, FINE], SHOP.paint(["body", k, "walk", 0, 0, FINE]));
   for (const k in SHOP.HANDS) if (!GUNS[k]) FIRST.push(["gun", k, 0, HELD]); gunPic(WEAPONS[P.weapon].id, 0);
-  const now = []; for (const k of kinds) now.push("body " + k); for (const k in SHOP.HANDS) now.push("gun " + k); const rest = STUDIO.splice(0).filter(w => !now.includes(w)); for (const w of now.concat(rest)) wantArt(w);
+  const now = []; for (const k of kinds) now.push("body " + k); for (const k in SHOP.HANDS) now.push("gun " + k); const rest = STUDIO.splice(0).filter(w => !now.includes(w)); NEED.clear(); for (const w of now) wantArt(w); STUDIO.push(...rest);
+  if (!PAINTER.on) for (const w of now) for (let j; (j = nextOf(w)); ) keepPic(j, SHOP.paint(j));   // (no painter: all of the level's own now, so that play never stops for it)
 }
 const ORDERED = [["walk", 0], ["die", 4], ["idle", 0], ["attack", 1], ["attack", 0], ["wind", 1], ["walk", 2], ["walk", 1], ["walk", 3], ["pain", 0], ["wind", 0], ["die", 0], ["die", 1], ["die", 2], ["die", 3], ["idle", 1]];   // (what it can't be seen without, first)
 function nextPic() {
   while (FIRST.length) { const j = FIRST.shift(); if (!havePic(...j)) return j; }
-  for (let n = 0; n < STUDIO.length; n++) { const j = nextOf(STUDIO[n]); if (j) return j; if (!PAINTER.out.size) { STUDIO.splice(n, 1); n--; } }
+  for (let n = 0; n < STUDIO.length; n++) { if (state === "play" && !NEED.has(STUDIO[n])) continue; const j = nextOf(STUDIO[n]); if (j) return j; if (!PAINTER.out.size) { STUDIO.splice(n, 1); n--; } }
   return null;
 }
 function nextOf(what) {
@@ -1396,7 +1402,7 @@ function nextOf(what) {
   if (kind === "big") return free(["big", k]);
   if (kind === "gun") { for (let i = 0; i < 4 && !j; i++) j = free(["gun", k, i, HELD]); return j; }
   if (sprOf(k).done === sprOf(k).all) return null;
-  for (const [p, i] of ORDERED) for (let d = 0; d < (p === "die" ? 1 : 8); d++) if ((j = free(["body", k, p, i, d, FINE]))) return j;
+  for (const [p, i] of ORDERED) if (i < sprOf(k)[p].length) for (let d = 0; d < (p === "die" ? 1 : 8); d++) if ((j = free(["body", k, p, i, d, FINE]))) return j;
   return null;
 }
 function studio(ms) {                                // each frame. ms: how long the page may take over painting, a picture at least; under 0 none, only this frame's share for what can't wait
@@ -1405,7 +1411,7 @@ function studio(ms) {                                // each frame. ms: how long
 }
 const urgent = job => { if (!PAINTER.busy(job) && !FIRST.some(j => j[1] === job[1] && j[2] === job[2] && j[3] === job[3] && j[4] === job[4])) FIRST.unshift(job); };
 function bodyPic(k, pose, i, d) {                    // now; or, while it's being made, the nearest there is
-  const S = sprOf(k), die = pose === "die", s = die ? S.die[i] : S[pose][i][d]; if (s) return s;
+  const S = sprOf(k), die = pose === "die"; if (!S[pose].length) { pose = "attack"; i = 0; } const s = die ? S.die[i] : S[pose][i][d]; if (s) return s;
   const job = ["body", k, pose, i, d, FINE]; if (!PAINTER.on && budget > 0) { budget--; return keepPic(job, SHOP.paint(job)); }
   urgent(job);
   if (die) { for (let j = 4; j >= 0; j--) if (S.die[j]) return S.die[j]; } else for (let j = POSED[pose] - 1; j >= 0; j--) if (S[pose][j][d]) return S[pose][j][d];
@@ -1419,7 +1425,8 @@ function layThings() { for (const c of [...Object.keys(SHOP.THING), ...Object.ke
 
 // ---------------------------------------------------------------- surfaces on the walls, floors and ceilings
 // Which picture each texture number has. Each cell of a level gets the quarter of its surface that's its own, darker
-// where a wall stands beside it and brighter towards the lamps, so no two cells side by side are the same.
+// where a wall stands beside it and brighter towards the lamps, so no two cells side by side are the same
+// (but a vent, a pad, the ring and what flows, which have one picture each).
 const SKIN = { [T_STEEL]: "steel", [T_RUST]: "rust", [T_STONE]: "stone", [T_TECH]: "tech", [T_PIPES]: "pipes", [T_ROCK]:
   "rock", [T_FURNACE]: "furnace", [T_CONCRETE]: "concrete", [T_GRATE]: "grate", [T_CEILLIGHT]: "lampceil", [T_CEILDARK]:
   "darkceil", [T_ASH]: "ash", [T_TILE]: "tile", [T_ICE]: "ice", [T_SNOW]: "snow", [T_ICEWALL]: "icewall", [T_LAB]: "lab",
@@ -1446,12 +1453,13 @@ function cellPic(name, qx, qy, walls, lamps) {
 function layTextures() {                             // every number has its picture: a level's cells take their own from there (dressCells)
   const { PLATE, VEIL } = SHOP;
   for (const id in FACE) { const f = PLATE[FACE[id]]; TEX[id] = L3.Tex.make((u, v) => { const h = f(u, v); return dot(h | 0, h - (h | 0), u, v); }); }
+  TEX.off = TEX[T_SWITCH];
   for (const id in SEEN) { const f = VEIL[SEEN[id]]; TEX[id] = L3.Tex.mask((u, v) => { const h = f(u, v); return h < 0 ? 0 : dot(h | 0, h - (h | 0), u, v); }); }
   for (const id in SKIN) TEX[id] = null;
 }
 const PLAIN = 44;                                    // (texture numbers from here on are a level's own cells')
 function dressCells(m, W, H) {                            // once a level is laid out, before anything of it is drawn; gives back what the floor was, for its sound
-  const at = new Map(), ground = m.ftex.slice(); TEX.length = PLAIN;
+  const at = new Map(), ground = m.ftex.slice(); TEX.length = PLAIN; TEX[T_SWITCH] = TEX.off;
   const lamp = (x, y) => { const i = y * W + x; return x >= 0 && y >= 0 && x < W && y < H && !m.solid[i] && (m.ctex[i] === T_CEILLIGHT || m.ctex[i] === T_CEILICE); };
   const corner = (x, y) => lamp(x - 1, y - 1) + lamp(x, y - 1) + lamp(x - 1, y) + lamp(x, y) < 3 ? 0 : (x & 1) && (y & 1) ? 2 : (x & 1) || (y & 1) ? 1 : 0;
   for (const id in SKIN) if (!TEX[id] && (m.ftex.includes(+id) || m.ctex.includes(+id) || m.wtex.includes(+id) || m.stex.includes(+id) || m.utex.includes(+id))) TEX[id] = cellPic(SKIN[id], 0, 0, 0, 0);
@@ -1469,9 +1477,9 @@ function dressCells(m, W, H) {                            // once a level is lai
 }
 
 const GRIP = 62;                                     // (how far above the picture's foot a gun's middle lies, in lines of 180)
-// a shadow under what stands on the ground: dots, put just nearer than its feet
-const SHADES = [0.2, 0.12, 0.07, 0.04].map(a => { const w = 40, h = Math.max(3, Math.round(w * a * 1.4)), px = new Uint8Array(w * h); for (let u = 0; u < w; u++) for (let v = 0; v < h; v++) { const x = (u - 19.5) / 20, y = (v - h / 2 + 0.5) / (h / 2), e = x * x + y * y; if (e < 1 && (e < 0.45 || (u + v) & 1)) px[u * h + v] = 193; } return { w, h, px, ax: 20, ay: h, ppu: 80 }; });
-function shadow(r, x, y, z, wide) { const dx = P.x - x, dy = P.y - y, d = Math.sqrt(dx * dx + dy * dy); if (d < 0.7 || d > 14) return; const q = 0.13 / d; r.sprite(SHADES[d < 1.8 ? 0 : d < 3 ? 1 : d < 5 ? 2 : 3], x + dx * q, y + dy * q, z, 31, false, false, wide / 0.24); }
+// a shadow under what stands on the ground, in dots: the far half just behind its feet, the near half in front of them
+const SHADES = [0.2, 0.12, 0.07, 0.04].map(a => { const w = 40, H = Math.max(2, Math.round(w * a * 0.7)), half = o => { const px = new Uint8Array(w * H); for (let u = 0; u < w; u++) for (let v = 0; v < H; v++) { const x = (u - 19.5) / 20, y = (v + o - H + 0.5) / H, e = x * x + y * y; if (e < 1 && (e < 0.45 || (u + v + o) & 1)) px[u * H + v] = 193; } return { w, h: H, px, ax: 20, ay: H, ppu: 80 }; }; return [half(0), half(H)]; });
+function shadow(r, x, y, z, wide) { const dx = P.x - x, dy = P.y - y, d = Math.sqrt(dx * dx + dy * dy), e = r.eye.z - z; if (d < 0.7 || d > 14 || e < 0.25) return; const S = SHADES[d < 1.8 ? 0 : d < 3 ? 1 : d < 5 ? 2 : 3], k = wide / 0.24, q = Math.min(0.4, S[1].h / 80 * k / e), b = 0.004 / d; r.sprite(S[0], x - dx * b, y - dy * b, z, 31, false, false, k); r.sprite(S[1], x + dx * q, y + dy * q, z, 31, false, false, k); }
 
 // ---------------------------------------------------------------- what flows, burns and drifts; the skies
 // A list of colours from dark to hot (amRun: ramp, from step, to step, and so on), and the one at t (0 to 1), its steps
@@ -1527,7 +1535,7 @@ function amWater(k) {
   return L3.Tex.make((u, v) => {
     const n = amBent[(u << 6 | v) * 4] - 0.5, h = Math.sin(v * 3 * q + A[u] + B[u * 2 + v & 63] + n * 3.4 + a), h2 = Math.sin(C[v * 5 - u & 63] + n * 5);
     const run = Math.sin(C[u + v * 2 & 63] + n * 4) + D[u * 2 - v & 63], g = h - 1 + run * 0.055;   // (run: where along a crest the light lies)
-    return g > 0.012 ? 15 * 16 + (g > 0.04 ? 9 : 5) : amPick(AMWATER, 0.2 + h * 0.12 + h2 * 0.08 + n * 0.3 + (g > -0.03 ? 0.4 : h2 > 0.965 ? 0.3 : 0), u, v);
+    return g > 0.012 ? 8 * 16 + (g > 0.04 ? 13 : 9) : amPick(AMWATER, 0.2 + h * 0.12 + h2 * 0.08 + n * 0.3 + (g > -0.03 ? 0.4 : h2 > 0.965 ? 0.3 : 0), u, v);
   });
 }
 
@@ -1609,7 +1617,7 @@ function amNight(g) {
   veil(20, 560, 62, 13, 52, 0.5, 1); veil(250, 660, 84, 9, 40, 0.3, 4); veil(820, 1180, 58, 10, 44, 0.42, 7);
   const pale = []; for (let y = 0; y < h; y++) pale.push(0.1 + 0.62 * Math.exp((y * g - 143) / 40));
   const column = x => { for (let y = 0, u = x * g, dm = amOff(u, AMMOON) * 1.16, by_ = Math.abs(dm) < 80, haze = 0; y < h; y++) {
-    const e = 143 - y * g, i = x * h + y; if (!(y & 1)) haze = amAt(amA, u * 0.25, e * 0.8); const sum = G[i] + B[i], q = 1 / (1 + sum * 0.55), a = G[i] * q, b = B[i] * q;
+    const e = 143 - y * g, i = x * h + y; if (!(y & 1)) haze = amAt(amA, u * 0.25, e * 0.8); const sum = G[i] + B[i], q = 1 / (1 + sum * 1.1), a = G[i] * q, b = B[i] * q;
     const t = pale[y] * (e > 128 ? (143 - e) / 15 : 1) + (haze - 0.5) * (e > 128 ? 0 : 0.22) + (by_ ? 0.42 * Math.exp(-Math.sqrt(dm * dm + (e - 92) * (e - 92)) / 15) : 0);
     const c = a + b <= 0.05 ? amPick(AMNIGHT, t, x, y) : amBay(y, x) * (a + b) < a ? amPick(AMTEAL, 0.1 + a * 0.85 + b * 0.3, x, y) : amPick(AMBLUE, 0.12 + (a + b) * 0.8, x, y);
     px[i] = y ? c : AMNIGHT[0];
@@ -1643,9 +1651,9 @@ const amPic = (r, ppu, f) => { const s = r * 2, px = new Uint8Array(s * s); for 
 // a blast: puffs thrown out from the middle, white, then fire, then smoke that comes apart
 function amBoom(k, fine) {
   const t = k / 7, R = 0.84 + 1.2 * (1 - (1 - t) * (1 - t)), rnd = U.rand(23), P = [0, 0, 1 / 0.38, 0.1]; for (let i = 0; i < 9; i++) { const a = i * 2.4 + rnd(), o = (0.36 + rnd() * 0.22) * (0.85 + t * 0.25), r = 0.4 + rnd() * 0.14; P.push(Math.cos(a) * o, Math.sin(a) * o - t * 0.05, 1 / (r * r), (rnd() - 0.5) * 0.36); }
-  const r = Math.round(R * fine), heat = [1.1, 0.66, 0.46, 0.32, 0.17, 0.02, -0.16, -0.5][k], gone = [0, 0, 0.03, 0.08, 0.16, 0.3, 0.5, 0.74][k], spikes = k ? null : amRays([[-1.4, 1, 0.3], [-0.3, 0.96, 0.24], [0.8, 0.86, 0.26], [1.9, 1, 0.24], [2.9, 0.9, 0.28], [-2.3, 0.98, 0.26]]);
+  const r = Math.round(R * fine), heat = [1.1, 0.3, 0.3, 0.26, 0.17, 0.02, -0.16, -0.5][k], gone = [0, 0, 0.03, 0.08, 0.16, 0.3, 0.5, 0.74][k], spikes = k ? null : amRays([[-1.4, 1, 0.3], [-0.3, 0.96, 0.24], [0.8, 0.86, 0.26], [1.9, 1, 0.24], [2.9, 0.9, 0.28], [-2.3, 0.98, 0.26]]);
   const s = amPic(r, fine, (x, y, X, Y) => {
-    if (spikes) { const m = Math.max(amStar(x, y, spikes) * 1.4, 1.3 - Math.sqrt(x * x + y * y) * 1.7 + (amAt(amB, x * 30, y * 30) - 0.62) * 1.2); return m > 0.06 ? amPick(AMFIRE, 0.62 + m * 0.9, X, Y) : 0; }
+    if (spikes) { const m = Math.max(amStar(x, y, spikes) * 1.4, 1.3 - Math.sqrt(x * x + y * y) * 1.7 + (amAt(amB, x * 30, y * 30) - 0.62) * 1.2); return m > 0.06 ? amPick(AMFIRE, 0.5 + m * 0.36, X, Y) : 0; }
     let b = 0, lx = 0, ly = 0, own = 0; for (let i = 0; i < 40; i += 4) { const dx = x - P[i], dy = y - P[i + 1], q = 1 - (dx * dx + dy * dy) * P[i + 2]; if (q > 0) { const s = q * q; b += s; lx += dx * s; ly += dy * s; own += P[i + 3] * s; } } if (b < 0.004) return 0;
     lx /= b; ly /= b; own /= b; b = b / (b + 0.35); const m = amAt(amA, x * R * 50 + 20, y * R * 50 + k * 5) - 0.5, p = (x * 0.8 - y * 0.6) * R + m * 0.9, q = (x * 0.6 + y * 0.8) * R - m * 0.7, n = amAt(amB, p * 36 + 60, q * 36 + 60 + k * 3) * 0.62 + amAt(amB, q * 84 + 9, p * 84 + k * 5) * 0.38 - 0.62;
     if (b + n * 1.9 < 0.2 + gone * 0.42 + m * (0.5 + gone * 2.6) + (amBay(X, Y) - 0.5) * (0.04 + gone * 0.5)) return 0;
@@ -1824,7 +1832,7 @@ function dress(lv, id) {
   let open = 0; const shut = i => m.solid[i] || m.mask[i];
   for (let i = 0; i < W * H; i++) { if (shut(i)) no[i] = 1; else open++; if (lv.hurt[i] || lv.wet[i] || lv.pads[i] || lv.ringAt[i] || G[i] === T_VENT) no[i] = 1; }
   for (const d of lv.doors) cross(d.x, d.y); for (const d of lv.lifts) cross(d.x, d.y); for (const i of lv.exits) cross(i % W, (i / W) | 0);
-  for (const t of lv.things) ban(t.x | 0, t.y | 0, FOE[t.c] || t.c === "@" ? 1 : 0);
+  for (const t of lv.things) ban(t.x | 0, t.y | 0, cold && (t.c === "+" || t.c === "m") ? 2 : FOE[t.c] || t.c === "@" ? 1 : 0);
   const run = (i, s) => { let n = 1; for (let j = i + s; !shut(j) && n < 12; j += s) n++; for (let j = i - s; !shut(j) && n < 12; j -= s) n++; return n; };
   const nigh = (x, y, r, cs) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (cs.includes(letter(x + dx, y + dy))) return true; return false; };
   const lie = [], hang = [];
@@ -1836,7 +1844,7 @@ function dress(lv, id) {
   }
   const want = Math.min(200, Math.round(open / 6)), first = (a, b) => a.o - b.o; lie.sort(first); hang.sort(first);
   const clear = (x, y, d) => { for (const o of out) if ((o.x - x) ** 2 + (o.y - y) ** 2 < d * d) return false; return true; }, pick = a => a[(R() * a.length) | 0];
-  const put = (n, x, y, z, k) => { const a = dsPics[n], d = { s: a[0], x, y, z, full: false, k, flip: R() < 0.5 && !DS[n].n && n !== "pipe", ph: R() * 9000, an: n === "wire" ? 2 : n === "fire" ? 1 : 0, all: a, drop: n === "pipe" ? m.floor[m.at(x, y)] : -9 }; out.push(d); };
+  const put = (n, x, y, z, k) => { const a = dsPics[n], d = { s: a[0], x, y, z, k, flip: R() < 0.5 && !DS[n].n && n !== "pipe", ph: R() * 9000, an: n === "wire" ? 2 : n === "fire" ? 1 : 0, all: a, drop: n === "pipe" ? m.floor[m.at(x, y)] : -9 }; out.push(d); };
   let fires = 0, at = 0;
   const lay = most => { for (; at < lie.length && out.length < most; at++) {
     const c = lie[at], g = G[c.i], hot = !cold && nigh(c.x, c.y, 3, "!F"), white = g === T_SNOW || g === T_ICE, rock = nigh(c.x, c.y, 1, "KIE"); let n;
@@ -1854,13 +1862,13 @@ function dress(lv, id) {
   } };
   lay(Math.round(want * 0.62));
   for (const c of hang) {
-    if (out.length >= want) break; const h = m.ceil[c.i] - m.floor[c.i], cave = m.ceil[c.i] === Math.fround(1.7), x = c.x + (c.x & 1 ? 0.7 : 0.3), y = c.y + (c.y & 1 ? 0.7 : 0.3);   // (away from the light panels: they sit where odd lines cross)
+    if (out.length >= want) break; const h = lv.tall[c.i] - m.floor[c.i], cave = m.ceil[c.i] === Math.fround(1.7), x = c.x + (c.x & 1 ? 0.7 : 0.3), y = c.y + (c.y & 1 ? 0.7 : 0.3);   // (away from the light panels: they sit where odd lines cross)
     if (h < 0.95 || !clear(x, y, h > 2 ? 2.4 : 1.7)) continue; let n;
     if (cave) n = pick(["iceL", "iceL", "iceS"]);
     else if (cold) n = h > 1.5 ? pick(["loopL", "coldM", "loopL", "chainM", "wire"]) : pick(["loop", "iceS", "wire", "coldS", "pipe", "iceS"]);
     else if (h > 1.7) n = pick(["chainL", "chainT", "lampL", "chainL", "loopL", "chainM"]);
     else n = pick(["chainS", "loop", "lampS", "pipe", "wire", "chainS"]);
-    put(n, x, y, m.ceil[c.i], h < 1.05 ? 0.85 : 0.94 + R() * 0.12);
+    put(n, x, y, lv.tall[c.i], h < 1.05 ? 0.85 : 0.94 + R() * 0.12);
   }
   lay(Math.round(want * 0.85));                       // (little hangs under an open sky: more lies about there)
   return out;
@@ -1874,9 +1882,9 @@ function drawDressing(r, now) {                      // the nearest of those in 
     let j = n < most ? n++ : n - 1; while (j > 0 && dsFar[j - 1] > q) { dsFar[j] = dsFar[j - 1]; dsAt[j] = dsAt[j - 1]; j--; } dsFar[j] = q; dsAt[j] = i;
   }
   for (let j = 0, left = most - n; j < n; j++) {
-    const d = dressing[dsAt[j]], i = m.at(d.x, d.y), L = d.full ? 31 : m.light[i] + m.dyn[i]; let s = d.s;
+    const d = dressing[dsAt[j]], i = m.at(d.x, d.y), L = m.light[i] + m.dyn[i]; let s = d.s;
     if (d.an === 1) s = d.all[((now + d.ph) / 130 | 0) % 3]; else if (d.an === 2) { const t = (now + d.ph) % 3700; if (t < 420 && (t < 160 || t > 260)) s = d.all[1 + ((t / 55) & 1)]; }   // (a flame moves on; a torn wire spits now and then)
-    r.sprite(s, d.x, d.y, d.z, L, d.full, d.flip, d.k);
+    r.sprite(s, d.x, d.y, d.z, L, false, d.flip, d.k);
     if (d.drop > -9 && left > 0 && dsFar[j] < 40) { left--; const t = ((now + d.ph) % 2300) / 1000, z = d.z - 0.22 - (t < 1.2 ? 0 : 4.5 * (t - 1.2) ** 2); if (t > 0.7 && z > d.drop) r.sprite(dsPics.drop[0], d.x, d.y, z, L + 4, false); }
   }
 }
@@ -1886,9 +1894,9 @@ const dsSTAGE = {
   intake: { at: [31.6, 4.4, 0.75], who: [["brute", 33.4, 5.1, 0], ["husk", 33.2, 6.5, 0.5], ["gunner", 36.2, 2.9, 0], ["gunner", 31.5, 6.8, 0], ["spitter", 29.6, 5.5, 0.5], ["husk", 28.2, 3.6, 0.5], ["husk", 30.4, 2.9, 0.5], ["gunner", 26.6, 6.4, 0], ["spitter", 33.0, 2.4, 0.5]] },
   cryo: { at: [21.6, 6.1, 0.2], who: [["bulwark", 23.5, 6.9, 0.5], ["drone", 24.4, 5.2, 0], ["sapper", 25.8, 5.9, 0], ["husk", 23.0, 4.2, 0.5], ["bulwark", 19.7, 5.0, 0.5], ["drone", 19.3, 7.2, 0], ["husk", 16.6, 6.4, 0.5], ["husk", 21.3, 8.2, 0.5], ["sapper", 20.9, 3.7, 0]] }
 };
-function stage(lv, id) {
+function stage(id) {
   const S = dsSTAGE[id]; if (!S) return; P.x = S.at[0]; P.y = S.at[1]; P.a = S.at[2];
-  for (const [k, x, y, a] of S.who) { const f = newFoe(k, x, y, KINDS[k].hp); f.a = Math.atan2(P.y - y, P.x - x) + a; if (KINDS[k].fly) f.z -= 0.4; foes.push(f);   // (a drone hangs clear of the ceiling)
+  for (const [k, x, y, a] of S.who) { const f = newFoe(k, x, y, KINDS[k].hp); f.a = Math.atan2(P.y - y, P.x - x) - a; if (KINDS[k].fly) f.z -= 0.4; foes.push(f);   // (a drone hangs clear of the ceiling)
   }
 }
 
@@ -1896,7 +1904,7 @@ function stage(lv, id) {
 // Walls: # steel, % rust, & stone, T tech, | pipes, F furnace, R rock, W crates, X the exit's switch; the Ice's I ice,
 // C lab panels, K glacier rock, M machines, P pumps. Walls you see through (nothing walks through them): H bars, _ a
 // railing, G a window, Z a fence. Ground: see GROUND. Things: @ the start; h g s b w f B z N the enemies (w and N the
-// great ones); + m a c k e r l 3 4 5 6 7 q u y x t p v S d what lies about (see take() and bakeItems()).
+// great ones); + m a c k e r l 3 4 5 6 7 q u y x t p v S d what lies about (see take() and THING).
 const LEVELS = {
   intake: [
     "##########################################",
@@ -2371,7 +2379,7 @@ function parseLevel(id) {
     const i = y * W + x, c = kind[i]; if (!c) continue;
     const G = GROUND[c], B = G.base ? G : baseNear(x, y);
     m.floor[i] = G.f || 0; m.ftex[i] = G.ft || B.ft; m.ctex[i] = B.ct; m.stex[i] = G.st || B.st || T_HAZARD; m.utex[i] = G.door ? G.st : B.ct === SKY ? (def.sky === "cold" ? T_GLACIER : T_ROCK) : B.ct === T_ICECEIL ? T_ICEWALL : B.ct === T_CEILICE ? T_LAB : T_STEEL;
-    m.ceil[i] = Math.max(B.c, (G.f || 0) + 0.75, def.boss && B.c >= 1.25 ? 2 : 0); m.light[i] = clamp((G.L || B.L) + (G.Ladd || 0), 0, 31);
+    m.ceil[i] = Math.max(B.c, (G.f || 0) + 0.75); m.light[i] = clamp((G.L || B.L) + (G.Ladd || 0), 0, 31);
     m.tint[i] = G.tint || B.tint || def.tint || 0;
     if (G.hurt) hurt[i] = G.hurt;
     if (G.wet) wet[i] = 1;
@@ -2423,8 +2431,10 @@ function parseLevel(id) {
   // lamps that flicker: a share of the cells under lit ceilings, picked the same way each time
   const rnd = U.rand(id.length * 977 + W * 31 + H);
   for (let i = 0; i < W * H; i++) if (kind[i] && (m.ctex[i] === T_CEILLIGHT || m.ctex[i] === T_CEILICE) && rnd() < (def.flicker || 0)) lamps.push({ i, base: m.light[i], s: rnd() * 100, kind: rnd() < 0.25 ? 1 : 0 });
+  // a great one's hall is drawn higher than the rules know it, so its head is seen: what sees, flies and hits goes by m.ceil
+  const tall = def.boss ? m.ceil.map(c => c >= 1.25 ? Math.max(c, 2) : c) : m.ceil;
   const ground = dressCells(m, W, H);
-  return { m, ground, things, doors, lifts, hurt, secret, groups, pass, found: new Uint8Array(groups + 1), exits, W, H, wet, vents, lamps, def, pads, ring, ringAt,
+  return { m, tall, ground, things, doors, lifts, hurt, secret, groups, pass, found: new Uint8Array(groups + 1), exits, W, H, wet, vents, lamps, def, pads, ring, ringAt,
     spawns: things.filter(t => t.c === "@") };
 }
 
@@ -2750,7 +2760,7 @@ function hudNumbers(F, x, y, w, h, s, split) {
   const hp = Math.max(0, Math.ceil(F.hp)), ar = Math.ceil(F.armor), bw = 17 * k4, bar = Math.max(2, s);
   const by = thumbs ? y + m + bar + 2 * s + 7 * k4 + 3 * s + 7 * Math.max(k1, kg) + 4 : y + h - m, ny = by - bar - 2 * s - 7 * k4, iy = ny - 2 * s - 7 * k1;
   // health and armour: a heart, a plate; a number, a bar
-  let bx = x + m;
+  let bx = x + m; if (!split) ui.rect(x + m - 2 * s, iy - 2 * s, 2 * bw + 10 * s, by - iy + 4 * s, INK, 0.5);
   art("heart", bx, iy, k1, PINK, 1, INK);
   ui.text(hp, bx, ny, k4, hp <= 25 ? PINK : BONE, 1, 0, INK);
   ui.rect(bx, by - bar, bw, bar, BONE, 0.18); ui.rect(bx, by - bar, Math.round(bw * clamp(F.hp, 0, 100) / 100), bar, hp <= 25 ? PINK : BONE, 1);
@@ -2761,7 +2771,7 @@ function hudNumbers(F, x, y, w, h, s, split) {
   // the weapon in hand: what's left for it, and which of the seven it is
   const rx = x + w - m, gy = by - 7 * k4 - 3 * s - 7 * kg;
   if (W.ammo) {
-    const n = F.ammo[W.ammo], low = n < (W.cost || 1); ui.text(n, rx, by - 7 * k4, k4, low ? PINK : BONE, 1, 1, INK);
+    const n = F.ammo[W.ammo], low = n < (W.cost || 1); if (!split) ui.rect(rx - ui.width(n, k4) - 5 * s - 7 * k2, by - 7 * k4 - 2 * s, ui.width(n, k4) + 7 * s + 7 * k2, 7 * k4 + 4 * s, INK, 0.5); ui.text(n, rx, by - 7 * k4, k4, low ? PINK : BONE, 1, 1, INK);
     art(AMMOART[W.ammo], rx - ui.width(n, k4) - 3 * s - 7 * k2, by - 7 * k2, k2, low ? PINK : GREY, 1, INK);
   }
   if (split) art(W.id, rx - 17 * kg, gy, kg, GREEN, 1, INK);
@@ -2978,7 +2988,7 @@ function use() {                                   // A: a door, a lift, the exi
     if (dr) { openDoor(dr, true); return; }
     const lf = lv.lifts.find(o => o.i === i);
     if (lf) { if (lf.state === "up") { lf.state = "down"; synth.play("door"); } return; }
-    if (lv.exits.indexOf(i) >= 0) { m.wtex[i] = T_SWITCHON; synth.play("switch"); finishLevel(); return; }
+    if (lv.exits.indexOf(i) >= 0) { TEX[T_SWITCH] = TEX[T_SWITCHON]; synth.play("switch"); finishLevel(); return; }
     if (m.solid[i] || m.mask[i]) { synth.play("click"); return; }
   }
 }
@@ -3471,7 +3481,7 @@ function stepWorld(dt) {
   for (const d of lv.doors) {                        // doors: up, a wait, down (not on anyone)
     if (d.target === 1) { d.open = Math.min(1, d.open + dt * 1.6); if (d.open >= 1) { d.t += dt; if (!d.secret && d.t > 4 && !bodyIn(d.i)) { d.target = 0; snd("door", d.x + 0.5, d.y + 0.5); } } }
     else if (d.open > 0) { if (bodyIn(d.i)) { d.target = 1; continue; } d.open = Math.max(0, d.open - dt * 1.6); }
-    m.ceil[d.i] = m.floor[d.i] + d.open * d.top;
+    lv.tall[d.i] = m.ceil[d.i] = m.floor[d.i] + d.open * d.top;
   }
   for (const l of lv.lifts) {                        // lifts: down, a wait, back up (carrying whoever's on them)
     if (l.state === "down") { l.pos = Math.max(l.lo, l.pos - dt * 0.8); if (l.pos <= l.lo) { l.state = "wait"; l.t = 2.6; } }
@@ -3498,7 +3508,7 @@ function stepWorld(dt) {
   for (const l of lv.lamps) {
     const t = levelT * 14 + l.s, n = Math.sin(t) * Math.sin(t * 2.7 + 1.3);
     m.light[l.i] = clamp(l.base - (n > 0.55 ? 9 : n > 0.3 ? 4 : 0), 0, 31);
-    if (l.kind && R() < dt * 0.25) { const x = l.i % lv.W + 0.5, y = (l.i / lv.W | 0) + 0.5; snd("spark", x, y, 0.6); for (let k = 0; k < 6; k++) specks.push({ x, y, z: m.ceil[l.i] - 0.05, vx: (R() - 0.5) * 1.2, vy: (R() - 0.5) * 1.2, vz: -R(), life: 0.6, idx: 14 * 16 + 12, size: 0.025, full: 1 }); }
+    if (l.kind && R() < dt * 0.25) { const x = l.i % lv.W + 0.5, y = (l.i / lv.W | 0) + 0.5; snd("spark", x, y, 0.6); for (let k = 0; k < 6; k++) specks.push({ x, y, z: lv.tall[l.i] - 0.05, vx: (R() - 0.5) * 1.2, vy: (R() - 0.5) * 1.2, vz: -R(), life: 0.6, idx: 14 * 16 + 12, size: 0.025, full: 1 }); }
   }
   // snow, round you, where there's sky over you
   if (lv.def.snow) {
@@ -3665,7 +3675,7 @@ function hudStep(dt) {                             // the HUD's own clocks
 const PRJ = new Float32Array(3); let hudAt = 0;
 function draw(now) {
   if (!lv) return false;
-  studio(state !== "play" ? 7 : ++frames & 3 ? -1 : 0);
+  studio(state === "play" || state === "dead" || state === "done" ? -1 : 7);
   // Under a menu that isn't the title the picture stands still: it's drawn once, darkened, and left (nothing is drawn
   // and nothing is sent to the screen until the menu changes or goes).
   const still = menu.at && menu.at !== "title" ? menu.at : "";
@@ -3687,17 +3697,17 @@ function drawView(r, now, vw, vh, fov) {
   const cam = r.eye || (r.eye = { x: 0, y: 0, z: 0, a: 0, pitch: 0, fov: 0 });
   cam.x = P.x; cam.y = P.y; cam.z = P.z + BODY.eye + bob - P.land * 0.05; cam.a = P.a + (sh ? (R() - 0.5) * 0.04 * sh : 0);
   cam.pitch = P.pitch + (save.opts.shake ? P.recoil : 0) + (state === "dead" || (arena && !P.alive) ? -0.05 : 0) + (sh ? (R() - 0.5) * 0.04 * sh : 0); cam.fov = fov - P.aim * 0.34 * fov / 1.62;
-  r.render(lv.m, cam);
-  const m = lv.m;
+  const m = lv.m, low = m.ceil; m.ceil = lv.tall;     // (the hall as it's drawn, until the picture's made)
+  r.render(m, cam);
   for (let n = 0; n < foes.length; n++) {            // the enemies: which way they face from here, walking, hurting, falling
     const f = foes[n];
     if (f.gone) continue;
     const d2 = (f.x - P.x) ** 2 + (f.y - P.y) ** 2; if (d2 > 900) continue;
-    const i = m.at(f.x, f.y), L = m.light[i] + m.dyn[i] + (f.K.boss ? 8 : 0);
+    const i = m.at(f.x, f.y), L = m.light[i] + m.dyn[i] + (f.K.boss ? 8 : Math.min(3, Math.sqrt(d2) / 4));
     let spr;
     if (f.dead) spr = bodyPic(f.k, "die", clamp((f.t * 6) | 0, 0, 4), 0);
     else {
-      const rel = wrap(Math.atan2(P.y - f.y, P.x - f.x) - f.a), dir = ((Math.round(rel / (TAU / 8)) % 8) + 8) % 8;
+      const rel = wrap(Math.atan2(P.y - f.y, P.x - f.x) - f.a), dir = ((Math.round(-rel / (TAU / 8)) % 8) + 8) % 8;
       if (f.st === "attack") f.shown = now;        // (it fires as the wind-up ends: the shot itself is seen for a moment after)
       if (now - f.shown < 140 && f.st !== "attack" && f.st !== "pain") spr = bodyPic(f.k, "attack", 1, dir);
       else if (f.open > 0) spr = bodyPic(f.k, "attack", 0, dir);   // (its core open: seen for as long as it can be hurt)
@@ -3706,21 +3716,22 @@ function drawView(r, now, vw, vh, fov) {
       else spr = f.st === "idle" ? bodyPic(f.k, "idle", ((now / 700 + f.bob) | 0) & 1, dir) : bodyPic(f.k, "walk", ((f.anim * f.K.speed * 2.6) | 0) & 3, dir);
     }
     if (!f.K.fly || f.dead) shadow(r, f.x, f.y, f.dead ? m.floor[i] : f.z, f.K.r);
-    if (f.flashT > 0) r.sprite(spr, f.x, f.y, f.z, 31, true, false, 1, FLASH); else r.sprite(spr, f.x, f.y, f.K.fly && !f.dead ? Math.min(f.z, m.ceil[i] - 0.5) : f.z, L, false);   // (one that flies: under the ceiling, rotors and all)
+    const fz = f.K.fly && !f.dead ? Math.min(f.z, m.ceil[i] - 0.5) : f.z;
+    if (f.flashT > 0) r.sprite(spr, f.x, f.y, fz, 31, true, false, 1, FLASH); else r.sprite(spr, f.x, f.y, fz, L, false);   // (one that flies: under the ceiling, rotors and all)
     if (f.st === "attack" && !f.dead && f.K.glowAt) {   // what's coming: a glow where it'll come from, growing
       const k = clamp(1 - f.t / f.K.wind, 0, 1), cold = f.k === "drone" || f.k === "coldheart";
-      r.sprite(cold ? ITEMS.chargeCold : ITEMS.charge, f.x + Math.cos(f.a) * f.K.r, f.y + Math.sin(f.a) * f.K.r, f.z + f.K.h * (f.K.tell || f.K.glowAt) - 0.1, 31, true, false, 0.3 + k * (f.K.boss ? 0.9 : 0.5));
+      r.sprite(cold ? ITEMS.chargeCold : ITEMS.charge, f.x + Math.cos(f.a) * f.K.r, f.y + Math.sin(f.a) * f.K.r, fz + f.K.h * (f.K.tell || f.K.glowAt) - 0.1, 31, true, false, 0.3 + k * (f.K.boss ? 0.9 : 0.95));
     }
   }
   drawDressing(r, now);
   for (let n = 0; n < items.length; n++) { const it = items[n]; if (it.got) continue; const i = m.at(it.x, it.y), key = it.c === "q" || it.c === "u" || it.c === "y"; r.sprite(ITEMS[it.c], it.x, it.y, it.z + (key ? 0.08 + Math.sin(now / 300) * 0.04 : 0), m.light[i] + m.dyn[i] + (key ? 6 : 3), false); }
   for (let n = 0; n < decor.length; n++) { const d = decor[n]; if (d.hp < 0) continue; const i = m.at(d.x, d.y); r.sprite(ITEMS[d.c], d.x, d.y, m.floor[i], m.light[i] + m.dyn[i] + (d.c === "S" ? 4 : 0), false); }
   for (let n = 0; n < shots.length; n++) { const s = shots[n]; r.sprite(ITEMS[s.spr], s.x, s.y, s.z - (s.bomb ? 0.08 : 0), 31, true, s.spr === "shot" && !!((now / 90) & 1), s.bomb && (s.blink & 1) ? 1.3 : 1); }
-  for (let n = 0; n < booms.length; n++) { const b = booms[n]; r.sprite(ITEMS.boom[Math.min(ITEMS.boom.length - 1, (b.t * 2 * ITEMS.boom.length) | 0)], b.x, b.y, b.z + 0.3, 31, true, !!((b.x * 7 + b.y * 5) & 1), 1 + b.t * 1.5); }
+  for (let n = 0; n < booms.length; n++) { const b = booms[n]; r.sprite(ITEMS.boom[Math.min(ITEMS.boom.length - 1, (b.t * 2 * ITEMS.boom.length) | 0)], b.x, b.y, b.z + 0.3, 31, true, !!((b.x * 7 + b.y * 5) & 1), Math.min(1 + b.t * 1.5, Math.max(0.62, (m.ceil[m.at(b.x, b.y)] - m.floor[m.at(b.x, b.y)]) * 0.62))); }
   for (let n = 0; n < puffs.length; n++) { const q = puffs[n], k = 1 - q.life / q.max, i = m.at(q.x, q.y); r.sprite(ITEMS.steam[Math.min(ITEMS.steam.length - 1, (k * ITEMS.steam.length) | 0)], q.x, q.y, q.z, Math.min(31, m.light[i] + 6), false, false, 0.5 + k * 1.4); }
   r.dots(specks); r.dots(bits); r.dots(flakes, 15, 0.022, 0);
   if (arena) for (let n = 0; n < fighters.length; n++) if (fighters[n] !== P) fighterSprite(r, fighters[n], now);
-  r.flush();
+  r.flush(); m.ceil = low;
   // the weapon in hand: bobbing as you walk, kicking when it fires, dipping as you land, down and up when it changes
   if ((state === "play" || state === "done") && (!arena || P.alive)) {
     const w = WEAPONS[P.weapon], h = vh, sc = h / 180;
@@ -3730,7 +3741,7 @@ function drawView(r, now, vw, vh, fov) {
     const i = m.at(P.x, P.y), L = Math.min(31, m.light[i] + m.dyn[i] + 4);
     const firing = P.fireAnim > 0 || (P.spin > 0 && ((now / 40) | 0) & 1);
     if (firing) { if (!P.shot) P.shotAt = now; P.shot = 1; } else P.shot = 0;
-    const g = gunPic(w.id, firing ? 1 + Math.min(2, w.spin ? ((now / 40) | 0) % 3 : ((now - P.shotAt) / 45) | 0) : 0), gs = sc / HELD, gx = sx - g.ax * gs, gy = sy - GRIP * sc - g.ay * gs;   // (held by its grip: every frame of it lies in the same place)
+    const g = gunPic(w.id, firing ? 1 + Math.min(2, w.spin ? ((now / 40) | 0) % 3 : ((now - P.shotAt) / 45) | 0) : 0), gs = sc / HELD, gx = sx - g.ax * gs, gy = sy - (GRIP - (w.id === "slag" || w.id === "nail" ? 8 : 0)) * sc - g.ay * gs;   // (held by its grip: every frame of it lies in the same place)
     if (P.flash > 0 && !w.melee) { const fl = w.cold ? ITEMS.chargeCold : ITEMS.flash, q = g.at.flash; const fs = sc * (w.spin ? 0.45 : 0.6); r.blit(fl, gx + q[0] * gs, gy + q[1] * gs + fl.h * fs * 0.5, fs, 31); }
     r.blit(g, gx + g.w * gs / 2, gy + g.h * gs, gs, L);
   }
@@ -4079,16 +4090,17 @@ function think(F, dt) {
 // ---------------------------------------------------------------- the arena on screen: a view each, the scores, the feed
 function setupViews() {
   const hs = fighters.filter(F => F.human), n = hs.length, W = E.screen.w, H = E.screen.h;
-  for (const v of views) if (v.ray !== ray) v.ray.threads(0);
+  const was = views.map(v => v.ray).filter(r => r !== ray), same = n > 1 && was.length === n;   // (as many views as before: they keep their helpers, which have the textures)
+  if (!same) for (const r of was) r.threads(0);
   views = []; hudVer++;
   if (n <= 1) { views.push({ F: hs[0], ray, x: 0, y: 0, w: W, h: H, fov: 1.62, msg: "", msgT: 0 }); arena.split = false; return; }
   arena.split = true; ray.threads(0);
   const rects = n === 2 ? [[0, 0, W >> 1, H], [W >> 1, 0, W - (W >> 1), H]] : [[0, 0, W >> 1, H >> 1], [W >> 1, 0, W - (W >> 1), H >> 1], [0, H >> 1, W >> 1, H - (H >> 1)], [W >> 1, H >> 1, W - (W >> 1), H - (H >> 1)]];
   const workers = save.opts.cores === "one" ? 0 : E.threads != null ? Math.min(n, E.threads) : Math.max(E.plan.helpers || 0, Math.min(n, (navigator.hardwareConcurrency || 2) - 1));
   hs.forEach((F, k) => {
-    const [x, y, w, h] = rects[k], r = new L3.Ray(pal);
+    const [x, y, w, h] = rects[k], r = same ? was[k] : new L3.Ray(pal);
     r.size(w, h, new Uint32Array(w * h)); r.tex = TEX; r.sky = ray.sky; r.dim = ray.dim; r.minL = ray.minL; r.maxD = ray.maxD; r.marks = marks; r.slow = E.slow;
-    if (k < workers) r.threads(1);
+    if (k >= workers) r.threads(0); else if (!r.threaded) r.threads(1);
     views.push({ F, ray: r, x, y, w, h, fov: n === 2 ? 1.05 : 1.62, msg: F.alive ? "" : "Down", msgT: F.alive ? 0 : 1e9 });
   });
   for (const v of views) if (v.ray.threaded) v.ray.prime(TEX.filter(Boolean).concat(SLIME, LAVA, WATER, [SKIES.fire, SKIES.cold]));
@@ -4098,7 +4110,7 @@ function fighterSprite(r, F, now) {                // another fighter as you see
   let spr;
   if (!F.alive) { if (F.deadT > 4) return; spr = bodyPic("fighter", "die", clamp((F.deadT * 6) | 0, 0, 4), 0); }
   else {
-    const rel = wrap(Math.atan2(P.y - F.y, P.x - F.x) - F.a), dir = ((Math.round(rel / (TAU / 8)) % 8) + 8) % 8;
+    const rel = wrap(Math.atan2(P.y - F.y, P.x - F.x) - F.a), dir = ((Math.round(-rel / (TAU / 8)) % 8) + 8) % 8;
     spr = F.fireAnim > 0 ? bodyPic("fighter", "attack", 1, dir) : F.hurt > 0.5 ? bodyPic("fighter", "pain", 0, dir) : hyp(F.vx, F.vy) > 0.4 ? bodyPic("fighter", "walk", ((F.bob / Math.PI * 2) | 0) & 3, dir) : bodyPic("fighter", "idle", ((now / 700) | 0) & 1, dir);
     shadow(r, F.x, F.y, F.z, 0.24);
   }
@@ -4292,7 +4304,7 @@ function pictureChanged(k) {
   tier(); store(); frozen = ""; hudVer++;
   if (k === "crisp") resized();
   if (k === "lines" || k === "rate") { clearTimeout(pictureChanged.t); pictureChanged.t = setTimeout(() => { E.setPicture(); picNote(); }, 600); }
-  if (k === "cores") { ray.threads(save.opts.cores === "one" ? 0 : E.plan.helpers || 0); if (lv) primeHelpers(Object.keys(SPR)); E.gov.hold(2500); }
+  if (k === "cores") { painterMay(); ray.threads(save.opts.cores === "one" ? 0 : E.plan.helpers || 0); if (lv) primeHelpers(Object.keys(SPR)); E.gov.hold(2500); }
   picNote();
 }
 function picNote() {                               // under the list: what the box is doing now, and what a row can't do here
@@ -4319,13 +4331,13 @@ function attractView() {                           // behind the title: a level 
     foes = []; items = []; decor = []; shots = []; booms = []; specks = []; bits = []; flakes = []; puffs = []; colds = []; lights = [];
     for (const t of lv.things) { if (t.c === "@") { P.x = t.x; P.y = t.y; } else if (/[xtpvlSd]/.test(t.c)) decor.push({ c: t.c, x: t.x, y: t.y, hp: 1, solid: false, r: 0.2 }); }
     ray.maxD = 34; ray.minL = 3; ray.dim = def.sky === "cold" ? 1.8 : 2;
-    dressing = dress(lv, id); stage(lv, id);
+    dressing = dress(lv, id); stage(id);
   }
   attract = true;
 }
 
 // ---------------------------------------------------------------- start: textures, models, then the title
-let SKIES = null, dressing = [], frames = 0;
+let SKIES = null, dressing = [];
 const FINEST = +(/[#&]fine=([\d.]+)/.exec(location.hash) || [])[1] || 0;   // #fine=N: how fine the creatures are painted (for checks)
 function ready() {
   tier();
@@ -4335,7 +4347,7 @@ function ready() {
   layTextures(); SKIES = layAir();
   $("loadtext").textContent = "Casting the creatures…";
   layThings(); for (const w of ["gun rivet", "gun cutter"]) wantArt(w); for (const n of new Set(Object.values(SKIN))) wantArt("big " + n); for (const k in SHOP.BODIES) wantArt("body " + k);   // (painted under the title; a level's own come first)
-  if (E.threads !== 0 && save.opts.cores !== "one") PAINTER.start(E.slow);
+  painterMay();
   volumes(); hints();
   toTitle();
   if (DEMO) { if (window.SofaStats) window.SofaStats.demo = true; level = -1; demoNext(); }
@@ -4348,7 +4360,7 @@ addEventListener("mouseup", e => { if (e.button === 0) mouse.fire = false; if (e
 addEventListener("contextmenu", e => { if (document.pointerLockElement) e.preventDefault(); });
 addEventListener("pointerdown", () => synth.start());
 document.addEventListener("visibilitychange", () => { if (document.hidden && state === "play") pause(); });
-if (E.test) window.IM = { get state() { return state; }, P, get foes() { return foes; }, get items() { return items; }, get lv() { return lv; }, get stats() { return stats; },
+if (E.test) window.IM = { get state() { return state; }, P, get foes() { return foes; }, get items() { return items; }, get decor() { return decor; }, get lv() { return lv; }, get stats() { return stats; },
   get gov() { return E.gov; }, get screen() { return menu.at; }, E, menu, startLevel, finishLevel, save: () => save, ray, target, WEAPONS, KINDS, ORDER, LEVELS,
   get marks() { return marks; }, get alarm() { return alarm; }, get arena() { return arena; }, get fighters() { return fighters; }, get views() { return views; },
   startArena, leaveArena, toTitle, joined, ARENA_LIST, MODES, SKILLS, think, setP: F => { P = F; }, get shots() { return shots; }, get bits() { return bits; }, newFoe, damage, explode, fire, pick, cycle, stepPlayer, stepFoe, feedLine, hudNow: () => { hudVer++; }, SPR, STUDIO, FIRST, PAINTER, SHOP, studio, bodyPic, gunPic, SKIN, get dressing() { return dressing; }, get FX() { return FX; },
