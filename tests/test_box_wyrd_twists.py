@@ -202,13 +202,14 @@ class WyrdTwists(unittest.TestCase):
         menus.SIZES.setdefault("upright", (375, 667, 2, True)); menus.SIZES.setdefault("tablet", (1024, 768, 1, True))
         for size in ("tv", "phone", "upright", "tablet"):
             self.open(size)
-            r = self.p.value("""(async () => { const out = [], box = e => e.getBoundingClientRect(), words = e => { const R = document.createRange(); R.selectNodeContents(e); return R.getBoundingClientRect(); }, v = box(document.getElementById("view")); let n = 0, most = 0;
-              for (const id of ["Whirl", "Cleave", "Volley", "Frost Ring"]) { arm(id, 0); WY.G.foes.length = 0; WY.H.act = null; WY.menu.show("arts"); const items = WY.menu.items();
+            r = self.p.value("""(async () => { const out = [], box = e => e.getBoundingClientRect(), words = e => { const R = document.createRange(); R.selectNodeContents(e); return R.getBoundingClientRect(); }, v = box(document.getElementById("view")); let n = 0, most = 0; const kinds = new Set();
+              for (const id of ["Whirl", "Cleave", "Volley", "Frost Ring"]) { arm(id, 0); WY.G.foes.length = 0; WY.H.act = null; WY.menu.hide(); WY.menu.show("pause"); WY.menu.focus([...document.querySelectorAll("#pause .item")].findIndex(e => e.dataset.do === "arts")); WY.menu.button("a", "press"); kinds.add(document.querySelector("#arts .ab").textContent); const items = WY.menu.items();
                 for (let i = 0; i < items.length; i++) { WY.menu.focus(i); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); for (const a of document.getAnimations()) a.finish(); WY.sim(0.02); n++; const e = WY.menu.items()[i], q = box(e), w = words(e), s = document.getElementById("artabout"), S = box(s), T = words(s), name = id + " " + i + " " + e.textContent.slice(0, 24); most = Math.max(most, T.height / S.height);
                   if (w.left < q.left - 1 || w.right > q.right + 1 || w.top < q.top - 1 || w.bottom > q.bottom + 1) out.push("card: " + name);
                   if (T.width && (T.top < S.top - 1 || T.bottom > S.bottom + 1 || T.left < S.left - 1 || T.right > S.right + 1)) out.push("slab: " + name + " " + [T.top - S.top, S.bottom - T.bottom].map(Math.round));
-                  if (S.bottom > v.bottom + 1 || S.top < v.top || q.bottom > S.top + 1 && q.top < S.top - 1) out.push("place: " + name); } } return { n, out, most }; })()""")
+                  if (S.bottom > v.bottom + 1 || S.top < v.top || q.bottom > S.top + 1 && q.top < S.top - 1) out.push("place: " + name); } } return { n, out, most, kinds: kinds.size }; })()""")
             self.assertGreaterEqual(r["n"], 48, size)
+            self.assertEqual(r["kinds"], 4, size)
             self.assertGreater(r["most"], 0.2, size)                           # (there were words to measure)
             self.assertEqual(r["out"], [], size)
 
