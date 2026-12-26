@@ -124,6 +124,12 @@ class WyrdTwists(unittest.TestCase):
             self.assertGreater(v, 0.4)
             self.assertLess(v, 5 * 0.5 * 1.12, r)
 
+    def test_a_longer_reach_is_not_for_powers(self):
+        """Draw In cuts a lesser foe four metres off, and a power only from where a plain Whirl would"""
+        self.open()
+        r = self.p.value("""[[4.2, false], [4.2, true], [2.6, true]].map(([d, power]) => { arm("Whirl", 2); crowd(0, 1); const f = WY.G.foes[0], H = WY.H; f.boss = power; f.r = 0.5; f.st = "sit"; f.x = H.x; f.z = H.z - d; WY.press("s1"); WY.sim(0.5); return f.hp < f.hpMax; })""")
+        self.assertEqual(r, [True, False, True])
+
     def test_a_power_is_spared_what_belongs_to_the_field(self):
         """before a power that's awake: no life back from Last Sheaf, no quicker shears from Cut Short, moths that guard and never hunt; one nobody has struck isn't hurt by what goes off by itself"""
         self.open()
