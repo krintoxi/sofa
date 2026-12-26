@@ -97,7 +97,7 @@
   .hang .menu .item:not(.slot) { min-height: min(calc(var(--u) * 7.2), calc(var(--u) * (69 / var(--n, 6) - var(--gap)))); }
   .hang .menu.many { --gap: 1.5; }
   .chain { position: absolute; top: 0; bottom: calc(var(--u) * 4); left: calc(50% - var(--u) * 24.2); width: calc(var(--u) * 2.4); background: 0 0 / calc(var(--u) * 2.4) calc(var(--u) * 3.3) repeat-y; } .chain + .chain { left: calc(50% + var(--u) * 21.8); }
-  #fallen, #ending { justify-content: center; gap: calc(var(--u) * 4); padding-top: 0; } #fallen .lintel, #ending .lintel { justify-content: center; width: auto; min-width: calc(var(--u) * 72); padding: 0 calc(var(--u) * 14); }
+  #fallen, #renewed, #ending { justify-content: center; gap: calc(var(--u) * 4); padding-top: 0; } #fallen .lintel, #renewed .lintel, #ending .lintel { justify-content: center; width: auto; min-width: calc(var(--u) * 72); padding: 0 calc(var(--u) * 14); }
 
   /* a setting: a round of bronze with its rarity's enamel round the inside and a bead on the collar for each step of it;
      a hollow in the ground where nothing lies. In it a picture, and what it is in words on the slab beside */
@@ -214,7 +214,8 @@
   .hand .screen { gap: 7px; padding: 4px 0 8px; }
   .hand .lintel { --b: 3.7px; width: calc(100% - 16px); } .hand .hint { display: none; }
   .hand #title.screen { justify-content: center; padding-left: 28px; } .hand #title .menu { margin-top: 2px; margin-left: -14px; padding: 8px 14px; width: 62%; gap: 7px; }
-  .hand #fallen.screen, .hand #ending.screen { justify-content: center; }
+  #renewedText span { display: block; }
+  .hand #fallen.screen, .hand #renewed.screen, .hand #ending.screen { justify-content: center; }
   .hand .tag, .hand .story { font-size: 13px; line-height: 1.3; flex: none; max-width: 92%; } .hand .tag, .hand #title .tag, .hand #gfxNow { padding: 0 8px; font-size: 13px; } .hand .story { width: 92%; padding: 16px 24px; }
   .hand #shopAbout, .hand #wayAbout, .hand #createAbout, .hand #slots .tag { display: none; }
   .hand .menu, .hand #shoplist, .hand #waylist { overflow-x: hidden; overflow-y: auto; flex: 0 1 auto; min-height: 0; max-height: none; box-sizing: border-box; }
@@ -315,6 +316,8 @@
   <div id="box" class="screen solid hidden"><div class="lintel beam"><h2>This box</h2></div><table class="box slab" id="boxtable"></table>
     <div class="row-buttons"><div class="item" data-do="retest">Test again</div><div class="item" data-do="check">Games check</div><div class="item" data-do="back">Back</div></div><p class="hint" id="boxHint"></p></div>
   <div id="pause" class="screen hidden"><div class="hang"><div class="chain"></div><div class="chain"></div><div class="lintel beam"><h2>Paused</h2></div><div class="menu" id="pausemenu"></div></div><p class="hint" id="pauseHint"></p></div>
+  <div id="renewed" class="screen hidden"><div class="lintel beam"><h2>What's new</h2></div><p class="story slab" id="renewedText"></p>
+    <div class="row-buttons"><div class="item" data-do="keepnew">Keep these</div><div class="item" data-do="putback">Put mine back</div></div><p class="hint" id="renewedHint"></p></div>
   <div id="fallen" class="screen hidden"><div class="lintel beam"><h2>Fallen</h2></div><p class="story slab" id="fallenText"></p>
     <div class="row-buttons"><div class="item" data-do="rise">Wake in Brinkstead</div></div><p class="hint" id="fallenHint"></p></div>
   <div id="ending" class="screen solid hidden"><div class="lintel beam"><h2 id="endTitle">The thread holds</h2></div><p class="story slab" id="endText"></p>
@@ -695,9 +698,17 @@ const dist2 = (ax, az, bx, bz) => (ax - bx) * (ax - bx) + (az - bz) * (az - bz);
 
 // ---------------------------------------------------------------- what's kept on the box: three delvers and the options
 const SAVE = "wyrd";
-function freshSave() { return { v: 1, slots: [null, null, null], last: -1, opts: { picture: "auto", music: 6, sound: 8, numbers: 1, pixels: 1, aim: 1, glow: 1, cam: 0, view: "action", play: "auto", sight: 1, grass: 2, shade: 1, grade: 1, wind: 1, deep: 1, sky: 1, auto: 0 } }; }
+function freshSave() { return { v: 1, slots: [null, null, null], last: -1, set: 2, opts: { picture: "auto", music: 6, sound: 8, numbers: 1, pixels: 1, aim: 1, glow: 1, cam: "auto", view: "orbit", play: "auto", sight: 1, grass: 2, shade: 1, grade: 1, wind: 1, deep: 1, sky: 1, auto: 1 } }; }
 let save = freshSave();
-try { const j = JSON.parse(localStorage.getItem(SAVE) || "null"); if (j && j.v === 1) save = Object.assign(freshSave(), j, { opts: Object.assign(freshSave().opts, j.opts || {}) }); } catch (e) { /* a fresh start */ }
+try { const j = JSON.parse(localStorage.getItem(SAVE) || "null"); if (j && j.v === 1) { save = Object.assign(freshSave(), j, { opts: Object.assign(freshSave().opts, j.opts || {}) }); if (!(j.set >= 2)) renewed(j.opts || {}); } } catch (e) { /* a fresh start */ }
+// The settings a game starts with changed once: attacking goes on once begun, the view stays where it's turned, and the
+// eye suits the box. What was set to anything else is kept. A save can't tell a first setting left alone from one chosen,
+// so those move to the new ones and the player is asked, once, when a delver's next played (save.asked: which moved)
+function renewed(had) {
+  const was = { cam: 0, view: "action", auto: 0 }, now = freshSave().opts; save.set = 2; save.asked = [];
+  for (const k in was) if (had[k] == null || had[k] === was[k]) { save.opts[k] = now[k]; save.asked.push(k); }
+  if (!save.asked.length || !save.slots.some(Boolean)) delete save.asked;
+}
 save.opts.picture = ({ light: "low", rich: "high" })[save.opts.picture] || save.opts.picture;   // (the older pair, before the presets)
 function store() { if (E.demo) return; try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch (e) { /* full or blocked: play goes on */ } }
 let D = null, slotNo = -1;                           // the delver playing, and which of the three
@@ -2798,6 +2809,14 @@ function lightFire() {
   if (H.ride) H.ride = false;
   H.gather = { job: "light", t: 0, dur: 1.1, tier: t, x, z, snd: "strike" };
 }
+// a fire is offered where the delver stands: still a moment, nothing after them and nothing else to work there, a log they can
+// burn, and a reason to (hurt, the dark, the rain, or none ever lit). It goes when they move, or after a while of standing
+const HEARTH = { on: false, still: 0, t: 0 };
+function offerFire(dt) {
+  if (H.act || H.gather || H.deed || H.dead || MV[0] || MV[1]) { HEARTH.still = HEARTH.t = 0; HEARTH.on = false; return; }
+  HEARTH.still += dt; HEARTH.t -= dt; if (HEARTH.t > 0) return; HEARTH.t = 0.25;
+  HEARTH.on = HEARTH.still > 0.7 && HEARTH.still < 14 && bestLog() >= 0 && (H.hp < S.hpMax * 0.75 || darkNow() > 0.5 || SKYN.on && W.over && SKYN.rain > 0.4 || !D.sk.fire) && !nearNode() && !nearFire(5) && calm();
+}
 function feedFire(f) {
   if (bestLog() < 0) { toast(D.logs.some(n => n > 0) ? "These logs are beyond your Firemaking yet" : "No logs to feed it", PINK); sfx("no"); return; }
   if (H.ride) H.ride = false;                         // (down off a mount to kneel by it, as to light one)
@@ -4675,7 +4694,7 @@ function draw(now, dt) {
   bodiesFrame();
   if (menu.at !== menuWas) { menuWas = menu.at; frozen = false; hudKey = ""; }
   if (TIPON && !pointOk()) hoverAt(null);                // (a menu, a new place: the pointer's name goes)
-  const solid = menu.at && menu.at !== "title" && menu.at !== "pause" && menu.at !== "fallen" && menu.at !== "create";
+  const solid = menu.at && menu.at !== "title" && menu.at !== "pause" && menu.at !== "fallen" && menu.at !== "renewed" && menu.at !== "create";
   if (solid && frozen) return false;
   if (resting()) { if (now - restDrew < 1000) return false; restDrew = now; }
   frozen = solid;
@@ -4687,17 +4706,21 @@ function draw(now, dt) {
 // The eye (Low3D's Follow): how low it is (0 high, looking down, as Kharrow always has; 0.5 the middle; 1 low, the sky
 // ahead) and how far round the delver (0: looking north). Two ways it goes round, chosen in Options (save.opts.view):
 //   action  it sits behind the delver: turned by hand it stays a moment, then eases round behind the way they walk
-//           (never while RT or a mouse button is held: free look). The one a game starts with: made for a controller.
+//           (never while RT or a mouse button is held: free look). Made for a controller.
 //   orbit   it stays where it's left and never moves by itself; the arrow keys turn and tilt it (W A S D still walk).
+//           The one a game starts with.
 // In both: the right stick turns it (left and right) and moves it up and down, as do Z and C (turn) and V (the next
 // height); a mouse dragged with a button held looks round and the wheel brings the eye nearer or farther; on a touch
 // screen the right thumb's drag is the right stick. Rising ground between the eye and the delver pulls the eye in
 // (houses and trees are cut away near the eye instead, as they were). Options keeps the height a game starts at.
 // The 3D look only: the 2D way keeps the eye its pictures were drawn for.
 const CAMHASH = /[#&]cam=([\d.]+)/.exec(location.hash), VIEWHASH = /[#&]view=(orbit|action)/.exec(location.hash);   // (#cam=1: start low, #view=orbit: that way round, for the benches)
-const EYES = [[13.9, 9.3, 0.9, 1.2, 0.66, 0.5], [7, 11, 1.4, 7, 0.72, 8.5], [5.2, 9.5, 1.5, 6, 0.74, 7]];   // up and back from the feet, aim up and ahead, fov, near (what's nearer the eye is cut away)
+const EYES = [[13.9, 9.3, 0.9, 1.2, 0.66, 0.5], [7, 11, 1.4, 7, 0.72, 8.5], [5.2, 9.5, 0.86, 6, 0.74, 7]];   // up and back from the feet, aim up and ahead, fov, near (what's nearer the eye is cut away)
 const viewWay = () => VIEWHASH ? VIEWHASH[1] : save.opts.view === "orbit" ? "orbit" : "action";
-const CAM = new L3.Follow({ eyes: EYES, h: CAMHASH ? +CAMHASH[1] : (save.opts.cam || 0) / 2, mode: viewWay() }).mouse(() => camFree()), WAY = [0, 0], TROD = [0, -9];   // TROD: the way the delver last walked by the player's hand, and when
+// the eye's height as it's set: suited to the box, it's low, but high on the plain look of a Pi 3 or 4 (or with no graphics
+// chip), where the open country drawn from low down is up to twice the work
+const eyeLow = () => E.mode === "gl" && !/^(pi3|pi4|software|none)$/.test(E.probe.family), eyeSet = () => save.opts.cam === "auto" ? (eyeLow() ? 1 : 0) : (+save.opts.cam || 0) / 2;
+const CAM = new L3.Follow({ eyes: EYES, h: CAMHASH ? +CAMHASH[1] : 0, mode: viewWay() }).mouse(() => camFree()), WAY = [0, 0], TROD = [0, -9];   // TROD: the way the delver last walked by the player's hand, and when
 // Underground the air closes in at a distance from the eye (applyRung's, for the high one, 15.9 m from the delver's
 // chest): a lower eye stands nearer, so the air comes in as much nearer, and the dark past the delver is as it was. And
 // nothing beyond it is drawn: SEE, how far from the eye anything can still show (no limit with the high eye).
@@ -4710,15 +4733,17 @@ function caveAir(g3) {
   if (nearer) SEE = CAVEAIR[1] - nearer + 3;
 }
 function camFree() { return E.mode === "gl" && !E.demo && !AI.on && !(SHOW && !SHOW.game) && state === "play" && !menu.at && !pendingWorld; }
-function arrowsTurn() { return CAM.mode === "orbit" && camFree(); }
+// (the arrows turn the orbit view for a hand that walks some other way: the letters, or a mouse. A TV's remote, and whoever
+// walks with the arrows, goes on walking with them)
+function arrowsTurn() { return CAM.mode === "orbit" && HAND.walks && !remoteNow() && camFree(); }
 function steerCam(dt) {
   if (E.mode !== "gl") { if (CAM.mode !== "fixed") CAM.set("fixed"); CAM.h = 0; CAM.turn = 0; CAM.goal = null; return; }
-  if (CAM.mode !== viewWay()) CAM.set(viewWay());
+  const way = remoteNow() ? "action" : viewWay(); if (CAM.mode === "fixed" && !CAMHASH) CAM.h = eyeSet(); if (CAM.mode !== way) CAM.set(way);   // (a remote can't turn the view: it follows)
   if (!camFree()) { CAM.hold(false); CAM.heading(0, 0); return; }
   const P = window.SofaPad, s2 = P && P.stick2 ? P.stick2() : null;
   let x = s2 ? s2.x : 0, y = s2 ? s2.y : 0;
   if (input.key("camL")) x -= 1; if (input.key("camR")) x += 1;
-  if (CAM.mode === "orbit") { if (input.key("aL")) x -= 1; if (input.key("aR")) x += 1; if (input.key("aU")) y -= 1; if (input.key("aD")) y += 1; }
+  if (arrowsTurn()) { if (input.key("aL")) x -= 1; if (input.key("aR")) x += 1; if (input.key("aU")) y -= 1; if (input.key("aD")) y += 1; }
   CAM.steer(dt, clamp(x, -1, 1), clamp(y, -1, 1));
   CAM.hold(!!(P && P.held("rt")));                    // (held: free look, the view isn't brought back behind)
   const since = G.t - TROD[1]; CAM.heading(TROD[0], since >= 0 && since < 0.12 ? 1 : 0);   // (walked by hand just now; a new world's clock starts again)
@@ -5851,7 +5876,10 @@ function applyRung() {
 // ---------------------------------------------------------------- the numbers on the screen, drawn in the picture itself
 let hudKey = "";
 const PRJ = new Float32Array(4);
-const HS = { lvl: -1, lvlS: "", hp: -1, hpS: "", ghost: 1, k: 1, seen: 0, coin: -1, coinS: "", coinT: 0, thread: -1, threadS: "", pc: -1, pm: -1, packS: "", packT: 0, dr: -1, drS: "", trk: "", xp: -1, trkN: "", kl: {}, klT: -1, at: 0, rd: [0, 0, 0, 0], no: [0, 0, 0, 0], was: [0, 0, 0, 0], sk: ["1", "2", "3", "4"], title: "", titleT: 9 };
+// what's at hand out of a fight: a fire and a mount, each its picture and key, at the right end of the bar. AT: where they
+// were drawn, and the plate that offers a fire, for a mouse to press. TRKP: where the skill's plate was
+const AT = { n: 0, y: 0, r: 0, x: [0, 0], k: ["", ""], on: false, fire: [0, 0, 0, 0] }, TRKP = [0, 0, 0, 0];
+const HS = { fires: -1, fireS: "", lvl: -1, lvlS: "", hp: -1, hpS: "", ghost: 1, k: 1, seen: 0, coin: -1, coinS: "", coinT: 0, thread: -1, threadS: "", pc: -1, pm: -1, packS: "", packT: 0, dr: -1, drS: "", trk: "", xp: -1, trkN: "", kl: {}, klT: -1, at: 0, rd: [0, 0, 0, 0], no: [0, 0, 0, 0], was: [0, 0, 0, 0], sk: ["1", "2", "3", "4"], title: "", titleT: 9 };
 function hudWords() {                                 // (a word built from numbers is memory made: these are built only when a number changes)
   const dt = clamp(G.t - HS.at, 0, 0.1); HS.at = G.t;
   if (HS.lvl !== D.level) { HS.lvl = D.level; HS.lvlS = String(D.level); }
@@ -5863,10 +5891,11 @@ function hudWords() {                                 // (a word built from numb
   const pc = packCount(), pm = packMax(); if (HS.pc !== pc || HS.pm !== pm) { HS.pc = pc; HS.pm = pm; HS.packS = pc + "/" + pm; HS.packT = 5; }
   if (HS.coinT > 0) HS.coinT -= dt; if (HS.packT > 0) HS.packT -= dt;
   if (HS.dr !== D.draughts) { HS.dr = D.draughts; HS.drS = String(D.draughts); }
+  let fires = 0; const fl = lv("fire"); for (let i = 0; i < 6; i++) if (fl >= WR.TIER_LVL[i]) fires += D.logs[i]; if (HS.fires !== fires) { HS.fires = fires; HS.fireS = String(fires); }
   const q = G.track; if (q && (HS.trk !== q || HS.xp !== D.sk[q])) { HS.trk = q; HS.xp = D.sk[q]; HS.trkN = WR.SKILL[q].name + " " + lv(q); }
   if (HS.title !== G.title) { HS.title = G.title; HS.titleT = 0; } else HS.titleT += dt;
   for (let i = 0; i < 4; i++) { const c = H.cds[i]; if (HS.was[i] > 0 && c <= 0 && artIn(i)) { HS.rd[i] = 0.4; if (i === 3) sfx("greatready"); else if (i === 2) sfx("ready"); } HS.was[i] = c; if (HS.rd[i] > 0) HS.rd[i] -= dt; if (HS.no[i] > 0) HS.no[i] -= dt; }
-  const pad = input.pad() ? 1 : HAND.remote ? 2 : 0; if (HS.klT !== pad) { HS.klT = pad; for (let i = 0; i < 4; i++) HS.sk[i] = pad === 1 ? keyLabel(["x", "y", "lb", "lt"][i]) : pad ? ["◀", "▶", "↓", "↑"][i] : String(i + 1); for (const b of ["a", "b", "x", "y", "rb", "lb", "lt", "start", "select"]) HS.kl[b] = keyLabel(b); }
+  const pad = input.pad() ? 1 : remoteNow() ? 2 : 0; if (HS.klT !== pad) { HS.klT = pad; for (let i = 0; i < 4; i++) HS.sk[i] = pad === 1 ? keyLabel(["x", "y", "lb", "lt"][i]) : pad ? ["◀", "▶", "↓", "↑"][i] : String(i + 1); for (const b of ["a", "b", "x", "y", "rb", "lb", "lt", "start", "select"]) HS.kl[b] = keyLabel(b); }
 }
 function project(x, y, z, w, h, out) {               // a world point on the picture (GL's view; 2D's own project)
   if (E.mode === "flat") { if (!E.flat.project(x, y, z, out)) return false; out[0] = out[0] * w / E.flat.ctx.canvas.width; out[1] = out[1] * h / E.flat.ctx.canvas.height; return true; }
@@ -5904,7 +5933,7 @@ function drawBar(ui, u0, w, h, M, left, right, t) {
     BARW.x1 = x; if (x + 34 * u <= room || u < 0.5 * u0) break; if (u > 0.74 * u0) u -= 0.06 * u0; else if (ends) { ends = false; u = u0; } else u -= 0.06 * u0;
   }
   const W1 = BARW.x1, x0 = Math.round(clamp(w / 2 - W1 / 2, left + 17 * u, Math.max(left + 17 * u, right - W1 - 17 * u))), y = h - M - 21 * u;
-  BARW.on = true; BARW.y = y; BARW.x0 = x0; BARW.x1 = x0 + W1; BARW.life = left; BARW.right = right;
+  BARW.on = true; BARW.y = y; BARW.x0 = x0; BARW.x1 = x0 + W1; BARW.life = left; BARW.right = right; BARW.top = Math.max(BARR[1], BARR[2], BARR[3], BARR[4]);
   // the beam: its shadow, its two edges, the light along its top, and notches cut in it
   const bx = x0 - 9 * u, bw = W1 + 18 * u; ui.panel(bx - u, y - 5.4 * u, bw + 2 * u, 12.4 * u, 5 * u, 0x000000, 0.35); ui.panel(bx - u, y - 5.6 * u, bw + 2 * u, 11.2 * u, 5 * u, BRZ.dark, 1); ui.panel(bx, y - 4.6 * u, bw, 9.2 * u, 4.2 * u, BRZ.low, 1); ui.panel(bx + u, y - 4 * u, bw - 2 * u, 5 * u, 2.4 * u, BRZ.mid, 1); ui.rect(bx + 5 * u, y - 3.8 * u, bw - 10 * u, 0.9 * u, BRZ.hi, 0.85);
   for (let q = bx + 7 * u; q < bx + bw - 6 * u; q += 8 * u) ui.rect(q, y - 1.4 * u, 1.1 * u, 4 * u, BRZ.dark, 0.55);
@@ -5912,8 +5941,8 @@ function drawBar(ui, u0, w, h, M, left, right, t) {
   // attacking that goes on by itself: a loop at the left end, turning while it does
   if (save.opts.auto) { const on = H.auto, ex = bx, a = on ? t * 5 : 0; ui.dial(ex, y, 6.6 * u, 8 * u, a, a + 2.4, on ? BRZ.pale : BRZ.hi, on ? 1 : 0.5); ui.dial(ex, y, 6.6 * u, 8 * u, a + PI, a + PI + 2.4, on ? BRZ.pale : BRZ.hi, on ? 1 : 0.5); }
   if (BARR[0]) { const x = x0 + BARX[0], r = BARR[0], ok = D.draughts > 0; hudSocket(ui, x, y, r, u); HICON.flask.draw(ui, x, y, r * 0.6, ok ? 0xff8a9a : 0x6a6470, ok ? 1 : 0.6, ok ? 0xffd0d6 : 0x8a8490); if (H.cdD > 0) ui.dial(x, y, 0, r * 0.95, TAU * (1 - H.cdD / 1.2), TAU, 0x0b0910, 0.7);
-    const dk_ = letterK(ui, 0.66 * u), dr_ = ui.fine ? 4.6 * u : Math.max(4.6 * u, 5.5 * dk_), dy_ = y - r * 0.8; ui.disc(x + r * 0.85, dy_, dr_, BRZ.dark, 1); ui.disc(x + r * 0.85, dy_, dr_ - 0.8 * u, ok ? 0xc83a50 : 0x4a4450, 1); ui.text(HS.drS, x + r * 0.85, ui.fine ? dy_ - 2.3 * u : Math.round(dy_ - 3.5 * dk_), 0.66 * u, 0xffffff, 1, 0.5); if (!HAND.remote) hudKeyPlate(ui, HS.kl.rb || "Q", x, y + r - 1.5 * u, u); }
-  if (BARR[5]) { const x = x0 + BARX[5], r = BARR[5]; hudSocket(ui, x, y, r, u); HICON.dodge.draw(ui, x, y, r * 0.62, 0x9fdcff, H.cdB > 0 ? 0.4 : 1); if (H.cdB > 0) ui.dial(x, y, r * 0.8, r * 0.97, 0, TAU * (1 - H.cdB / 0.55), 0x9fdcff, 0.9); hudKeyPlate(ui, HAND.remote ? "OK" : HS.kl.b || "Space", x, y + r - 1.5 * u, u); }
+    const dk_ = letterK(ui, 0.66 * u), dr_ = ui.fine ? 4.6 * u : Math.max(4.6 * u, 5.5 * dk_), dy_ = y - r * 0.8; ui.disc(x + r * 0.85, dy_, dr_, BRZ.dark, 1); ui.disc(x + r * 0.85, dy_, dr_ - 0.8 * u, ok ? 0xc83a50 : 0x4a4450, 1); ui.text(HS.drS, x + r * 0.85, ui.fine ? dy_ - 2.3 * u : Math.round(dy_ - 3.5 * dk_), 0.66 * u, 0xffffff, 1, 0.5); if (!remoteNow()) hudKeyPlate(ui, HS.kl.rb || "Q", x, y + r - 1.5 * u, u); }
+  if (BARR[5]) { const x = x0 + BARX[5], r = BARR[5]; hudSocket(ui, x, y, r, u); HICON.dodge.draw(ui, x, y, r * 0.62, 0x9fdcff, H.cdB > 0 ? 0.4 : 1); if (H.cdB > 0) ui.dial(x, y, r * 0.8, r * 0.97, 0, TAU * (1 - H.cdB / 0.55), 0x9fdcff, 0.9); hudKeyPlate(ui, remoteNow() ? "OK" : HS.kl.b || "Space", x, y + r - 1.5 * u, u); }
   for (let i = 0; i < 4; i++) { const r = BARR[i + 1]; if (!r) continue; const A = artIn(i), cd = H.cds[i], how = artState(i), cooling = how === "cooling", short = how === "short", twice = how === "again", ready = how === "ready" || twice, casting = H.act === A.id && !H.hit, kept = H.want && SLOT[H.want] === i, no = HS.no[i], pop = Math.max(0, HS.rd[i]) / 0.4;
     const x = x0 + BARX[i + 1] + (no > 0 ? Math.sin(no * 60) * 1.6 * u : 0), yy = y + (casting ? 1.6 * u : 0);
     if (ready || casting) ui.halo(x, yy, r * (casting ? 2.3 : 1.75), col, casting ? 0.8 : i === 3 ? 0.42 + 0.14 * Math.sin(t * 3) : 0.26); if (pop > 0) ui.halo(x, yy, r * 2.6, col, pop);
@@ -5924,6 +5953,15 @@ function drawBar(ui, u0, w, h, M, left, right, t) {
     else if (short) { const f = PI * clamp(H.focus / A.cost, 0, 1); ui.dial(x, yy, r - 1.9 * u, r - 0.1 * u, PI - f, PI + f, CALMCOL, 0.75); }
     else if (i === 3) { const a = t * 1.6; ui.dial(x, yy, r - 2.6 * u, r + 1.4 * u, a, a + 0.7, 0xffffff, 0.95); ui.dial(x, yy, r - 2.2 * u, r + 0.6 * u, a - 0.8, a, BRZ.pale, 0.7); }
     hudKeyPlate(ui, HS.sk[i], x, yy + r - 1.5 * u, u); }
+}
+function drawAtHand(ui, u, right, y) {                // (gives back the room it took)
+  AT.n = 0; if (DOCK.on || remoteNow()) return 0; if (HS.fires > 0) AT.k[AT.n++] = "fire"; if (D.kin.ride) AT.k[AT.n++] = "ride"; if (!AT.n) return 0;
+  const busy_ = fighting(), r = 8.5 * u, a = busy_ ? 0.35 : 1; AT.r = r; AT.y = y;
+  for (let i = 0; i < AT.n; i++) { const fire = AT.k[i] === "fire", x = AT.x[i] = right - r - 2 * u - (AT.n - 1 - i) * 23 * u, col = fire ? WR.SKILL.fire.col : WR.SKILL.summon.col; hudSocket(ui, x, y, r, u, fire && HEARTH.on ? col : 0x2a2420); if (fire && HEARTH.on) ui.halo(x, y, r * 1.6, col, 0.5);
+    (fire ? EMBLEMS.fire : EMBLEMS.summon).draw(ui, x, y, r * 0.6, col, a, BRZ.pale);
+    if (fire) { const k = letterK(ui, 0.6 * u), dr = ui.fine ? 4.2 * u : Math.max(4.2 * u, 5.5 * k), dy = y - r * 0.85; ui.disc(x + r * 0.85, dy, dr, BRZ.dark, 1); ui.disc(x + r * 0.85, dy, dr - 0.8 * u, 0x6a3a1c, 1); ui.text(HS.fireS, x + r * 0.85, ui.fine ? dy - 2.1 * u : Math.round(dy - 3.5 * k), 0.6 * u, 0xffffff, 1, 0.5); }
+    if (!busy_) hudKeyPlate(ui, fire ? HS.kl.lb : HS.kl.lt, x, y + r - 1.5 * u, u); }
+  return AT.n * 23 * u;
 }
 function drawFan(ui, u, w, h, t) {
   if (!(HAND.open > 0) || !project(H.x, H.y + 1, H.z, w, h, PRJ)) return; const a = clamp((2.2 - HAND.open) * 9, 0, 1) * clamp(HAND.open * 5, 0, 1), cx = PRJ[0], cy = clamp(PRJ[1], 72 * u, h - 66 * u), D_ = 38 * u * (0.6 + 0.4 * a), col = KINDCOL[S.kind];
@@ -5942,7 +5980,7 @@ function drawTouchBar(ui, w, h, t) {
     let i = TPLACE[c.i]; if (i > 1 && !fight) i = -1; const A = i >= 0 ? artIn(i) : null, em = A ? A.pic : c.i === 1 ? HICON.dodge : c.i === 5 ? HICON.flask : c.i === 0 && !nd ? ITEMIC[S.kind] : c.i === 4 ? EMBLEMS.fire : null;
     if (!em) { c.label = c.was; c.word = c.wasWord; c.col = c.wasCol; continue; } c.label = ""; c.word = "";
     const x = (c.x - b.l) * kx, y = (c.y - b.t) * ky, r = c.r * k, twice = !!A && artState(i) === "again", cd = A && !twice ? H.cds[i] : 0, ok = A ? twice || cd <= 0 && H.focus >= A.cost : c.i === 5 ? D.draughts > 0 : c.i !== 1 || H.cdB <= 0; c.col = ok ? (A || c.i === 0 ? col : BRZ.hi) : 0x6a5f50;
-    ui.disc(x, y, r, 0x0b0910, 0.62); if (ok && A) ui.halo(x, y, r * 1.5, col, i === 3 ? 0.45 : 0.22); if (A && HS.no[i] > 0) ui.halo(x, y, r * 1.4, HURT, HS.no[i] * 2);
+    ui.disc(x, y, r, 0x0b0910, 0.62); if (c.i === 4 && !A && HEARTH.on) ui.halo(x, y, r * 1.7, WR.SKILL.fire.col, 0.6); if (ok && A) ui.halo(x, y, r * 1.5, col, i === 3 ? 0.45 : 0.22); if (A && HS.no[i] > 0) ui.halo(x, y, r * 1.4, HURT, HS.no[i] * 2);
     em.draw(ui, x, y, r * (c.big ? 0.52 : 0.56), ok ? 0xffffff : 0xa09a90, ok ? 1 : 0.5, ok && A ? col : c.i === 5 ? 0xff8a9a : BRZ.hi);
     if (twice) ui.dial(x, y, r * 0.8, r, 0, TAU * clamp(H.again.t / H.again.of, 0, 1), 0xffffff, 1);
     else if (cd > 0) { ui.dial(x, y, r * 0.84, r * 0.98, 0, TAU * cdPart(i, A), col, 1); if (cd > 1) { const f = r / 9.5; ui.text(SECS[Math.min(99, Math.ceil(cd))], x, y - 3.5 * f, f, 0xffffff, 1, 0.5, INK); } }
@@ -5971,8 +6009,9 @@ function drawHUD(now) {
   // what each blow did: it jumps out, then rises and goes
   for (let i = 0; i < G.nums.length; i++) { const n = G.nums[i]; if (!project(n.x, n.y + (1 - (1 - n.t) * (1 - n.t)) * 1.3, n.z, w, h, PRJ)) continue;
     const big = n.slow ? 0.8 : n.col === PINK ? 1.5 : 1.05, k = u * big * (1 + 0.8 * Math.max(0, 1 - n.t * 7)); ui.text(n.v, PRJ[0], PRJ[1] - 3.5 * k, k, n.col, clamp(2 - n.t * 2, 0, 1), 0.5, INK); }
-  // the skill being learned: its emblem in a ring that fills, for a few seconds after each gain
-  if (G.trackT > 0 && G.track) { const sk = WR.SKILL[G.track], a = clamp(G.trackT, 0, 1), r = 10 * u, nw = ui.width(HS.trkN, 0.8 * u), x = Math.round(w / 2 - nw / 2), y = h - M - r - (thumbs ? 0 : 48 * u);
+  // the skill being learned: its emblem in a ring that fills, for a few seconds after each gain (left, by the life and what's on
+  // the delver, over them or, on a touch screen, under: never over the delver)
+  if (G.trackT > 0 && G.track) { const sk = WR.SKILL[G.track], a = clamp(G.trackT, 0, 1), r = 10 * u, nw = ui.width(HS.trkN, 0.8 * u), x = Math.round(M + 2 * u + r * 1.4), y = thumbs ? M + 63 * u : h - M - r - 43 * u; TRKP[0] = x - r * 1.4 - 2 * u; TRKP[1] = y - r - 2 * u; TRKP[2] = x + nw + r * 0.6 + 11 * u; TRKP[3] = y + r + 2 * u;
     hudPlate(ui, x - r * 0.4, y - 6.5 * u, nw + r + 11 * u, 13 * u, u, a); const b = a >= 1 ? 1 : 1 - Math.pow(1 - a, 0.25); ui.disc(x - r * 0.4, y, r + 2 * u, BRZ.dark, b); ui.disc(x - r * 0.4, y, r + 1.2 * u, BRZ.mid, b); ui.disc(x - r * 0.4, y, r, 0x2a2420, b); ui.disc(x - r * 0.4, y, r * 0.84, GLASS, b); ui.dial(x - r * 0.4, y, r * 0.84, r, 0, TAU * WR.into(D.sk[G.track]), sk.col, a);
     EMBLEMS[G.track].draw(ui, x - r * 0.4, y, r * 0.52, sk.col, a); ui.text(HS.trkN, x + r * 0.95, y - 2.8 * u, 0.8 * u, BONE, a); }
   // life, with the level at its head and what's to go to the next round it; focus under it
@@ -5987,7 +6026,7 @@ function drawHUD(now) {
   let bx = bx0 + 6 * u; for (const k in H.buff) if (H.buff[k] > 0) { const c = k === "cry" ? 0xffd28a : CALMCOL, y = thumbs ? y0 + 18 * u : y0 - 19 * u; hudSocket(ui, bx, y, 5.4 * u, 0.7 * u);  ui.dial(bx, y, 5.5 * u, 6.4 * u, 0, TAU * clamp(H.buff[k] / (k === "cry" ? 8 : 60), 0, 1), c, 1); HICON[k].draw(ui, bx, y, 3.3 * u, c, 1); bx += 16 * u; }
   // what the delver can do: the bar, bottom centre (on a touch screen, on its own buttons)
   const dk = DOCK.on && !thumbs ? h * 0.51 : 0, kl = HS.kl; BARW.on = false;
-  if (!thumbs && !(HAND.open > 0)) drawBar(ui, u, w, h, M, bx0 + bw + 8 * u, w - M - dk, t);
+  AT.n = 0; if (!thumbs && !(HAND.open > 0)) { const k = h < 480 ? 0.86 * u : u, took = drawAtHand(ui, k, w - M, h - M - 21 * k); drawBar(ui, u, w, h, M, bx0 + bw + 8 * u, w - M - dk - took, t); }
   else if (thumbs) drawTouchBar(ui, w, h, t);
   drawFan(ui, u, w, h, t);
   // the map, round, top right; where this is, under it
@@ -6026,10 +6065,12 @@ function drawHUD(now) {
   const nd = !H.dead && !H.act && nearNode();
   if (nd && !(nd.kind === "urn")) { const label = nodeLabel(nd), k = letterK(ui, 0.8 * u), lw = ui.width(label, k), kw = Math.max(ui.width(kl.a, k) + 5 * u, 11 * u), tw = lw + kw + 10 * u;
     if (project(nd.x, nd.y + 2.4, nd.z, w, h, PRJ)) { const x = clamp(PRJ[0] - tw / 2, M, w - M - tw), y = clamp(PRJ[1] - 7 * u, M, h - M - 14 * u); hudPlate(ui, x, y, tw, 14 * u, u, 1); ui.panel(x + 2 * u, y + 2 * u, kw, 10 * u, 2 * u, BRZ.pale, 1); ui.text(kl.a, x + 2 * u + kw / 2, y + 4.2 * u, k, INK, 1, 0.5); ui.text(label, x + kw + 5.5 * u, y + 4.2 * u, k, BONE, 1); } }
+  AT.on = false; if (HEARTH.on && !(nd && nd.kind !== "urn") && !(HAND.open > 0) && project(H.x, H.y + 2.75, H.z, w, h, PRJ)) { const label = "Light a fire", key = thumbs ? "" : remoteNow() ? "OK" : kl.lb, k = letterK(ui, 0.8 * u), kw = key ? Math.max(ui.width(key, k) + 5 * u, 11 * u) : 10 * u, tw = ui.width(label, k) + kw + 10 * u, x = clamp(PRJ[0] - tw / 2, M, w - M - tw), y = clamp(PRJ[1] - 14 * u, M, h - M - 14 * u), P4 = AT.fire;
+    hudPlate(ui, x, y, tw, 14 * u, u, 1); if (key) { ui.panel(x + 2 * u, y + 2 * u, kw, 10 * u, 2 * u, BRZ.pale, 1); ui.text(key, x + 2 * u + kw / 2, y + 4.2 * u, k, INK, 1, 0.5); } else EMBLEMS.fire.draw(ui, x + 2 * u + kw / 2, y + 7 * u, 4 * u, WR.SKILL.fire.col, 1); ui.text(label, x + kw + 5.5 * u, y + 4.2 * u, k, BONE, 1); AT.on = true; P4[0] = x; P4[1] = y; P4[2] = x + tw; P4[3] = y + 14 * u; }
   if (E.mode !== "gl" && hidden() && project(H.x, H.y + 1.1, H.z, w, h, PRJ)) { ui.disc(PRJ[0], PRJ[1], 5 * S1, GREEN, 0.3); ui.arrow(PRJ[0], PRJ[1] - 10 * S1, 3 * S1, PI, GREEN, 0.9); }   // (2D: a mark where they stand behind a tree)
   if (H.gather) { const p = H.gather.t / H.gather.dur; if (project(H.x, H.y + 2.4, H.z, w, h, PRJ)) { ui.dial(PRJ[0], PRJ[1], 4 * u, 6 * u, 0, TAU, GLASS, 0.7); ui.dial(PRJ[0], PRJ[1], 4 * u, 6 * u, 0, TAU * clamp(p, 0, 1), GREEN, 1); } }
   // what just happened, right, over the buttons; what's said, high in the middle
-  let ty = thumbs ? G.sayT > 0 ? Math.max(y0 + lr + 12 * u, h * 0.31 + 26 * u) : y0 + lr + 12 * u : h - M - 54 * u;  // (on a touch screen, down the left, clear of the buttons)
+  const under = y0 + lr + (G.trackT > 0 && G.track ? 42 : 12) * u; let ty = thumbs ? G.sayT > 0 ? Math.max(under, h * 0.31 + 26 * u) : under : h - M - 54 * u;  // (on a touch screen, down the left, clear of the buttons)
   for (let i = G.toasts.length - 1; i >= 0; i--) { const q = G.toasts[i], a = clamp(q.t * 2, 0, 1), sl = clamp((3.2 - q.t) * 6, 0, 1), k = letterK(ui, 0.78 * u), iw = q.em ? 11 * u : 0, L2_ = toastLines(ui, q, k, (thumbs ? w * 0.6 : w - M * 2 - dk) - iw - 12 * u), two = L2_.length > 1, tw = two ? Math.max(ui.width(L2_[0], k), ui.width(L2_[1], k)) : ui.width(q.text, k), lh = 9 * k, th = two ? lh : 0, off = (1 - sl) * (1 - sl) * 30 * u, x = thumbs ? M - off : w - M - dk - tw - iw - 12 * u + off;
     if (!thumbs) ty -= th; ui.panel(x, ty, tw + iw + 12 * u, 13 * u + th, 2 * u, BRZ.mid, 0.9 * a); ui.panel(x + 0.8 * u, ty + 0.8 * u, tw + iw + 10.4 * u, 11.4 * u + th, 1.4 * u, 0x1b130d, a); if (q.em) q.em.draw(ui, x + 9 * u, ty + 6.5 * u + th / 2, 4 * u, q.col, a);
     for (let j = 0; j < L2_.length; j++) ui.text(L2_[j], x + 6 * u + iw, ty + 3.8 * u + j * lh, k, q.col, a); ty += thumbs ? 15.5 * u + th : -15.5 * u; }
@@ -6063,7 +6104,7 @@ function nodeLabel(nd) {                             // (worked out when it's fi
   else nd.lab = nd.label;
   return nd.lab;
 }
-function keyLabel(b) { const l = input.pad() ? window.SofaPad.label(b) : ({ a: "J", b: "Space", x: "K", y: "L", rb: "Q", lb: "F", lt: "R", start: "Esc", select: "I" })[b] || b; return String(l); }
+function keyLabel(b) { const l = input.pad() ? window.SofaPad.label(b) : ({ a: remoteNow() ? "OK" : "J", b: "Space", x: "K", y: "L", rb: "Q", lb: "F", lt: "R", start: "Esc", select: "I" })[b] || b; return String(l); }
 
 // ---------------------------------------------------------------- sound: the box's synth, our own effects and a tune a stratum
 const synth = new L3.Synth();
@@ -6224,7 +6265,17 @@ function pointedAt(cx, cy) {                          // what's under the pointe
   return g ? { thing: null, x: g[0], z: g[1] } : null;
 }
 function thingName(t) { return t.def ? t.def.name + (t.elite ? " (elite)" : "") : t.kind === "tree" ? WR.TREES[t.tree] : t.kind === "ore" ? ORES[t.ore] + " rock" : t.label || t.kind; }
+const BARB = ["rb", "s1", "s2", "s3", "s4", "b"];
+function hudAt(cx, cy) {                              // the part of the bar, or the offer of a fire, under the pointer: its button
+  const v = $("view").getBoundingClientRect(), [w, h] = E.size(), x = (cx - v.left) / v.width * w, y = (cy - v.top) / v.height * h, F = AT.fire;
+  if (AT.on && x > F[0] && x < F[2] && y > F[1] && y < F[3]) return "fire";
+  for (let i = 0; i < AT.n; i++) if (dist2(x, y, AT.x[i], AT.y) < AT.r * AT.r) return AT.k[i];
+  if (BARW.on) for (let i = 0; i < 6; i++) if (BARR[i] && dist2(x, y, BARW.x0 + BARX[i], BARW.y) < BARR[i] * BARR[i]) return BARB[i];
+  return "";
+}
+const hudName = b => b === "rb" ? "drink a draught" : b === "b" ? "dodge" : b === "ride" ? (H.ride ? "dismount" : "ride") : b === "fire" ? (nearFire(3) ? "feed the fire" : "light a fire") : (artIn(SLOT[b]) || {}).id || "";
 function onPoint(b, cx, cy, e) {
+  if (b === 0 && pointOk()) { const k = hudAt(cx, cy); if (k) { onButton(k, "press"); return; } }
   const style = playStyle(), touch = !!(e && e.pointerType === "touch");   // (a tap off the drawn controls walks and acts, whatever the style)
   if ((style === "direct" && !touch) || !H || H.dead) return;
   hoverAt(null);
@@ -6236,6 +6287,7 @@ function onPoint(b, cx, cy, e) {
     else if (t) items.push({ name: nodeLabel(t).toLowerCase(), act: () => order({ x: t.x, z: t.z, thing: t, act: true, say: nodeLabel(t).toLowerCase() }) });
     items.push({ name: "Walk here", act: () => order({ x: p.x, z: p.z, thing: null, act: false, say: "walk" }) });
     if (!t) items.push({ name: "Fight your way here", act: () => order({ x: p.x, z: p.z, fight: true, say: "fight the way" }) });
+    if (!t && bestLog() >= 0 && !lairUp()) items.push({ name: "Light a fire", act: () => { stopGoing(); lightFire(); } });
     if (!t && busy()) items.push({ name: "Walk here after", act: () => order({ x: p.x, z: p.z, thing: null, act: false, say: "walk" }, true) });
     if (t && !t.def) items.push({ name: "Look", act: () => toast(t.label || nodeLabel(t), BONE) });
     items.push({ name: "Cancel", act: null });
@@ -6246,19 +6298,19 @@ function onPoint(b, cx, cy, e) {
   if (style === "hybrid" && !p.thing && !touch && !(e && (e.shiftKey || e.altKey || e.ctrlKey))) {               // keys move you; a click swings toward the pointer
     H.yaw = Math.atan2(p.x - H.x, p.z - H.z); if (canAct()) startAttack(); return;
   }
-  const after = !!(e && e.shiftKey), fight = !!(e && (e.altKey || e.ctrlKey)) && !p.thing, t = p.thing;
+  if (!touch) HAND.walks = true; const after = !!(e && e.shiftKey), fight = !!(e && (e.altKey || e.ctrlKey)) && !p.thing, t = p.thing;
   order(fight ? { x: p.x, z: p.z, fight: true, say: "fight the way" } : t ? { x: t.x, z: t.z, thing: t, act: true, say: t.def ? "attack " + t.def.name : nodeLabel(t).toLowerCase() } : { x: p.x, z: p.z, thing: null, act: false, say: "walk" }, after);
 }
 const pointOk = () => state === "play" && !menu.at && !pendingWorld && !E.demo && !AI.on && !!H && !(POP && POP.open);
 // what the mouse rests on: its name by the pointer, the pointer a hand (point and click, and both)
 let TIP = null, TIPON = null;
 function hoverAt(cx, cy) {
-  const t = cx == null || !pointOk() || playStyle() === "direct" ? null : (pointedAt(cx, cy) || {}).thing || null;
+  const k = cx != null && pointOk() ? hudAt(cx, cy) : "", t = k ? k : cx == null || !pointOk() || playStyle() === "direct" ? null : (pointedAt(cx, cy) || {}).thing || null;
   if (t === TIPON && (!t || !TIP || TIP.hidden === false)) { if (t) placeTip(cx, cy); return; }
   TIPON = t; $("view").classList.toggle("over", !!t);
   if (!t) { if (TIP) TIP.hidden = true; return; }
   if (!TIP) { TIP = document.createElement("div"); TIP.className = "tip"; $("view").appendChild(TIP); }
-  TIP.textContent = t.def ? "Attack " + t.def.name : nodeLabel(t).toLowerCase(); TIP.hidden = false; placeTip(cx, cy);
+  TIP.textContent = k ? hudName(k) : t.def ? "Attack " + t.def.name : nodeLabel(t).toLowerCase(); TIP.hidden = false; placeTip(cx, cy);
 }
 function placeTip(cx, cy) { const r = $("view").getBoundingClientRect(); TIP.style.left = (cx - r.left + 16) + "px"; TIP.style.top = (cy - r.top + 18) + "px"; }
 const pointer = new L3.Pointer({ on: onPoint, ok: pointOk, touch: true, hover: (x, y) => hoverAt(x, y), again: 250 });   // (again: a foe walking under a still pointer)
@@ -6274,9 +6326,10 @@ const ARROWS = { aU: "up", aD: "down", aL: "left", aR: "right" };
 // ---- a TV's own remote: arrows, OK and Back, and perhaps Play. Many send each press as down and up in the same instant, so
 // nothing can be held: an arrow tapped walks a short way. Play opens the fan round the delver: the four abilities, each at
 // its arrow, and a dodge on OK. Where there's no Play, OK again while the attack goes on by itself (Options) opens it too
-const HAND = { remote: false, other: false, open: 0, okT: -1e9, downT: -1e9, walkT: 0, x: 0, z: 0 }, FANOF = { aL: "s1", aR: "s2", aD: "s3", aU: "s4" };
-addEventListener("keydown", e => { if (/^(Arrow|Enter$|Media)/.test(e.key)) { if (!HAND.other) HAND.remote = true; } else if (e.key.length === 1 && !/[0-9]/.test(e.key) || e.key === "Tab" || e.key === "Shift") { HAND.other = true; HAND.remote = false; HAND.open = 0; } }, true);
+const HAND = { remote: false, other: false, walks: false, open: 0, okT: -1e9, downT: -1e9, walkT: 0, x: 0, z: 0 }, FANOF = { aL: "s1", aR: "s2", aD: "s3", aU: "s4" };
+addEventListener("keydown", e => { if (/^(Arrow|Enter$|Media)/.test(e.key)) { if (!HAND.other) HAND.remote = true; } else if (e.key.length === 1 && !/[0-9]/.test(e.key) || e.key === "Tab" || e.key === "Shift") { HAND.other = true; HAND.remote = false; HAND.open = 0; if (/^[wasd]$/i.test(e.key)) HAND.walks = true; } }, true);
 addEventListener("pointerdown", () => { HAND.other = true; HAND.remote = false; HAND.open = 0; }, true);
+const remoteNow = () => HAND.remote && !input.pad();   // (the box makes arrow keys of a controller's presses too)
 const inPlay = () => state === "play" && !menu.at && !!H && !H.dead && !pendingWorld && !G.fallen;
 function handKey(b, how) {                            // (true: it was the remote's, and is dealt with)
   if (!inPlay()) { HAND.open = 0; return b === "fan" || b === "ff" || b === "rw"; }
@@ -6288,6 +6341,7 @@ function handKey(b, how) {                            // (true: it was the remot
     if (b === "back") { HAND.open = 0; return true; }
   }
   if (FANOF[b] && how === "press") HAND.downT = performance.now();
+  if (FANOF[b] && how === "release" && !input.pad() && performance.now() - HAND.downT < 20) { HAND.remote = true; HAND.other = HAND.walks = false; }   // (down and up in one instant, as no finger does: a remote's, whatever was used before)
   if (!HAND.remote || DOCK.on) return false;
   if (b === "enter" && how === "press") { const since = performance.now() - HAND.okT; HAND.okT = performance.now(); if (H.auto && H.keep && since > 600 && !(H.keep.reel > 0) && !(nearNode() && !fighting())) { HAND.open = 2.2; return true; } }
   if (FANOF[b] && !arrowsTurn()) { if (how === "release" && performance.now() - HAND.downT < 50) { HAND.walkT = 0.45; HAND.x = b === "aL" ? -1 : b === "aR" ? 1 : 0; HAND.z = b === "aU" ? -1 : b === "aD" ? 1 : 0; } }
@@ -6316,7 +6370,7 @@ function onButton(b, how) {
   if (G.fallen) return;
   if (DOCK.on && (input.pad() || b === "select" || b === "back") && dockButton(b, how)) return;   // (at a keyboard the letters go on fighting: the arrows, Enter and Delete are the dock's)
   if (how !== "press" && b !== "a") return;
-  if (b === "a") { if (how !== "press") return; const nd = nearNode(); if (nd && nd.kind !== "urn" && !nearestFoe(H.x, H.z, 3.2) && canAct()) interact(nd); else { autoArm(); if (canAct()) startAttack(); else ask("a"); } }
+  if (b === "a") { if (how !== "press") return; const nd = nearNode(); if (nd && nd.kind !== "urn" && !nearestFoe(H.x, H.z, 3.2) && canAct()) interact(nd); else { if (remoteNow() && HEARTH.on) { lightFire(); return; } autoArm(); if (canAct()) startAttack(); else ask("a"); } }
   else if ((b === "lb" || b === "lt") && fighting() && artIn(b === "lb" ? 2 : 3)) press(b === "lb" ? "s3" : "s4");   // (on a controller or a touch screen, in a fight: the third and the great one)
   else if (SLOT[b] != null) press(b);
   else if (b === "b") { if (!dodge()) ask("b"); }
@@ -6337,7 +6391,7 @@ function inHand() { const on = !!(window.SofaPad && SofaPad.touch.on); $("view")
 function hints() {
   inHand();
   if (window.SofaPad && SofaPad.touch.on) {          // (a touch screen: what to tap)
-    for (const id of ["titleHint", "shopHint", "wayHint", "boxHint", "pauseHint", "endHint", "fallenHint"]) $(id).textContent = "tap to choose";
+    for (const id of ["titleHint", "shopHint", "wayHint", "boxHint", "pauseHint", "endHint", "fallenHint", "renewedHint"]) $(id).textContent = "tap to choose";
     $("slotsHint").textContent = "tap a delver to play, or Let go of one"; $("createHint").textContent = "tap the left or right of a choice to change it, then Begin";
     $("bagHint").textContent = "tap a thing to wear it, or Salvage the one chosen"; $("skillsHint").textContent = "tap a skill to read it"; $("artsHint").textContent = "tap a way to use it";
     $("optionsHint").textContent = $("graphicsHint").textContent = "tap the left or right of a choice to change it";
@@ -6351,8 +6405,8 @@ function hints() {
   $("artsHint").innerHTML = act("a", "use it") + " &nbsp; " + act("b", "back");
   $("skillsHint").innerHTML = "◀ ▶ look &nbsp; " + act("b", "back");
   $("optionsHint").innerHTML = $("graphicsHint").innerHTML = "◀ ▶ change &nbsp; " + act("b", "back"); $("boxHint").innerHTML = act("a", "choose") + " &nbsp; " + act("b", "back");
-  $("pauseHint").innerHTML = kb("a") + " choose &nbsp; " + kb("start") + " carry on &nbsp; " + (input.pad() ? "right stick: the camera" + (CAM.mode === "action" ? ", " + kb("rt") + " held: look freely" : "") : (CAM.mode === "orbit" ? "arrows or a mouse drag" : "<kbd>Z</kbd> <kbd>C</kbd> or a mouse drag") + ": the camera, <kbd>V</kbd> its height");
-  $("fallenHint").innerHTML = $("endHint").innerHTML = kb("a") + " go on";
+  $("pauseHint").innerHTML = kb("a") + " choose &nbsp; " + kb("start") + " carry on &nbsp; " + (input.pad() ? "right stick: the camera" + (CAM.mode === "action" ? ", " + kb("rt") + " held: look freely" : "") : (CAM.mode === "orbit" && HAND.walks ? "arrows or a mouse drag" : "<kbd>Z</kbd> <kbd>C</kbd> or a mouse drag") + ": the camera, <kbd>V</kbd> its height");
+  $("renewedHint").innerHTML = "◀ ▶ choose &nbsp; " + act("a", "yes"); $("fallenHint").innerHTML = $("endHint").innerHTML = kb("a") + " go on";
 }
 
 // ---------------------------------------------------------------- the menus
@@ -6361,7 +6415,7 @@ const OPTS = [
   { k: "music", name: "Music", vals: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
   { k: "sound", name: "Sounds", vals: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
   { k: "numbers", name: "Damage numbers", vals: [1, 0], names: { 1: "Shown", 0: "Hidden" } },
-  { k: "cam", name: "Camera height", vals: [0, 1, 2], names: { 0: "High, looking down", 1: "Middle", 2: "Low, the sky ahead" } },
+  { k: "cam", name: "Camera height", vals: ["auto", 0, 1, 2], names: { auto: "Suited to this box", 0: "High, looking down", 1: "Middle", 2: "Low, the sky ahead" } },
   { k: "auto", name: "Attacking", vals: [0, 1, 2], names: { 0: "Each press, or held", 1: "Goes on once you attack", 2: "By itself" } },
   { k: "view", name: "Camera turns", vals: ["action", "orbit"], names: { action: "Behind you as you walk", orbit: "Only when you turn it" } }
 ];
@@ -6413,6 +6467,7 @@ const menu = new L3.Menu({
     graphics: { options: GFX_OPTS, values: save.opts, back: () => menu.show("options"), changed: optionChanged, enter: () => { gfxNow(); return 0; } },
     box: { row: true, back: "title", enter: renderBox },
     pause: { back: () => closeMenu(), enter: renderPause },
+    renewed: { row: true, enter: renderRenewed, back: () => settleNew(true) },
     fallen: { row: true, back: () => {} },
     ending: { row: true, back: () => {} }
   },
@@ -6435,7 +6490,9 @@ const menu = new L3.Menu({
     else if (act === "artkind") { artsKind = KIND_LIST[(KIND_LIST.indexOf(artsKind) + 1) % 4]; const i = menu.i; menu.show("arts", true); menu.focus(i); }
     else if (act === "kin") { shopKind = "kin"; menu.show("shop"); }
     else if (act === "fire") { closeMenu(); lightFire(); }
+    else if (act === "drink") { closeMenu(); drink(); }
     else if (act === "ride") { closeMenu(); toggleRide(); }
+    else if (act === "keepnew" || act === "putback") settleNew(act === "keepnew");
     else if (act === "home") { closeMenu(); toWorld("town", 0); }
     else if (act === "quit") { store(); closeMenu(); toTitle(); }
     else if (act === "wear") wearFocused();
@@ -6469,7 +6526,7 @@ function tie() {
 $("view").addEventListener("scroll", tie, { capture: true, passive: true }); addEventListener("resize", () => tie());
 function closeMenu() { menu.hide(); state = D && D !== GHOST ? "play" : state; pausedFrom = null; hudKey = ""; }
 function optionChanged(k) {
-  store(); if (k === "picture" || k === "deep") rested(); if (k === "music" || k === "sound") volumes(); if (k === "picture") E.setPicture(); if (k === "pixels") E.resize(); if (k === "cam") CAM.to(save.opts.cam / 2); if (k === "view" || k === "play") hints();
+  store(); if (k === "picture" || k === "deep") rested(); if (k === "music" || k === "sound") volumes(); if (k === "picture") E.setPicture(); if (k === "pixels") E.resize(); if (k === "cam") CAM.to(eyeSet()); if (k === "view" || k === "play") hints();
   if (k === "grass" && rich() || k === "deep" && !LUSHOFF && rich() && E.rung.h >= 720 && E.probe.family === "desktop") prepare();   // (the grass is grown as the ground is built, and the ground is finer with the deep look)
   if (k === "sight") applyRung(); if (k === "sky" || k === "deep") skiesAhead(E.g3);
   if (menu.at === "graphics") gfxNow();
@@ -6516,16 +6573,31 @@ function play(i, fresh) {
   for (const s of save.slots) if (s) for (const it of s.bag.concat(s.stash, Object.values(s.gear))) if (it && it.id >= itemId) itemId = it.id + 1;
   H = null; recalc(); H = hero(); menu.hide(); state = "play";
   enterWorld("town", 0, fresh ? null : wakePlace());   // (a delver comes back by the well they last drank at)
+  if (fresh) delete save.asked; else if (save.asked) { state = "menu"; menu.show("renewed"); }
   if (fresh) { say("Brinkstead. The Maw waits to the north", 4); toast("The smith, the herbalist and the Loom are in the square", BONE); }
 }
 function toTitle() { state = "title"; D = GHOST; recalc(); H = hero(); enterWorld("town", 0); H.x = 0; H.z = 6; menu.show("title"); }
 function renderPause() {
   const items = ['<div class="item" data-do="resume">Carry on</div>', '<div class="item" data-do="bag">The bag</div>', '<div class="item" data-do="arts">Abilities' + (artsNew() ? '<small class="nu">new</small>' : "") + '</div>', '<div class="item" data-do="skills">Skills</div>', '<div class="item" data-do="kin">Your creatures</div>'];
-  if (D.logs.some(n => n > 0)) items.push('<div class="item" data-do="fire">' + (nearFire(3) ? "Feed the fire" : "Light a fire") + '</div>');
-  if (D.kin.ride) items.push('<div class="item" data-do="ride">' + (H.ride ? "Dismount" : "Ride the " + esc(kinOf(D.kin.ride).name)) + '</div>');
+  const far = remoteNow();                            // (what every other hand has a button for)
+  if (far && D.draughts > 0) items.push('<div class="item" data-do="drink">Drink a draught<small>' + D.draughts + " left</small></div>");
+  if (far && D.logs.some(n => n > 0)) items.push('<div class="item" data-do="fire">' + (nearFire(3) ? "Feed the fire" : "Light a fire") + '</div>');
+  if (far && D.kin.ride) items.push('<div class="item" data-do="ride">' + (H.ride ? "Dismount" : "Ride the " + esc(kinOf(D.kin.ride).name)) + '</div>');
   if (W && W.kind !== "town") items.push('<div class="item" data-do="home">Back to Brinkstead</div>');
   items.push('<div class="item" data-do="options">Options</div>', '<div class="item" data-do="quit">Leave to the title</div>');
   const m = $("pausemenu"); m.innerHTML = items.join(""); m.style.setProperty("--n", Math.max(6, items.length)); m.classList.toggle("many", items.length > 7); return 0;   // (as tall a row as there's room for)
+}
+// the new settings, said once to whoever played with the old ones (see renewed), and put back with a press
+function renderRenewed() {
+  const had = save.asked || [], says = [];
+  if (had.includes("auto")) says.push("Attack once, and the blows go on by themselves.");
+  if (had.includes("cam") && eyeLow()) says.push("The camera sits lower, with the sky ahead.");
+  if (had.includes("view") && !remoteNow() && E.mode === "gl") says.push("The view stays where you turn it" + (input.pad() || window.SofaPad && SofaPad.touch.on ? "." : ": the arrow keys, or drag the mouse."));
+  says.push("Options has them all."); $("renewedText").innerHTML = says.map(s => `<span>${esc(s)}</span>`).join(""); return 0;
+}
+function settleNew(keep) {
+  if (!keep) { const was = { cam: 0, view: "action", auto: 0 }; for (const k of save.asked || []) save.opts[k] = was[k]; CAM.to(eyeSet()); hints(); }
+  delete save.asked; store(); closeMenu();
 }
 function openPause() { if (H.dead) return; state = "menu"; menu.show("pause"); }
 // ---- the abilities: a row for each of a weapon's four, the way it comes and its two twists. Choosing one is free
@@ -7143,7 +7215,7 @@ function update(dt) {
   if (pendingWorld) return;
   if (E.demo || AI.on) aiThink(dt);
   D.time += dt; PLAYED += dt;
-  stepArts(dt); stepMoths(dt); stepTwists(dt); updateHero(dt); updateNodes(dt); updatePet(dt); const fd = dt * (G.slow > 0 ? 0.28 : 1); G.slow = Math.max(0, (G.slow || 0) - dt); updateFoes(fd);
+  stepArts(dt); stepMoths(dt); stepTwists(dt); updateHero(dt); offerFire(dt); updateNodes(dt); updatePet(dt); const fd = dt * (G.slow > 0 ? 0.28 : 1); G.slow = Math.max(0, (G.slow || 0) - dt); updateFoes(fd);
   if (W.over && STREAM) { W.clock += dt; if (E.mode === "gl") followLook(); STREAM.update(E.mode === "gl" && E.g3 ? E.g3 : NOGPU, H.x, H.z); growGrass(E.mode === "gl" ? E.g3 : null); } else { noGrass(); if (GPU && GPU.den) { const on = lushOn(); if (GPU.lit && !on) restLush(); GPU.lit = on; } }
   if (BAKES.length) bakeStep(); updateShots(dt, fd); updateTele(fd); pickUp(dt); updateFallen(dt);
   if (G.endT > 0) { G.endT -= dt; if (G.endT <= 0) startEnding(); }
@@ -7156,7 +7228,7 @@ const E = L3.game({
   loading: { el: $("loading"), bar: $("loadbar"), text: $("loadtext") },
   picture: () => save.opts.picture, smooth: () => !save.opts.pixels,
   ready() {
-    hints(); volumes();
+    hints(); volumes(); if (!CAMHASH) CAM.h = eyeSet();
     if (E.demo) {
       window.SofaStats.demo = true; D = GHOST; D.level = 4; D.gear.weapon = makeItem("weapon", 0, 4, 2, "blade"); D.draughts = 5; recalc(); H = hero();
       state = "play"; enterWorld("wild", 0); return;
@@ -7169,7 +7241,7 @@ const E = L3.game({
   paused: () => !!H && restless(), resized: () => { hudKey = ""; inHand(); }
 });
 if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() { return D; }, get W() { return W; }, get S() { return S; }, E, menu, opts: save.opts,
-  hold: on => { heldStill = !!on; }, bar: () => BARW, fxN: () => { const n = fxTop; fxTop = 0; return n; }, fxCut: () => { const n = fxCut; fxCut = 0; return n; }, sim: (sec) => { const was = heldStill; heldStill = false; for (let i = 0, n = Math.round(sec * 60); i < n; i++) { SPENT = 0; update(1 / 60); } heldStill = was; return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
+  hold: on => { heldStill = !!on; }, bar: () => BARW, AT, TRKP, HEARTH, hudAt, eyeSet, project, remoteNow, keyLabel, hand: input, dockOpen: on => { if (on) openDock("bag"); else closeDock(); }, fxN: () => { const n = fxTop; fxTop = 0; return n; }, fxCut: () => { const n = fxCut; fxCut = 0; return n; }, sim: (sec) => { const was = heldStill; heldStill = false; for (let i = 0, n = Math.round(sec * 60); i < n; i++) { SPENT = 0; update(1 / 60); } heldStill = was; return { t: G.t, fi: W.fi, kind: W.kind, hp: Math.round(H.hp), dead: H.dead, lvl: D.level }; },
   growGrass: () => { const s = STREAM; for (let i = 0; i < 40000 && s; i++) { followLook(); s.update(E.g3, H.x, H.z); if (!s.turn && !s.job && !s.more && !s.dirty.length) break; } growGrass(E.g3, true); return [s && s.list.length, GRASS && GRASS.list.length]; }, castWord, openWay, WELLS, ENDING, tie, openDock, closeDock, DOCK, press: b => onButton(b, "press"), go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
   killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI, ABIL, FXA, FXC, FXC, MOTHS, HAND, artIn, lairUp, fighting,
   spawn: spawnFoe, TWISTS, TWIST_AT, PATCHES, patch, echoHit, artNow, artState, setTwist, calm, twistsOff, STRIDES, strides: { going, stepPose, stepLegs, GAITS, GAIT, shaded, dutyAt: (v, c) => dutyOf(runOf(v), strideLen(v) * c.len), hero: HEROGO, RIG, body: () => HB, cloak: CLOAK, shadeAt: (x, z) => shadeAt(W, x, z), heroMat, ridden: RIDDEN, shade: (g, x, z, k) => Array.from(shaded(g, x, z, k)) },
