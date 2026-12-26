@@ -14,8 +14,9 @@ GitHub builds the card and makes the release by itself.
 
 - **Nothing over your delver.** The plate that shows a skill growing is now by your life, on the left. It used to sit on top of the
   character. The camera's low setting frames them clear of the ability bar too.
-- **Light a fire where you stand.** With a log in the pack, stand still a moment when you're hurt, or it's dark or raining, and the
-  game offers it. A key, a button, a mouse press, a tap and a remote's OK all take it. It has left the pause menu.
+- **Light a fire where you stand.** With a log in the pack, stand still a moment when you're hurt, or it's dark or raining, or
+  you've never lit one, and the game offers it. A key, a button, a mouse press, a tap and a remote's OK all take it. It has left the
+  pause menu, except for a TV's remote, which finds the fire, the mount and a draught there.
 - **What's at hand.** A fire and your mount are at the right end of the ability bar, each with its key.
 - **A mouse can press the bar:** abilities, the draught, the dodge, the fire and the mount.
 - **New settings to start with:** attacking goes on once you attack, the view stays where you turn it, and the camera is low with the

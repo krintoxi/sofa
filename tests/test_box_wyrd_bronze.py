@@ -100,7 +100,8 @@ class WyrdBronze(unittest.TestCase):
             self.p.value("WY.HAND.remote = %s; WY.menu.show('pause'); WY.press('start'); WY.go(7); 1" % json.dumps(size == "tv"))   # (closed as a player closes it: the play goes on)
             self.until("WY.W.kind !== 'town'")
             r = self.p.value("(() => { WY.menu.show('pause'); calm(); const n = WY.menu.items(); return { n: n.length, spills: spills(), last: box(n[n.length - 1]).b, hint: box(document.getElementById('pauseHint')).t, foot: box(document.getElementById('view')).b, least: Math.min(...n.map(e => box(e).h)) }; })()")
-            self.assertEqual((r["n"], r["spills"]), (11 if size == "tv" else 8, []), r)
+            self.assertEqual(r["spills"], [], r)
+            self.assertIn(r["n"], (11,) if size == "tv" else (8, 10), r)      # (ten with a foe about, whose fight has a thumb's two buttons)
             if size == "tv":
                 self.assertLess(r["last"], r["hint"], r)
 
