@@ -81,10 +81,32 @@ def note_untrusted_proxy():
                   "yours, set \"trust_proxy\": true in data/config.json (see docs/remote-access.md).")
 
 
+class Body:
+    """What a request sends after its headers, read through here so that Sofa knows how much of it is still to come.
+    `left`: that many bytes, or None when it can't be told (sent in chunks, or a length that isn't one)."""
+    def __init__(self, stream, left=0):
+        self.stream, self.left = stream, left
+
+    def _count(self, data):
+        if self.left is not None:
+            self.left -= len(data or b"")
+        return data
+
+    def read(self, size):
+        return self._count(self.stream.read(size))
+
+    def read_some(self, size):
+        """What has arrived, up to `size` bytes: one wait at most (b"" when the other end has stopped sending)."""
+        return self._count(self.stream.read1(size))
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "Sofa/%s" % __version__
     protocol_version = "HTTP/1.1"
     timeout = 300            # a connection that sends or takes nothing for 5 minutes is closed (its thread with it)
+    SMALL_BODY = 65536       # the most a request's body may be, a file sent to the Inbox apart
+    BODY_WAIT = 2            # seconds to wait, in all, for the small body of a request that's turned down
+    LINGER, LINGER_IDLE, LINGER_BYTES = 5, 2, 256 * 2**20    # ...and for a big one, once answered: in all, quiet, bytes
 
     def log_message(self, fmt, *args):
         if os.environ.get("SOFA_DEBUG"):
@@ -180,6 +202,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), interest-cohort=()")
         if self.is_https() and tls.trusted():
             self.send_header("Strict-Transport-Security", "max-age=15552000")
+        if self.body.left != 0:                       # (its body is still coming: see "responses")
+            self.send_header("Connection", "close")
         super().end_headers()
 
     def token(self):
@@ -191,8 +215,23 @@ class Handler(BaseHTTPRequestHandler):
 
     def setup(self):
         super().setup()
+        self.body = Body(self.rfile)
         self._user = False
         self.visitor_only = False
+
+    def parse_request(self):
+        self.body = Body(self.rfile)                  # (one handler serves every request on a kept-alive connection)
+        if not super().parse_request():
+            return False
+        size = (self.headers.get("Content-Length") or "0").strip()
+        known = re.match(r"^[0-9]{1,18}$", size) and not self.headers.get("Transfer-Encoding")
+        self.body.left = int(size) if known else None
+        return True
+
+    def finish(self):
+        super().finish()
+        if self.body.left != 0:
+            self.linger()
 
     def user(self):
         if self._user is False:
@@ -209,16 +248,55 @@ class Handler(BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------ responses
 
+    # A request can be turned down before its body was read. Left on the connection, the body would be taken for the next
+    # request ("Unsupported method"); and closing on it makes the computer reset the connection, which can cost the
+    # other end the answer (on Windows most of all): a browser then says "network error" instead of what Sofa said.
+    # So a small body is read and dropped before any answer; with a bigger one the connection ends, gently (linger).
+
+    def send_response(self, code, message=None):
+        self.drop_body()
+        super().send_response(code, message)
+
+    def drop_body(self):
+        """Read what's left of a small body, and forget it. One that doesn't come in time is left (and lingered on)."""
+        if not self.body.left or self.body.left > self.SMALL_BODY:
+            return
+        end = time.monotonic() + self.BODY_WAIT
+        try:
+            while self.body.left:
+                wait = end - time.monotonic()
+                if wait <= 0:
+                    break
+                self.connection.settimeout(wait)
+                if not self.body.read_some(self.body.left):
+                    break
+        except OSError:                               # (nothing came in time, or the other end is gone)
+            pass
+        finally:
+            self.connection.settimeout(self.timeout)
+
+    def linger(self):
+        """The last of a connection whose request wasn't read to its end: say that nothing more will be sent, then take
+        what still comes for a moment, so that the answer gets there before the connection closes."""
+        end, room = time.monotonic() + self.LINGER, self.LINGER_BYTES
+        try:
+            self.connection.shutdown(socket.SHUT_WR)
+            while room > 0:
+                wait = min(end - time.monotonic(), self.LINGER_IDLE)
+                if wait <= 0:
+                    break
+                self.connection.settimeout(wait)
+                data = self.connection.recv(65536)
+                if not data:
+                    break
+                room -= len(data)
+        except OSError:
+            pass
+
     def send_body(self, data, ctype="text/plain; charset=utf-8", status=200, headers=None):
         if isinstance(data, str):
             data = data.encode("utf-8")
         headers = dict(headers or {})
-        if self.command not in ("GET", "HEAD") and not getattr(self, "body_read", False) and \
-                int(self.headers.get("Content-Length") or 0) > 0:
-            # a request turned down before its body was read: the body is still on the connection, and would be taken
-            # for the next request on it ("Unsupported method"); this connection ends with this answer
-            self.close_connection = True
-            headers["Connection"] = "close"
         if "Content-Encoding" not in headers and len(data) > 4096 and ctype.split(";")[0] in ("application/json", "text/plain", "text/html", "text/css", "text/javascript") \
                 and "gzip" in (self.headers.get("Accept-Encoding") or "") and "Content-Disposition" not in headers:
             data = gzip.compress(data, compresslevel=5)      # the library is ~10x smaller: matters on TV sticks and Wi-Fi
@@ -257,13 +335,11 @@ class Handler(BaseHTTPRequestHandler):
         self.json({"error": message}, status)
 
     def body_json(self):
-        length = int(self.headers.get("Content-Length") or 0)
-        if length > 65536:
-            return None
         try:
-            data = self.rfile.read(length)
-            self.body_read = True
-            return json.loads(data or b"{}")
+            length = int(self.headers.get("Content-Length") or 0)
+            if not 0 <= length <= self.SMALL_BODY:
+                return None
+            return json.loads(self.body.read(length) or b"{}")
         except ValueError:
             return None
 
@@ -505,16 +581,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_body("Not found", status=404)
 
     def do_POST(self):
-        self.body_read = False                        # (one handler serves every request on a kept-alive connection)
         if not self.gate():
             return
         path = unquote(urlsplit(self.path).path)      # IDs in the address ("e:the-sopranos:1:1") arrive %-encoded
         if path.startswith("/dlna/"):
             if not self.dlna_allowed():
                 return self.send_body("Not found", status=404)
-            length = int(self.headers.get("Content-Length") or 0)
-            body = self.rfile.read(min(length, 65536)).decode("utf-8", "replace")
-            self.body_read = length <= 65536
+            body = self.body.read(min(self.body.left or 0, self.SMALL_BODY)).decode("utf-8", "replace")
             action = (self.headers.get("SOAPACTION") or "").strip('"').split("#")[-1]
             args = {k: html.unescape(v) for k, v in re.findall(r"<(?:\w+:)?(\w+)>([^<]*)</(?:\w+:)?\1>", body)}
             status, xml = dlna.control(path, action, args, self.host_header())
@@ -537,7 +610,6 @@ class Handler(BaseHTTPRequestHandler):
     def upload(self):
         u = self.need_user(admin=True)
         if not u:
-            self.close_connection = True
             return
         qs = parse_qs(urlsplit(self.path).query)
         try:
@@ -550,9 +622,8 @@ class Handler(BaseHTTPRequestHandler):
         if adult and not u.get("adult"):
             return self.error(403, "Switch the Adult section on for yourself first (Server, People).")
         try:
-            uploads.receive(self.rfile, (qs.get("name") or [""])[0], size, adult, u["name"])
+            uploads.receive(self.body, (qs.get("name") or [""])[0], size, adult, u["name"])
         except ValueError as exc:
-            self.close_connection = True          # the rest of the file is still coming: don't read it
             return self.error(400, str(exc))
         except (OSError, ConnectionError) as exc:
             self.close_connection = True
