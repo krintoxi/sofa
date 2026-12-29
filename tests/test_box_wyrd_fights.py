@@ -47,6 +47,13 @@ class WyrdFights(unittest.TestCase):
         self.p.value("(() => { WY.hold(true); const b = WY.boss(); b.st = 'idle'; b.cd = 1; WY.H.inv = 1e6; WY.sim(0.5); return 1; })()")
         self.assertEqual(self.p.value(go), 0)
 
+    def test_a_blow_shakes_the_controller_that_is_played_with_and_nothing_else(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, H = W.H, G = W.G, P = window.SofaPad, was = [P.rumble, P.kind], out = []; let n = 0, kind = "xbox"; P.rumble = () => { n++; }; P.kind = () => kind; W.hold(true); W.goto(3, 30);
+          const blow = () => { n = 0; G.foes.length = 0; const f = W.spawn("golem", H.x, H.z + 1.4, 30, false, false); f.hp = f.hpMax = 1e6; H.act = null; H.cdA = 0; H.yaw = 0; H.inv = 1e6; W.press("a"); W.sim(0.6); return n; };
+          W.HAND.pad = true; out.push(blow() > 0); W.save.opts.rumble = 0; out.push(blow()); W.save.opts.rumble = 1; W.HAND.pad = false; out.push(blow()); W.HAND.pad = true; kind = "touch"; out.push(blow()); [P.rumble, P.kind] = was; return out; })()""")
+        self.assertEqual(r, [True, 0, 0, 0])
+
     # ---- warnings
     def test_a_warning_is_as_big_as_what_strikes(self):
         self.ready()
@@ -76,6 +83,18 @@ class WyrdFights(unittest.TestCase):
         self.assertGreater(r[2] - r[0], 30, r)                                # (red where it will strike…)
         self.assertLess(abs(r[3] - r[1]), 12, r)                              # (…and not behind it)
 
+    def test_a_charge_is_red_from_its_first_moment_till_it_runs(self):
+        """a blow on a power stops its clock a moment, not its warning's: the ground must not go dark between the two"""
+        self.ready()
+        self.p.value("WY.hold(false); WY.go(2); 1")
+        self.until("WY.W.fi === 2 && !!WY.boss()")
+        r = self.p.value("""(() => { const W = WY, G = W.G, H = W.H, b = W.boss(); if (W.E.mode !== "flat") return null; W.hold(true); G.foes.length = 0; G.foes.push(b); G.tele.length = 0; b.x = H.x; b.z = H.z - 6; H.inv = 1e6; b.st = "idle"; b.t = 0; b.cd = 0; b.step = b.def.moves.indexOf("charge"); const P = [0, 0, 0], cv = W.E.flat.canvas || W.E.flat.ctx.canvas, c = cv.getContext("2d");
+          for (let i = 0; i < 90 && !(b.st === "move" && b.move === "charge"); i++) W.sim(1 / 60); if (b.move !== "charge") return "no charge"; H.x += 4.5; let dark = 0, n = 0, back = 0; const red = l => { const x = b.x + Math.sin(b.cy) * l, z = b.z + Math.cos(b.cy) * l; W.E.flat.project(x, W.W.h(x, z), z, P); const a = c.getImageData(P[0] | 0, P[1] | 0, 1, 1).data; return a[0] - (a[1] + a[2]) / 2; };
+          while (b.t < b.wait && n < 200) { H.x = b.x + 5; if (n === 20 || n === 34) b.stop = 0.1; W.sim(1 / 60); W.drawNow(); n++; if (b.t < b.wait) { if (red(2.4) < 40) dark++; if (red(-1.1) < 40) back++; } } return [n > 50, dark, back]; })()""")
+        if r is None:
+            self.skipTest("this machine draws it in 3D")
+        self.assertEqual(r[:2], [True, 0], r)
+
     # ---- pictures
     def test_each_thing_has_a_picture_of_itself(self):
         self.ready()
@@ -90,6 +109,7 @@ class WyrdFights(unittest.TestCase):
         self.ready()
         r = self.p.value("""(() => { const W = WY, D = W.D; W.hold(false); D.bag.length = 0; for (let i = 0; i < 30; i++) D.bag.push(W.makeItem(["weapon", "helm", "chest", "gloves", "boots", "ring", "charm"][i % 7], i % 6, 20, i % 5)); W.menu.show("bag"); return document.querySelectorAll("#baggrid img.emblem").length; })()""")
         self.assertEqual(r, 30)
+        self.assertEqual(self.p.value("getComputedStyle(document.querySelector('#baggrid img.emblem')).pointerEvents"), "none")   # (a press on it is the slot's, never the start of a drag)
         self.until("[...document.querySelectorAll('#baggrid img.emblem')].every(i => i.src.length > 500)", 20)
         r = self.p.value("(() => { const W = WY, R = W.WR.SETS; for (let i = 0; i < 6; i++) for (let r = 0; r < 5; r++) for (const k of ['ring', 'charm', 'helm', 'boots', 'gloves', 'chest']) for (const kind of ['blade', 'axe']) { W.bakePic(W.itemPic({ k, tier: i, r })); W.bakePic(W.itemPic({ k: 'weapon', kind, tier: i, r })); } return [W.PICS.size, [...W.PICS.values()].filter(p => p.src).length]; })()")
         self.assertLessEqual(r[0], 220, r)
@@ -113,6 +133,15 @@ class WyrdFights(unittest.TestCase):
         self.click("#book [data-tab=map]")
         self.assertEqual(self.p.value(at), "map")
 
+    def test_with_the_tabs_held_nothing_on_the_page_is_done(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, D = W.D, h = () => document.getElementById("book").classList.contains("held"), lit = () => document.querySelectorAll("#bag .item.on").length, out = []; W.menu.show("bag"); W.menu.focus(2); const n = D.bag.length; tap("ArrowUp"); tap("k"); out.push([h(), D.bag.length - n, lit()]);
+          W.menu.focus(9); out.push([h(), lit(), W.menu.i]); tap("k"); out.push(D.bag.length - n); return out; })()""")
+        self.assertEqual(r, [[True, 0, 0], [False, 1, 9], -1])                # (a pointer on a piece lets go of the tabs: then it's the piece's turn)
+        # Abilities opens on the weapon in the hand, whatever was looked at last
+        r = self.p.value("""(() => { const W = WY; W.menu.show("arts"); W.menu.focus(12); W.menu.button("a", "press"); const other = document.getElementById("artKind").textContent; tap("b"); W.hold(true); tap("b"); return [other, W.menu.at, document.getElementById("artKind").textContent]; })()""")
+        self.assertEqual(r, ["Axe", "arts", "Blade, in your hand"])
+
     def test_the_tabs_lie_clear_of_the_page_on_every_screen(self):
         for size in ("tv", "phone", "upright", "tablet"):
             self.ready(size)
@@ -125,7 +154,7 @@ class WyrdFights(unittest.TestCase):
         self.ready()
         self.p.value("WY.goto(-60, 90); WY.D.gates.push(2); 1")
         r = self.p.value("""(() => { const W = WY; W.menu.show("map"); const L = W.CHART.list, d = L.map(q => Math.hypot(q.x - W.H.x, q.z - W.H.z)), rows = document.querySelectorAll("#maplist .item").length; W.menu.focus(3); W.menu.button("a", "press"); const m = W.CHART.mark; return [L.length, rows, d.every((x, i) => !i || x >= d[i - 1]), m.x === L[3].x && m.z === L[3].z, L.some(q => q.say === "it knows you")]; })()""")
-        self.assertEqual(r, [17, 17, True, True, True])
+        self.assertEqual(r, [18, 18, True, True, True])                       # (Brinkstead, the Maw, ten wells, five gates and the Thornhollow)
         # it's drawn: the land's colours, not one flat one
         self.assertGreater(self.p.value("(() => { WY.mapDraw(); const c = document.getElementById('mapc'), a = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = new Set(); for (let i = 0; i < a.length; i += 4 * 997) s.add((a[i] >> 4) * 256 + (a[i + 1] >> 4) * 16 + (a[i + 2] >> 4)); return s.size; })()"), 25)
         # there: it points no more; and a floor has a map of its own
@@ -135,6 +164,14 @@ class WyrdFights(unittest.TestCase):
         self.p.value("WY.go(4); 1")
         self.until("WY.W.fi === 4 && WY.W.kind !== 'town'")
         self.assertNotEqual(self.p.value("(() => { WY.menu.show('map'); return WY.CHART.at; })()"), was)
+        self.assertIn("Waystone to Brinkstead", self.p.value("WY.CHART.list.map(q => q.name)"))
+
+    def test_a_mark_is_one_delvers_own(self):
+        self.ready()
+        self.p.value("(() => { const W = WY; W.menu.show('map'); W.menu.focus(5); W.menu.button('a', 'press'); W.menu.back(); return 1; })()")
+        self.assertTrue(self.p.value("!!WY.CHART.mark"))
+        self.p.value("WY.begin()")
+        self.assertIsNone(self.p.value("WY.CHART.mark"))
 
 
 if __name__ == "__main__":

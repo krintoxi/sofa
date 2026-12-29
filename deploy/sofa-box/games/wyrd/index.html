@@ -108,7 +108,7 @@
   .slot .k { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #d6c8a8; }
   .slot svg.emblem { position: absolute; left: 50%; top: 50%; height: 46%; width: auto; aspect-ratio: 1; transform: translate(-50%, -50%); }
   .slot svg.emblem path { fill: var(--pale); } .slot svg.emblem path + path { fill: currentColor; }
-  img.emblem { object-fit: contain; } .slot img.emblem { position: absolute; left: 50%; top: 50%; height: 72%; width: auto; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(closest-side, #725d46 20%, #33271c 94%, transparent); }
+  img.emblem { object-fit: contain; pointer-events: none; -webkit-user-drag: none; } .slot img.emblem { position: absolute; left: 50%; top: 50%; height: 72%; width: auto; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(closest-side, #725d46 20%, #33271c 94%, transparent); }
   .slot .up { position: absolute; right: 0; top: 0; color: var(--up); font-size: calc(var(--u) * 2.15); line-height: 1; padding: .18em .2em; border-radius: 50%; background: #0e1a14; }
   .slot .pips { left: 0 !important; right: 0; justify-content: center; bottom: 16% !important; }
   .slot.on { z-index: 1; transform: scale(1.14); }
@@ -184,6 +184,7 @@
   #dock .tabs, #dockbar { display: flex; gap: calc(var(--u) * .7); }
   .dt { flex: 1; box-sizing: border-box; height: calc(var(--u) * 6.4); display: flex; align-items: center; justify-content: center; border: calc(var(--u) * .3) solid var(--low); border-radius: calc(var(--u) * 1); background: #1b130d; cursor: pointer; font-size: calc(var(--u) * 2.15); font-weight: 700; color: var(--bone); }
   .dt svg.emblem { width: auto; height: 62%; aspect-ratio: 1; } .dt.on { background: var(--hi); border-color: var(--pale); } .dt.on svg.emblem path { fill: var(--ink); }
+  .tabbing .strand, .tabbing .wound { opacity: 0; }
   .dt.x { flex: 0 0 calc(var(--u) * 6); }
   /* the book: a row of tabs over the bag, the abilities, the skills, the map and the delver */
   #book { position: absolute; z-index: 3; left: 57.6%; top: calc(var(--u) * 4.4); transform: translateX(-50%); display: flex; align-items: center; gap: calc(var(--u) * .9); font-size: calc(var(--u) * 2.15); }
@@ -2198,7 +2199,7 @@ function decoMesh(w, d, m, glowM) {
     case "grass": { m.at(d.x, y, d.z, d.seed % 6, d.s); const G_ = LANDS[w.reg || 0].grassCol;   // a clump of blades, the region's colour
       for (let k = 0; k < 5; k++) { const a = k * 1.3 + d.seed, r = 0.05 + (k % 3) * 0.09, px = Math.cos(a) * r, pz = Math.sin(a) * r, hh = 0.34 + ((k * 7 + d.seed) % 5) * 0.06;
         m.both(px - 0.035, 0, pz, px + Math.cos(a) * 0.12, hh, pz + Math.sin(a) * 0.12, px + 0.035, 0, pz + 0.02, G_[(k + d.seed) % 4]); } break; }
-    case "bloom": { m.at(d.x, y, d.z, d.seed % 6, d.s); const c = [0xe88ab0, 0xf2ead8, 0xb58af0, 0xf0c85a][(d.seed * 7 + (d.seed >> 2)) % 4];   // a few flowers: a stem, and five petals that stand up round a heart (never red: red on the ground is a warning)
+    case "bloom": { m.at(d.x, y, d.z, d.seed % 6, d.s); const c = [0xe88ab0, 0xf2ead8, 0xb58af0, 0xf0c85a][d.seed % 4];   // a few flowers: a stem, and five petals that stand up round a heart (never red: red on the ground is a warning)
       for (let k = 0; k < 4; k++) { const a = k * 1.7 + d.seed, r = 0.1 + (k % 3) * 0.11, px = Math.cos(a) * r, pz = Math.sin(a) * r, hh = 0.2 + (k % 2) * 0.12;
         m.both(px, 0, pz, px + 0.02, hh, pz, px + 0.07, 0, pz + 0.05, 0x3e6a34); const e = k & 1 ? U.shade(c, 0.88) : c, w0 = k * 0.9; for (let q = 0; q < 5; q++) { const t = w0 + q * TAU / 5, cx = Math.cos(t), cz = Math.sin(t), sx = -cz * 0.055, sz = cx * 0.055; m.both(px + 0.02, hh, pz, px + cx * 0.115 + sx, hh + 0.075, pz + cz * 0.115 + sz, px + cx * 0.115 - sx, hh + 0.075, pz + cz * 0.115 - sz, q & 1 ? e : U.shade(e, 0.94)); }
         m.both(px - 0.03, hh + 0.055, pz - 0.02, px + 0.06, hh + 0.055, pz - 0.01, px + 0.01, hh + 0.06, pz + 0.045, c === 0xf0c85a ? 0x9a5a2a : 0xffd84a); } break; }
@@ -3112,7 +3113,7 @@ function celebrate(k, mantle, weapon) {
   POPS.push({ title: M_.mantle, text: "In your " + (D.bag.indexOf(mantle) >= 0 ? "bag" : "stash") + ". " + M_.perk, col: BONE, hold: 9.5 });
   POPS.push({ title: M_.weapon, text: "In your " + (D.bag.indexOf(weapon) >= 0 ? "bag" : "stash") + ": " + weapon.p + " damage, and it grows with your best find", col: PINK, hold: 9.5 });
   if (all) POPS.push({ title: "All six mastered", text: "Every skill at " + WR.MAX + ". Brinkstead will talk of it for years", col: GREEN, hold: 11 });
-  try { const p = window.SofaPad; if (p && p.rumble) p.rumble(0.8, 0.5, 500); } catch (e) { /* no rumble */ }
+  try { const p = window.SofaPad; if (save.opts.rumble && p && p.rumble) p.rumble(0.8, 0.5, 500); } catch (e) { /* no rumble */ }
 }
 function updateFest(dt) {
   POPS.step(dt);
@@ -3848,7 +3849,7 @@ function buildChunk(c, base, glow, step) {
 }
 function stampDeco(w, q, base, glow, lush) {
   if (q.kind === "house" || q.kind === "lamp" || q.wall || q.fixed) { decoMesh(w, q, base, glow); return; }
-  const reg = w.region(q.x, q.z), v = q.seed % 3;
+  const reg = w.region(q.x, q.z), v = q.seed % (q.kind === "bloom" ? 4 : 3);
   stampThing(base, glow, tpl("d" + q.kind + reg + v, (m, g) => { decoMesh(regWorld(reg), { kind: q.kind, x: 0, z: 0, s: 1, seed: v + 3 }, m, g); if (GIVES[q.kind]) m.sway(0.04, GIVES[q.kind], 1).facing(0.25, 1, 0.3); }), q.x, w.h(q.x, q.z), q.z, (q.seed % 628) / 100, q.s, GIVES[q.kind] && lush ? 1 - 0.42 * shadeAt(w, q.x, q.z) : 1);
 }
 function stampProp(p, base, glow) { const lit = p.name === "crystal"; stampThing(lit ? glow : base, glow, tpl("p" + p.name + p.tint, (m, g) => putModel(m, p.name, 0, 0, 0, 0, 1, p.tint ? tintTo(p.tint, lit ? 0.75 : 0.5) : null)), p.x, p.y, p.z, p.yaw || 0, p.s || 1, 1); }
@@ -5281,18 +5282,22 @@ function fxReel(m, f, t) {
   for (let k = 0; k < 4; k++) { const a = t * 5 + k * TAU / 4; fxDisc(m, f.x + Math.cos(a) * r, y + Math.sin(t * 7 + k) * 0.06, f.z + Math.sin(a) * r, 0.13, 170, 224, 255, 255, 127, 5); }
 }
 // the blow that's coming from a foe: where it'll go, filling out to its edge as it comes, and a flash at the last moment to move
+// a swoop's way: it darts 13 a second for 0.3 s along where it faces, and strikes within 1.18 of itself (SWOOP: that, less the delver's own size)
+const SWOOP = Math.sqrt(1.4) - 0.45, swoopLen = f => (f.st === "wind" ? 4.2 : 13 * f.dash) + SWOOP;
+function swoopPath(m, f, p) { const len = swoopLen(f); fxStrip(m, f.x, f.z, f.yaw, SWOOP * 2, 0, len, 255, 58, 74, 74 + p * 84 | 0, 0); if (p < 1) fxStrip(m, f.x, f.z, f.yaw, SWOOP * 2, 0, len * p, 255, 58, 74, 90, 0); }
 const WLIT = 30;                                       // how much of a warning's edge is light (of 127): added wholly to bright grass, red came out yellow
 function fxComing(m, f, t) {
   const p = clamp(1 - f.t / (f.windT || f.def.wind || 0.4), 0, 1), y = W.h(f.x, f.z) + 0.08, last = f.t < 0.18, R1 = swung(f);
   if (R1) { fxGround(m, f.x, f.z, f.r * 0.6, R1, 255, 58, 74, 74 + p * 84 | 0, 0, 9, f.yaw - 0.95, f.yaw + 0.95); fxGround(m, f.x, f.z, Math.max(f.r, R1 * p - 0.16), R1 * p + 0.04, 255, last ? 214 : 60, last ? 190 : 70, 255, WLIT, 9, f.yaw - 0.95, f.yaw + 0.95); }
+  else if (f.def.act === "swoop") swoopPath(m, f, p);
   else fxRing(m, f.x, y, f.z, f.r * 1.2, f.r * 1.2 + 0.1, 255, 60, 70, 175 + (Math.sin(t * 30) * 80 | 0), WLIT, 14);
   if (last) fxDisc(m, f.x, f.y + (f.fly || 0) + 1.55 * f.size, f.z, 0.34 * f.size, 255, 120, 110, 230, 127, 7);
 }
 // where a power is about to run: as wide as its body strikes, and as far past the end of its run as it does
-function runPath(m, x, z, ang, f, len, p, a) {
-  const w = 2 * (f.r + 1.2 - H.r), far = len + f.r + 1.2 - H.r;
-  fxStrip(m, x, z, ang, w, 0, far, 255, 58, 74, a >> 1, 0); if (p < 1) fxStrip(m, x, z, ang, w, 0, far * p, 255, 58, 74, 90, 0);
-  const sx = Math.cos(ang) * (w / 2 - 0.07), sz = -Math.sin(ang) * (w / 2 - 0.07); for (const s of [-1, 1]) fxStrip(m, x + sx * s, z + sz * s, ang, 0.14, 0, far, 255, 58, 74, 230, WLIT);
+function runPath(m, x, z, ang, f, len, p, a, back) {
+  const w = 2 * (f.r + 1.2 - H.r), far = len + f.r + 1.2 - H.r, l0 = -(back || 0);
+  fxStrip(m, x, z, ang, w, l0, far, 255, 58, 74, a >> 1, 0); if (p < 1) fxStrip(m, x, z, ang, w, l0, l0 + (far - l0) * p, 255, 58, 74, 90, 0);
+  const sx = Math.cos(ang) * (w / 2 - 0.07), sz = -Math.sin(ang) * (w / 2 - 0.07); for (const s of [-1, 1]) fxStrip(m, x + sx * s, z + sz * s, ang, 0.14, l0, far, 255, 58, 74, 230, WLIT);
 }
 function fxWorld(m, t) {
   const lush = lushNow(); if (lush) { eyeOn(); LIT = save.opts.glow && E.rung.h >= 720 ? 0.62 : 0.9; }
@@ -5315,7 +5320,7 @@ function fxWorld(m, t) {
   if (H.target && H.target.st !== "dead" && H.target.seen) fxRing(m, H.target.x, gy(H.target.x, H.target.z), H.target.z, H.target.r * 1.25 + 0.1, H.target.r * 1.25 + 0.22, 239, 230, 210, 170, 127, 16);
   let coming = G.tele.length > 0; if (lush) { for (let i = 0; i < G.foes.length && !coming; i++) coming = G.foes[i].seen && G.foes[i].st === "wind"; for (const tr of G.traps) fxTrap(m, tr, t, coming ? 0.5 : 1); }
   artsFx(m, t, coming);                              // (the newer abilities, under the warnings: red is always on top)
-  for (let i = 0; i < G.foes.length; i++) { const f = G.foes[i]; if (f.seen && f.st === "wind" && !f.boss) fxComing(m, f, t); }
+  for (let i = 0; i < G.foes.length; i++) { const f = G.foes[i]; if (!f.seen || f.boss) continue; if (f.st === "wind") fxComing(m, f, t); else if (f.dash > 0 && f.st === "strike" && f.def.act === "swoop") swoopPath(m, f, 1); }
   // warnings on the ground: red, filling as their moment comes
   for (const te of G.tele) {
     const p = clamp(te.t / te.dur, 0, 1), y = gy(te.x, te.z) + 0.02, a = te.done ? 200 : 60 + (p * 110 | 0), rC = 255, gC = te.fire ? 122 : 58, bC = te.fire ? 42 : 74;
@@ -5323,12 +5328,12 @@ function fxWorld(m, t) {
     if (te.kind === "disc") { fxGround(m, te.x, te.z, 0, te.r, rC, gC, bC, a * 0.4 | 0, 0, 18); fxGround(m, te.x, te.z, Math.max(0, te.r * p - 0.08), te.r * p + 0.05, rC, gC, bC, 225, WLIT, 18); fxGround(m, te.x, te.z, te.r - 0.12, te.r, rC, gC, bC, 225, WLIT, 18); }
     else if (te.kind === "ring") { fxGround(m, te.x, te.z, te.r, te.r2, rC, gC, bC, a >> 1, 0, 24); fxGround(m, te.x, te.z, te.r, te.r + 0.12, rC, gC, bC, 225, WLIT, 18); { const q = te.r + (te.r2 - te.r) * p; fxGround(m, te.x, te.z, Math.max(te.r, q - 0.1), q + 0.05, rC, gC, bC, 225, WLIT, 24); } fxGround(m, te.x, te.z, te.r2 - 0.12, te.r2, rC, gC, bC, 225, WLIT, 24); }
     else if (te.kind === "cone") { const l = te.ang - te.arc / 2, r = te.ang + te.arc / 2; fxGround(m, te.x, te.z, 0.4, te.r, rC, gC, bC, a >> 1, 0, 10, l, r); fxGround(m, te.x, te.z, te.r - 0.12, te.r, rC, gC, bC, 225, WLIT, 10, l, r); fxGround(m, te.x, te.z, Math.max(0, te.r * p - 0.1), te.r * p + 0.1, rC, gC, bC, 225, WLIT, 10, l, r); }
-    else if (te.kind === "line" && !te.dmg) { if (!te.done) runPath(m, te.x, te.z, te.ang, te.owner, te.len, p, a); }
+    else if (te.kind === "line" && !te.dmg) { /* (a charge: drawn below, by the power's own clock, which stands still at a blow as this one's doesn't) */ }
     else if (te.kind === "line") { fxStrip(m, te.x, te.z, te.ang, te.w, 0, te.len, rC, gC, bC, a >> 1, 0); fxStrip(m, te.x, te.z, te.ang, te.w, 0, te.len * p, rC, gC, bC, 110, 40); }
     else if (te.kind === "wave" && te.cur) fxGround(m, te.x, te.z, Math.max(0, te.cur - 0.5), te.cur + 0.5, rC, gC, bC, 215, WLIT, 30);
     if (te.fall && !te.done) { const hgt = (1 - p) * 9; fxDisc(m, te.x, y + hgt, te.z, 0.6, 255, 160, 100, 220, 127, 6); }
   }
-  if (G.boss && G.boss.st === "move" && G.boss.move === "charge" && G.boss.t > G.boss.wait) { const b = G.boss, left = b.len - (b.t - b.wait) * 20; if (left > 0) runPath(m, b.x, b.z, b.cy, b, left, 1, 170); }   // (still running: the rest of its way)
+  { const b = G.boss; if (b && b.st === "move" && b.move === "charge") { const p = clamp(b.t / b.wait, 0, 1), left = b.len - Math.max(0, b.t - b.wait) * 20; if (left > 0) runPath(m, b.x, b.z, b.cy, b, left, p, p < 1 ? 60 + (p * 110 | 0) : 170, p < 1 ? b.r + 1.2 - H.r : 0); } }   // (before it: what's at its back is struck too as it sets off. Running: the rest of its way)
   for (const g of G.rings) { const p = g.t / g.life, r = g.r + g.grow * p; col3(g.col); if (lush) { const a = (1 - p) * 200; fxBand(m, g.x, g.z, Math.max(0, r - 0.8), r, 0, a, cR, cG, cB, 127, 26); fxBand(m, g.x, g.z, r, r + 0.14, a, 0, cR, cG, cB, 127, 26); } else fxGround(m, g.x, g.z, Math.max(0, r - 0.28), r, cR, cG, cB, (1 - p) * 220 | 0, 127, 24); }
   if (!lush) for (const tr of G.traps) fxRing(m, tr.x, gy(tr.x, tr.z) + 0.05, tr.z, 1.1, 1.3, 57, 255, 136, tr.armed > 0 ? 90 : 170 + (Math.sin(t * 8) * 60 | 0), 127, 14);
   // a melee swing: a crescent of light behind the blade, thin and faint where it began, wide and bright where it is; the
@@ -6106,7 +6111,7 @@ function drawFlat(now) {
   if (W.over && STREAM) {                             // the open world: what stands in the chunks that are open
     if (Math.abs(H.x - F2.win[0]) > 40 || Math.abs(H.z - F2.win[1]) > 40) groundWindow();
     for (const c of STREAM.list) { const d = c.data; if (!d || c.x1 < cam.tx - 26 || c.x0 > cam.tx + 26 || c.z1 < cam.tz - 22 || c.z0 > cam.tz + 22) continue;
-      for (const q of d.deco) { if (q.kind === "tuft" || !near(q.x, q.z)) continue; const own = q.kind === "house" || q.kind === "lamp" || q.wall, reg = W.region(q.x, q.z), v = q.seed % 3 || 0;
+      for (const q of d.deco) { if (q.kind === "tuft" || !near(q.x, q.z)) continue; const own = q.kind === "house" || q.kind === "lamp" || q.wall, reg = W.region(q.x, q.z), v = q.seed % (q.kind === "bloom" ? 4 : 3) || 0;
         const sprite = F2.sp("d:" + q.kind + (own ? (q.seed || 0) + ":" + (q.yaw || 0) : reg + ":" + v), m => { const gm = new L3.Mesh(64); decoMesh(own ? Object.assign({}, W, { h: () => 0 }) : regWorld(reg), Object.assign({}, q, { x: 0, z: 0, s: own ? q.s : 1, seed: own ? q.seed : v + 3 }), m, gm); m.add(gm, true); });
         flat.sprite(sprite, q.x, W.h(q.x, q.z), q.z, (own ? 1 : q.s) / sprite.ppu); }
       for (const p of d.props) { if (!near(p.x, p.z)) continue; const sprite = F2.sp("p:" + p.name + p.tint, m => putModel(m, p.name, 0, 0, 0, 0, 1, p.tint ? tintTo(p.tint, 0.6) : null)); flat.sprite(sprite, p.x, p.y, p.z, p.s / sprite.ppu); } }
@@ -6134,9 +6139,10 @@ function drawFlat(now) {
     else if (te.kind === "ring") flatWarn(ctx, te.x, te.z, te.r, te.r2, 0, TAU, p);
     else if (te.kind === "cone") flatWarn(ctx, te.x, te.z, 0, te.r, te.ang - te.arc / 2, te.ang + te.arc / 2, p);
     else if (te.kind === "wave") { if (te.cur) flatWarn(ctx, te.x, te.z, Math.max(0, te.cur - 0.5), te.cur + 0.5, 0, TAU, 1); }
-    else if (te.dmg) flatLane(ctx, te.x, te.z, te.ang, te.w, te.len, p); else if (!te.done) flatLane(ctx, te.x, te.z, te.ang, 2 * (te.owner.r + 1.2 - H.r), te.len + te.owner.r + 1.2 - H.r, p); }
-  { const b = G.boss; if (b && b.st === "move" && b.move === "charge" && b.t > b.wait) { const left = b.len - (b.t - b.wait) * 20; if (left > 0) flatLane(ctx, b.x, b.z, b.cy, 2 * (b.r + 1.2 - H.r), left + b.r + 1.2 - H.r, 1); } }
-  for (const f of G.foes) if (f.st === "wind" && !f.boss && near(f.x, f.z)) { const p = clamp(1 - f.t / (f.windT || f.def.wind || 0.4), 0, 1), r = swung(f); if (r) flatWarn(ctx, f.x, f.z, 0, r, f.yaw - 0.95, f.yaw + 0.95, p); else flatWarn(ctx, f.x, f.z, f.r, f.r * 1.5, 0, TAU, p); }
+    else if (te.dmg) flatLane(ctx, te.x, te.z, te.ang, te.w, te.len, p); }
+  { const b = G.boss; if (b && b.st === "move" && b.move === "charge") { const p = clamp(b.t / b.wait, 0, 1), left = b.len - Math.max(0, b.t - b.wait) * 20, k = b.r + 1.2 - H.r, bk = p < 1 ? k : 0; if (left > 0) flatLane(ctx, b.x - Math.sin(b.cy) * bk, b.z - Math.cos(b.cy) * bk, b.cy, 2 * k, left + k + bk, p); } }
+  for (const f of G.foes) if (f.def.act === "swoop" && !f.boss && near(f.x, f.z)) { if (f.st === "wind" || f.st === "strike" && f.dash > 0) flatLane(ctx, f.x, f.z, f.yaw, SWOOP * 2, swoopLen(f), f.st === "wind" ? clamp(1 - f.t / (f.windT || f.def.wind || 0.4), 0, 1) : 1); }
+    else if (f.st === "wind" && !f.boss && near(f.x, f.z)) { const p = clamp(1 - f.t / (f.windT || f.def.wind || 0.4), 0, 1), r = swung(f); if (r) flatWarn(ctx, f.x, f.z, 0, r, f.yaw - 0.95, f.yaw + 0.95, p); else flatWarn(ctx, f.x, f.z, f.r, f.r * 1.5, 0, TAU, p); }
   artsFlat(ctx, flat); ctx.restore();
 }
 // 2D's warnings: the shape itself on the ground, filled out to its edge as its moment comes
@@ -6520,7 +6526,7 @@ function hearBoom(x, z) { if (Math.abs(G.t - STRUCK.boomT) < 0.05) return; STRUC
 // what's heard there is what always was)
 function hearRear(f) { if (Math.abs(G.t - STRUCK.cueT) < 0.12 || lairUp()) return; STRUCK.cueT = G.t; TONE.k = clamp(1.25 / f.size, 0.6, 1.5) * (0.95 + Math.random() * 0.1); TONE.w = f.elite ? 1.4 : 1; sfxAt(f.def.act === "ranged" ? "gather" : "rear", f.x, f.z, 0.8); }
 function whoosh(kind, heavy) { TONE.k = 0.95 + Math.random() * 0.1; TONE.w = heavy ? 1.4 : 1; sfx("w-" + kind); }
-function thump(strong, weak, ms) { if (!save.opts.rumble || E.demo || !input || !input.player || !input.pad()) return; try { const p = window.SofaPad; if (p && p.rumble) p.rumble(strong, weak, ms); } catch (e) { /* no rumble */ } }   // (a controller in the hand, not a phone's buzz at every blow)
+function thump(strong, weak, ms) { const p = window.SofaPad; if (!save.opts.rumble || E.demo || !HAND.pad || !p || !p.rumble || p.kind() === "touch") return; try { p.rumble(strong, weak, ms); } catch (e) { /* no rumble */ } }   // (only the controller they play with: not a phone's buzz at every blow, or one lying by while they use the keys)
 function music(boss) {
   if (!synth.ac) return;
   const st = W ? W.st : TOWN, reg = W && W.over && G ? G.reg || 0 : 0, sg = reg ? { seed: 5 + reg * 9, root: 52 - reg, tempo: 72 + reg * 3, calm: reg < 2 } : st.song;
@@ -6667,7 +6673,7 @@ const ARROWS = { aU: "up", aD: "down", aL: "left", aR: "right" };
 // ---- a TV's own remote: arrows, OK and Back, and perhaps Play. Many send each press as down and up in the same instant, so
 // nothing can be held: an arrow tapped walks a short way. Play opens the fan round the delver: the four abilities, each at
 // its arrow, and a dodge on OK. Where there's no Play, OK again while the attack goes on by itself (Options) opens it too
-const HAND = { remote: false, other: false, walks: false, arrows: false, pointAt: -1e9, downAt: 0, gap: 99, open: 0, okT: -1e9, downT: -1e9, walkT: 0, x: 0, z: 0 }, FANOF = { aL: "s1", aR: "s2", aD: "s3", aU: "s4" };
+const HAND = { pad: false, remote: false, other: false, walks: false, arrows: false, pointAt: -1e9, downAt: 0, gap: 99, open: 0, okT: -1e9, downT: -1e9, walkT: 0, x: 0, z: 0 }, FANOF = { aL: "s1", aR: "s2", aD: "s3", aU: "s4" };
 // which hand is playing, by what was used last. A letter or a space: a keyboard, for good. A pointer: for a while. A press of a
 // controller's own: a controller (what the box makes keys of its presses has been dropped before onButton hears it). An arrow, OK
 // or Play with none of those before it: a remote; and so it is, whatever came before, when a press comes down and up in one
@@ -6679,8 +6685,9 @@ addEventListener("keydown", e => {
   HAND.other = true; if (/^[wasd]$/i.test(e.key)) HAND.walks = true; handIs(false);
 }, true);
 addEventListener("keyup", e => { HAND.gap = e.timeStamp - HAND.downAt; }, true);
-addEventListener("pointerdown", () => { HAND.pointAt = performance.now(); handIs(false); }, true);
+addEventListener("pointerdown", () => { HAND.pointAt = performance.now(); HAND.pad = false; handIs(false); }, true);
 function handUsed(b, how, who) {
+  if (how === "press") HAND.pad = who > 0;
   if (who > 0) { if (how === "press") handIs(false); return; }
   if (who !== 0 || !(FANOF[b] || b === "enter" || b === "fan" || b === "ff" || b === "rw")) return;   // (0: a key's, after the echoes)
   if (how === "press") { if (b === "fan" || b === "ff" || b === "rw") { HAND.other = false; handIs(true); } else if (!HAND.other && !HAND.walks && performance.now() - HAND.pointAt > 10000) handIs(true); }
@@ -6883,11 +6890,12 @@ const menu = new L3.Menu({
 { const tap = menu.tap, focus = menu.focus; menu.tap = t => CLOSE.moved || tap.call(menu, t); menu.focus = i => { if (!(CLOSE.moved && CLOSE.drag != null)) focus.call(menu, i); }; }   // (the delver being turned: see CLOSE)
 // ---- the book: the bag, the abilities, the skills, the map and the delver are its pages, a tab each. LB and RB turn them (Page Up
 // and Page Down, a remote's Rewind and Fast-forward), a click or a tap, or, with arrows alone, up from a page's top row
-const BOOK = ["bag", "arts", "skills", "map", "self"], BOOKNAME = { bag: "The bag", arts: "Abilities", skills: "Skills", map: "The map", self: "Your delver" }, BOOKS = { from: null, held: false, last: "bag", key: "" };
+const BOOK = ["bag", "arts", "skills", "map", "self"], BOOKNAME = { bag: "The bag", arts: "Abilities", skills: "Skills", map: "The map", self: "Your delver" }, BOOKS = { from: null, held: false, turning: false, last: "bag", key: "" };
 const inBook = () => BOOK.includes(menu.at);
 function bookBack() { if (BOOKS.from === "pause") menu.show("pause"); else closeMenu(); }
-function bookGo(k) { if (k === menu.at) return; if (k === "arts") artsKind = S.kind; sfx("move"); menu.show(k); if (BOOKS.held) bookHold(true); }
-function bookHold(on) { BOOKS.held = on; $("book").classList.toggle("held", on); if (on) menu.items().forEach(e => e.classList.remove("on")); else menu.focus(menu.i); }
+function bookGo(k) { if (k === menu.at) return; sfx("move"); BOOKS.turning = true; menu.show(k); BOOKS.turning = false; if (BOOKS.held) bookHold(true); }
+function bookLit(on) { BOOKS.held = on; $("book").classList.toggle("held", on); $("view").classList.toggle("tabbing", on); }   // (the thread is off the page while the tabs are held)
+function bookHold(on) { bookLit(on); if (on) menu.items().forEach(e => e.classList.remove("on")); else menu.focus(menu.i); }
 function bookKey(b, how) {                             // (true: it was the tabs')
   b = ARROWS[b] || b; const by = b === "lb" || b === "rw" || b === "tabL" ? -1 : b === "rb" || b === "ff" || b === "tabR" ? 1 : 0, turn = d => bookGo(BOOK[(BOOK.indexOf(menu.at) + d + BOOK.length) % BOOK.length]);
   if (by) { if (how === "press") turn(by); return true; }
@@ -6895,16 +6903,17 @@ function bookKey(b, how) {                             // (true: it was the tabs
   if (b === "left" || b === "right") { turn(b === "left" ? -1 : 1); return true; }
   if (b === "up") return true;
   if (b === "down" || b === "a" || b === "enter" || b === "space") { if (how === "press") { bookHold(false); sfx("move"); } return true; }
-  return false;
+  if (b === "start" || b === "select") { if (how === "press") closeMenu(); return true; }
+  return !(b === "b" || b === "back" || b === "book" || b === "map");   // (nothing on the page is chosen now, so nothing there is done)
 }
 function bookTabs() {
-  const el = $("book"), on = inBook(); el.classList.toggle("hidden", !on); if (!on) { BOOKS.held = false; el.classList.remove("held"); return; }
+  const el = $("book"), on = inBook(); el.classList.toggle("hidden", !on); if (!on) { bookLit(false); return; }
   const touch = !!(window.SofaPad && SofaPad.touch.on), pad = input.pad(), far = remoteNow(), nu = artsNew(), key = [menu.at, touch, pad, far, nu, S.kind].join(" "); BOOKS.last = menu.at; if (key === BOOKS.key) return; BOOKS.key = key;
   const pic = { bag: HICON.pack, arts: ITEMIC[S.kind], skills: DOCKIC.skills, map: MAPIC, self: SELFIC }, lab = s => touch ? "" : `<kbd>${esc(s)}</kbd>`;
-  el.innerHTML = lab(pad ? keyLabel("lb") : far ? "\u25c0\u25c0" : "PgUp") + BOOK.map(k => `<div class="dt${k === menu.at ? " on" : ""}${k === "arts" && nu ? " new" : ""}" data-tab="${k}" aria-label="${BOOKNAME[k]}">${pic[k].svg(BONE)}</div>`).join("") + lab(pad ? keyLabel("rb") : far ? "\u25b6\u25b6" : "PgDn");
+  el.innerHTML = lab(far ? "\u25c0\u25c0" : pad ? keyLabel("lb") : "PgUp") + BOOK.map(k => `<div class="dt${k === menu.at ? " on" : ""}${k === "arts" && nu ? " new" : ""}" data-tab="${k}" aria-label="${BOOKNAME[k]}">${pic[k].svg(BONE)}</div>`).join("") + lab(far ? "\u25b6\u25b6" : pad ? keyLabel("rb") : "PgDn");
 }
-{ const show = menu.show, hide = menu.hide; menu.show = function (name, keep) { const from = this.at; if (BOOK.includes(name) && !BOOK.includes(from)) BOOKS.from = from === "pause" ? "pause" : null; show.call(this, name, keep); const el = $(name); if (el) el.classList.toggle("booked", BOOK.includes(name)); bookTabs(); }; menu.hide = function () { hide.call(this); bookTabs(); }; }
-{ const el = $("book"); for (const n of ["pointerdown", "touchstart", "mousedown", "click"]) el.addEventListener(n, e => e.stopPropagation(), { passive: true }); el.addEventListener("pointerup", e => { e.stopPropagation(); const t = e.target.closest("[data-tab]"); if (t && inBook()) { BOOKS.held = false; el.classList.remove("held"); bookGo(t.dataset.tab); } }); }
+{ const show = menu.show, hide = menu.hide; menu.show = function (name, keep) { const from = this.at; if (BOOK.includes(name) && !BOOK.includes(from)) BOOKS.from = from === "pause" ? "pause" : null; if (name === "arts" && from !== "arts") artsKind = S.kind; show.call(this, name, keep); const el = $(name); if (el) el.classList.toggle("booked", BOOK.includes(name)); bookTabs(); }; menu.hide = function () { hide.call(this); bookTabs(); }; }
+{ const el = $("book"); for (const n of ["pointerdown", "touchstart", "mousedown", "click"]) el.addEventListener(n, e => e.stopPropagation(), { passive: true }); el.addEventListener("pointerup", e => { e.stopPropagation(); const t = e.target.closest("[data-tab]"); if (t && inBook()) { if (BOOKS.held) bookHold(false); bookGo(t.dataset.tab); } }); }
 // ---- the thread: let down from the beam over a screen (on the title, from the stone in the name) to what's chosen, and wound
 // round it. Two small layers, moved and never drawn again; where they go is worked out from the page's own layout, not from what
 // is on the screen that moment (a menu coming in is still moving)
@@ -6925,7 +6934,7 @@ function tie() {
   s.style.transition = w.style.transition = moved ? "none" : ""; s.style.transform = `translate(${x}px, ${top}px) scaleY(${Math.max(0, y - top) / (u * 100)})`; w.style.transform = `translate(${x}px, ${y}px)`;
   w.style.visibility = seen && !round ? "" : "hidden"; w.classList.toggle("bead", card);
 }
-{ const focus = menu.focus; menu.focus = function (i) { focus.call(this, i); if (this.at === "shop") shopCard(); tie(); }; }
+{ const focus = menu.focus; menu.focus = function (i) { if (BOOKS.held && !BOOKS.turning) bookLit(false); focus.call(this, i); if (this.at === "shop") shopCard(); tie(); }; }
 $("view").addEventListener("scroll", tie, { capture: true, passive: true }); addEventListener("resize", () => tie());
 function closeMenu() { menu.hide(); state = D && D !== GHOST ? "play" : state; pausedFrom = null; hudKey = ""; }
 function optionChanged(k) {
@@ -6972,7 +6981,7 @@ function begin() {
   play(slotNo, true);
 }
 function play(i, fresh) {
-  slotNo = i; save.last = i; D = ensure(save.slots[i]); store();
+  slotNo = i; save.last = i; D = ensure(save.slots[i]); store(); CHART.mark = null;
   for (const s of save.slots) if (s) for (const it of s.bag.concat(s.stash, Object.values(s.gear))) if (it && it.id >= itemId) itemId = it.id + 1;
   H = null; recalc(); H = hero(); menu.hide(); state = "play";
   enterWorld("town", 0, fresh ? null : wakePlace());   // (a delver comes back by the well they last drank at)
@@ -7081,12 +7090,14 @@ function chartOf(w) {
 }
 const st0 = w => (w.st && w.st.ground && w.st.ground[2]) || 0x5a5248;
 const wayTo = (x, z) => { const d = Math.hypot(x - H.x, z - H.z); return d < 8 ? "here" : Math.round(d / 5) * 5 + " " + "\u2192\u2198\u2193\u2199\u2190\u2196\u2191\u2197"[Math.round(Math.atan2(z - H.z, x - H.x) / (PI / 4)) + 8 & 7]; };   // (how many paces, and which way with north up)
+const nearer = (a, b) => dist2(a.x, a.z, H.x, H.z) - dist2(b.x, b.z, H.x, H.z);
 function mapPlaces() {                                 // what the list names, nearest first
-  if (!W.over) return W.nodes.filter(q => q.on && !q.hidden && /^(gate|well|portal|hollow|chest|fire)$/.test(q.kind)).map(q => ({ x: q.x, z: q.z, col: q.kind === "gate" ? PINK : q.kind === "chest" ? COIN : q.kind === "well" ? 0x6ae8ff : BONE, name: q.kind === "gate" ? (q.sealed ? "The way down, sealed" : "The way down") : q.kind === "chest" ? "A chest" : q.kind === "fire" ? "A fire" : q.kind === "well" ? "A well" : "The way out", say: "" }));
+  if (!W.over) return W.nodes.filter(q => q.on && !q.hidden && /^(gate|rope|waystone|shrine|chest|fire)$/.test(q.kind)).map(q => ({ x: q.x, z: q.z, col: q.kind === "gate" ? PINK : q.kind === "chest" ? COIN : q.kind === "shrine" ? 0xb79aff : q.kind === "fire" ? 0xff9a4a : BONE, name: q.kind === "gate" ? (q.sealed ? "The way down, sealed" : "The way down") : q.kind === "chest" ? "A chest" : q.kind === "fire" ? "A fire" : q.kind === "shrine" ? "A shrine" : q.kind === "rope" ? "The way out" : "Waystone to Brinkstead", say: "" })).sort(nearer);
   const L = [{ x: 0, z: 4, col: BONE, name: "Brinkstead", say: "the smith, the herbalist, the Loom" }, { x: W.maw.x, z: W.maw.z + W.maw.r + 3, col: PINK, name: "The Maw", say: "floors deep: " + (D.deepest + 1) }];
   for (const q of W.feats) if (q.kind === "well" && q.id) L.push({ x: q.x, z: q.z, col: 0x6ae8ff, name: WELLS[q.id].replace(/^the /, "The "), say: REGIONS[q.reg].name + (D.wells[q.id] ? ", " + D.wells[q.id] + " of 3 depths" : ", not gone down yet") });
+    else if (q.kind === "hollow") L.push({ x: q.x, z: q.z, col: 0xffb0d0, name: "The Thornhollow", say: REGIONS[W.region(q.x, q.z)].name });
     else if (q.kind === "portal" && q.id) L.push({ x: q.x, z: q.z, col: 0xff6aa8, name: REGIONS[q.reg].name + "'s gate", say: D.gates.indexOf(q.id) >= 0 ? "it knows you" : "it doesn't know you yet" });
-  return L.sort((a, b) => dist2(a.x, a.z, H.x, H.z) - dist2(b.x, b.z, H.x, H.z));
+  return L.sort(nearer);
 }
 let mapI = -1;
 function renderMap() {
@@ -7104,7 +7115,7 @@ function mapDraw() {
   for (const q of CHART.names) { const x = X(q[0]); let y = X(q[1]); for (const d of [0, -44, 44, -80, 80, -116, 116]) if (!CHART.list.some(p => Math.abs(X(p.x) - x) < 104 && X(p.z) > y + d - 36 && X(p.z) < y + d + 42)) { y += d; break; }   // (a region's name, clear of what's marked there)
     word(q[2], x, y, 27, "#f4e6c8"); word(q[3], x, y + 25, 19, "#e6d8b8", 600); }
   CHART.list.forEach((q, i) => { const on = i === menu.i, r = on ? 11 : 8; g.beginPath(); g.arc(X(q.x), X(q.z), r, 0, TAU); g.fillStyle = hex(q.col); g.fill(); g.lineWidth = 3; g.strokeStyle = "#1a120c"; g.stroke(); if (on) { g.beginPath(); g.arc(X(q.x), X(q.z), 18, 0, TAU); g.strokeStyle = "#fff"; g.lineWidth = 3.5; g.stroke(); } if (markIs(q)) { g.beginPath(); g.arc(X(q.x), X(q.z), 24, 0, TAU); g.strokeStyle = "#ffd27a"; g.lineWidth = 4; g.stroke(); } });
-  g.save(); g.translate(X(H.x), X(H.z)); g.rotate(PI - H.yaw); g.beginPath(); g.moveTo(0, -17); g.lineTo(11, 12); g.lineTo(0, 6); g.lineTo(-11, 12); g.closePath(); g.lineWidth = 5; g.strokeStyle = "#1a120c"; g.stroke(); g.fillStyle = "#fff"; g.fill(); g.restore();
+  g.save(); g.translate(X(H.x), X(H.z)); g.rotate(PI - (CLOSE.on ? CLOSE.yaw : H.yaw)); g.beginPath(); g.moveTo(0, -17); g.lineTo(11, 12); g.lineTo(0, 6); g.lineTo(-11, 12); g.closePath(); g.lineWidth = 5; g.strokeStyle = "#1a120c"; g.stroke(); g.fillStyle = "#fff"; g.fill(); g.restore();
 }
 function openBag() { state = "menu"; bagMode = "bag"; menu.show("bag"); }
 function renderBox() {
@@ -7174,7 +7185,7 @@ const PICBRIGHT = { sun: PICLIGHT.sun, sunCol: [1.05, 1, 0.9], amb: [0.95, 0.97,
 let picSheet = null;
 // o: yaw (which side of it is seen), pitch, turn (the picture turned, as a blade lies across it), from (a long haft: how much of it is left out below), wide
 function picOf(key, make, o) {
-  let q = PICS.get(key); if (!q) { if (PICS.size >= PICMAX) for (const [k, p] of PICS) { if (p.src) { PICS.delete(k); break; } } q = { key, make, o: o || {}, src: null, asked: false, svg: () => { if (!q.src && !q.asked) { q.asked = true; PICQ.push(q); } return `<img class="emblem" alt="" data-pic="${key}" src="${q.src || NOPIC}">`; } }; PICS.set(key, q); }
+  let q = PICS.get(key); if (q) { PICS.delete(key); PICS.set(key, q); } else { if (PICS.size >= PICMAX) for (const [k, p] of PICS) { if (p.src) { PICS.delete(k); break; } } q = { key, make, o: o || {}, src: null, asked: false, svg: () => { if (!q.src && !q.asked) { q.asked = true; PICQ.push(q); } return `<img class="emblem" alt="" data-pic="${key}" src="${q.src || NOPIC}">`; } }; PICS.set(key, q); }
   return q;
 }
 function bakePic(q) {
@@ -7187,11 +7198,12 @@ function bakePic(q) {
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, PICN, PICN); g.setTransform(k * Math.cos(a), k * Math.sin(a), -k * Math.sin(a), k * Math.cos(a), PICN / 2, PICN / 2); g.imageSmoothingQuality = "high"; g.drawImage(b.c, 0, 0, b.c.width, h, -w / 2, -h / 2, w, h);
   q.src = picSheet.toDataURL("image/png"); b.c.width = b.c.height = 1; q.make = null;
 }
-function stepPics() {                                  // (a little at each step; beside the play on a small box, one now and then)
-  if (!PICQ.length || state === "play" && !rich() && ++stepPics.n % 12) return; const t0 = performance.now();
-  do { const q = PICQ.shift(); try { bakePic(q); } catch (e) { q.src = NOPIC; } for (const el of document.querySelectorAll('img[data-pic="' + q.key + '"]')) el.src = q.src; } while (PICQ.length && performance.now() - t0 < 5);
+function stepPics() {                                  // (by the clock, from the end of the last one: a slow one never brings on the next in the same frame. Beside the play on a small box, four a second)
+  const t0 = performance.now(), quick = strong() || state !== "play"; if (!PICQ.length || t0 < stepPics.next) return;
+  do { const q = PICQ.shift(); try { bakePic(q); } catch (e) { q.src = NOPIC; } for (const el of document.querySelectorAll('img[data-pic="' + q.key + '"]')) el.src = q.src; } while (quick && PICQ.length && performance.now() - t0 < 5);
+  stepPics.next = performance.now() + (quick ? 12 : 250);
 }
-stepPics.n = 0;
+stepPics.next = 0;
 // what each is made as. A colour in a shaped part stands for what it's of: 18 the metal, 19 its dark, 20 the trim, 3 the glove
 const PMETAL = [0xb0703f, 0x97a0ac, 0xd6dee6, 0x4a72d8, 0x86d6ea, 0x7a626c], partCols = (t, trim) => { const c = PMETAL[t], M = { 18: c, 19: mix(c, 0, 0.34), 20: trim || (t === 5 ? 0xd84a34 : mix(c, 0x2a1c10, 0.45)), 0: c, 3: c, 5: mix(c, 0, 0.45), 7: mix(c, 0, 0.6) }; return q => { const v = M[q >> 16]; return v == null ? mix(c, 0, 0.3) : v; }; };
 function put3(m, name, t, trim, x, y, z, yaw, s) { m.at(x || 0, y || 0, z || 0, yaw || 0, s || 1); emitModel(m, name, partCols(t, trim)); m.at(0, 0, 0, 0, 1); }
@@ -7274,7 +7286,7 @@ function wear(i) {                                    // (what was worn goes whe
   const cur = D.gear[it.k]; D.gear[it.k] = it; if (cur) D.bag[i] = cur; else D.bag.splice(i, 1);
   recalc(); heroBody(false); sfx("ok"); store(); return true;
 }
-function wearFocused() { const i = menu.i; if (wear(i)) { renderBag(); menu.focus(i); } }
+function wearFocused() { const i = menu.i; if (wear(i)) { renderBag(); menu.focus(i); bookTabs(); } }
 // ---- the dock: the bag, the gear, the skills and the creatures, opened under the map while the play goes on (the play
 // still has the stick, the skills, the dodge and the draught). A controller or a remote: its button opens it and closes
 // it, the arrows choose, A does, X salvages, LB the next page, B away with it. A mouse: rest on a thing to read it,
