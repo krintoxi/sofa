@@ -818,6 +818,7 @@ function renewed(had) {
   if (!save.asked.length || !save.slots.some(Boolean)) delete save.asked;
 }
 save.opts.picture = ({ light: "low", rich: "high" })[save.opts.picture] || save.opts.picture;   // (the older pair, before the presets)
+const ours = () => { try { const s = localStorage.getItem(SAVE); return s == null || s === kept; } catch (e) { return true; } };   // (has another page written since?)
 function store() { if (E.demo) return; try { const s = JSON.stringify(save); localStorage.setItem(SAVE, s); kept = s; } catch (e) { /* full or blocked: play goes on */ } }
 let D = null, slotNo = -1;                           // the delver playing, and which of the three
 
@@ -2385,7 +2386,8 @@ function ensure(d) {
   d.gems = d.gems || Array(WR.GEMS.length * 3).fill(0);   // (a gem: kind * 3 + grade)
   d.well = d.well || 0; d.wells = d.wells || {}; d.twist = d.twist || {}; d.twSaw = d.twSaw || 0;   // (twSaw: how many of the four openings have been looked at)
   d.gates = d.gates || [0]; d.hollow = d.hollow || 0;
-  d.seen = d.seen || Date.now(); d.toil = d.toil || {}; d.toil.at = Object.assign({ mine: 0, wood: 0, herb: 0 }, d.toil.at || {}); d.toil.did = d.toil.did || ""; d.toil.leave = d.toil.leave || "last";   // (seen: when they were last played with; toil: what they last gathered and of which kind, and what they do while you're away)
+  if (!d.seen || d.seenAt != null && d.time - d.seenAt > 120) { d.seen = Date.now(); d.seenAt = d.time; }   // (played since by a version that didn't keep it: that wasn't being away)
+  d.toil = d.toil || {}; d.toil.at = Object.assign({ mine: 0, wood: 0, herb: 0 }, d.toil.at || {}); d.toil.did = d.toil.did || ""; d.toil.leave = d.toil.leave || "last";   // (seen: when they were last played with; toil: what they last gathered and of which kind, and what they do while you're away)
   if (!("mantle" in d.gear)) d.gear.mantle = null;
   if (!d.best) for (const it of d.bag.concat(d.stash, [d.gear.weapon])) if (it && it.k === "weapon" && !it.m && WR.betterDrop(d.best, it)) d.best = { p: it.p, lvl: it.lvl, tier: it.tier };
   return d;
@@ -2951,7 +2953,7 @@ function workDone(g) {
   }
   if (g.job === "ore" || g.job === "tree") {
     const ore = g.job === "ore", tier = g.tier, col = ore ? ORECOL[tier] : TREECOL[tier], room = packMax() - packCount();
-    if (!nd.on) return false;
+    if (!nd.on || room <= 0) return false;
     burst(nd.x, nd.y + (ore ? 0.7 : 1.2), nd.z, 5, ore ? 0xc8c0b0 : TRUNKCOL[tier], 3);
     if (R() < WR.chance(lv(g.k), tier)) {
       let n = 1; if (R() < petHelp("gather")) n++; if (mastered(g.k) && R() < 1 / 6) n++; if (R() * 100 < stat("delve")) n++;
@@ -2989,7 +2991,7 @@ function workDone(g) {
 // and come back; farther off under the open sky they kneel and send the load home along the thread, which takes a while; in a cave
 // or down the Maw the work ends. A foe that comes after them is met with plain blows, and with a draught if it comes to
 // that. A step, a blow, a dodge or another order ends it. There's no work in a lair, and no dice here that the play uses
-const TOIL = { on: false, self: false, k: "", tier: 0, x: 0, z: 0, t: 0, at: null, tries: 0, skip: [], haul: 0, foeT: 0, legs: 0, wait: false, time: 0, xp: 0, say: "", sayT: 0 };
+const TOIL = { on: false, self: false, k: "", tier: 0, x: 0, z: 0, t: 0, at: null, tries: 0, skip: [], haul: 0, foeT: 0, legs: 0, near: 1e9, wait: false, time: 0, xp: 0, say: "", sayT: 0 };
 const HAULFAR = 100, SENDT = 12, ALONE = 1800, LEG = 22, WORKENDS = /^(a|b|x|y|s[1-4]|space|enter|ff|fan|fire|lb|lt|ride)$/;
 const kindOfWork = k => k === "mine" ? "ore" : k === "wood" ? "tree" : "herb", skillOfWork = k => k === "herb" ? "weave" : k;
 function workOff(why, col) { if (!TOIL.on) return; TOIL.on = TOIL.wait = false; TOIL.at = null; TOIL.skip.length = 0; TOIL.haul = 0; TOIL.say = ""; GO.way.length = 0; GO.thing = null; if (why) { toast(why, col == null ? BONE : col); sfx("rest"); } }
@@ -3031,16 +3033,21 @@ function workStep(dt) {
   if (H.gather || !canAct() || GO.way.length || GO.thing || TOIL.t > 0) return;
   TOIL.t = 0.3;
   if (GO.queue.length || GO.fight) { workOff(); return; }   // (what was ordered after it is next)
+  if (H.hp < S.hpMax * 0.45 && idleFor() > 45) {      // (hurt, and nobody at the controls: they don't go looking for more of it. In town it mends)
+    if (W.over && inTown()) { TOIL.wait = true; TOIL.t = 1; return; }
+    workOff("Too hurt to go on: the work is put down", PINK); openPause(); return; }
   if (TOIL.k !== "herb" && !TOIL.haul && packCount() >= packMax()) {
     const st = W.over ? W.nodes.find(n => n.kind === "stash") : null;
     if (!W.over) { workOff("Your pack is full, so the work ends here", PINK); return; }
     if (!st || dist2(st.x, st.z, H.x, H.z) > HAULFAR * HAULFAR) { H.ride = false; H.gather = { job: "send", t: 0, dur: SENDT, beat: 0 }; workSays(); return; }
-    TOIL.haul = 1; TOIL.hx = st.x; TOIL.hz = st.z; TOIL.legs = 0;
+    TOIL.haul = 1; TOIL.hx = st.x; TOIL.hz = st.z; TOIL.legs = 0; TOIL.near = 1e9;
   }
   if (TOIL.haul) {
     const x = TOIL.haul === 1 ? TOIL.hx : TOIL.x, z = TOIL.haul === 1 ? TOIL.hz : TOIL.z, near = TOIL.haul === 1 ? 3 : 14;
-    if (dist2(x, z, H.x, H.z) < near * near) { if (TOIL.haul === 2) TOIL.haul = 0; else { const n = putBy(); TOIL.haul = 2; TOIL.legs = 0; TOIL.t = 0.6; H.yaw = Math.atan2(x - H.x, z - H.z); toast("Put by " + n + " in your stash", GREEN); sfx("chest"); saveT = Math.max(saveT, 41); } }
-    else if (++TOIL.legs > 14 || !legTo(x, z, TOIL.legs > 5 ? (TOIL.legs & 1 ? 1 : -1) : 0) && TOIL.legs > 5) workOff("There's no way through: the work ends here", PINK);
+    if (dist2(x, z, H.x, H.z) < near * near) { if (TOIL.haul === 2) TOIL.haul = 0; else { const n = putBy(); TOIL.haul = 2; TOIL.legs = 0; TOIL.near = 1e9; TOIL.t = 0.6; H.yaw = Math.atan2(x - H.x, z - H.z); toast("Put by " + n + " in your stash", GREEN); sfx("chest"); saveT = Math.max(saveT, 41); } }
+    else {                                            // (legs: those that brought them no nearer. Straight on, then to a side, by turns)
+      const d = Math.sqrt(dist2(x, z, H.x, H.z)); if (d < TOIL.near - 3) { TOIL.near = d; TOIL.legs = 0; }
+      const k = TOIL.legs++; if (k > 11) workOff("There's no way through: the work ends here", PINK); else legTo(x, z, k & 1 ? FARSIDE[k >> 1] : 0); }
     return;
   }
   const s = workNext(), nd = s.nd;
@@ -3057,11 +3064,17 @@ function workSays() {
   T.say = T.haul === 1 ? "to the stash" : T.haul === 2 ? "back to work" : H.gather && H.gather.job === "send" ? "sending it home" : T.wait ? "waiting for more" : L >= WR.MAX ? "mastered" : got > 0 && T.time > 20 ? (n => n > 90 ? Math.round(n / 60) + " h to " + (L + 1) : n + " min to " + (L + 1))(Math.max(1, Math.ceil((WR.TOTAL[L + 1] - D.sk[k]) / (got / T.time) / 60))) : "";
 }
 function skipSpot(nd) { TOIL.skip.push(nd); if (TOIL.skip.length > 12) TOIL.skip.shift(); TOIL.at = null; }
-function putBy() { let n = 0; for (const k of ["ore", "bars", "logs"]) for (let t = 0; t < 6; t++) { n += D[k][t]; D.store[k][t] += D[k][t]; D[k][t] = 0; } return n; }
+function putBy() {                                    // what's being gathered goes to the stash; the rest of the pack too, only if there'd be little room without
+  let n = 0; const put = k => { for (let t = 0; t < 6; t++) { n += D[k][t]; D.store[k][t] += D[k][t]; D[k][t] = 0; } };
+  put(TOIL.k === "wood" ? "logs" : "ore"); if (packCount() * 2 > packMax()) { put("ore"); put("bars"); put("logs"); } return n;
+}
 // ---- while you're away. Whenever the game hasn't run for five minutes or more (closed, hidden, asleep, or resting under a menu
 // nobody touches), the delver has been at work the while: slowly, and eight hours at most (WR.away). What they make goes to the
-// stash, and it's told once, on a screen of its own. The clock is the box's own: set back, nothing is lost and nothing given
-const JOBS = ["last", "mine", "wood", "herb", "smith", "fire", "weave", "none"], BACK = { got: null, t: 0, from: null };
+// stash, and it's told once, on a screen of its own. The clock is the box's own, and a box with none that keeps time starts behind and
+// is put right later: until it's caught up, the time last seen goes on by the time played, so nothing's given twice. (A clock days
+// behind for ten minutes is taken at its word: it was the other that was wrong.) A page that finds another has written the save since
+// is an old one: it opens again on the newer save
+const JOBS = ["last", "mine", "wood", "herb", "smith", "fire", "weave", "none"], BACK = { got: null, t: 0, p: 0, low: 0, from: null };
 const jobNow = d => (q => q === "none" ? "" : q)(d.toil.leave === "last" ? d.toil.did : d.toil.leave);
 const jobSkill = k => k === "herb" ? "weave" : k, jobTier = k => k === "herb" ? D.toil.at.herb | 0 : Math.min(D.toil.at[k] | 0, WR.tierFor(lv(k)));
 function jobName(k, short) { const t = k === "mine" || k === "wood" || k === "herb" ? jobTier(k) : 0; return k === "mine" ? "mining " + ORES[t] : k === "wood" ? "felling " + WR.TREES[t] : k === "herb" ? "picking " + HERBS[t] : k === "smith" ? (short ? "smelting" : "smelting the ore you have") : k === "fire" ? (short ? "tending a fire" : "burning the logs you have") : k === "weave" ? (short ? "weaving" : "weaving the fibre you have") : "resting"; }
@@ -3071,19 +3084,21 @@ function jobDone(k, secs) {                            // (what so long at it co
   return WR.away(k, secs, { xp: D.sk[jobSkill(k)], tier: t, tool: k === "mine" ? D.tools.pick : D.tools.axe, can: lv("weave") >= WR.TIER_LVL[t], stock: k === "smith" ? both("ore") : k === "fire" ? both("logs") : D.fibre, embers: D.embers, heat: D.heat });
 }
 function seenNow(dt) {
-  BACK.t += dt; if (BACK.t < 0.5) return; BACK.t = 0; const now = Date.now(), gone = (now - D.seen) / 1000; D.seen = now;
-  if (gone >= WR.AWAY.least) cameBack(gone);
+  BACK.t += dt; if (BACK.t < 0.5) return; const now = Date.now(), p = performance.now(), gone = (now - D.seen) / 1000, step = Math.min(2000, p - BACK.p); BACK.t = 0; BACK.p = p; D.seenAt = D.time;
+  if (gone < 0) { BACK.low += step; D.seen = gone < -172800 && BACK.low > 600000 ? now : D.seen + step; return; }
+  BACK.low = 0; if (gone >= WR.AWAY.least && !ours()) { location.reload(); BACK.t = -1e9; return; }
+  D.seen = now; if (gone >= WR.AWAY.least) cameBack(gone);
 }
 function cameBack(secs) {
-  const k = jobNow(D); if (!k) return; const a = jobDone(k, secs), q = jobSkill(k), L0 = lv(q), p0 = WR.into(D.sk[q]), t = jobTier(k); if (!a.n) return;
+  const k = jobNow(D); if (!k) return; const a = jobDone(k, secs), q = jobSkill(k), L0 = lv(q), p0 = WR.into(D.sk[q]), t = jobTier(k), strip = k === "herb" && lv("weave") >= WR.TIER_LVL[t] ? a.n * WR.FIBRE : 0; if (!a.n) return;
   const from = (kind, i, n) => { const s = Math.min(n, D.store[kind][i]); D.store[kind][i] -= s; D[kind][i] = Math.max(0, D[kind][i] - (n - s)); };
   for (let i = 0; i < 6; i++) { const n = a.made[i], u = a.used[i];
     if (k === "mine") D.store.ore[i] += n; else if (k === "wood") D.store.logs[i] += n; else if (k === "herb") D.herbs[i] += n; else if (k === "smith") { from("ore", i, u); D.store.bars[i] += n; } else if (k === "fire") from("logs", i, u); else { D.fibre[i] -= u; D.cloth[i] += n; } }
-  if (k === "herb" && a.xp) D.fibre[t] += a.n * WR.FIBRE;
+  D.fibre[t] += strip; if (TOIL.on && skillOfWork(TOIL.k) === q) TOIL.xp += a.xp;   // (the plate's pace is of the work done here)
   const coals = a.embers - D.embers; D.embers = a.embers; D.heat = a.heat; D.sk[q] += a.xp; heroStale = true;
-  const was = BACK.got; BACK.got = was && was.d === D && was.k === k ? { d: D, k, q, t, secs: was.secs + a.secs, xp: was.xp + a.xp, L0: was.L0, p0: was.p0, made: was.made.map((n, i) => n + a.made[i]), coals: was.coals + coals, fibre: was.fibre + (a.xp ? a.n * WR.FIBRE : 0) }
-    : { d: D, k, q, t, secs: a.secs, xp: a.xp, L0, p0, made: a.made, coals, fibre: k === "herb" && a.xp ? a.n * WR.FIBRE : 0 };
-  store();
+  const was = BACK.got; BACK.got = was && was.d === D && was.k === k ? { d: D, k, q, t, secs: was.secs + a.secs, xp: was.xp + a.xp, L0: was.L0, p0: was.p0, made: was.made.map((n, i) => n + a.made[i]), coals: was.coals + coals, fibre: was.fibre + strip }
+    : { d: D, k, q, t, secs: a.secs, xp: a.xp, L0, p0, made: a.made, coals, fibre: strip };
+  store(); if (menu.at === "away") renderAway(); else if (menu.at === "leave") { const i = menu.i; renderLeave(); menu.focus(i); }
 }
 const spell = s => { const m = Math.round(s / 60), h = Math.floor(m / 60), q = m % 60; return (h ? h + " hour" + (h > 1 ? "s" : "") + (q ? " " : "") : "") + (q || !h ? q + " minute" + (q === 1 ? "" : "s") : ""); };
 function goodsOf(k, made, coals, fibre) {              // [picture, how many, of what]
@@ -3098,6 +3113,7 @@ function renderAway() {
   says.push(`<b class="nm">${esc(D.name)} spent ${spell(g.secs)} ${esc(jobName(g.k, true))}</b>`);
   says.push('<div class="got">' + goodsOf(g.k, g.made, g.coals, g.fibre).slice(0, 6).map(q => `<span>${(q[0][0] === "embers" ? EMBLEMS.fire : stuffPic(q[0][0] === "fibre" ? "cloth" : q[0][0], q[0][1])).svg(0xf0dcb0, 0xd9a860)}<b>${q[1].toLocaleString("en")}</b> ${esc(q[2])}</span>`).join("") + "</div>");
   says.push(`<span>${g.xp ? "<b>+" + g.xp.toLocaleString("en") + "</b> " + esc(sk.name) + " xp" + (L1 > g.L0 ? `, from level ${g.L0} to <b class="better">${L1}</b>` : "") : D.sk[g.q] >= WR.TOTAL[WR.MAX] - 1 ? "Nothing left to learn at it by themselves" : "Their stalks are beyond " + esc(D.name) + "'s Weaving yet"}</span>`);
+  if (g.coals < 0) says.push(`<span>${(-g.coals).toLocaleString("en")} ember${g.coals < -1 ? "s" : ""} went on the furnace's heat</span>`);
   if (opens.length) says.push(`<span class="better">Now: ${esc(opens.join(", "))}</span>`);
   if (L1 === WR.MAX - 1 && D.sk[g.q] >= WR.TOTAL[WR.MAX] - 1) says.push("<span>One more by your own hand, and it's mastered</span>");
   const p = L1 >= WR.MAX ? 100 : Math.round(WR.into(D.sk[g.q]) * 100);
@@ -3108,14 +3124,14 @@ function renderAway() {
 function renderLeave() {
   hints(); $("leavelist").innerHTML = JOBS.map((k, i) => { const j = k === "last" ? D.toil.did : k === "none" ? "" : k, a = j ? jobDone(j, WR.AWAY.most) : null, g = a && a.n ? goodsOf(j, a.made, a.embers - D.embers, 0) : [], n = g.reduce((s, q) => s + q[1], 0), q = j ? jobSkill(j) : "";
     const name = k === "last" ? "What they last gathered" + (j ? ": " + jobName(j, true) : "") : k === "none" ? "Nothing: they rest" : Cap(jobName(j));
-    return `<div class="item row${D.toil.leave === k ? " mine" : ""}" data-do="work" data-i="${i}"><span class="what">${(q ? EMBLEMS[q] : HICON.pack).svg(q ? WR.SKILL[q].col : BONE)}<span>${esc(name)}</span></span><span class="cost">${!j ? "" : !n ? (k === "last" ? "" : "nothing to work with") : "<span>" + n.toLocaleString("en") + " " + esc(g.length > 1 ? ({ smith: "bars", weave: "cloths" })[j] || "" : g[0][2]) + "</span>" + (a.xp ? "<span>+" + a.xp.toLocaleString("en") + " xp</span>" : "")}</span></div>`; }).join("");
+    return `<div class="item row${D.toil.leave === k ? " mine" : ""}" data-do="work" data-i="${i}"><span class="what">${(q ? EMBLEMS[q] : HICON.pack).svg(q ? WR.SKILL[q].col : BONE)}<span>${esc(name)}</span></span><span class="cost">${!j ? "" : !n ? (k === "last" ? "" : "nothing to work with") : "<span>" + n.toLocaleString("en") + " " + esc(g.length > 1 ? ({ smith: "bars", weave: "cloths" })[j] || "" : g[0][2]) + (j === "smith" && a.embers < D.embers ? " for " + (D.embers - a.embers) + " embers" : "") + "</span>" + (a.xp ? "<span>+" + a.xp.toLocaleString("en") + " xp</span>" : "")}</span></div>`; }).join("");
   return Math.max(0, JOBS.indexOf(D.toil.leave));
 }
 function setLeave(i) { D.toil.leave = JOBS[i] || "last"; store(); renderLeave(); menu.focus(i); sfx("ok"); }
 function leaveBack() { const f = BACK.from; BACK.from = null; if (f === "away" || f === "skills") { menu.show(f); if (f === "skills") menu.focus(6); } else closeMenu(); }
 const leaveSays = () => (k => k ? jobName(k, true) : "resting")(jobNow(D));
 // kept as the page is hidden or closed, if there's been play since it was last kept, and never over a save another page has written since
-function keepNow() { if (!D || D === GHOST || E.demo || AI.on || !(saveT > 0)) return; try { if (localStorage.getItem(SAVE) !== kept) return; } catch (e) { return; } saveT = 0; store(); }
+function keepNow() { if (!D || D === GHOST || E.demo || AI.on || !(saveT > 0) || !ours()) return; saveT = 0; store(); }
 document.addEventListener("visibilitychange", () => { if (document.hidden) keepNow(); }); addEventListener("pagehide", keepNow);
 // ---- fires: a log is lit where you stand, more are fed to it; it mends who stands by it and leaves embers
 function bestLog() { const L = lv("fire"); for (let t = 5; t >= 0; t--) if (D.logs[t] > 0 && L >= WR.TIER_LVL[t]) return t; return -1; }
@@ -3222,7 +3238,7 @@ function gainSkill(k, xp, x, y, z) {
   const top = WR.TOTAL[WR.MAX]; if (!(xp > 0) || D.sk[k] >= top) return 0;
   const before = lv(k), n = Math.max(1, Math.round(xp * (1 + (D.glow > 0 ? 0.1 : 0) + petHelp("learn"))));
   D.sk[k] = Math.min(top, D.sk[k] + n);
-  G.track = k; G.trackT = 5;
+  if (!TOIL.on || k === skillOfWork(TOIL.k)) { G.track = k; G.trackT = 5; }   // (at work, the plate stays the work's)
   if (x != null) drop(x, y, z, "+" + n + " XP", WR.SKILL[k].col);
   const after = lv(k);
   if (after > before) levelUp(k, before, after);
@@ -3335,7 +3351,7 @@ function pickUp(dt) {
     else if (d.kind === "thread") { D.thread += d.n; toast("+" + d.n + " wyrd thread", VIOLET); sfx("thread"); }
     else if (d.kind === "draught") { if (D.draughts >= maxDraughts()) continue; D.draughts++; toast("A draught", GREEN); sfx("pick"); }
     else if (d.kind === "item") {
-      if (save.opts.junk && lesser(d.item)) { const it = d.item, v = salvageValue(it); D.ore[it.tier] += v.ore; D.coin += v.coin; D.thread += v.thread; keepGems(it); toast(it.n + ": " + salvageSays(v), RARITY[0].col); sfx("smash"); saveT = Math.max(saveT, 41); G.drops.splice(i, 1); continue; }
+      if (save.opts.junk && lesser(d.item)) { const it = d.item, v = salvageValue(it); matGive("ore", it.tier, v.ore); D.coin += v.coin; D.thread += v.thread; keepGems(it); toast(it.n + ": " + salvageSays(v), RARITY[0].col); sfx("smash"); saveT = Math.max(saveT, 41); G.drops.splice(i, 1); continue; }
       if (D.bag.length >= 30) { if (!d.full) { toast("Your bag is full: salvage something", PINK); d.full = 1; } continue; }
       D.bag.push(d.item); const it = d.item, better = itemScore(it) > itemScore(D.gear[it.k]);
       toast((better ? "\x19 " : "") + it.n, itemCol(it)); sfx(it.r >= 2 ? "rare" : "pick");
@@ -6779,18 +6795,19 @@ function stopGoing() { GO.way.length = 0; GO.thing = null; GO.queue.length = 0; 
 // a long way, to a place chosen on the map: a leg at a time, round what's in the way, on a mount if there's one. It ends there, at
 // a press or a step, when something comes after them, or where there's no way on
 function farTo(x, z, name) {
-  stopGoing(); GO.far = { x, z, name, best: 1e9, t: 0, turns: 0, side: 0 }; if (D.kin.ride && !H.ride && canAct() && dist2(x, z, H.x, H.z) > 1600) toggleRide();
+  stopGoing(); H.gather = H.deed = null; GO.far = { x, z, name, best: 1e9, t: 0, turns: 0, side: 0 }; if (D.kin.ride && !H.ride && canAct() && dist2(x, z, H.x, H.z) > 1600) toggleRide();
   toast("On the way to " + name, BONE);
 }
 const FARSIDE = [0.9, -0.9, 1.7, -1.7, 2.5, -2.5];
 function farStep(dt) {
   const F = GO.far, d = Math.sqrt(dist2(F.x, F.z, H.x, H.z));
   if (H.dead || lairUp()) { GO.far = null; return; }
-  if (d < 4.5) { stopGoing(); if (CHART.mark && CHART.mark.x === F.x && CHART.mark.z === F.z) CHART.mark = null; toast(Cap(F.name) + ": you're there", GREEN); return; }
+  if (d < 4.5) { GO.far = null; GO.way.length = 0; if (CHART.mark && CHART.mark.x === F.x && CHART.mark.z === F.z) CHART.mark = null; toast(Cap(F.name) + ": you're there", GREEN); return; }
   if (hunter(13)) { stopGoing(); toast("Something's after you", PINK); sfx("rest"); return; }
+  if (!canAct()) return;
   F.t += dt; if (d < F.best - 3) { F.best = d; F.t = 0; }
   if (F.t > 9) { F.t = 3; if (F.turns >= FARSIDE.length) { stopGoing(); toast("There's no way on from here", PINK); sfx("rest"); return; } F.side = FARSIDE[F.turns++]; GO.way.length = 0; }
-  if (GO.way.length || GO.thing || !canAct()) return;
+  if (GO.way.length || GO.thing) return;
   const s = F.side; F.side = 0; if (!legTo(F.x, F.z, s)) F.t += 1.5;
 }
 function busy() { return GO.way.length || GO.thing || H.gather || (H.act && H.act !== "walk"); }
@@ -6803,15 +6820,16 @@ function goNext() {
     if (!GO.way.length && !busy()) { const F = GO.fight; if (dist2(H.x, H.z, F.x, F.z) < 1) GO.fight = null; else goTo(F.x, F.z, null, false, true); }
     return;
   }
-  if (GO.fight || !GO.queue.length || busy()) return;
+  if (GO.fight || GO.far || !GO.queue.length || busy()) return;
   const o = GO.queue.shift(); if (o.fight) { GO.fight = { x: o.x, z: o.z }; return; }
   goTo(o.x, o.z, o.thing, o.act, true);
 }
 function order(o, after) {                            // a click's order: now, or after the ones before it
-  if (!after) { workOff(); GO.far = null; }
+  if (!after && o.thing && H.gather && H.gather.nd === o.thing && o.act) return;   // (already at it)
   if (lairUp()) { if (o.fight) { toast("Not while a power stands", BONE); return; } if (o.thing && o.thing.def) after = false; }   // (no fighting by orders left in a line)
-  if (after && (busy() || GO.queue.length || GO.fight)) { GO.queue.push(o); G.rings.push({ x: o.x, z: o.z, r: 0.2, grow: 1.6, life: 0.5, col: BONE }); toast((GO.queue.length === 1 ? "Then: " : "Then (" + GO.queue.length + "): ") + o.say, BONE); return; }
-  GO.queue.length = 0; GO.fight = null;
+  if (after && (busy() || GO.queue.length || GO.fight || GO.far)) { GO.queue.push(o); G.rings.push({ x: o.x, z: o.z, r: 0.2, grow: 1.6, life: 0.5, col: BONE }); toast((GO.queue.length === 1 ? "Then: " : "Then (" + GO.queue.length + "): ") + o.say, BONE); return; }
+  if (TOIL.on) { workOff(); if (o.thing) H.gather = null; }   // (to something else: the tool's put down)
+  GO.queue.length = 0; GO.fight = GO.far = null;
   if (o.fight) { GO.fight = { x: o.x, z: o.z }; G.rings.push({ x: o.x, z: o.z, r: 0.25, grow: 2.5, life: 0.45, col: RED }); return; }
   goTo(o.x, o.z, o.thing, o.act);
 }
@@ -6940,7 +6958,9 @@ function onButton(b, how, who) {
   if (E.demo) return;
   used(); handUsed(b, how, who);
   if (inBook() && how !== "release" && bookKey(b, how)) return;
-  if (how === "press" && (TOIL.on || GO.far) && inPlay() && !DOCK.on && WORKENDS.test(b)) { GO.far = null; workOff(); GO.way.length = 0; }   // (a blow, a dodge, a fire, a ride: the work is put down)
+  if (how === "press" && (TOIL.on || GO.far) && inPlay() && WORKENDS.test(b) && !(DOCK.on && !dockGone() && (b === "enter" || input.pad() && /^(a|b|x|lb)$/.test(b)))) {   // (a blow, a dodge, a fire, a ride: the work is put down. The dock's own presses are the dock's)
+    if (TOIL.on && (b === "a" || b === "enter") && H.gather && H.gather.nd && H.gather.nd.on && !nearestFoe(H.x, H.z, 3.2)) return;   // (at the rock already)
+    if (TOIL.on && b !== "b" && b !== "space") H.gather = null; GO.far = null; workOff(); GO.way.length = 0; }
   if (handKey(b, how)) return; const was = b;
   if (b === "enter") { if (DOCK.on && !dockGone()) { if (how === "press") dockDo(); return; } b = "a"; }
   if (b === "space") b = menu.at ? "a" : "b";        // (the space bar: a dodge in play, and yes in a menu, never back)
@@ -7146,7 +7166,7 @@ function bookTabs() {
   const pic = { bag: HICON.pack, arts: ITEMIC[S.kind], skills: DOCKIC.skills, map: MAPIC, self: SELFIC }, lab = s => touch ? "" : `<kbd>${esc(s)}</kbd>`;
   el.innerHTML = lab(far ? "\u25c0\u25c0" : pad ? keyLabel("lb") : "PgUp") + BOOK.map(k => `<div class="dt${k === menu.at ? " on" : ""}${k === "arts" && nu ? " new" : ""}" data-tab="${k}" aria-label="${BOOKNAME[k]}">${pic[k].svg(BONE)}</div>`).join("") + lab(far ? "\u25b6\u25b6" : pad ? keyLabel("rb") : "PgDn");
 }
-{ const show = menu.show, hide = menu.hide; menu.show = function (name, keep) { const from = this.at; if (BOOK.includes(name) && !BOOK.includes(from)) BOOKS.from = from === "pause" ? "pause" : null; if (name === "arts" && from !== "arts") artsKind = S.kind; show.call(this, name, keep); const el = $(name); if (el) el.classList.toggle("booked", BOOK.includes(name)); bookTabs(); }; menu.hide = function () { hide.call(this); bookTabs(); }; }
+{ const show = menu.show, hide = menu.hide; menu.show = function (name, keep) { const from = this.at; if (BOOK.includes(name) && !BOOK.includes(from) && from !== "leave") BOOKS.from = from === "pause" ? "pause" : null; if (name === "arts" && from !== "arts") artsKind = S.kind; show.call(this, name, keep); const el = $(name); if (el) el.classList.toggle("booked", BOOK.includes(name)); bookTabs(); }; menu.hide = function () { hide.call(this); bookTabs(); }; }
 { const el = $("book"); for (const n of ["pointerdown", "touchstart", "mousedown", "click"]) el.addEventListener(n, e => e.stopPropagation(), { passive: true }); el.addEventListener("pointerup", e => { e.stopPropagation(); const t = e.target.closest("[data-tab]"); if (t && inBook()) { if (BOOKS.held) bookHold(false); bookGo(t.dataset.tab); } }); }
 // ---- the thread: let down from the beam over a screen (on the title, from the stone in the name) to what's chosen, and wound
 // round it. Two small layers, moved and never drawn again; where they go is worked out from the page's own layout, not from what
@@ -7172,7 +7192,7 @@ function tie() {
 $("view").addEventListener("scroll", tie, { capture: true, passive: true }); addEventListener("resize", () => tie());
 function closeMenu() { if (menu.at === "away" || BACK.from === "away") BACK.got = null; BACK.from = null; menu.hide(); state = D && D !== GHOST ? "play" : state; pausedFrom = null; hudKey = ""; }
 function optionChanged(k) {
-  chosen(k); store(); if (k === "picture" || k === "deep") rested(); if (k === "music" || k === "sound") volumes(); if (k === "picture") E.setPicture(); if (k === "pixels") E.resize(); if (k === "cam") CAM.to(eyeSet()); if (k === "view" || k === "play") hints();
+  chosen(k); store(); if (k === "work" && !save.opts.work) workOff(); if (k === "picture" || k === "deep") rested(); if (k === "music" || k === "sound") volumes(); if (k === "picture") E.setPicture(); if (k === "pixels") E.resize(); if (k === "cam") CAM.to(eyeSet()); if (k === "view" || k === "play") hints();
   if (k === "grass" && rich() || k === "deep" && !LUSHOFF && rich() && E.rung.h >= 720 && E.probe.family === "desktop") prepare();   // (the grass is grown as the ground is built, and the ground is finer with the deep look)
   if (k === "sight") applyRung(); if (k === "sky" || k === "deep") skiesAhead(E.g3);
   if (menu.at === "graphics") gfxNow();
@@ -7343,7 +7363,7 @@ function renderMap() {
 }
 const markIs = q => !!CHART.mark && CHART.mark.at === mapNo(W) && CHART.mark.x === q.x && CHART.mark.z === q.z;
 function markPlace(i) { const q = CHART.list[i]; if (!q) return; CHART.mark = markIs(q) ? null : { at: mapNo(W), x: q.x, z: q.z }; renderMap(); menu.focus(i); mapDraw(); }
-function goPlace(i) { const q = CHART.list[i]; if (!q || lairUp() || !calm()) { sfx("no"); return; } CHART.mark = { at: mapNo(W), x: q.x, z: q.z }; closeMenu(); farTo(q.x, q.z, q.name.replace(/^The /, "the ")); }
+function goPlace(i) { const q = CHART.list[i]; if (!q || lairUp() || !calm()) { sfx("no"); return; } CHART.mark = { at: mapNo(W), x: q.x, z: q.z }; closeMenu(); farTo(q.x, q.z, q.name.replace(/^(The|A) /, w => w.toLowerCase()).replace(/^Waystone/, "the waystone")); }
 function mapDraw() {
   mapI = menu.i; const cv = $("mapc"), g = cv.getContext("2d"), n = cv.width, half = CHART.half, X = x => (x + half) / (half * 2) * n, font = getComputedStyle($("view")).fontFamily; if (!CHART.c) return;
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; g.drawImage(CHART.c, 0, 0, n, n); g.textAlign = "center"; g.lineJoin = "round";
@@ -7965,7 +7985,7 @@ function update(dt) {
   for (let i = G.nums.length - 1; i >= 0; i--) { const n = G.nums[i]; n.t += n.slow ? dt * 0.6 : dt; if (n.t > 1) G.nums.splice(i, 1); }
   G.sayT = Math.max(0, G.sayT - dt); G.shake = Math.max(0, G.shake - dt);
   if (KICK[0] || KICK[1]) { const k = Math.exp(-14 * dt); KICK[0] *= k; KICK[1] *= k; if (Math.abs(KICK[0]) + Math.abs(KICK[1]) < 0.002) KICK[0] = KICK[1] = 0; }
-  if (D !== GHOST && !E.demo && !AI.on) { seenNow(dt); if (BACK.got && BACK.got.d !== D) BACK.got = null; if (BACK.got && state === "play" && !menu.at && !pendingWorld && !H.dead && !G.fallen) { state = "menu"; menu.show("away"); } }
+  if (D !== GHOST && !E.demo && !AI.on) { seenNow(dt); if (BACK.got && BACK.got.d !== D) BACK.got = null; if (BACK.got && state === "play" && !menu.at && !G.fallen && calm()) { state = "menu"; menu.show("away"); } }
   if (menu.at === "bag" && menu.i !== bagI) bagAbout();
   if (menu.at === "skills" && menu.i !== skillI) skillAbout();
   if (menu.at === "arts" && menu.i !== artsI) artAbout();

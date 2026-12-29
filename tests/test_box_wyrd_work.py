@@ -41,7 +41,7 @@ class WyrdWork(unittest.TestCase):
         """what the rules think a steady hand gathers is what the game's own delver does gather, near enough"""
         self.ready()
         for kind, job, bag in (("ore", "mine", "ore"), ("tree", "wood", "logs")):
-            r = self.p.value("""(() => { const W = WY, D = W.D, R = W.WR; empty(); for (const k in D.sk) D.sk[k] = R.TOTAL[20]; D.tools.pick = D.tools.axe = 1; W.luck(5); if (!workAt("%s", 0)) return null; W.G.foes.length = 0; watch(600, () => { W.G.foes.length = 0; });
+            r = self.p.value("""(() => { const W = WY, D = W.D, R = W.WR; empty(); for (const k in D.sk) D.sk[k] = R.TOTAL[20]; D.tools.pick = D.tools.axe = 1; for (const k in D.gear) if (k !== "weapon") D.gear[k] = null; D.kin.pet = null; W.recalc(); W.luck(5); if (!workAt("%s", 0)) return null; W.G.foes.length = 0; watch(600, () => { W.G.foes.length = 0; });
               return [sum(D.%s) + sum(D.store.%s), 600 / (R.swing(1) / R.chance(21, 0) + R.AWAY.gap.%s)]; })()""" % (kind, bag, bag, job))
             self.assertTrue(0.7 < r[0] / r[1] < 1.4, (job, r))
 
@@ -80,9 +80,9 @@ class WyrdWork(unittest.TestCase):
 
     def test_a_short_while_a_clock_put_back_and_a_menu_left_open_are_not_away(self):
         self.ready()
-        r = self.p.value("""(() => { const W = WY, D = W.D, out = []; D.toil.did = "wood"; const n = () => sum(D.store.logs); out.push(gone(200), n()); out.push(gone(-86400), n(), Math.abs(D.seen - Date.now()) < 3000); W.menu.show("bag");
+        r = self.p.value("""(() => { const W = WY, D = W.D, out = []; D.toil.did = "wood"; const n = () => sum(D.store.logs); out.push(gone(200), n()); out.push(gone(-86400), n()); W.sim(0.6); shift += 86400e3 + 60e3; W.sim(0.6); out.push(n()); W.menu.show("bag");
           for (let i = 0; i < 40; i++) { shift += 30000; W.sim(0.6); } out.push(n()); W.menu.hide(); W.press("b"); W.sim(1); out.push(W.menu.at, n()); D.toil.leave = "none"; out.push(gone(9 * 3600), n()); return out; })()""")
-        self.assertEqual(r, [None, 0, None, 0, True, 0, None, 0, None, 0])
+        self.assertEqual(r, [None, 0, None, 0, 0, 0, None, 0, None, 0])
 
     def test_each_delver_has_their_own_time_away_and_their_own_work(self):
         self.ready()
@@ -117,6 +117,41 @@ class WyrdWork(unittest.TestCase):
           const other = JSON.parse(localStorage.getItem("wyrd")); other.slots[0].coin = 987654; localStorage.setItem("wyrd", JSON.stringify(other)); W.sim(1); W.keepNow(); out.push(now()); return out; })()""")
         self.assertEqual(r, [111, 111, 987654])
 
+    def test_an_old_page_opens_again_on_the_newer_save(self):
+        """a page forgotten in a menu, brought back after another has been played: its old save mustn't go over the new one"""
+        self.ready()
+        self.p.value("""(() => { const W = WY; W.hold(false); W.D.toil.did = "mine"; W.keepNow(); W.sim(0.6); W.menu.show("pause"); const other = JSON.parse(localStorage.getItem("wyrd")); other.slots[0].coin = 987654; localStorage.setItem("wyrd", JSON.stringify(other)); shift += 7200e3; setTimeout(() => W.sim(0.6), 300); return 1; })()""")
+        time.sleep(1.5)
+        self.until("!window.realNow && !!(window.WY && WY.save && WY.save.slots[0])")
+        self.assertEqual(self.p.value("[JSON.parse(localStorage.getItem('wyrd')).slots[0].coin, WY.save.slots[0].coin]"), [987654, 987654])
+
+    def test_a_clock_that_starts_behind_and_is_put_right_gives_nothing_twice(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, D = W.D; D.toil.did = "mine"; W.hold(false); W.sim(0.6); const n = () => D.store.ore[0], out = []; shift -= 5 * 3600e3; W.sim(0.6); W.sim(0.6); shift += 5 * 3600e3 + 60e3; W.sim(0.6); out.push(W.menu.at, n());
+          shift -= 3600e3; W.sim(0.6); shift += 3 * 3600e3; W.sim(0.6); out.push(W.menu.at, n() > 50 && n() < 200); return out; })()""")
+        self.assertEqual(r, [None, 0, "away", True])
+
+    def test_hours_played_on_the_version_before_are_not_time_away(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, D = W.D; D.toil.did = "mine"; W.sim(0.6); D.time += 3000; shift += 3600e3; W.play(0); W.hold(false); W.sim(1); return [W.menu.at, sum(D.store.ore)]; })()""")
+        self.assertEqual(r, [None, 0])
+
+    def test_the_best_weavers_have_their_fibre_too(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, D = W.D; D.sk.weave = W.WR.TOTAL[W.WR.MAX]; D.toil.did = "herb"; D.toil.at.herb = 1; gone(8 * 3600); return [D.herbs[1] > 200, D.fibre[1] > 300, /fibre/.test(document.getElementById("awaySaid").textContent)]; })()""")
+        self.assertEqual(r, [True, True, True])
+
+    def test_more_time_away_is_added_to_the_telling_and_embers_are_owned_to(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, D = W.D, said = () => document.getElementById("awaySaid").textContent; D.toil.did = "mine"; const a = gone(3600), one = said(); shift += 3600e3; W.sim(0.6); const two = said(); W.press("a"); D.toil.leave = "smith"; D.sk.smith = W.WR.TOTAL[40]; D.store.ore = [0, 0, 50, 0, 0, 0]; D.embers = 30; D.heat = 0; gone(8 * 3600);
+          return [a, /spent 1 hour mining/.test(one), /spent 2 hours mining/.test(two), D.embers, said().includes("10 embers went on the furnace")]; })()""")
+        self.assertEqual(r, ["away", True, True, 20, True])
+
+    def test_back_from_the_choice_of_work_the_pause_menu_is_still_behind(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, at = []; W.hold(false); W.menu.show("pause"); W.menu.show("skills"); W.menu.focus(6); W.press("a"); at.push(W.menu.at); W.press("b"); at.push(W.menu.at); W.press("b"); at.push(W.menu.at); return at; })()""")
+        self.assertEqual(r, ["leave", "skills", "pause"])
+
     # ---- work that goes on
     def test_the_work_goes_on_from_rock_to_rock_and_the_pack_to_the_stash(self):
         self.ready()
@@ -124,6 +159,13 @@ class WyrdWork(unittest.TestCase):
           return { on: W.TOIL.on, rocks: seen.size, kinds: [...seen].every(n => n.ore === 0), kept: D.store.ore[0], hauled, did: D.toil.did, says: W.TOIL.say }; })()""")
         self.assertTrue(r["on"] and r["kinds"] and r["rocks"] >= 4 and r["hauled"] and r["kept"] >= 40, r)
         self.assertEqual(r["did"], "mine")
+
+    def test_the_way_to_the_stash_is_found_from_every_side(self):
+        """from behind the Maw's mouth too, where straight on isn't a way"""
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, D = W.D, T = W.TOIL, st = W.W.nodes.find(n => n.kind === "stash"), bad = []; for (const k in D.sk) D.sk[k] = 90000; for (let a = 0; a < 16; a++) for (const R of [50, 78]) { let x, z, ok = false; for (let q = 0; q < 12 && !ok; q++) { x = Math.sin(a / 16 * 6.283) * (R + q); z = Math.cos(a / 16 * 6.283) * (R + q); ok = W.walkable(x, z); } if (!ok || Math.hypot(st.x - x, st.z - z) > 98) continue;
+          W.goto(x, z); W.sim(0.3); W.G.foes.length = 0; T.on = true; T.k = "mine"; T.x = x; T.z = z; T.haul = 0; T.at = null; T.skip.length = 0; W.GO.way.length = 0; W.GO.thing = null; W.H.gather = null; empty(); D.ore[0] = W.packMax(); watch(40, () => { W.G.foes.length = 0; return T.on && D.ore[0] > 0; }); if (D.ore[0] > 0) bad.push([a, R, x | 0, z | 0, W.H.x | 0, W.H.z | 0]); } return bad; })()""")
+        self.assertEqual(r, [])
 
     def test_far_from_brinkstead_the_load_is_sent_home_and_in_a_cave_the_work_ends(self):
         self.ready()
@@ -180,6 +222,38 @@ class WyrdWork(unittest.TestCase):
           const out = [go("Thornwater"), W.H.act]; W.goto(0, 8); W.farTo(200, 0, "there"); watch(5); out.push(!!W.GO.far); W.press("b"); W.sim(1); const x = H.x; watch(2); out.push(!!W.GO.far, Math.abs(H.x - x) < 0.5);
           W.farTo(200, 0, "there"); watch(3); const f = W.spawn("spider", H.x + 4, H.z, 5, false, false); f.st = "chase"; W.sim(0.1); out.push(!!W.GO.far); return out; })()""")
         self.assertEqual(r, [[None, True], None, True, False, True, False])
+
+    def test_a_place_is_walked_to_from_the_middle_of_a_job(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, H = W.H, D = W.D, out = []; workAt("ore", 0); W.sim(1); W.farTo(150, 0, "there"); out.push(!!H.gather, W.TOIL.on); const x = H.x; watch(4, () => { W.G.foes.length = 0; }); out.push(H.x - x > 5);
+          W.press("b"); W.sim(1); D.store.ore[0] = 200; const nd = W.W.nodes.find(n => n.kind === "furnace"); W.goto(nd.x + 1.6, nd.z + 1.2); W.openShop("furnace"); W.shopDo(0); W.sim(1); const was = H.gather && H.gather.job; W.farTo(150, 0, "there"); watch(60, () => { W.G.foes.length = 0; return !!W.GO.far; }); out.push(was, H.x > 140); return out; })()""")
+        self.assertEqual(r, [False, False, True, "smelt", True])
+
+    def test_the_rock_being_worked_can_be_pressed_again(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, H = W.H, out = []; W.G.foes.length = 0; workAt("ore", 0); W.sim(0.3); W.press("a"); out.push(W.TOIL.on, !!H.gather); W.press("enter"); out.push(W.TOIL.on, !!H.gather); W.press("x"); out.push(W.TOIL.on, !!H.gather);
+          W.sim(2); empty(); W.TOIL.on = false; workAt("tree", 0); W.H.gather = { job: "send", t: 0, dur: 12, beat: 0 }; W.spawn("spider", H.x + 2, H.z, 5, false, false); W.press("a"); out.push(W.TOIL.on, !!H.gather, H.act !== null && H.act !== "walk"); return out; })()""")
+        self.assertEqual(r, [True, True, True, True, False, False, False, False, True])
+
+    def test_the_setting_ends_work_already_going_on(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY; workAt("ore", 0); W.sim(1); const was = W.TOIL.on; W.menu.show("options"); const L = [...document.querySelectorAll("#optlist .item")], i = L.findIndex(e => e.textContent.startsWith("Work")); W.menu.focus(i); W.press("right"); return [was, W.save.opts.work, W.TOIL.on]; })()""")
+        self.assertEqual(r, [True, 0, False])
+
+    def test_hurt_with_nobody_there_they_stop(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, H = W.H, f = W.W.feats.filter(q => q.kind === "well")[2]; for (const k in W.D.sk) W.D.sk[k] = 90000; W.goto(f.x + 3, f.z + 6); W.sim(2); W.G.foes.length = 0; workAt("tree"); W.sim(1); H.hp = W.S.hpMax * 0.3; H.gather = null; W.sim(1); const there = W.TOIL.on; H.gather = null; H.hp = W.S.hpMax * 0.3; W.GO.way.length = 0; W.GO.thing = null; W.idle(60); W.TOIL.t = 0; W.G.foes.length = 0; W.sim(0.2); return [there, W.TOIL.on, W.menu.at]; })()""")
+        self.assertEqual(r, [True, False, "pause"])
+
+    def test_only_what_is_gathered_is_sent_while_there_is_room(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, D = W.D; workAt("ore", 0); D.logs[0] = 10; D.bars[1] = 3; D.ore[0] = 27; W.putBy(); const a = [D.logs[0], D.bars[1], D.ore[0], D.store.ore[0]]; D.logs[0] = 35; D.ore[0] = 2; W.putBy(); return [a, D.logs[0], D.bars[1], D.store.logs[0]]; })()""")
+        self.assertEqual(r, [[10, 3, 0, 27], 0, 0, 35])
+
+    def test_a_pack_over_full_takes_nothing_away(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, D = W.D; for (const k in D.sk) D.sk[k] = W.WR.TOTAL[70]; W.save.opts.work = 0; const n = workAt("ore", 0); D.ore[1] = W.packMax() + 1; const x = D.sk.mine; watch(6); return [D.ore[0], D.ore[1] === W.packMax() + 1, D.sk.mine === x]; })()""")
+        self.assertEqual(r, [0, True, True])
 
     # ---- lesser finds
     def test_lesser_finds_are_salvaged_only_if_asked_and_never_the_better_ones(self):
