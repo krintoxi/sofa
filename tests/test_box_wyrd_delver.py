@@ -16,6 +16,7 @@ class WyrdDelver(unittest.TestCase):
     setUpClass = classmethod(menus.WyrdMenus.setUpClass.__func__)
     tearDownClass = classmethod(menus.WyrdMenus.tearDownClass.__func__)
     until = menus.WyrdMenus.until
+    mouse = menus.WyrdMenus.mouse
 
     def ready(self, level=34, rung=8):
         menus.WyrdMenus.open(self, "tv", rung)
@@ -86,12 +87,55 @@ class WyrdDelver(unittest.TestCase):
 
     def test_every_weapon_is_carried_at_each_setting(self):
         """where a strong computer draws less, nobody's gait is measured: they're held, walked with and swung there too, and it stays 3D"""
-        for rung in (5, 6, 7, 8):
+        for rung in (6, 7, 8):                                                  # (below these is the plain look, and the plain body)
             with self.subTest(rung=rung):
                 self.ready(rung=rung)
                 r = self.p.value("""(() => { const W = WY, out = []; strong(true); W.hold(true); W.G.foes.length = 0; const go = n => { for (let i = 0; i < n; i++) { W.sim(1 / 30); W.picture(); W.drawNow(); } };
                   for (const k of ["blade", "axe", "bow", "staff"]) { W.goto(3, 30); arm(k, 3); W.AI.on = true; W.AI.walk = [0, 0]; go(6); W.IDLE.still = 60; W.IDLE.sit = 1; W.startAttack(); go(2); const sat = W.IDLE.sit; go(20); W.AI.walk = [0, 1]; go(12); W.AI.walk = [0, 0]; go(6); out.push([k, sat, W.E.mode, !!W.E.g3]); } W.AI.on = false; return out; })()""")
                 self.assertEqual(r, [[k, 0, "gl", True] for k in ("blade", "axe", "bow", "staff")])
+                # through a gate, where the clock starts again: they stand and breathe there, not held in the stride they came in on
+                self.p.value("WY.G.t = 400; WY.AI.on = true; WY.AI.walk = [0, 1]; for (let i = 0; i < 9; i++) { WY.sim(1 / 30); WY.picture(); WY.drawNow(); } WY.AI.walk = [0, 0]; WY.sim(1 / 30); WY.picture(); WY.drawNow(); WY.AI.on = false; WY.hold(false); WY.go(0); 1")
+                self.until("WY.W.kind !== 'town'")
+                r = self.p.value("""(() => { WY.hold(true); WY.G.foes.length = 0; const at = [0, 0, 0], S = WY.strides, go = n => { for (let i = 0; i < n; i++) { WY.sim(1 / 30); WY.picture(); WY.drawNow(); } }; go(30); const seen = []; for (let i = 0; i < 4; i++) { go(12); S.RIG.where("handL", at); seen.push(at[0] + at[1] + at[2]); } return [WY.G.t < 60, Math.max(...seen) - Math.min(...seen)]; })()""")
+                self.assertTrue(r[0] and r[1] > 0.0005, r)
+
+    def test_trying_on_hundreds_of_looks_keeps_none_of_them(self):
+        """each look is a mesh of its own on the graphics chip: the last few are kept, and the rest given back"""
+        self.ready()
+        r = self.p.value("""(() => { strong(true); WY.hold(true); const gl = WY.E.g3.gl, mk = gl.createBuffer, rm = gl.deleteBuffer; let n = 0; gl.createBuffer = function () { n++; return mk.call(gl); }; gl.deleteBuffer = function (b) { if (b) n--; return rm.call(gl, b); }; const at = [];
+          for (let i = 0; i < 300; i++) { Object.assign(WY.D.look, { face: i % 5, cut: i % 8, beard: (i >> 1) % 5, hair: i % 8, skin: i % 6 }); WY.recalc(); WY.heroBody(true); WY.G.t += 0.05; WY.drawNow(); if (i % 60 === 59) at.push(n); } delete gl.createBuffer; delete gl.deleteBuffer; return at; })()""")
+        self.assertLessEqual(max(r[1:]) - min(r[1:]), 12, r)
+
+    def test_turning_them_with_a_mouse_presses_nothing(self):
+        self.ready()
+        self.p.value("strong(true); WY.menu.show('self'); 1")
+        self.until("WY.CLOSE.k === 1")
+        look = self.p.value("JSON.stringify([WY.D.look, WY.menu.at, WY.menu.i])")
+        for over in ("#selflist .item:nth-child(4) b", "#selfHint [data-b]"):
+            with self.subTest(over=over):
+                at, before = self.p.value("(() => { const r = document.querySelector(%r).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()" % over), self.p.value("WY.CLOSE.turn")
+                x = self.p.value("innerWidth * 0.8")
+                self.mouse("mousePressed", (x, 200), button="left", buttons=1, clickCount=1)
+                for k in (0.3, 0.7, 1):
+                    self.mouse("mouseMoved", (x + (at[0] - x) * k, 200 + (at[1] - 200) * k), button="left", buttons=1)
+                self.mouse("mouseReleased", at, button="left", buttons=0, clickCount=1)
+                self.assertNotEqual(self.p.value("WY.CLOSE.turn"), before)
+                self.assertEqual(self.p.value("JSON.stringify([WY.D.look, WY.menu.at, WY.menu.i])"), look)
+        # and a press that is one still is
+        at = self.p.value("(() => { const r = document.querySelector('#selflist .item:nth-child(4) b').getBoundingClientRect(); return [r.left + r.width * 0.9, r.top + r.height / 2]; })()")
+        self.mouse("mousePressed", at, button="left", buttons=1, clickCount=1)
+        self.mouse("mouseReleased", at, button="left", buttons=0, clickCount=1)
+        self.assertNotEqual(self.p.value("JSON.stringify([WY.D.look, WY.menu.at, WY.menu.i])"), look)
+
+    def test_a_plainer_picture_has_the_nearest_hair_and_the_body_follows_the_picture(self):
+        self.ready(rung=4)
+        n = self.p.value("(() => { for (const k in WY.D.gear) if (k !== 'weapon') WY.D.gear[k] = null; WY.hold(true); return [0, 1, 2, 3, 4, 5, 6, 7].map(c => { WY.D.look.cut = c; WY.recalc(); WY.heroBody(true); WY.G.t += 0.1; WY.drawNow(); return tris(); }); })()")
+        self.assertEqual(n[4:7], [n[1], n[0], n[3]], n)                         # long, topknot, curls: tied back, cropped, shaggy
+        self.assertLess(n[7], min(n[:7]), n)                                    # (and bare is bare)
+        # the picture stepping down and up again changes what they are, by itself
+        self.ready()
+        r = self.p.value("""(() => { strong(true); WY.hold(true); const E = WY.E, f = () => WY.heroBody(false).style.fine, was = E.gov.rung, to = r => { E.rung = E.lad[r]; E.resize(); E.gov.rung = r; WY.applyRung(); return f(); }; return [f(), to(4), to(was)]; })()""")
+        self.assertEqual(r, [2, 0, 2])
 
     def test_every_face_cut_and_beard_is_there(self):
         self.ready()

@@ -1091,7 +1091,7 @@ const RIG = new L3.Rig(L3.Rig.HUMAN), clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v, 
 // what a body is made of: colours, how broad, its head, and what it holds. A delver's from their look and gear; the
 // risen dead's, the knights', the golems' and the powers' from here. A person's hair has a cut (0 cropped, 1 tied back,
 // 2 braided, 3 shaggy) and some a beard; a delver's style also says what each piece worn is (dress: tier and trim).
-const SKIN = [0xe8b896, 0xc89070, 0x9a6a4a, 0x6a4632, 0xf2cdb2, 0x4a2f24], HAIR = [0x2a1c14, 0x6a3a1c, 0xd8c08a, 0xb8b0a8, 0x4a2c1a, 0xa8431e, 0xece8e2, 0x14161e], CLOTH = [0x4a5a8a, 0x7a2e3a, 0x2e6a4a, 0x6a4a2e, 0x4a3a6a, 0x3a3a3e];
+const SKIN = [0xe8b896, 0xc89070, 0x9a6a4a, 0x6a4632, 0xf2cdb2, 0x5f3d2d], HAIR = [0x2a1c14, 0x6a3a1c, 0xd8c08a, 0xb8b0a8, 0x4a2c1a, 0xa8431e, 0xece8e2, 0x14161e], CLOTH = [0x4a5a8a, 0x7a2e3a, 0x2e6a4a, 0x6a4a2e, 0x4a3a6a, 0x3a3a3e];
 const STYLES = {
   skeleton: { skin: 0xd8d0b8, cloth: 0x4a4038, legs: 0xd8d0b8, boots: 0xc8c0a8, gloves: 0xd8d0b8, head: "skull", thin: 0.55, eyes: 0xffa04a, weapon: "sword" },
   wraith: { skin: 0x8aa8c8, cloth: 0x3a4a6a, legs: 0x2a3448, boots: 0x2a3448, gloves: 0x8aa8c8, head: "hood", thin: 0.8, eyes: 0x8af0ff, weapon: "dagger", glow: 0.25 },
@@ -1377,10 +1377,10 @@ const TOOLS = ["pick", "hatchet", "hammer", "flint", "sickle", "shuttle", "hands
 // 35, 83, 84, 68 (cut 0 to 3), 24 under a cap; the helms 35, 43, 59, 71, 79, 85. A whole head: 130 to 155 bare,
 // 85 to 138 under a helm.
 function personHead(m, st, shd, tier, trim, shine, box) {
-  const C = 0.152, R = 0.17, Z = 0.008, skin = st.skin, hair = st.hair == null ? 0x3a2a20 : st.hair, cut = (st.cut | 0) & 3, ROT = -Math.PI / 2, TAU_ = Math.PI * 2;
+  const C = 0.152, R = 0.17, Z = 0.008, skin = st.skin, hair = st.hair == null ? 0x3a2a20 : st.hair, cut = [0, 1, 2, 3, 1, 0, 3, 7][(st.cut | 0) & 7], ROT = -Math.PI / 2, TAU_ = Math.PI * 2;
   const hood = st.head === "hood", ht = st.head !== "helmet" ? -2 : tier("helm") < 0 ? 2 : tier("helm"), hc = st.helmCol == null ? 0x8a9098 : st.helmCol, rim = trim("helm") != null ? trim("helm") : shd(hc, 0.72);
   if (ht < 5) {
-    m.ball(0, C, Z, R, 0.166, 0.158, skin, ht === -2 && cut === 0 && !hood ? 8 : 6, true);   // (its crown under long hair or a helm: rounded less)
+    m.ball(0, C, Z, R, 0.166, 0.158, skin, ht === -2 && (cut === 0 || cut === 7) && !hood ? 8 : 6, true);   // (its crown under long hair or a helm: rounded less)
     L3.Kit.face(m, { r: R * 1.2, y: C - 0.03, z: Z, d: 0.775, skin, white: false, nk: 0.62, mouth: st.beard ? null : shd(skin, 0.62), brow: shd(hair, 0.8), beard: st.beard });   // (a face a little larger than the skull, sunk onto it: eyes that read)
   }
   if (hood) {
@@ -1394,7 +1394,7 @@ function personHead(m, st, shd, tier, trim, shine, box) {
       const A = at(a, 0.196, top + 0.03 * -Math.sin(a) + 0.02), B = at(b, 0.196, top + 0.03 * -Math.sin(b) + 0.02), Cc = at(b, 0.185, C - 0.24), Dd = at(a, 0.185, C - 0.24);
       m.quad(A[0], A[1], A[2], B[0], B[1], B[2], Cc[0], Cc[1], Cc[2], Dd[0], Dd[1], Dd[2], end ? shd(hc2, 1.1) : hc2, 0, C - 0.06, zc);
     }
-    m.tri(-0.07, top + 0.03, zc + 0.182, 0.075, top + 0.03, zc + 0.18, 0.035, C + 0.045, zc + 0.176, hair, 0, C, 0);
+    if (cut !== 7) m.tri(-0.07, top + 0.03, zc + 0.182, 0.075, top + 0.03, zc + 0.18, 0.035, C + 0.045, zc + 0.176, hair, 0, C, 0);
     return;
   }
   if (ht < 2) for (const sd of [-1, 1]) { RIG.attach(m, 2, sd * R * 0.97, C - 0.014, Z - 0.012, sd < 0 ? Math.PI : 0); m.ball(0, 0, 0, 0.022, 0.04, 0.03, shd(skin, 0.92), 3, true); }
@@ -1427,8 +1427,8 @@ function personHead(m, st, shd, tier, trim, shine, box) {
     RIG.attach(m, 2, 0, C + 0.19, Z - 0.05, 0, -1.05, 0);
     shine("helm", () => m.stack([[0.03, 0], [0.055, 0.1], [0.045, 0.22], [0, 0.31]], 4, trim("helm") != null ? trim("helm") : 0xb8342a, null));
   }
-  if (ht >= 0 && ht <= 1) { RIG.attach(m, 2, 0, C - 0.01, Z - 0.055, Math.PI / 6); m.ball(0, 0, 0, 0.178, 0.15, 0.178, hair, 6, true); }   // (under a cap: the back of the hair, a corner straight behind)
-  if (ht !== -2) return;
+  if (ht >= 0 && ht <= 1 && cut !== 7) { RIG.attach(m, 2, 0, C - 0.01, Z - 0.055, Math.PI / 6); m.ball(0, 0, 0, 0.178, 0.15, 0.178, hair, 6, true); }   // (under a cap: the back of the hair, a corner straight behind)
+  if (ht !== -2 || cut === 7) return;
   RIG.at(m, 2);
   if (cut === 0) { RIG.attach(m, 2, 0, C, Z, 0, -0.48, 0); m.stack([[0.186, 0], [0.174, 0.075], [0.13, 0.15], [0, 0.2]], 7, hair, null, 0, ROT); return; }   // cropped: a close cap, tipped back
   const hx = cut === 3 ? 0.2 : 0.192, hy = cut === 3 ? 0.176 : 0.17, hz = cut === 3 ? 0.186 : 0.18, hcY = C + 0.04, hcZ = Z - (cut === 3 ? 0.03 : 0.032);
@@ -1462,7 +1462,7 @@ function fineHead(m, st, piece, shd, tier, trim, shine) {
     if (ht >= 0) shine("helm", () => piece("phelm" + ht, 2, 1, 1, worn)); return;
   }
   if (ht < 5) { piece("pface", 2, 1, 1); if (st.beard) piece("pbeard", 2, 1, 1, { 12: st.beard, 13: shd(st.beard, 0.76) }); }
-  if (hood) { piece("phair0", 2, 1, 1); piece("phood", 2, 1, 1); return; }
+  if (hood) { if (cut !== 7) piece("phair0", 2, 1, 1); piece("phood", 2, 1, 1); return; }
   if (cut === 7) { /* (bare) */ } else if (ht < 0) piece(cut === 0 ? "phair0" : cut === 3 ? "phair3" : "phair1", 2, 1, 1); else if (ht < 2) piece("phairlow", 2, 1, 1);
   if (ht < 2 && (cut === 1 || cut === 2)) piece(cut === 1 ? "ptail1" : "ptail2", 2, 1, 1, tie, () => RIG.attach(m, 2, 0, ht < 0 ? 0.225 : 0.15, -0.185, 0, st.kit === "pack" ? 0.34 : 0.12, 0));
   if (ht >= 0) shine("helm", () => piece("phelm" + ht, 2, 1, 1, worn));
@@ -4650,7 +4650,7 @@ function idleWants() {                                // (which moments suit thi
 function headTo() {
   let best = null, bd = 64; const see = (x, z, k) => { const d = dist2(H.x, H.z, x, z) * k; if (d < bd && d > 0.6 && Math.abs(wrap(Math.atan2(x - H.x, z - H.z) - H.yaw)) < 1.5) { bd = d; best = wrap(Math.atan2(x - H.x, z - H.z) - H.yaw); } };
   for (let i = 0; i < G.foes.length; i++) { const f = G.foes[i]; if (f.st !== "dead" && f.st !== "sleep") see(f.x, f.z, 0.4); }
-  if (W.npcs) for (let i = 0; i < W.npcs.length; i++) see(W.npcs[i].x, W.npcs[i].z, 1);
+  if (W.folk) for (let i = 0; i < W.folk.length; i++) see(W.folk[i].x, W.folk[i].z, 1);
   return best == null ? 0 : clamp(best, -0.85, 0.85);
 }
 function idlePose(st, moving) {
@@ -4711,7 +4711,7 @@ function heroMoves(hb, hp) {
     if (MOVE.g3 !== E.g3) MOVE.mv.reset();
     MOVE.b = hb; MOVE.key = heroKey; MOVE.g3 = E.g3; MOVE.at = -1;   // (posed before it's drawn, even in the same moment)
   }
-  if (live && MOVE.in !== placeNow()) { MOVE.in = PLACEN; MOVE.mv.reset(); MOVE.at = -1; }   // (a new place, and its clock from nothing: what was being eased from is over)
+  if ((live || st.suit) && MOVE.in !== placeNow()) { MOVE.in = PLACEN; MOVE.mv.reset(); MOVE.at = -1; }   // (a new place, and its clock from nothing: what was being eased from is over)
   if (MOVE.at === G.t) return hb.mh;                 // (drawn twice a frame on the fuller look: once for its shadow)
   const M_ = MOVE.mv, T = M_.P, act = H.act, clip = !H.dead && !workOf() && !(SHOW && SHOW.pose) && CLIPS[act === "atk" ? S.kind + H.combo : act === "finish" ? "finish" : act], bowUp = !st.tool && (st.relic ? st.relic.kind === "bow" && st.relic.look === "signal" : st.weapon === "bow"); let fam, ease = 0;
   if (clip) { M_.clip(clip, POSES, H.dur ? clamp(H.at / H.dur, 0, 1) : 0); fam = act + H.combo + H.swing; ease = 0.07; if (H.step > 0) { if (live) stepLegs(T, g, GAIT, H.step * 0.85, standing(H.x, H.y, H.z, H.yaw, 1)); else legsOf(T, H.walkT * 2, H.step * 0.85); } }
@@ -4952,7 +4952,7 @@ function caveAir(g3) {
 // The eye brought to the delver, where they're looked at (their own screen, and a new one being made): round to a side with nothing in
 // the way, at the right of the picture beside the choices, in to the face for what's on it. They turn to meet it, and round
 // by the right stick, the camera's keys or a drag; and are turned back when it's left. Eased both ways; nothing of the play is touched
-const CLOSE = { k: 0, on: false, az: 0, turn: 0, near: 0, yaw: 0, drag: null }, closeWanted = () => E.mode === "gl" && !!H && !!W && (menu.at === "self" || menu.at === "create");
+const CLOSE = { k: 0, on: false, az: 0, turn: 0, near: 0, yaw: 0, drag: null, from: 0, moved: false }, closeWanted = () => E.mode === "gl" && !!H && !!W && (menu.at === "self" || menu.at === "create");
 function closeUp(dt) {
   const C = CLOSE, want = closeWanted();
   if (want && !C.on) { C.on = true; C.turn = 0; C.near = 0; C.yaw = H.yaw; const a0 = Math.atan2(cam.x - H.x, cam.z - H.z); C.az = a0;
@@ -4965,8 +4965,9 @@ function closeUp(dt) {
   const tx = H.x - Math.cos(C.az) * side, tz = H.z + Math.sin(C.az) * side, ty = H.y + hi + up, m = (a, b) => a + (b - a) * e, ex = tx + Math.sin(C.az) * Math.cos(el) * d, ez = tz + Math.cos(C.az) * Math.cos(el) * d;
   cam.x = m(cam.x, ex); cam.y = m(cam.y, Math.max(ty + Math.sin(el) * d, (W.h ? W.h(ex, ez) : 0) + 0.35)); cam.z = m(cam.z, ez); cam.tx = m(cam.tx, tx); cam.ty = m(cam.ty, ty); cam.tz = m(cam.tz, tz); cam.fov = m(cam.fov, fov); cam.near = m(cam.near || 0.5, 0.3);
 }
-$("view").addEventListener("pointerdown", e => { CLOSE.drag = closeWanted() && !(e.target.closest && e.target.closest(".item, .hint, .sofa-tbar")) ? e.clientX : null; });
-addEventListener("pointermove", e => { if (CLOSE.drag == null) return; if (!closeWanted() || !e.buttons && e.pointerType === "mouse") { CLOSE.drag = null; return; } CLOSE.turn += (e.clientX - CLOSE.drag) * 0.011; CLOSE.drag = e.clientX; }, { passive: true });
+addEventListener("pointerdown", () => { CLOSE.moved = false; }, true);
+$("view").addEventListener("pointerdown", e => { CLOSE.from = e.clientX; CLOSE.drag = closeWanted() && !(e.target.closest && e.target.closest(".item, .hint, .sofa-tbar")) ? e.clientX : null; });
+addEventListener("pointermove", e => { if (CLOSE.drag == null) return; if (!closeWanted() || !e.buttons && e.pointerType === "mouse") { CLOSE.drag = null; return; } CLOSE.turn += (e.clientX - CLOSE.drag) * 0.011; CLOSE.drag = e.clientX; if (Math.abs(e.clientX - CLOSE.from) > 6) CLOSE.moved = true; }, { passive: true });
 for (const n of ["pointerup", "pointercancel"]) addEventListener(n, () => { CLOSE.drag = null; });
 function camFree() { return E.mode === "gl" && !E.demo && !AI.on && !(SHOW && !SHOW.game) && state === "play" && !menu.at && !pendingWorld; }
 // (the arrows turn the orbit view for a hand that walks some other way: the letters, or a mouse. A TV's remote, and whoever
@@ -4998,7 +4999,7 @@ function updateCam(dt) {
 // is the delver behind a tree's crown or a house, as the eye sees it? (the eye looks from the south and above: a crown hides what stands north of its trunk,
 // a house what stands close behind its back wall)
 function hidden() {
-  if (CAM.h > 0 || CAM.turn) return hiddenFrom(cam.x, cam.y, cam.z, cam.near || 0.5);
+  if (CAM.h > 0 || CAM.turn || CLOSE.k) return hiddenFrom(cam.x, cam.y, cam.z, cam.near || 0.5);
   const nodes = W.nodes, hx = H.x, hz = H.z, hs = W.houses;
   if (hs) for (let i = 0; i < hs.length; i++) {       // (along the eye's line from the delver's chest, up and to the south: is any of it inside the house?)
     const q = hs[i], dx = hx - q.x, dz = q.z - hz; if (dz < -3.5 || dz > 9.5 || dx > 4.5 || dx < -4.5) continue;
@@ -6100,6 +6101,7 @@ function drawFlat(now) {
 }
 function flatPose(p) { if (FLATPOSE.has(p)) return p; if (/^walk[13]/.test(p)) return "walk0"; if (/^idle/.test(p)) return "idle0"; if (/^swing/.test(p)) return "swing1"; if (/^chop/.test(p)) return "chop1"; if (/^draw/.test(p)) return "draw0"; if (/^cast/.test(p)) return "cast1"; if (/^fall/.test(p)) return "fall1"; if (/^mine/.test(p)) return "mine1"; if (/^hew/.test(p)) return "hew1"; if (/^smith/.test(p)) return "smith1"; if (/^weave/.test(p)) return "weave0"; if (/^kneel/.test(p)) return "kneel1"; if (/^bind/.test(p)) return "bind0"; return "idle0"; }
 function applyRung() {
+  heroStale = true;                                  // (the plain body and the fuller one: looked at again)
   if (!W || !E.rung) return;
   // (the air thickens with distance from the eye, which stands 17 m off: a cave's dark is how soon past the delver it closes in)
   const see = W.dark ? ((WR.fireCan(lv("fire"), "Torch") ? 0.5 : 0) + (petHelp("light") ? 0.5 : 0)) : 1;
@@ -6638,7 +6640,7 @@ function press(b) { if (canAct() || breaks() || H.autoSwing && H.act === "atk") 
 // is there a fight on? A power that's up, a foe that's after you, or one awake in front of you
 function fighting() { if (lairUp()) return true; for (const f of G.foes) if (AFTER[f.st] && dist2(f.x, f.z, H.x, H.z) < 256) return true; return !!nearestFoe(H.x, H.z, 12, H.yaw, 1); }
 const act = (b, what) => `<span data-b="${b}">${kb(b)} ${what}</span>`;   // (a button's name and what it does here: a mouse can press it too)
-addEventListener("pointerup", e => { const el = e.pointerType === "mouse" && e.button === 0 && menu.at && e.target && e.target.closest ? e.target.closest(".hint [data-b]") : null; if (el) onButton(el.dataset.b, "press"); });
+addEventListener("pointerup", e => { const el = e.pointerType === "mouse" && e.button === 0 && menu.at && !CLOSE.moved && e.target && e.target.closest ? e.target.closest(".hint [data-b]") : null; if (el) onButton(el.dataset.b, "press"); });
 function inHand() { const on = !!(window.SofaPad && SofaPad.touch.on); $("view").classList.toggle("thumbs", on); $("view").classList.toggle("hand", on && $("view").clientHeight < 480); }
 function hints() {
   inHand();
@@ -6771,6 +6773,7 @@ const menu = new L3.Menu({
     else if (act === "endnext") endingNext();
   }
 });
+{ const tap = menu.tap, focus = menu.focus; menu.tap = t => CLOSE.moved || tap.call(menu, t); menu.focus = i => { if (!(CLOSE.moved && CLOSE.drag != null)) focus.call(menu, i); }; }   // (the delver being turned: see CLOSE)
 // ---- the thread: let down from the beam over a screen (on the title, from the stone in the name) to what's chosen, and wound
 // round it. Two small layers, moved and never drawn again; where they go is worked out from the page's own layout, not from what
 // is on the screen that moment (a menu coming in is still moving)
@@ -7456,7 +7459,7 @@ for (const n of ["keydown", "pointerdown", "pointermove", "touchstart", "wheel"]
 document.addEventListener("visibilitychange", () => { if (!document.hidden) used(); });   // (a hidden page's own quiet is the engine's)
 function hush() { if (synth.ac && synth.ac.state === "running") synth.ac.suspend(); }
 function restless() {                                 // (asked once a step, before anything else: is this step wanted?)
-  const st = input.stick(); if (st.x || st.y) used();
+  const st = input.stick(), s2 = closeWanted() && window.SofaPad && SofaPad.stick2 ? SofaPad.stick2() : null; if (st.x || st.y || s2 && (s2.x || s2.y)) used();
   if (state === "play" && !E.demo && !AI.on && !menu.at && H && !H.dead && !H.gather && !pendingWorld && idleFor() > AWAY) openPause();
   if (!resting()) return false;
   if (idleFor() > HUSH) hush();
@@ -7518,7 +7521,7 @@ if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() 
   growGrass: () => { const s = STREAM; for (let i = 0; i < 40000 && s; i++) { followLook(); s.update(E.g3, H.x, H.z); if (!s.turn && !s.job && !s.more && !s.dirty.length) break; } growGrass(E.g3, true); return [s && s.list.length, GRASS && GRASS.list.length]; }, castWord, openWay, WELLS, ENDING, tie, openDock, closeDock, DOCK, press: b => onButton(b, "press"), go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
   killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI, ABIL, FXA, FXC, FXC, MOTHS, HAND, artIn, lairUp, fighting,
   spawn: spawnFoe, TWISTS, TWIST_AT, PATCHES, patch, echoHit, artNow, artState, setTwist, calm, twistsOff, STRIDES, strides: { going, stepPose, stepLegs, GAITS, GAIT, shaded, dutyAt: (v, c) => dutyOf(runOf(v), strideLen(v) * c.len), hero: HEROGO, RIG, body: () => HB, cloak: CLOAK, shadeAt: (x, z) => shadeAt(W, x, z), heroMat, ridden: RIDDEN, shade: (g, x, z, k) => Array.from(shaded(g, x, z, k)) },
-  begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, lush: () => lushOn(), den: () => GPU && GPU.den, hurt: heroHurt, furnish: () => { const m = new L3.Mesh(4096), g = new L3.Mesh(256), den = denPlan(W); den.laid = []; den.spires = []; furnish(W, den, { mesh: (x, z, l) => l === "glow" ? g : m }, denColour(W, den)); return { m, g, den }; }, luck: n => { R = rng(n); }, under: () => JSON.stringify(GRADE.under), looks: () => LAMPSNOW(), sky: (p, kind) => { SKYN.pin = p == null ? null : p === "live" ? { live: true } : { p, kind: kind || "clear" }; SKYN.on = false; return SKYN; }, skyAt: (T, seed) => { const on = SKYN.pin, was = D.seed; SKYN.pin = null; D.seed = seed == null ? was : seed; skyStep(T, H.x, H.z, 0); SKYN.pin = on; D.seed = was; return { p: SKYN.p, dark: SKYN.dark, rain: SKYN.rain, mist: SKYN.mist, grey: SKYN.grey, wind: SKYN.wind, tint: SKYN.tint.slice() }; }, airNow: () => AIRNOW, skyNow: () => SKYN, rainVol: () => RAINS ? rainV : -1, sound: () => synth.start(), clouds: o => { CLOUDTEST = o; }, CLOSE, SELF, deeds, delverStyle, killFoe, IDLE, MOMENTS, STANCE, GUARD, idlePose, drawNow: () => { bodiesFrame(); if (E.mode === "gl") drawGL(performance.now()); else if (E.mode === "flat") drawFlat(performance.now()); }, airMesh: () => GPU.airM, SKYPICS, FOGS, airN: () => GPU.airM ? [GPU.airM.n, GPU.airM.cap] : null, picture: () => { SPENT = 0; }, RESTS, rested, grow: () => { SPENT = 0; followLook(); STREAM.update(E.g3, H.x, H.z); growGrass(E.g3); return !!(STREAM.turn || STREAM.job || STREAM.more || STREAM.dirty.length || GRASS && (GRASS.job || GRASS.more || GRASS.dirty.length) || MOWN.length); }, optionTo: (k, v) => { save.opts[k] = v; optionChanged(k); }, grass: () => GRASS, nodeGone, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
+  begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, lush: () => lushOn(), den: () => GPU && GPU.den, hurt: heroHurt, furnish: () => { const m = new L3.Mesh(4096), g = new L3.Mesh(256), den = denPlan(W); den.laid = []; den.spires = []; furnish(W, den, { mesh: (x, z, l) => l === "glow" ? g : m }, denColour(W, den)); return { m, g, den }; }, luck: n => { R = rng(n); }, under: () => JSON.stringify(GRADE.under), looks: () => LAMPSNOW(), sky: (p, kind) => { SKYN.pin = p == null ? null : p === "live" ? { live: true } : { p, kind: kind || "clear" }; SKYN.on = false; return SKYN; }, skyAt: (T, seed) => { const on = SKYN.pin, was = D.seed; SKYN.pin = null; D.seed = seed == null ? was : seed; skyStep(T, H.x, H.z, 0); SKYN.pin = on; D.seed = was; return { p: SKYN.p, dark: SKYN.dark, rain: SKYN.rain, mist: SKYN.mist, grey: SKYN.grey, wind: SKYN.wind, tint: SKYN.tint.slice() }; }, airNow: () => AIRNOW, skyNow: () => SKYN, rainVol: () => RAINS ? rainV : -1, sound: () => synth.start(), clouds: o => { CLOUDTEST = o; }, CLOSE, SELF, applyRung, deeds, delverStyle, killFoe, IDLE, MOMENTS, STANCE, GUARD, idlePose, drawNow: () => { bodiesFrame(); if (E.mode === "gl") drawGL(performance.now()); else if (E.mode === "flat") drawFlat(performance.now()); }, airMesh: () => GPU.airM, SKYPICS, FOGS, airN: () => GPU.airM ? [GPU.airM.n, GPU.airM.cap] : null, picture: () => { SPENT = 0; }, RESTS, rested, grow: () => { SPENT = 0; followLook(); STREAM.update(E.g3, H.x, H.z); growGrass(E.g3); return !!(STREAM.turn || STREAM.job || STREAM.more || STREAM.dirty.length || GRASS && (GRASS.job || GRASS.more || GRASS.dirty.length) || MOWN.length); }, optionTo: (k, v) => { save.opts[k] = v; optionChanged(k); }, grass: () => GRASS, nodeGone, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
   gainSkill, lightFire, toggleRide, bind, kinOf, lv, WR, EMBLEMS, packCount, packMax, openShop, shopDo: i => shopDo({ dataset: { i } }), SHOP: () => SHOP, master,
   moves: on => { MOVE.off = !on; return !MOVE.off; },
   bodies: () => { const o = { bodies: BODIES.size, gl: 0, sprites: 0, heroes: 0, heroGl: 0, moved: 0, queued: BAKES.length };   // (what's baked: GL meshes, 2D sets of eight pictures)

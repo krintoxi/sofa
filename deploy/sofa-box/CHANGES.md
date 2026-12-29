@@ -20,11 +20,11 @@ them. A Raspberry Pi and a phone keep the plain body and their frame rate; the s
 - **Weapons.** Twenty-four, one for each metal of each kind, each its own shape and held in the hand as it should be: an axe rests on the
   shoulder, a staff stands on the ground, a blade is carried low at a run and snaps through in a blow.
 - **What you've earned is on you.** Something from each lair hangs at the belt. A cord goes round the wrist for each craft at 20, and burns
-  at 50. The buckle changes every ten levels. Gems set in a breastplate show, and each temper is a small light on the piece. A delver from
-  before has them already.
+  at 50. The buckle changes every ten levels. Gems set in a breastplate show, and each temper of a weapon, breastplate, gloves
+  or boots is a small light on it. A delver from before has them already.
 - **They stand as themselves.** A stance for each weapon, on guard when something is near, bowed when nearly done for. Left alone they look
   about, stretch, see to an edge, wipe the rain off, shiver, warm a hand at a fire, and sit down after a while. A step ends it at once.
-- **Hands, plate, a pack and a cloak** of their own from the third metal up.
+- **Hands and a pack** of their own from the start, whole plate from cobalt up, and a cloak with ashsteel.
 - Your saves open as they are, and nothing about fights or lairs has changed.
 
 ## 1.1.166
