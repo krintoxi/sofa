@@ -3433,7 +3433,7 @@ let LETTERS = null;
 const SOFT_W = 512, SOFT_H = 256, SOFT_EM = 30;
 const SOFT_SIGN = { 16: "x", 17: "o", 18: "q", 19: "t", 20: "l", 21: "r", 22: "h", 23: "s", 24: ".", 25: "u", 26: "d", 27: "p", 28: "o" };   // (the pixel font's own signs, drawn as shapes)
 function SoftLetters(o) {
-  this.face = o.face || "system-ui, sans-serif"; this.weight = o.weight || 700;
+  this.face = o.face || "system-ui, sans-serif"; this.weight = o.weight || 700; this.caps = !!o.caps;   // (caps: small letters are written as capitals, as the pixels write them)
   const g = document.createElement("canvas").getContext("2d");
   for (let em = SOFT_EM; !this.lay(g, em) && em > 12; em--) { /* a wide face, a little smaller, till every letter has its place */ }
 }
@@ -3461,6 +3461,7 @@ SoftLetters.prototype = {
       if (x + w > SOFT_W) { x = 2; y += this.line + this.up; } if (y + this.line + this.up > SOFT_H * 2) break;
       this.at[c] = this.list.length; this.list.push({ c, u: x, v: y, w, adv: adv / this.unit, pad: 0, up: this.up, s }); x += w + 1;
     }
+    if (this.caps) for (let c = 97; c < 255; c++) if (c < 123 || c > 223 && c !== 247) this.at[c] = this.at[c - 32];
     return true;
   },
   code(s, i) { const c = s.charCodeAt(i); return SPECIAL[c] || c < 256 && c || (c === 0x153 ? 0x9c : c === 0x178 ? 0x9f : MORE[c] || 63); },
@@ -3555,6 +3556,12 @@ UI.prototype = {
     return (this.atlas = c);
   },
   letters() { return this.soft || (this.soft = new SoftLetters(this.look)); },
+  // other lettering from now on (o as for UI; null: the pixels, on their own small sheet), for a game that only knows
+  // what it's running on once it has started. What's in the list was laid out in the old one: build it again
+  wear(o) {
+    o = o && o.face ? o : null; if (o === this.look) return; this.look = o; this.sw = o ? SOFT_W : UI_W; this.tall = !!(o && o.marks); this.sh = o ? this.tall ? SOFT_H * 2 : SOFT_H : UI_H;
+    this.fine = false; this.n = this.base = 0; this.again();
+  },
   // the sheet made again (the page's font has come), and made taller (the first letter with a mark on it)
   grow() { const L = this.soft; this.tall = true; this.sh = SOFT_H * 2; this.again(); this.soft = L; },
   again() { this.soft = this.atlas = null; this.tints.clear(); if (this.g3 && this.g3.gl && this.tex) { this.g3.gl.deleteTexture(this.tex); this.g3.gl.deleteBuffer(this.buf); } this.g3 = null; this.dirty = true; },
@@ -3689,7 +3696,7 @@ UI.prototype = {
     if (!this.n) return;
     if (g3) {
       const gl = g3.gl;
-      if (this.g3 !== g3) { this.g3 = g3; this.gl = true; this.atlas = null; this.tints.clear(); this.tex = g3.picture(this.sheet(), this.look ? { rgba: true, mip: true } : { rgba: true, nearest: true }); this.buf = gl.createBuffer(); this.dirty = true; this.sent = 0; }
+      if (this.g3 !== g3) { this.g3 = g3; this.gl = true; this.atlas = null; this.tints.clear(); this.tex = g3.picture(this.sheet(), this.look ? { rgba: true, mip: true } : { rgba: true, nearest: true }); if (g3.lean) this.atlas = null; this.buf = gl.createBuffer(); this.dirty = true; this.sent = 0; }
       const P = this.pics, fresh = P && P.ver && (this.pg3 !== g3 || this.pver !== P.ver), can = (this.shown || fresh) && g3.prog("uiPics"), pp = this.shown && can;   // (new pictures are sent when they're added, shown yet or not)
       const u = g3.use(pp || g3.prog("ui")); if (can) this.send(g3);
       if (g3.vao) g3.vao.bindVertexArrayOES(null);
@@ -5802,11 +5809,12 @@ function Screen(c2d, cgl, useGL) {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       // what a UI needs of a renderer, to draw its list here (see UI.show)
       const S = this;
-      this.g3 = { gl, canvas: cgl, vao: null, calls: 0, curBuf: null, prog: name => S.prog(name), use(P) { if (S.cur !== P) { gl.useProgram(P.p); S.cur = P; } return P.u; },
-        picture(c) {
-          const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+      this.g3 = { gl, canvas: cgl, vao: null, calls: 0, curBuf: null, lean: true, prog: name => S.prog(name), use(P) { if (S.cur !== P) { gl.useProgram(P.p); S.cur = P; } return P.u; },
+        picture(c, o) {                                  // (o.mip: smooth, made smaller too, for smooth letters; else every dot of it hard-edged. Smooth ones are white, so only how solid each dot is is kept: a quarter of the room)
+          const t = gl.createTexture(); const mip = !!(o && o.mip), as = mip ? gl.ALPHA : gl.RGBA; gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, as, as, gl.UNSIGNED_BYTE, c);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+          if (mip) gl.generateMipmap(gl.TEXTURE_2D);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, mip ? gl.LINEAR : gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_NEAREST : gl.NEAREST);
           return t;
         } };
     } catch (e) { this.gl = null; }

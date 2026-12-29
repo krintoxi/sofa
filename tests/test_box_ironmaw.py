@@ -170,6 +170,16 @@ class IronmawsPictures(unittest.TestCase):
         self.assertTrue(all(out["again"]))
         self.assertTrue(all(20 < n <= 220 for n in out["n"]), out["n"])
 
+    def test_smooth_letters_but_never_on_a_pi(self):
+        """What's written over the picture is smooth where a graphics chip draws it on 480 lines or more. A Raspberry Pi of
+        any age, a machine with no graphics chip and a small picture keep the plain letters, and so their speed and memory."""
+        out = look(self, r"""
+            const wears = (family, ch, gl, software) => { E.probe = { family, software: !!software }; E.screen.ch = ch; E.screen.gl = gl; const a = IM.lettering(); return a ? a.caps && a.weight === 800 && /monospace$/.test(a.face) : false; };
+            return { smooth: [wears("desktop", 1080, {}), wears("mobile", 720, {}), wears("desktop", 480, {})],
+              plain: [wears("pi3", 360, {}), wears("pi4", 540, {}), wears("pi5", 1080, {}), wears("desktop", 360, {}), wears("desktop", 1080, null), wears("software", 1080, {}, true)] };""")
+        self.assertEqual(out["smooth"], [True] * 3)
+        self.assertEqual(out["plain"], [False] * 6)
+
 
 if __name__ == "__main__":
     unittest.main()

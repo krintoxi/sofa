@@ -8,6 +8,13 @@ Each version gets its own release on GitHub, "Sofa Box OS X.Y.Z", with its card 
 A new version: change the number in `deploy/sofa-box/VERSION`, add a section here, and merge to `main`.
 GitHub builds the card and makes the release by itself.
 
+## 1.1.171
+
+**Ironmaw: smooth letters.** What's written over the picture (your health and armour, what a gun has left, messages, a level's name, a match's
+board) is in the same lettering as the menus now, with clean edges, instead of blocks. It says the same, in the same places, and in capitals
+as before. The small pictures beside the numbers keep their dots, as the world has. A Raspberry Pi keeps the plain letters, and so does a
+machine with no graphics chip. Your saves open as they are.
+
 ## 1.1.170
 
 **Kharrow: work that goes on.** Begin a rock, a tree or a herb, and your delver carries on from one to the next until you say otherwise.
