@@ -1664,7 +1664,7 @@ class BoxBrowser(unittest.TestCase):
         # every skill's emblem: on the Skills screen, six and no two alike; on the mantle worn; in its slot of the bag
         o = run("""WY.sim(12); WY.menu.show("skills"); WY.sim(0.1); const rows = [...document.querySelectorAll("#skilllist .item svg.emblem")].map(e => e.querySelector("path").getAttribute("d"));
             WY.menu.back(); WY.menu.show("bag");
-            const worn = !!document.querySelector("#worn .worn-mantle svg.emblem"); WY.menu.back();
+            const worn = !!document.querySelector("#worn .worn-mantle .emblem"); WY.menu.back();
             return JSON.stringify({ rows: rows.length, unique: new Set(rows).size, worn, body: WY.heroBody(false).style.mantle });""")
         self.assertEqual((o["rows"], o["unique"], o["worn"]), (6, 6, True))
         self.assertEqual((o["body"]["look"], o["body"]["mark"]), ("signal", "mine"))

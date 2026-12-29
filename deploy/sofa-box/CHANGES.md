@@ -8,6 +8,32 @@ Each version gets its own release on GitHub, "Sofa Box OS X.Y.Z", with its card 
 A new version: change the number in `deploy/sofa-box/VERSION`, add a section here, and merge to `main`.
 GitHub builds the card and makes the release by itself.
 
+## 1.1.169
+
+**Kharrow: fights and screens.** Blows you can hear and feel, warnings that show all of what's coming, pictures of the things
+themselves, and one book for everything you look through. Lairs are as hard as they were: no number of theirs has changed, and the same
+fights played by both versions, 112 of them, come out the same to the last blow. Your saves open as they are.
+
+- **Blows.** Each weapon has a sound of its own, and so has what it lands on: shell cracks, bone rattles, iron rings. A foe leans from the
+  blow, chips fly the way it went, and an axe is felt more than a blade. A crowd struck at once makes one sound, not twenty. Outside a lair
+  you hear a foe draw back before it strikes, from the side it's on. A controller can shake with your blows, and Options can stop it.
+- **Warnings.** Red on the ground is red on bright grass too, where it used to bleach to yellow, and it's as big as what strikes. A charge
+  showed less than its width and went out as the run began; now it shows all of it until the run is over. The flat 2D picture, for a box
+  with no 3D, shows the real shape of each warning, and other foes' warnings, which it never did.
+  A Glowbat's swoop shows the way it will dart.
+- **With your back to a wall.** The eye came in so close there that your delver dropped off the bottom of the picture. It now goes up over
+  the wall and stays back, and shows both them and what they face.
+- **Sounds a browser holds back.** A browser can keep a page silent until you've pressed something. Every sound asked for meanwhile was
+  kept, for as long as that went on. Now they're let go.
+- **Pictures.** The bag, the shops and your saved delvers show the thing itself: your own sword of its own metal, ore, bars, logs, cloth,
+  gems, a draught, a creature to bind.
+- **One book.** The bag, abilities, skills, map and your delver are pages with tabs. B opens it on a keyboard and M opens the map; from the
+  pause menu, any page leads to the others: LB and RB, Page Up and Page Down, Rewind and Fast-forward on a remote, a click or a tap, or
+  just the arrows, up from a page's top row.
+- **A map.** The whole land, north up, with its regions and the level each is for, every well and gate, and how far each is. Choose a place
+  and the small map points to it until you're there. Each floor below has its own.
+- **Flowers.** They have petals and a heart now, and none is red: red on the ground means danger.
+
 ## 1.1.168
 
 **Ironmaw: a softer light on the great ones.** When you hit the Furnace Warden or the Coldheart it lightens for a moment, every part in its own
