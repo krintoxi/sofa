@@ -133,7 +133,7 @@ class WyrdMenus(unittest.TestCase):
 
     def test_every_word_can_be_read(self):
         shops = ["loom", "smith", "stash", "kin", "herbalist", "furnace"]
-        screens = ["WY.menu.show('%s')" % s for s in ("title", "slots", "create", "pause", "bag", "arts", "skills", "options", "graphics", "box", "fallen", "ending")] + ["WY.openShop('%s')" % s for s in shops]
+        screens = ["WY.menu.show('%s')" % s for s in ("title", "slots", "create", "self", "pause", "bag", "arts", "skills", "options", "graphics", "box", "fallen", "ending")] + ["WY.openShop('%s')" % s for s in shops]
         for size, least, row in (("tv", 11.5, 0), ("phone", 10, 43.9)):      # (the TV's page is drawn at twice: 23 px; the bag's thirty slots are the phone's 10)
             self.open(size)
             for show in screens:
@@ -184,7 +184,7 @@ class WyrdMenus(unittest.TestCase):
         self.assertEqual(self.p.value("(() => { const H = still(); WY.startAttack(); WY.sim(H.dur * 0.6); const a = H.act; tap(' '); return [a, H.act]; })()"), ["atk", "roll"])
         self.assertEqual(self.p.value("(() => { const H = still(); H.cdB = 0.2; tap(' '); const a = H.act; WY.sim(0.25); return [a, H.act]; })()"), [None, "roll"])
         # in a menu it says yes; it said back, and threw a player out of what they were choosing
-        self.assertEqual(self.p.value("(() => { WY.menu.show('pause'); WY.menu.focus(2); tap(' '); return WY.menu.at; })()"), "arts")
+        self.assertEqual(self.p.value("(() => { WY.menu.show('pause'); WY.menu.focus(3); tap(' '); return WY.menu.at; })()"), "arts")
 
     def test_blows_follow_on_and_land(self):
         self.open("tv")
@@ -231,6 +231,7 @@ class WyrdMenus(unittest.TestCase):
 
     def test_a_dodge_at_the_moment_and_what_comes_of_it(self):
         self.open("tv")
+        self.p.value("WY.opts.auto = 0; 1")                                  # (each blow asked for: with it going on by itself, see test_box_wyrd_hands)
         self.floor(7)
         # facing it (so it's a hop back, not one past it), gone as the blow would have landed: a breath of slow time, a sure next blow; and a strike straight out of the dodge
         slip = self.p.value("""(() => { fight(1, 2); const f = WY.G.foes[0], H = WY.H, G = WY.G; H.cdB = 0; for (let i = 0; i < 300 && !(f.st === "wind" && f.t < 0.03); i++) WY.sim(1 / 60); H.inv = 0; H.yaw = Math.atan2(f.x - H.x, f.z - H.z); WY.dodge(); for (let i = 0; i < 16 && !(G.slow > 0); i++) WY.sim(1 / 60);

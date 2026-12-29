@@ -1,0 +1,47 @@
+{
+  "hface0": {
+    "src": "hface0.json"
+  },
+  "hface1": {
+    "src": "hface1.json"
+  },
+  "hface2": {
+    "src": "hface2.json"
+  },
+  "hface3": {
+    "src": "hface3.json"
+  },
+  "hface4": {
+    "src": "hface4.json"
+  },
+  "hcut0": {
+    "src": "hcut0.json"
+  },
+  "hcut1": {
+    "src": "hcut1.json"
+  },
+  "hcut3": {
+    "src": "hcut3.json"
+  },
+  "hcut4": {
+    "src": "hcut4.json"
+  },
+  "hcut5": {
+    "src": "hcut5.json"
+  },
+  "hcut6": {
+    "src": "hcut6.json"
+  },
+  "hbeard1": {
+    "src": "hbeard1.json"
+  },
+  "hbeard2": {
+    "src": "hbeard2.json"
+  },
+  "hbeard3": {
+    "src": "hbeard3.json"
+  },
+  "hbeard4": {
+    "src": "hbeard4.json"
+  }
+}

@@ -8,11 +8,48 @@ Each version gets its own release on GitHub, "Sofa Box OS X.Y.Z", with its card 
 A new version: change the number in `deploy/sofa-box/VERSION`, add a section here, and merge to `main`.
 GitHub builds the card and makes the release by itself.
 
-## 1.1.167
+## 1.1.168
 
 **Ironmaw: a softer light on the great ones.** When you hit the Furnace Warden or the Coldheart it lightens for a moment, every part in its own
 colour, instead of its whole shape going white up to three times a second. The smaller creatures still go white, so that you see your
 shots land.
+
+## 1.1.167
+
+**Kharrow: your delver.** On a computer with a graphics chip of its own, the character is made anew, and shows what you've done with
+them. A Raspberry Pi and a phone keep the plain body and their frame rate; the screen for it is there for everyone.
+
+- **A screen to see them.** "Your delver", in the pause menu: the camera comes round to them, and in to the face when that's what you're
+  changing. Turn them with the right stick or a drag. Hair, cut, skin, build and cloth can be changed as often as you like, and a helm
+  can be put by without losing what it does. Making a new delver works the same way.
+- **Faces.** Five of them, with lids, lips and brows; four beards; four more cuts of hair, four more colours, two more skins.
+- **Weapons.** Twenty-four, one for each metal of each kind, each its own shape and held in the hand as it should be: an axe rests on the
+  shoulder, a staff stands on the ground, a blade is carried low at a run and snaps through in a blow.
+- **What you've earned is on you.** Something from each lair hangs at the belt. A cord goes round the wrist for each craft at 20, and burns
+  at 50. The buckle changes every ten levels. Gems set in a breastplate show, and each temper of a weapon, breastplate, gloves
+  or boots is a small light on it. A delver from before has them already.
+- **They stand as themselves.** A stance for each weapon, on guard when something is near, bowed when nearly done for. Left alone they look
+  about, stretch, see to an edge, wipe the rain off, shiver, warm a hand at a fire, and sit down after a while. A step ends it at once.
+- **Hands and a pack** of their own from the start, whole plate from cobalt up, and a cloak with ashsteel.
+- Your saves open as they are, and nothing about fights or lairs has changed.
+
+## 1.1.166
+
+**Kharrow: easier to get on with.** Small things that were in the way, put right.
+
+- **Nothing over your delver.** The plate that shows a skill growing is now by your life, on the left. It used to sit on top of the
+  character. The camera's low setting frames them clear of the ability bar too.
+- **Light a fire where you stand.** With a log in the pack, stand still a moment when you're hurt, or it's dark or raining, or
+  you've never lit one, and the game offers it. A key, a button, a mouse press, a tap and a remote's OK all take it. It has left the
+  pause menu, except for a TV's remote, which finds the fire, the mount and a draught there, and for a
+  controller or a touch screen in a fight or a lair, whose two buttons are abilities then.
+- **What's at hand.** A fire and your mount are at the right end of the ability bar, each with its key.
+- **A mouse can press the bar:** abilities, the draught, the dodge, the fire and the mount.
+- **New settings to start with:** attacking goes on once you attack, the view stays where you turn it, and the camera is low with the
+  sky ahead. A Raspberry Pi 3 or 4 keeps the high camera, which is less work for it in the open country. What you had chosen yourself
+  is kept, and a game played before asks you once whether to keep the new ones or put yours back.
+- Arrow keys and a TV's remote go on walking. For whoever walks with W A S D or a mouse, they turn the view.
+- Your saves open as they are.
 
 ## 1.1.165
 

@@ -2,6 +2,7 @@
 longest words and the fullest lists there can be stay inside their pieces, on a TV and in the hand.
 
 The pieces are cast once by tools/wyrd-bronze.mjs and carried in the page."""
+import json
 import os
 import re
 import shutil
@@ -14,7 +15,7 @@ from tests.test_box_speed import BOX, chrome
 
 PAGE = os.path.join(BOX, "games", "wyrd", "index.html")
 TOOL = os.path.join(os.path.dirname(os.path.dirname(BOX)), "tools", "wyrd-bronze.mjs")
-SCREENS = ["WY.menu.show('%s')" % s for s in ("title", "slots", "create", "pause", "bag", "skills", "options", "graphics", "box", "fallen", "ending")]
+SCREENS = ["WY.menu.show('%s')" % s for s in ("title", "slots", "create", "self", "pause", "bag", "skills", "options", "graphics", "box", "fallen", "ending")]
 SHOPS = ["WY.openShop('%s')" % s for s in ("loom", "smith", "stash", "kin", "herbalist", "furnace")]
 WAYS = ["WY.openWay(%s)" % s for s in ("null", "{ kind: 'well', id: 1, reg: 1, x: 0, y: 0, z: 0 }", "{ kind: 'portal', id: 0, x: 0, y: 0, z: 0 }")]
 TOOLS = """window.box = e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height, x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
@@ -95,11 +96,12 @@ class WyrdBronze(unittest.TestCase):
               for (const c of W.WR.KIN) { D.kin.have.push(c.id); D.kin[c.kind === "pet" ? "pet" : "ride"] = c.id; } for (const k in D.sk) D.sk[k] = W.WR.TOTAL[60]; W.recalc(); return 1; })()""")
             out = {show: self.p.value("(() => { %s; return spills(); })()" % show) for show in SCREENS + SHOPS + WAYS}
             self.assertEqual({k: v for k, v in out.items() if v}, {}, size)
-            # down on a floor there's a way home too: the longest pause there is
-            self.p.value("WY.menu.show('pause'); WY.press('start'); WY.go(7); 1")   # (closed as a player closes it: the play goes on)
+            # down on a floor there's a way home too, and a TV's remote has rows for what it has no button for: the longest pause there is
+            self.p.value("WY.HAND.remote = %s; WY.menu.show('pause'); WY.press('start'); WY.go(7); 1" % json.dumps(size == "tv"))   # (closed as a player closes it: the play goes on)
             self.until("WY.W.kind !== 'town'")
             r = self.p.value("(() => { WY.menu.show('pause'); calm(); const n = WY.menu.items(); return { n: n.length, spills: spills(), last: box(n[n.length - 1]).b, hint: box(document.getElementById('pauseHint')).t, foot: box(document.getElementById('view')).b, least: Math.min(...n.map(e => box(e).h)) }; })()")
-            self.assertEqual((r["n"], r["spills"]), (10, []), r)
+            self.assertEqual(r["spills"], [], r)
+            self.assertIn(r["n"], (12,) if size == "tv" else (9, 11), r)      # (eleven with a foe about, whose fight has a thumb's two buttons)
             if size == "tv":
                 self.assertLess(r["last"], r["hint"], r)
 

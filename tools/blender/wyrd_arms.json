@@ -1,0 +1,74 @@
+{
+  "wblade0": {
+    "src": "wblade0.json"
+  },
+  "wblade1": {
+    "src": "wblade1.json"
+  },
+  "wblade2": {
+    "src": "wblade2.json"
+  },
+  "wblade3": {
+    "src": "wblade3.json"
+  },
+  "wblade4": {
+    "src": "wblade4.json"
+  },
+  "wblade5": {
+    "src": "wblade5.json"
+  },
+  "waxe0": {
+    "src": "waxe0.json"
+  },
+  "waxe1": {
+    "src": "waxe1.json"
+  },
+  "waxe2": {
+    "src": "waxe2.json"
+  },
+  "waxe3": {
+    "src": "waxe3.json"
+  },
+  "waxe4": {
+    "src": "waxe4.json"
+  },
+  "waxe5": {
+    "src": "waxe5.json"
+  },
+  "wbow0": {
+    "src": "wbow0.json"
+  },
+  "wbow1": {
+    "src": "wbow1.json"
+  },
+  "wbow2": {
+    "src": "wbow2.json"
+  },
+  "wbow3": {
+    "src": "wbow3.json"
+  },
+  "wbow4": {
+    "src": "wbow4.json"
+  },
+  "wbow5": {
+    "src": "wbow5.json"
+  },
+  "wstaff0": {
+    "src": "wstaff0.json"
+  },
+  "wstaff1": {
+    "src": "wstaff1.json"
+  },
+  "wstaff2": {
+    "src": "wstaff2.json"
+  },
+  "wstaff3": {
+    "src": "wstaff3.json"
+  },
+  "wstaff4": {
+    "src": "wstaff4.json"
+  },
+  "wstaff5": {
+    "src": "wstaff5.json"
+  }
+}

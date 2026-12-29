@@ -1,4 +1,11 @@
 {
+  "pbreast": {"src": "pbreast.json"},
+  "ppack": {"src": "ppack.json"},
+  "pcape": {"src": "pcape.json"},
+  "phgripr": {"src": "phgripr.json"},
+  "phgripl": {"src": "phgripl.json"},
+  "phopenr": {"src": "phopenr.json"},
+  "phopenl": {"src": "phopenl.json"},
   "btrunk": {"src": "btrunk.json"},
   "bskirt": {"src": "bskirt.json"},
   "barm": {"src": "barm.json"},
