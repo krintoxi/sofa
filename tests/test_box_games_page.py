@@ -445,7 +445,7 @@ class GamesPage(unittest.TestCase):
             time.sleep(0.1)
         p.value("localStorage.removeItem('wyrd'); 1")
         name = p.value("WY.begin()")
-        p.value("WY.level(12); WY.sim(0.2); 1")
+        p.value("WY.level(12); WY.sim(0.2); WY.keepNow(); 1")   # (kept as it is when its page is left)
         for _ in range(100):                              # (the game keeps it itself)
             if "level" in (p.value("localStorage.getItem('wyrd')") or ""):
                 break

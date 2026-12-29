@@ -114,16 +114,32 @@ class WyrdWork(unittest.TestCase):
         """a second page left open with an older save would put it over the newer one as it closed"""
         self.ready()
         r = self.p.value("""(() => { const W = WY, now = () => JSON.parse(localStorage.getItem("wyrd")).slots[0].coin, out = []; W.D.coin = 111; W.sim(1); dispatchEvent(new Event("pagehide")); out.push(now()); W.D.coin = 222; W.keepNow(); out.push(now());
-          const other = JSON.parse(localStorage.getItem("wyrd")); other.slots[0].coin = 987654; localStorage.setItem("wyrd", JSON.stringify(other)); W.sim(1); W.keepNow(); out.push(now()); return out; })()""")
+          const other = JSON.parse(localStorage.getItem("wyrd")); other.slots[0].coin = 987654; other.writes += 3; localStorage.setItem("wyrd", JSON.stringify(other)); W.sim(1); W.keepNow(); out.push(now()); return out; })()""")
         self.assertEqual(r, [111, 111, 987654])
 
     def test_an_old_page_opens_again_on_the_newer_save(self):
         """a page forgotten in a menu, brought back after another has been played: its old save mustn't go over the new one"""
         self.ready()
-        self.p.value("""(() => { const W = WY; W.hold(false); W.D.toil.did = "mine"; W.keepNow(); W.sim(0.6); W.menu.show("pause"); const other = JSON.parse(localStorage.getItem("wyrd")); other.slots[0].coin = 987654; localStorage.setItem("wyrd", JSON.stringify(other)); shift += 7200e3; setTimeout(() => W.sim(0.6), 300); return 1; })()""")
+        self.p.value("""(() => { const W = WY; W.hold(false); W.D.toil.did = "mine"; W.keepNow(); W.sim(0.6); W.menu.show("pause"); const other = JSON.parse(localStorage.getItem("wyrd")); other.slots[0].coin = 987654; other.writes += 3; localStorage.setItem("wyrd", JSON.stringify(other)); shift += 7200e3; setTimeout(() => W.sim(0.6), 300); return 1; })()""")
         time.sleep(1.5)
         self.until("!window.realNow && !!(window.WY && WY.save && WY.save.slots[0])")
         self.assertEqual(self.p.value("[JSON.parse(localStorage.getItem('wyrd')).slots[0].coin, WY.save.slots[0].coin]"), [987654, 987654])
+
+    def test_a_forgotten_title_never_writes_over_what_was_played_since(self):
+        """whatever is pressed on it first: an option, or Continue"""
+        for press in ("WY.menu.show('options'); WY.menu.focus(1); WY.press('right')", "WY.play(0)", "dispatchEvent(new Event('focus'))"):
+            self.ready()
+            self.p.value("WY.keepNow(); WY.sim(1); WY.keepNow(); 1")
+            self.p.value("""(() => { const other = JSON.parse(localStorage.getItem("wyrd")); other.slots[0].coin = 987654; other.writes += 40; localStorage.setItem("wyrd", JSON.stringify(other)); setTimeout(() => { %s; }, 300); return 1; })()""" % press)
+            time.sleep(1.5)
+            self.until("!window.realNow && !!(window.WY && WY.save && WY.save.slots[0])")
+            self.assertEqual(self.p.value("[JSON.parse(localStorage.getItem('wyrd')).slots[0].coin, WY.save.slots[0].coin]"), [987654, 987654], press)
+
+    def test_a_page_whose_save_is_the_newest_goes_on(self):
+        """an older version's save has no count, and a page written over by a stale one keeps its play"""
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, now = () => JSON.parse(localStorage.getItem("wyrd")); const o = now(); delete o.writes; o.slots[0].coin = 5; localStorage.setItem("wyrd", JSON.stringify(o)); W.D.coin = 777; W.sim(1); W.keepNow(); dispatchEvent(new Event("focus")); const a = now().slots[0].coin; localStorage.removeItem("wyrd"); W.sim(1); W.keepNow(); return [a, now().slots[0].coin, now().writes > 1]; })()""")
+        self.assertEqual(r, [777, 777, True])
 
     def test_a_clock_that_starts_behind_and_is_put_right_gives_nothing_twice(self):
         self.ready()
