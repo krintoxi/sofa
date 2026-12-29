@@ -18,8 +18,13 @@ class WyrdDelver(unittest.TestCase):
     until = menus.WyrdMenus.until
     mouse = menus.WyrdMenus.mouse
 
-    def ready(self, level=34, rung=8):
+    def ready(self, level=34, rung=8, small=False):
+        """small: a little picture, for what's drawn many times over: a machine with no graphics chip (GitHub's) draws every corner of it itself"""
         menus.WyrdMenus.open(self, "tv", rung)
+        if small:
+            self.p.call("Emulation.setDeviceMetricsOverride", {"width": 256, "height": 144, "deviceScaleFactor": 1, "mobile": False})
+            self.until("WY.E.size()[1] <= 200")
+            self.p.value("WY.hold(true); 1")
         self.p.value("WY.E.gov.lock = true; WY.menu.hide(); WY.level(%d); WY.goto(3, 30); 1" % level)
         self.assertEqual(self.p.value(KIT), 1)
 
@@ -27,9 +32,9 @@ class WyrdDelver(unittest.TestCase):
         self.assertEqual(self.p.value("WY.E.g3 ? WY.E.g3.gl.getError() : 0"), 0)
 
     def test_each_weapon_has_a_shape_of_its_own_and_a_pi_keeps_what_it_had(self):
-        self.ready()
-        seen = self.p.value("""(() => { strong(true); WY.hold(true); const out = []; for (const k of ["blade", "axe", "bow", "staff"]) for (let t = 0; t < 6; t++) { const b = arm(k, t); for (let i = 0; i < 2; i++) { WY.G.t += 0.1; WY.drawNow(); }
-          out.push([k, t, b.style.arm && b.style.arm.n, tris()]); } return out; })()""")
+        self.ready(small=True)
+        self.p.value("strong(true); 1")
+        seen = [self.p.value("(() => { const b = arm('%s', %d); WY.G.t += 0.1; WY.drawNow(); return ['%s', %d, b.style.arm && b.style.arm.n, tris()]; })()" % (k, t, k, t)) for k in ("blade", "axe", "bow", "staff") for t in range(6)]
         self.assertEqual(len({s[2] for s in seen}), 24, seen)
         for s in seen:
             self.assertTrue(4000 < s[3] < 13000, s)
@@ -70,7 +75,7 @@ class WyrdDelver(unittest.TestCase):
         self.assertTrue(r[0] > 0.9 and r[1] > 0.9 and r[2] < 0.1, r)
 
     def test_the_screen_brings_the_eye_to_them_and_a_choice_is_kept(self):
-        self.ready()
+        self.ready(rung=6)
         r = self.p.value("""(() => { const W = WY, M = W.menu; strong(true); W.H.yaw = 1; M.show("pause"); M.focus(M.items().findIndex(e => e.dataset.do === "self")); M.button("a", "press"); return [M.at, M.items().length]; })()""")
         self.assertEqual(r, ["self", 8])
         self.until("WY.CLOSE.k === 1 && WY.CLOSE.near > 0.8")                    # (in to the face, for what's on it)
@@ -89,9 +94,10 @@ class WyrdDelver(unittest.TestCase):
         """where a strong computer draws less, nobody's gait is measured: they're held, walked with and swung there too, and it stays 3D"""
         for rung in (6, 7, 8):                                                  # (below these is the plain look, and the plain body)
             with self.subTest(rung=rung):
-                self.ready(rung=rung)
-                r = self.p.value("""(() => { const W = WY, out = []; strong(true); W.hold(true); W.G.foes.length = 0; const go = n => { for (let i = 0; i < n; i++) { W.sim(1 / 30); W.picture(); W.drawNow(); } };
-                  for (const k of ["blade", "axe", "bow", "staff"]) { W.goto(3, 30); arm(k, 3); W.AI.on = true; W.AI.walk = [0, 0]; go(6); W.IDLE.still = 60; W.IDLE.sit = 1; W.startAttack(); go(2); const sat = W.IDLE.sit; go(20); W.AI.walk = [0, 1]; go(12); W.AI.walk = [0, 0]; go(6); out.push([k, sat, W.E.mode, !!W.E.g3]); } W.AI.on = false; return out; })()""")
+                self.ready(rung=rung, small=True)
+                self.p.value("strong(true); WY.G.foes.length = 0; 1")
+                r = [self.p.value("""(() => { const W = WY, out = [], go = n => { for (let i = 0; i < n; i++) { W.sim(1 / 30); W.picture(); W.drawNow(); } };
+                  for (const k of ["%s"]) { W.goto(3, 30); arm(k, 3); W.AI.on = true; W.AI.walk = [0, 0]; go(6); W.IDLE.still = 60; W.IDLE.sit = 1; W.startAttack(); go(2); const sat = W.IDLE.sit; go(12); W.AI.walk = [0, 1]; go(12); W.AI.walk = [0, 0]; go(6); out.push([k, sat, W.E.mode, !!W.E.g3]); } W.AI.on = false; return out[0]; })()""" % k) for k in ("blade", "axe", "bow", "staff")]
                 self.assertEqual(r, [[k, 0, "gl", True] for k in ("blade", "axe", "bow", "staff")])
                 # through a gate, where the clock starts again: they stand and breathe there, not held in the stride they came in on
                 self.p.value("WY.G.t = 400; WY.AI.on = true; WY.AI.walk = [0, 1]; for (let i = 0; i < 9; i++) { WY.sim(1 / 30); WY.picture(); WY.drawNow(); } WY.AI.walk = [0, 0]; WY.sim(1 / 30); WY.picture(); WY.drawNow(); WY.AI.on = false; WY.hold(false); WY.go(0); 1")
@@ -101,13 +107,13 @@ class WyrdDelver(unittest.TestCase):
 
     def test_trying_on_hundreds_of_looks_keeps_none_of_them(self):
         """each look is a mesh of its own on the graphics chip: the last few are kept, and the rest given back"""
-        self.ready()
-        r = self.p.value("""(() => { strong(true); WY.hold(true); const gl = WY.E.g3.gl, mk = gl.createBuffer, rm = gl.deleteBuffer; let n = 0; gl.createBuffer = function () { n++; return mk.call(gl); }; gl.deleteBuffer = function (b) { if (b) n--; return rm.call(gl, b); }; const at = [];
-          for (let i = 0; i < 300; i++) { Object.assign(WY.D.look, { face: i % 5, cut: i % 8, beard: (i >> 1) % 5, hair: i % 8, skin: i % 6 }); WY.recalc(); WY.heroBody(true); WY.G.t += 0.05; WY.drawNow(); if (i % 60 === 59) at.push(n); } delete gl.createBuffer; delete gl.deleteBuffer; return at; })()""")
-        self.assertLessEqual(max(r[1:]) - min(r[1:]), 12, r)
+        self.ready(small=True)
+        self.p.value("strong(true); window.bufs = 0; { const gl = WY.E.g3.gl, mk = gl.createBuffer, rm = gl.deleteBuffer; gl.createBuffer = function () { bufs++; return mk.call(gl); }; gl.deleteBuffer = function (b) { if (b) bufs--; return rm.call(gl, b); }; } 1")
+        r = [self.p.value("(() => { for (let i = %d; i < %d; i++) { Object.assign(WY.D.look, { face: i %% 5, cut: i %% 8, beard: (i >> 1) %% 5, hair: i %% 8, skin: i %% 6 }); WY.recalc(); WY.heroBody(true); WY.G.t += 0.05; WY.drawNow(); } return bufs; })()" % (q, q + 20)) for q in range(0, 300, 20)]
+        self.assertLessEqual(max(r[3:]) - min(r[3:]), 12, r)
 
     def test_turning_them_with_a_mouse_presses_nothing(self):
-        self.ready()
+        self.ready(rung=6)
         self.p.value("strong(true); WY.menu.show('self'); 1")
         self.until("WY.CLOSE.k === 1")
         look = self.p.value("JSON.stringify([WY.D.look, WY.menu.at, WY.menu.i])")
@@ -128,7 +134,7 @@ class WyrdDelver(unittest.TestCase):
         self.assertNotEqual(self.p.value("JSON.stringify([WY.D.look, WY.menu.at, WY.menu.i])"), look)
 
     def test_a_plainer_picture_has_the_nearest_hair_and_the_body_follows_the_picture(self):
-        self.ready(rung=4)
+        self.ready(rung=4, small=True)
         n = self.p.value("(() => { for (const k in WY.D.gear) if (k !== 'weapon') WY.D.gear[k] = null; WY.hold(true); return [0, 1, 2, 3, 4, 5, 6, 7].map(c => { WY.D.look.cut = c; WY.recalc(); WY.heroBody(true); WY.G.t += 0.1; WY.drawNow(); return tris(); }); })()")
         self.assertEqual(n[4:7], [n[1], n[0], n[3]], n)                         # long, topknot, curls: tied back, cropped, shaggy
         self.assertLess(n[7], min(n[:7]), n)                                    # (and bare is bare)
@@ -138,7 +144,7 @@ class WyrdDelver(unittest.TestCase):
         self.assertEqual(r, [2, 0, 2])
 
     def test_every_face_cut_and_beard_is_there(self):
-        self.ready()
+        self.ready(small=True)
         r = self.p.value("""(() => { strong(true); for (const k of ["helm", "chest", "gloves", "boots", "charm"]) WY.D.gear[k] = null; WY.hold(true); const n = L => { Object.assign(WY.D.look, { face: 0, cut: 7, beard: 0, hide: 0 }, L); WY.recalc(); WY.heroBody(true); WY.G.t += 0.1; WY.drawNow(); return tris(); }, bare = n({});
           return { cuts: [0, 1, 2, 3, 4, 5, 6].map(c => n({ cut: c }) - bare), beards: [1, 2, 3, 4].map(b => n({ beard: b }) - bare), faces: [1, 2, 3, 4].map(f => n({ face: f }) - bare) }; })()""")
         self.assertTrue(all(c > 400 for c in r["cuts"]) and all(b > 50 for b in r["beards"]), r)
