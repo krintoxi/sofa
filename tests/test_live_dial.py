@@ -209,7 +209,9 @@ class TheDial(unittest.TestCase):
         self.press("Enter")
         self.until("document.activeElement.getAttribute('aria-pressed') === 'true'")
         cid = self.ids[rows[64][1]]
-        self.until("true", 1)
+        end = time.time() + 15                                                    # (the star turns at once; the server hears of it a moment after)
+        while time.time() < end and not any(r["channel"] == cid for r in store.q("SELECT channel FROM live_favorites")):
+            time.sleep(0.1)
         self.assertTrue(any(r["channel"] == cid for r in store.q("SELECT channel FROM live_favorites")))
         self.press("ArrowRight")                                                  # the row's end: stays
         self.assertTrue(p.value("document.activeElement.classList.contains('star')"))
