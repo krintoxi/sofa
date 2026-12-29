@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 import tests  # noqa: F401  (sets Sofa up for the tests)
-from sofa import auth, config, store, tls, uploads, web
+from sofa import auth, config, demo, store, tls, uploads, web
 
 BIG = 3 * 2**20
 
@@ -65,6 +65,52 @@ class Refused(unittest.TestCase):
         status, _, said = self.answer()
         self.assertEqual(status, 200, said)
         self.assertIn(b'"sofa"', said)
+
+    def test_the_answer_waits_to_be_read(self):
+        """All of it was sent before Sofa answered, and the answer is read a moment later: it's still there."""
+        self.head("POST /api/login", "Content-Length: 40", "Connection: close")
+        self.sock.sendall(b"x" * 40)
+        time.sleep(0.5)
+        status, _, said = self.answer()
+        self.assertEqual(status, 400)
+        self.assertIn(b"X-Sofa", said)
+        self.ended()
+
+    # ---- the public demo, which closes the connection of everything it refuses, and says so
+
+    def on_the_demo(self):
+        config.update({"demo": True})
+        demo.forget_limits()
+        self.addCleanup(demo.forget_limits)
+        self.addCleanup(config.update, {"demo": False})
+
+    def test_the_demo_says_that_it_closes(self):
+        self.on_the_demo()
+        for allowed, want in ((True, 404), (False, 429)):
+            for method, body in (("POST", b"x" * 40), ("GET", b"")):
+                with self.subTest(want, method=method), mock.patch.object(demo, "allow", return_value=allowed):
+                    s = self.connect()
+                    self.head(method + " /api/login", "X-Sofa: 1", "Content-Length: %d" % len(body), sock=s)
+                    time.sleep(0.2)
+                    s.sendall(body)
+                    status, headers, said = self.answer(s)
+                    self.assertEqual((status, headers.get_all("Connection")), (want, ["close"]), said)
+                    self.ended(s)
+
+    def test_the_demo_takes_in_little(self):
+        """A body without end, sent to the demo: the answer is there, and Sofa soon lets go."""
+        self.on_the_demo()
+        t = time.monotonic()
+        self.head("POST /api/admin/upload?name=a.mp4", "X-Sofa: 1", "Content-Length: %d" % 2**40)
+        status, headers, said = self.answer()
+        self.assertEqual((status, headers.get_all("Connection")), (404, ["close"]), said)
+        sent = 0
+        with self.assertRaises(OSError):                                # (cut off: there's no end to wait for)
+            while time.monotonic() - t < 10:
+                self.sock.sendall(b"x" * 65536)
+                sent += 65536
+        self.assertLess(sent, 64 * 2**20)                               # (what Sofa takes, and what the system holds)
+        self.assertLess(time.monotonic() - t, 5)
 
     # ---- small bodies
 

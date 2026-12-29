@@ -11,7 +11,8 @@ here, then `python3 tools/sofa-version.py` (a test checks it was done).
 - **What Sofa says always gets there.** When Sofa turned something down before reading all that was sent with it, it closed the
   connection at once, and a browser could show a network error in place of what Sofa said, on Windows most of all. Now it takes the
   rest first when that's small, and otherwise gives the answer time to arrive. Something that never sends the rest is let go after
-  a few seconds. A file sent to the Inbox that Sofa doesn't take ends the same way, so the reason shows.
+  a few seconds. A file sent to the Inbox that Sofa doesn't take ends the same way, so the reason shows. The
+  public demo closes the connection after anything it refuses, and now always says so.
 
 ## 1.5.71 (2026-12-25)
 

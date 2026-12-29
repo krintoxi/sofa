@@ -107,6 +107,7 @@ class Handler(BaseHTTPRequestHandler):
     SMALL_BODY = 65536       # the most a request's body may be, a file sent to the Inbox apart
     BODY_WAIT = 2            # seconds to wait, in all, for the small body of a request that's turned down
     LINGER, LINGER_IDLE, LINGER_BYTES = 5, 2, 256 * 2**20    # ...and for a big one, once answered: in all, quiet, bytes
+    DEMO_LINGER, DEMO_LINGER_BYTES = 2, 2**20                # (the public demo takes no files: less, for anyone at all)
 
     def log_message(self, fmt, *args):
         if os.environ.get("SOFA_DEBUG"):
@@ -202,7 +203,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), interest-cohort=()")
         if self.is_https() and tls.trusted():
             self.send_header("Strict-Transport-Security", "max-age=15552000")
-        if self.body.left != 0:                       # (its body is still coming: see "responses")
+        if self.body.left != 0 and not self.close_connection:     # (its body is still coming: see "responses")
             self.send_header("Connection", "close")
         super().end_headers()
 
@@ -278,7 +279,8 @@ class Handler(BaseHTTPRequestHandler):
     def linger(self):
         """The last of a connection whose request wasn't read to its end: say that nothing more will be sent, then take
         what still comes for a moment, so that the answer gets there before the connection closes."""
-        end, room = time.monotonic() + self.LINGER, self.LINGER_BYTES
+        most, room = (self.DEMO_LINGER, self.DEMO_LINGER_BYTES) if config.demo_on() else (self.LINGER, self.LINGER_BYTES)
+        end = time.monotonic() + most
         try:
             self.connection.shutdown(socket.SHUT_WR)
             while room > 0:
@@ -388,15 +390,14 @@ class Handler(BaseHTTPRequestHandler):
         health = path in ("/api/info", "/healthz") and auth.network_of(self.client_address[0]) == "local" \
             and not self.proxied()                  # (the container's own health check)
         if not health and not demo.allow("request", self.visitor_key()):
-            self.close_connection = True
-            self.send_body("Too many requests. Wait a minute and try again.", status=429, headers={"Retry-After": "60"})
+            self.send_body("Too many requests. Wait a minute and try again.", status=429,
+                           headers={"Retry-After": "60", "Connection": "close"})
             return True
         closed = path.startswith(("/api/admin/", "/api/pair/", "/api/setup", "/api/login", "/api/signup", "/api/guest",
                                   "/api/profile", "/api/dvr", "/api/travel/", "/api/hls/", "/media/hls/", "/guest",
                                   "/dlna/", "/live/", "/sofa-box", "/roku", "/firetv"))
         if closed:
-            self.close_connection = True
-            self.send_body("Not on the demo.", status=404)
+            self.send_body("Not on the demo.", status=404, headers={"Connection": "close"})
             return True
         return False
 
@@ -626,8 +627,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             return self.error(400, str(exc))
         except (OSError, ConnectionError) as exc:
-            self.close_connection = True
-            return self.error(500, "The upload didn't finish: %s" % exc)
+            return self.json({"error": "The upload didn't finish: %s" % exc}, 500, {"Connection": "close"})
         return self.json({"ok": True})
 
     def do_SUBSCRIBE(self):
