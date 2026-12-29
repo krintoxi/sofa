@@ -5283,7 +5283,7 @@ function fxReel(m, f, t) {
 const WLIT = 30;                                       // how much of a warning's edge is light (of 127): added wholly to bright grass, red came out yellow
 function fxComing(m, f, t) {
   const p = clamp(1 - f.t / (f.windT || f.def.wind || 0.4), 0, 1), y = W.h(f.x, f.z) + 0.08, last = f.t < 0.18, R1 = swung(f);
-  if (R1) { fxGround(m, f.x, f.z, f.r * 0.6, R1, 255, 40, 58, 70 + p * 80 | 0, 0, 9, f.yaw - 0.95, f.yaw + 0.95); fxGround(m, f.x, f.z, Math.max(f.r, R1 * p - 0.16), R1 * p + 0.04, 255, last ? 214 : 60, last ? 190 : 70, 255, WLIT, 9, f.yaw - 0.95, f.yaw + 0.95); }
+  if (R1) { fxGround(m, f.x, f.z, f.r * 0.6, R1, 255, 58, 74, 74 + p * 84 | 0, 0, 9, f.yaw - 0.95, f.yaw + 0.95); fxGround(m, f.x, f.z, Math.max(f.r, R1 * p - 0.16), R1 * p + 0.04, 255, last ? 214 : 60, last ? 190 : 70, 255, WLIT, 9, f.yaw - 0.95, f.yaw + 0.95); }
   else fxRing(m, f.x, y, f.z, f.r * 1.2, f.r * 1.2 + 0.1, 255, 60, 70, 175 + (Math.sin(t * 30) * 80 | 0), WLIT, 14);
   if (last) fxDisc(m, f.x, f.y + (f.fly || 0) + 1.55 * f.size, f.z, 0.34 * f.size, 255, 120, 110, 230, 127, 7);
 }
