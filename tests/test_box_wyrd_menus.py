@@ -231,6 +231,7 @@ class WyrdMenus(unittest.TestCase):
 
     def test_a_dodge_at_the_moment_and_what_comes_of_it(self):
         self.open("tv")
+        self.p.value("WY.opts.auto = 0; 1")                                  # (each blow asked for: with it going on by itself, see test_box_wyrd_hands)
         self.floor(7)
         # facing it (so it's a hop back, not one past it), gone as the blow would have landed: a breath of slow time, a sure next blow; and a strike straight out of the dodge
         slip = self.p.value("""(() => { fight(1, 2); const f = WY.G.foes[0], H = WY.H, G = WY.G; H.cdB = 0; for (let i = 0; i < 300 && !(f.st === "wind" && f.t < 0.03); i++) WY.sim(1 / 60); H.inv = 0; H.yaw = Math.atan2(f.x - H.x, f.z - H.z); WY.dodge(); for (let i = 0; i < 16 && !(G.slow > 0); i++) WY.sim(1 / 60);
