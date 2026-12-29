@@ -2814,7 +2814,8 @@ function hudStill(W, H) {
   } else {
     under = hudNumbers(P, 0, 0, W, H, s, false);
     let y = under ? under + 4 * s : m;                  // what was just said, top left (under the numbers, when they're there)
-    for (const e of msgs) { let x = m; if (e.pic) x += art(e.pic, x, y, k2, e.col, 1, INK) + 3 * k2; ui.text(e.t, x, y, fitK(e.t, k2, W * 0.62), BONE, 1, 0, INK); y += 7 * k2 + 3 * s; }
+    const room = ui.fine && boss && !mapOn ? (W - ui.width(boss.K.name, k1)) / 2 - 3 * k2 - m : 0;   // (smooth letters are a little wider: a long line stops short of the great one's name)
+    for (const e of msgs) { let x = m; if (e.pic) x += art(e.pic, x, y, k2, e.col, 1, INK) + 3 * k2; ui.text(e.t, x, y, fitK(e.t, k2, room ? room - x + m : W * 0.62), BONE, 1, 0, INK); y += 7 * k2 + 3 * s; }
     said = y;
     if (boss && !A && !mapOn) { const g = bossAt(W, H, s); ui.text(boss.K.name, W / 2, g.y - 7 * k1 - 2 * s, k1, BONE, 1, 0.5, INK); ui.rect(g.x - s, g.y - s, g.w + 2 * s, g.h + 2 * s, INK, 0.7); }
   }
