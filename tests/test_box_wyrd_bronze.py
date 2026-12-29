@@ -2,6 +2,7 @@
 longest words and the fullest lists there can be stay inside their pieces, on a TV and in the hand.
 
 The pieces are cast once by tools/wyrd-bronze.mjs and carried in the page."""
+import json
 import os
 import re
 import shutil
@@ -95,11 +96,12 @@ class WyrdBronze(unittest.TestCase):
               for (const c of W.WR.KIN) { D.kin.have.push(c.id); D.kin[c.kind === "pet" ? "pet" : "ride"] = c.id; } for (const k in D.sk) D.sk[k] = W.WR.TOTAL[60]; W.recalc(); return 1; })()""")
             out = {show: self.p.value("(() => { %s; return spills(); })()" % show) for show in SCREENS + SHOPS + WAYS}
             self.assertEqual({k: v for k, v in out.items() if v}, {}, size)
-            # down on a floor there's a way home too: the longest pause there is
-            self.p.value("WY.menu.show('pause'); WY.press('start'); WY.go(7); 1")   # (closed as a player closes it: the play goes on)
+            # down on a floor there's a way home too, and a TV's remote has rows for what it has no button for: the longest pause there is
+            self.p.value("WY.HAND.remote = %s; WY.menu.show('pause'); WY.press('start'); WY.go(7); 1" % json.dumps(size == "tv"))   # (closed as a player closes it: the play goes on)
             self.until("WY.W.kind !== 'town'")
             r = self.p.value("(() => { WY.menu.show('pause'); calm(); const n = WY.menu.items(); return { n: n.length, spills: spills(), last: box(n[n.length - 1]).b, hint: box(document.getElementById('pauseHint')).t, foot: box(document.getElementById('view')).b, least: Math.min(...n.map(e => box(e).h)) }; })()")
-            self.assertEqual((r["n"], r["spills"]), (10, []), r)
+            self.assertEqual(r["spills"], [], r)
+            self.assertIn(r["n"], (11,) if size == "tv" else (8, 10), r)      # (ten with a foe about, whose fight has a thumb's two buttons)
             if size == "tv":
                 self.assertLess(r["last"], r["hint"], r)
 
