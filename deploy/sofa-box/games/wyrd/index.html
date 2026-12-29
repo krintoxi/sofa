@@ -5012,10 +5012,25 @@ function steerCam(dt) {
   const since = G.t - TROD[1]; CAM.heading(TROD[0], since >= 0 && since < 0.12 ? 1 : 0);   // (walked by hand just now; a new world's clock starts again)
 }
 function cycleView() { const h = CAM.goal != null ? CAM.goal : CAM.h, next = h < 0.25 ? 0.5 : h < 0.75 ? 1 : 0; CAM.to(next); save.opts.cam = next * 2; chosen("cam"); store(); }
+// With their back to a wall the eye is brought in close behind them and still looks six paces ahead: they'd be under the
+// picture's edge. So it stays at least 4.5 paces back, as high as clears the wall there, and is tilted (and opened a little
+// wider) so that their feet are clear of the row of skills and what stands nine paces before them, tall as a power, is in the picture too
+let overWall = 0;                                      // how much higher than its line the eye stands, eased
+function backToWall(dt) {
+  const p = CAM.pull; if (!(p < 1) || CAM.mode === "fixed" || !W.h) { overWall = 0; return; }
+  const sx = Math.sin(CAM.turn), sz = Math.cos(CAM.turn), was = Math.hypot(cam.x - CAM.fx, cam.z - CAM.fz) || 0.01, back = Math.max(was, 4.5), chest = CAM.fy + 1.2, near = Math.min(1, (1 - p) * 4);
+  if (back > was) {
+    let up = (cam.y - chest) / was; const y0 = chest + up * back; for (let i = 1; i <= 9; i++) { const q = back * i / 9; up = Math.max(up, (W.h(CAM.fx + sx * q, CAM.fz + sz * q) + 0.35 - chest) / q); }
+    cam.x = CAM.fx + sx * back; cam.z = CAM.fz + sz * back; overWall += ((chest + up * back - y0) * Math.min(1, back - was) - overWall) * (1 - Math.exp(-9 * dt)); cam.y = y0 + overWall; cam.near = Math.max(cam.near, 0.6 * Math.hypot(back, cam.y - chest));
+  } else overWall = 0;
+  const feet = Math.atan2(cam.y - CAM.fy - 0.15, back), far = Math.atan2(cam.y - CAM.fy - 3.3, back + 9), away = Math.hypot(cam.tx - cam.x, cam.tz - cam.z) || 0.01, look = Math.atan2(cam.y - cam.ty, away);
+  cam.fov += (clamp((feet - far) / 0.66, cam.fov, 1.08) - cam.fov) * near;
+  const least = Math.min(1.4, feet - cam.fov * 0.3); if (look < least) cam.ty = cam.y - Math.tan(look + (least - look) * near) * away;
+}
 function updateCam(dt) {
   const sh = G.shake > 0 && !CALM ? G.shake : 0, j = sh * 0.6;
   steerCam(dt || 0.016);
-  CAM.follow(cam, H.x, H.y, H.z, dt || 0.016, W.h);
+  CAM.follow(cam, H.x, H.y, H.z, dt || 0.016, W.h); backToWall(dt || 0.016);
   if (SHOW && !SHOW.game) { const d = SHOW.dist || 4, a = SHOW.az || 0, e = SHOW.el == null ? 0.25 : SHOW.el; cam.tx = H.x + (SHOW.ox || 0); cam.ty = H.y + (SHOW.h == null ? 1.05 : SHOW.h); cam.tz = H.z;
     cam.x = cam.tx + Math.sin(a) * Math.cos(e) * d; cam.y = cam.ty + Math.sin(e) * d; cam.z = cam.tz + Math.cos(a) * Math.cos(e) * d; cam.fov = SHOW.fov || 0.5; cam.roll = 0; return; }
   if (CLOSE.k || closeWanted()) { closeUp(dt || 0.016); if (CLOSE.k === 1) return; }
@@ -6494,10 +6509,13 @@ const synth = new L3.Synth();
   });
   d("skillup", (s, t) => [523, 659, 784, 1047].forEach((f, i) => { s.note(t + i * 0.08, f, 0.35, "triangle", 0.11); s.note(t + i * 0.08, f / 2, 0.3, "square", 0.03, null, 0.005, 1400); }));
 })();
-function sfx(n) { if (HEARD) HEARD.push(n); if (synth.ac && !E.demo) try { synth.play(n); } catch (e) { /* a sound that failed is never worth a frame */ } }
+// A browser holds sound back till a key or a click (a controller's press doesn't count): what's asked for meanwhile would wait,
+// all of it, for as long as the play goes on, and then sound at once. So all but the first few are let go
+let held = 0; const canSound = () => { if (!synth.ac) return false; if (synth.ac.state === "running") { held = 0; return true; } return ++held <= 3; };
+function sfx(n) { if (HEARD) HEARD.push(n); if (!E.demo && canSound()) try { synth.play(n); } catch (e) { /* a sound that failed is never worth a frame */ } }
 // a sound from where it happens: to the side of the picture it's on, and fainter further off
 function sfxAt(n, x, z, loud) {
-  if (HEARD) HEARD.push(n); if (!synth.ac || E.demo) return;
+  if (HEARD) HEARD.push(n); if (E.demo || !canSound()) return;
   const fx = cam.tx - cam.x, fz = cam.tz - cam.z, l = Math.sqrt(fx * fx + fz * fz) || 1, dx = x - H.x, dz = z - H.z, side = (dz * fx - dx * fz) / l, d = Math.sqrt(dx * dx + dz * dz);
   try { synth.play(n, clamp(side / 9, -0.8, 0.8), (loud == null ? 1 : loud) * clamp(1.15 - d / 24, 0.2, 1)); } catch (e) { /* a sound that failed is never worth a frame */ }
 }
@@ -6834,7 +6852,7 @@ function castWord(el, s) {
 for (const el of document.querySelectorAll("#view .lintel h2")) if (el.textContent) castWord(el, el.textContent);
 let pausedFrom = null, shopKind = null, bagMode = "bag";
 const menu = new L3.Menu({
-  top: "title", sound: n => { if (synth.ac) synth.play(n); },
+  top: "title", sound: n => { if (canSound()) synth.play(n); },
   screens: {
     title: { enter: renderTitle },
     slots: { grid: 3, back: "title", enter: renderSlots, touch: [["x", "Let go of one"]] },
@@ -7215,7 +7233,7 @@ function itemPic(it) {
   const t = clamp(it.tier | 0, 0, 5), trim = it.r >= 2 || it.set || it.m ? itemCol(it) : 0, c = trim ? trim.toString(16) : "0";
   if (it.k === "weapon") {
     if (it.m) return picOf("m-" + it.m, m => { m.at(0, 0, 0, 0, 1); model("w" + it.kind + "5").into(m, { tint: q => armCols({ tier: 2, trim }, trim)[q >> 16] }); }, WPIC[it.kind]);
-    return strong() ? picOf("w-" + it.kind + t + c, m => { m.at(0, 0, 0, 0, 1); buildArm(m, { n: "w" + it.kind + t, k: it.kind, tier: t, up: 0, trim }); }, WPIC[it.kind]) : picOf("o-" + weaponModel(it) + t, m => { m.at(0, 0, 0, 0, 1); emitModel(m, weaponModel(it)); }, { yaw: 0.25, turn: 0.72 });   // (as it is in the hand on this box)
+    return strong() ? picOf("w-" + it.kind + t + c, m => { m.at(0, 0, 0, 0, 1); buildArm(m, { n: "w" + it.kind + t, k: it.kind, tier: t, up: 0, trim }); }, WPIC[it.kind]) : picOf("o-" + weaponModel(it) + t, m => { m.at(0, 0, 0, 0, 1); emitModel(m, weaponModel(it), tintTo(PMETAL[t], 0.4)); }, { yaw: 0.25, turn: 0.72 });   // (the shape it has in the hand on this box, of its own metal: some metals share a shape there)
   }
   const kindOf = { helm: [m => put3(m, "phelm" + t, t, trim), { yaw: 2.55, pitch: 0.1 }], mantle: [m => put3(m, "pcape", 3, trim), { yaw: 0.35 }],
     chest: [m => { put3(m, t < 2 ? "pbreast" : "kchest", t, trim); put3(m, "kpads", t, trim); }, { yaw: 2.75, pitch: 0.12 }],
@@ -7425,7 +7443,7 @@ function renderShop() {
     const top = WR.tierFor(lv("smith")); let best = top; for (let i = top; i >= 0; i--) if (matHave("bars", i) >= 3) { best = i; break; }
     const smithXp = (t, n) => { gainSkill("smith", WR.FORGE_XP[t] * n, H.x, H.y + 2.4, H.z); seek("smith"); if (mastered("smith") && R() < n / 6) { matGive("bars", t, 1); toast("A bar spared", WR.SKILL.smith.col); }
       deed("forge", 1.2, nearNodeOf("smith")); };   // (the menu stays as quick as it was; the hammer falls twice once it closes)
-    for (const k of SLOTS) { const t = best, n = k === "weapon" || k === "chest" ? 5 : 3; SHOP.push({ pic: { k, kind: S.kind, tier: t, r: 0 }, label: "Forge " + (k === "weapon" ? "a " + KINDS[S.kind].name.toLowerCase() : SLOTNAME[k].toLowerCase()) + " of " + ORES[t] + (noRoom() ? " (your bag and stash are full)" : ""), pay: noRoom() ? { coin: 1e9 } : { bars: [t, n], coin: 20 + t * 35 }, act: () => { forge(k, t); smithXp(t, n); } }); }
+    for (const k of SLOTS) { const t = best, n = k === "weapon" || k === "chest" ? 5 : 3; SHOP.push({ pic: { k, kind: S.kind, tier: t, r: 0 }, label: "Forge " + (k === "weapon" ? (S.kind === "axe" ? "an " : "a ") + KINDS[S.kind].name.toLowerCase() : SLOTNAME[k].toLowerCase()) + " of " + ORES[t] + (noRoom() ? " (your bag and stash are full)" : ""), pay: noRoom() ? { coin: 1e9 } : { bars: [t, n], coin: 20 + t * 35 }, act: () => { forge(k, t); smithXp(t, n); } }); }
     for (const [tool, name, what] of [["pick", "pick", "quicker at the rock"], ["axe", "hatchet", "quicker at the tree"]]) { const t = D.tools[tool] + 1; if (t > 5) continue;
       SHOP.push({ of: [name, t], label: "Make " + (/^[aeiou]/.test(ORES[t]) ? "an " : "a ") + ORES[t] + " " + name + " (" + what + ")", pay: { need: ["smith", WR.TIER_LVL[t]], bars: [t, WR.TOOL.bars], logs: [t - 1, WR.TOOL.logs] }, act: () => { D.tools[tool] = t; smithXp(t, WR.TOOL.bars); toast("A " + ORES[t] + " " + name, ORECOL[t]); } }); }
     for (const c of WR.KIN) { if (c.kind !== "mount" || D.kin.have.indexOf(c.id) >= 0 || D.kin.found.indexOf(c.id) >= 0 || lv("summon") < c.lvl) continue;
@@ -7781,7 +7799,7 @@ if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() 
   GO, playStyle, pointedAt, pop: () => POP, ROUTE, walkable,
   STYLES, FOLK, POSES, fxStrip, body: (m, st, pose) => { buildBody(m, st, pose, 1, 0); return m; }, tree: treeMesh, node: nodeMesh, deco: decoMesh,
   view: m => { if (m) { save.opts.view = m; CAM.set(m); } return CAM.mode; },
-  cam: (h, turn) => { CAM.h = h == null ? CAM.h : h; CAM.turn = turn == null ? CAM.turn : turn; CAM.goal = null; return { h: CAM.h, turn: CAM.turn }; }, CAM,
+  cam: (h, turn) => { CAM.h = h == null ? CAM.h : h; CAM.turn = turn == null ? CAM.turn : turn; CAM.goal = null; return { h: CAM.h, turn: CAM.turn }; }, CAM, eye: cam, updateCam,
   show: o => { SHOW = o; heroStale = true; H.inv = 0; if (o && o.yaw != null) H.yaw = o.yaw; if (o && o.walk) H.act = "walk"; heroBody(false); return heroKey.length; } };
 E.start();
 })();

@@ -54,6 +54,14 @@ class WyrdFights(unittest.TestCase):
           out.push(blow(true) > 0); W.save.opts.rumble = 0; out.push(blow(true)); W.save.opts.rumble = 1; out.push(blow(false)); kind = "touch"; out.push(blow(true)); [P.rumble, P.kind] = was; return out; })()""")
         self.assertEqual(r, [True, 0, 0, 0])
 
+    def test_sounds_a_browser_holds_back_dont_pile_up(self):
+        """held back till a key or a click, they'd all wait for ever: hours of them, then all at once"""
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, S = W.synth, was = [S.ac, S.play], out = []; let n = 0; S.play = () => { n++; }; for (const state of ["suspended", "running", "suspended"]) { S.ac = { state }; n = 0; for (let i = 0; i < 50; i++) { W.sfxAt("hit", W.H.x, W.H.z); W.menu.show("bag"); W.menu.focus(i % 5); W.menu.back(); } out.push(n); } [S.ac, S.play] = was; return out; })()""")
+        self.assertLessEqual(r[0], 3)
+        self.assertGreaterEqual(r[1], 50)
+        self.assertLessEqual(r[2], 3)
+
     # ---- warnings
     def test_a_warning_is_as_big_as_what_strikes(self):
         self.ready()
@@ -95,6 +103,23 @@ class WyrdFights(unittest.TestCase):
             self.skipTest("this machine draws it in 3D")
         self.assertEqual(r[:2], [True, 0], r)
 
+    def test_with_a_wall_at_their_back_the_delver_is_still_in_the_picture(self):
+        """the eye is brought in close there: their feet stay above the row of skills, and what's before them is seen"""
+        self.ready()
+        if self.p.value("WY.E.mode") != "gl":
+            self.skipTest("this machine draws it in 2D, where the eye stays where it is")
+        self.p.value("WY.save.opts.view = 'orbit'; WY.hold(false); WY.go(2); 1")
+        self.until("WY.W.fi === 2 && !!WY.boss()")
+        r = self.p.value("""(() => { const W = WY, H = W.H, w = W.W, e = W.eye, C = W.CAM, out = []; W.hold(true); W.G.foes.length = 0; const x0 = H.x, z0 = H.z - 7;
+          const at = (x, y, z) => { const d = [x - e.x, y - e.y, z - e.z], f = [e.tx - e.x, e.ty - e.y, e.tz - e.z], l = Math.hypot(...f), h = Math.hypot(f[0], f[2]) / l; for (let i = 0; i < 3; i++) f[i] /= l; const u = [-f[0] * f[1] / h, h, -f[2] * f[1] / h], dot = v => d[0] * v[0] + d[1] * v[1] + d[2] * v[2]; return dot(f) < 0.3 ? 9 : 0.5 - dot(u) / dot(f) / Math.tan(e.fov / 2) / 2; };
+          for (const h of [1, 0.5]) for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, sx = Math.sin(a), sz = Math.cos(a); let x = x0, z = z0, n = 0; if (!w.inside(x, z, 0.06)) continue; while (w.inside(x + sx * 0.4, z + sz * 0.4, 0.06) && n++ < 60) { x += sx * 0.4; z += sz * 0.4; }
+            H.x = x; H.z = z; H.y = w.h(x, z); W.cam(h, a); for (let i = 0; i < 80; i++) W.updateCam(1 / 30); out.push([C.pull, at(x, H.y + 0.1, z), at(x, H.y + 1.75, z), at(x - sx * 9, H.y + 3.3, z - sz * 9)]); } return out; })()""")
+        self.assertGreater(len(r), 12)
+        self.assertLess(min(q[0] for q in r), 0.5, "no wall was near enough to try it")
+        self.assertLess(max(q[1] for q in r), 0.92, r)
+        self.assertGreater(min(q[2] for q in r), 0.03, r)
+        self.assertGreater(min(q[3] for q in r), 0.07, r)                          # (a power nine paces off: its head under its name)
+
     # ---- pictures
     def test_each_thing_has_a_picture_of_itself(self):
         self.ready()
@@ -103,7 +128,7 @@ class WyrdFights(unittest.TestCase):
           const cv = document.createElement("canvas"), g = cv.getContext("2d", { willReadFrequently: true }), bad = []; cv.width = cv.height = 52; for (const p of all) { if (!p.src) W.bakePic(p); const i = new Image(); i.src = p.src; await i.decode(); g.clearRect(0, 0, 52, 52); g.drawImage(i, 0, 0, 52, 52); const a = g.getImageData(0, 0, 52, 52).data; let n = 0, lit = 0; for (let k = 3; k < a.length; k += 4) if (a[k] > 60) { n++; if (a[k - 3] + a[k - 2] + a[k - 1] > 90) lit++; } if (n < 100 || lit < n * 0.3) bad.push([p.key, n, lit]); }
           return [all.length, new Set(all.map(p => p.src)).size, bad]; })()""")
         self.assertEqual(r[2], [])
-        self.assertGreaterEqual(r[1], r[0] - 6, r)                            # (on a small box two metals of a weapon may share the older shape)
+        self.assertEqual(r[1], r[0], r)
 
     def test_the_bag_fills_with_pictures_and_they_never_pile_up(self):
         self.ready()

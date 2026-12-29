@@ -20,6 +20,11 @@ fights played by both versions, 112 of them, come out the same to the last blow.
 - **Warnings.** Red on the ground is red on bright grass too, where it used to bleach to yellow, and it's as big as what strikes. A charge
   showed less than its width and went out as the run began; now it shows all of it until the run is over. The flat 2D picture, for a box
   with no 3D, shows the real shape of each warning, and other foes' warnings, which it never did.
+  A Glowbat's swoop shows the way it will dart.
+- **With your back to a wall.** The eye came in so close there that your delver dropped off the bottom of the picture. It now goes up over
+  the wall and stays back, and shows both them and what they face.
+- **Sounds a browser holds back.** A browser can keep a page silent until a key or a click, and a controller's press doesn't count. Every
+  sound asked for meanwhile was kept, for as long as you played. Now they're let go.
 - **Pictures.** The bag, the shops and your saved delvers show the thing itself: your own sword of its own metal, ore, bars, logs, cloth,
   gems, a draught, a creature to bind.
 - **One book.** The bag, abilities, skills, map and your delver are pages with tabs. B opens it on a keyboard and M opens the map; from the
