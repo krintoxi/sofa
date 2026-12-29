@@ -160,6 +160,14 @@
   /* a shop, a waystone: what can be done, and beside it what the chosen one takes */
   .counter { display: grid; grid-template-columns: calc(var(--u) * 114) calc(var(--u) * 50); gap: calc(var(--u) * 2); height: calc(var(--u) * 74); }
   #shop .tag, #way .tag { min-height: 1.35em; }
+  /* what the delver did while nobody played, and what they'll do next time */
+  #away { justify-content: center; gap: calc(var(--u) * 4); padding-top: 0; } #away .lintel { justify-content: center; width: auto; min-width: calc(var(--u) * 100); padding: 0 calc(var(--u) * 14); }
+  #awaySaid { box-sizing: border-box; width: calc(var(--u) * 132); min-height: calc(var(--u) * 42); padding: calc(var(--u) * 4) calc(var(--u) * 6); display: flex; align-items: center; gap: calc(var(--u) * 5); font-size: calc(var(--u) * 2.7); line-height: 1.4; }
+  #awaySaid .bigring { position: relative; left: auto; flex: none; width: calc(var(--u) * 25); height: calc(var(--u) * 25); } #awaySaid .told { display: flex; flex-direction: column; gap: calc(var(--u) * 1.7); min-width: 0; } #awaySaid .nm { font-size: calc(var(--u) * 3.3); line-height: 1.2; color: var(--pale); }
+  #awaySaid .got { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 1) calc(var(--u) * 3.4); } #awaySaid .got span { display: flex; align-items: center; gap: calc(var(--u) * 1); } #awaySaid .got .emblem { width: calc(var(--u) * 6.4); height: calc(var(--u) * 6.4); } #awaySaid .got b { font-size: calc(var(--u) * 3.6); color: var(--pale); }
+  #leave .slab.list { width: calc(var(--u) * 140); } #leavelist { min-width: 0; overflow-x: hidden; overflow-y: auto; padding: calc(var(--u) * 1.4) calc(var(--u) * 3.4); gap: calc(var(--u) * .9); } #leavelist .item { min-width: 0; min-height: calc(var(--u) * 6.4) !important; font-size: calc(var(--u) * 2.5) !important; } #leavelist .mine .what > span::after { content: " ✓"; }
+  #skillaway { margin-top: calc(var(--u) * 1.2); } #skillaway .item:not(.slot):not(.card):not(.sk) { min-height: calc(var(--u) * 5.8); } #skills .menu { margin-top: calc(var(--u) * 2); } #skillabout { height: calc(var(--u) * 30); margin-top: calc(var(--u) * 2); padding-top: calc(var(--u) * 2.4); padding-bottom: calc(var(--u) * 2.4); }
+  #options #optlist { gap: calc(var(--u) * .8); } #options #optlist .item:not(.slot) { min-height: calc(var(--u) * 5.5); padding-top: calc(var(--u) * .3); padding-bottom: calc(var(--u) * .3); } #pausemenu small { margin-left: calc(var(--u) * 1.8); }
   #shoplist, #waylist { min-width: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--mid) transparent; padding: calc(var(--u) * 1.4) calc(var(--u) * 3.4); gap: calc(var(--u) * .9); }
   .slab.list { position: relative; padding: calc(var(--u) * 1.8) calc(var(--u) * 1.4); display: flex; min-height: 0; } .slab.list .menu { flex: 1; }
   #shoplist .item:not(.on), #waylist .item:not(.on) { border-image-source: none; } #shoplist .item:not(.on)::before, #waylist .item:not(.on)::before { content: none; }
@@ -251,6 +259,8 @@
   .hand .chartwrap { display: flex; flex: 1 1 0; min-height: 0; width: 96%; height: auto; gap: 8px; } .hand .chart { flex: none; height: 100%; aspect-ratio: 1; } .hand #maplist { flex: 1; padding: 5px 12px; gap: 5px; }
   .hand .counter { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; width: 96%; gap: 6px; } .hand .slab.list { flex: 1 1 0; min-height: 0; padding: 6px; } .hand #shoplist, .hand #waylist { flex: 1; padding: 5px 12px; gap: 5px; }
   .hand #shopnow { display: none; } .hand #shopcard { flex: none; display: block; padding: 8px 20px; border-image-width: 12px; } .hand #shopHave { border: 0; padding: 0; font-size: 12px; gap: 1px 12px; max-height: 32px; overflow: hidden; }
+  .hand #awaySaid { width: 94%; min-height: 0; flex: 0 1 auto; padding: 12px 20px; gap: 16px; font-size: 13px; line-height: 1.3; overflow-y: auto; } .hand #awaySaid .bigring { width: 74px; height: 74px; } .hand #awaySaid .told { gap: 6px; } .hand #awaySaid .nm { font-size: 15px; } .hand #awaySaid .got { gap: 4px 14px; } .hand #awaySaid .got .emblem { width: 26px; height: 26px; } .hand #awaySaid .got b { font-size: 16px; } .hand #away { gap: 10px; } .hand #away .lintel { min-width: 0; width: calc(100% - 16px); padding: 0; }
+  .hand #leave .slab.list { width: 94%; flex: 1 1 0; } .hand #leavelist { padding: 5px 12px; gap: 5px; } .hand #leavelist .item { font-size: 14px !important; } .hand #skillaway { margin-top: 4px; }
   .hand #way .slab.list { width: 90%; flex: 0 1 auto; display: flex; }
   .hand table.box { display: block; font-size: 12px; max-width: 94%; flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 14px; } .hand .row-buttons { flex: none; gap: 26px; margin-bottom: 3px; } .hand .row-buttons .item:not(.slot) { min-width: 0; padding-left: 26px; padding-right: 26px; } .hand #loading p { font-size: 14px; }
   .hand .chips { font-size: 12px; flex: none; }
@@ -264,6 +274,7 @@
     .hand #book .dt { width: 34px; height: 30px; } .hand #book { gap: 3px; right: 5px; } .hand .booked .held { display: none; } .hand #maplist { padding: 3px 4px; } .hand #maplist small, .hand #maplist i { display: none; }
     .hand #bag .bagwrap { flex-direction: column; align-items: center; width: 96%; } .hand .grid { flex: 1 1 0; min-height: 0; overflow-y: auto; } .hand .worn { display: none; } .hand .baglow { width: 100%; height: 62px; flex: none; }
     .hand #arts .grid3 { grid-template-columns: repeat(3, 1fr); } .hand #arts .grid3 { gap: 3px 5px; } .hand #arts .ab { grid-column: 1 / -1; flex-direction: row; justify-content: flex-start; gap: 6px; } .hand #arts .ab svg.emblem { width: 16px; height: 16px; } .hand #artabout { padding: 4px 14px; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0; font-size: 11px; line-height: 1.25; min-height: 0; max-height: 66px; overflow-y: auto; } .hand #artabout > * { width: 100%; text-align: left; } .hand #artabout br { display: none; } .hand #artabout span:first-child b { margin-right: 6px; } .hand #artabout br + b { margin-left: 12px; } .hand #arts .tw { padding: 6px 7px 8px; } .hand #arts .tw .nm { font-size: 13px; }
+    .hand #skillaway { margin-top: 1px; } .hand #skillaway .item:not(.slot):not(.card):not(.sk) { min-height: 28px !important; font-size: 12px !important; padding-top: 0 !important; padding-bottom: 0 !important; }
     .hand .sk { padding: 48px 6px 2px; font-size: 10px; letter-spacing: -.045em; } .hand .sk .bigring { width: 44px; height: 44px; margin-left: -22px; } .hand #skills .menu { width: 100%; } .hand #skills .menu::before { top: 9px; height: 28px; border-image-width: 0 36px; } .hand .sk .cap { margin: -2px -5px; } .hand #skillabout { grid-template-columns: 1fr; gap: 4px; }
   }
 </style>
@@ -323,7 +334,7 @@
   <div id="way" class="screen solid hidden"><div class="lintel beam"><h2 id="wayTitle"></h2></div><p class="tag" id="wayAbout"></p>
     <div class="slab list"><div class="menu" id="waylist"></div></div><p class="hint" id="wayHint"></p></div>
   <div id="skills" class="screen solid hidden"><div class="lintel beam"><h2>Skills</h2></div>
-    <div class="menu" id="skilllist"></div><div class="slab" id="skillabout"></div><p class="hint" id="skillsHint"></p></div>
+    <div class="menu" id="skilllist"></div><div class="slab" id="skillabout"></div><div class="row-buttons" id="skillaway"><div class="item" data-do="leave"></div></div><p class="hint" id="skillsHint"></p></div>
   <div id="arts" class="screen solid hidden"><div class="lintel beam"><h2>Abilities</h2><div class="held" id="artKind"></div></div>
     <div class="grid3" id="artlist"></div><div class="slab" id="artabout"></div><p class="hint" id="artsHint"></p></div>
   <div id="map" class="screen solid hidden"><div class="lintel beam"><h2>The map</h2><div class="held" id="mapHere"></div></div>
@@ -334,6 +345,10 @@
   <div id="box" class="screen solid hidden"><div class="lintel beam"><h2>This box</h2></div><table class="box slab" id="boxtable"></table>
     <div class="row-buttons"><div class="item" data-do="retest">Test again</div><div class="item" data-do="check">Games check</div><div class="item" data-do="back">Back</div></div><p class="hint" id="boxHint"></p></div>
   <div id="pause" class="screen hidden"><div class="hang"><div class="chain"></div><div class="chain"></div><div class="lintel beam"><h2>Paused</h2></div><div class="menu" id="pausemenu"></div></div><p class="hint" id="pauseHint"></p></div>
+  <div id="away" class="screen hidden"><div class="lintel beam"><h2>While you were away</h2></div><div class="slab" id="awaySaid"></div>
+    <div class="row-buttons"><div class="item" data-do="resume">Carry on</div><div class="item" data-do="leave">Change their work</div></div><p class="hint" id="awayHint"></p></div>
+  <div id="leave" class="screen solid hidden"><div class="lintel beam"><h2>While you're away</h2></div><p class="tag" id="leaveAbout">Up to eight hours of it, slowly. This is what a full eight would bring.</p>
+    <div class="slab list"><div class="menu" id="leavelist"></div></div><p class="hint" id="leaveHint"></p></div>
   <div id="renewed" class="screen hidden"><div class="lintel beam"><h2>What's new</h2></div><p class="story slab" id="renewedText"></p>
     <div class="row-buttons"><div class="item" data-do="keepnew">Keep these</div><div class="item" data-do="putback">Put mine back</div></div><p class="hint" id="renewedHint"></p></div>
   <div id="fallen" class="screen hidden"><div class="lintel beam"><h2>Fallen</h2></div><p class="story slab" id="fallenText"></p>
@@ -662,6 +677,35 @@ function masteryWeapon(skill, best) {
   return { p: Math.max(3, Math.round(best.p) - UNDER), lvl: best.lvl, tier: best.tier, kind: M.kind, powers: MASTER_POWERS[M.kind], k: 0.9 * 1.48 };
 }
 const betterDrop = (best, it) => !best || it.p > best.p || (it.p === best.p && it.lvl > best.lvl);
+// Work left going while nobody plays: a twentieth of the pace it goes at with someone there, eight hours at most. gap: the
+// seconds each ore or log takes beside the swings (the walk between them and the pack taken home: measured), and each herb in all;
+// each: a bar, a log burned, a cloth. No dice: what it would come to, one time with another. Goods and skill, nothing else, and
+// never the last step to 75, which is taken by hand.
+// o: { xp, tool, tier, can (herbs: is their fibre within the skill?), stock (what there is to work, by tier), embers, heat }
+const AWAY = { pace: 20, most: 28800, least: 300, gap: { mine: 1.15, wood: 0.8, herb: 5.5 }, each: { smith: 0.55, fire: 0.7, weave: 0.55 }, herbs: 1.5 };
+function away(job, secs, o) {
+  const out = { secs: Math.min(secs, AWAY.most), n: 0, xp: 0, made: [0, 0, 0, 0, 0, 0], used: [0, 0, 0, 0, 0, 0], embers: o.embers | 0, heat: o.heat | 0 }, last = TOTAL[MAX] - 1, room = Math.max(0, last - o.xp);
+  if (!(secs >= AWAY.least)) return out;
+  let t = out.secs / AWAY.pace;
+  if (AWAY.gap[job]) {
+    const X = job === "herb" ? (o.can ? STRIP_XP[o.tier] : 0) : GATHER_XP[o.tier]; let xp = o.xp, n = 0;
+    while (t > 1e-6) {                                // (a level at a time: a better hand is a quicker one)
+      const L = levelOf(xp), each = job === "herb" ? AWAY.gap.herb : swing(o.tool) / chance(L, o.tier) + AWAY.gap[job], left = X && xp < last && L < MAX ? Math.max(1, Math.ceil((Math.min(last, TOTAL[L + 1]) - xp) / X)) : 1e9, k = Math.min(left, t / each);
+      n += k; t -= k * each; if (X) xp = Math.min(Math.max(last, o.xp), xp + k * X);
+    }
+    out.n = Math.floor(n + 1e-6); out.xp = Math.min(room, out.n * X); out.made[o.tier] = job === "herb" ? Math.floor(out.n * AWAY.herbs) : out.n;
+  } else if (AWAY.each[job]) {
+    const L = levelOf(o.xp), X = job === "smith" ? SMELT_XP : job === "fire" ? BURN_XP : WEAVE_XP; let left = Math.floor(t / AWAY.each[job]);
+    for (let k = 5; k >= 0 && left > 0; k--) {
+      if (L < TIER_LVL[k]) continue; let n = Math.min(left, job === "weave" ? o.stock[k] >> 1 : o.stock[k]);
+      if (job === "smith" && k >= HEAT_TIER) { n = Math.min(n, out.heat + out.embers * EMBER_BARS); const e = Math.ceil(Math.max(0, n - out.heat) / EMBER_BARS); out.embers -= e; out.heat += e * EMBER_BARS - n; }
+      if (job === "fire") out.embers += n; else out.made[k] = n;
+      out.used[k] = job === "weave" ? n * 2 : n; out.n += n; out.xp += n * X[k]; left -= n;
+    }
+    out.xp = Math.min(room, out.xp);
+  }
+  return out;
+}
 // How long a skill takes at a steady pace: its xp level by level, at what its best rock or tree gives (for the
 // tests, and the figures in CHANGES). o: { tool(level) → the tool's tier, walk: the part of the time spent going from one
 // to the next (0.25), more: xp multiplier (1) }. Returns seconds.
@@ -724,7 +768,7 @@ const pieceName = (s, slot, kind) => { const p = s.pieces.find(q => q.k === slot
 const salvageThread = (r, set, knots) => r < 2 ? 0 : (set || r >= 4 ? 3 : r === 3 ? 2 : 1) + (knots || 0);
 const salvageXp = (tier, r) => 3 + tier * 4 + r * 3;
 const R = { MAX, SKILLS, SKILL, need, TOTAL, levelOf, into, TIER_LVL, GEMS, GRADES, GEM_POWER, gemChance, CUT, KNOTS, knotsFor, POWERS, SETS, SET_DROP, setsFor, pieceName, salvageThread, salvageXp, ORES, TREES, CLOTHS, FIBRE, STRIP_XP, WEAVE_XP, LINING, LINE_CLOTH, PACK_SEWN, sewCloth, unpickXp, unpickCloth, LOOM, loomCan, PATTERN, HELD, loomThread, GATHER_XP, SMELT_XP, FORGE_XP, BURN_XP, tierFor, swing, chance, NODE, PACK, EMBER_BARS, HEAT_TIER,
-  FIRE, fireCan, TOOL, KIN, KINSHIP, FIND, MASTERY, UNDER, MASTER_POWERS, masteryWeapon, betterDrop, hours };
+  FIRE, fireCan, TOOL, KIN, KINSHIP, FIND, MASTERY, UNDER, MASTER_POWERS, masteryWeapon, betterDrop, hours, AWAY, away };
 if (typeof module !== "undefined" && module.exports) module.exports = R; else root.WyrdRules = R;
 })(typeof window !== "undefined" ? window : globalThis);
 </script>
@@ -762,7 +806,7 @@ const dist2 = (ax, az, bx, bz) => (ax - bx) * (ax - bx) + (az - bz) * (az - bz);
 
 // ---------------------------------------------------------------- what's kept on the box: three delvers and the options
 const SAVE = "wyrd";
-function freshSave() { return { v: 1, slots: [null, null, null], last: -1, set: 2, opts: { picture: "auto", music: 6, sound: 8, numbers: 1, pixels: 1, aim: 1, glow: 1, cam: "auto", view: "orbit", play: "auto", sight: 1, grass: 2, shade: 1, grade: 1, wind: 1, deep: 1, sky: 1, auto: 1, rumble: 1 } }; }
+function freshSave() { return { v: 1, slots: [null, null, null], last: -1, set: 2, opts: { picture: "auto", music: 6, sound: 8, numbers: 1, pixels: 1, aim: 1, glow: 1, cam: "auto", view: "orbit", play: "auto", sight: 1, grass: 2, shade: 1, grade: 1, wind: 1, deep: 1, sky: 1, auto: 1, rumble: 1, work: 1, junk: 0 } }; }
 let save = freshSave();
 try { const j = JSON.parse(localStorage.getItem(SAVE) || "null"); if (j && j.v === 1) { save = Object.assign(freshSave(), j, { opts: Object.assign(freshSave().opts, j.opts || {}) }); if (!(j.set >= 2)) renewed(j.opts || {}); } } catch (e) { /* a fresh start */ }
 // The settings a game starts with changed once: attacking goes on once begun, the view stays where it's turned, and the
@@ -2341,6 +2385,7 @@ function ensure(d) {
   d.gems = d.gems || Array(WR.GEMS.length * 3).fill(0);   // (a gem: kind * 3 + grade)
   d.well = d.well || 0; d.wells = d.wells || {}; d.twist = d.twist || {}; d.twSaw = d.twSaw || 0;   // (twSaw: how many of the four openings have been looked at)
   d.gates = d.gates || [0]; d.hollow = d.hollow || 0;
+  d.seen = d.seen || Date.now(); d.toil = d.toil || {}; d.toil.at = Object.assign({ mine: 0, wood: 0, herb: 0 }, d.toil.at || {}); d.toil.did = d.toil.did || ""; d.toil.leave = d.toil.leave || "last";   // (seen: when they were last played with; toil: what they last gathered and of which kind, and what they do while you're away)
   if (!("mantle" in d.gear)) d.gear.mantle = null;
   if (!d.best) for (const it of d.bag.concat(d.stash, [d.gear.weapon])) if (it && it.k === "weapon" && !it.m && WR.betterDrop(d.best, it)) d.best = { p: it.p, lvl: it.lvl, tier: it.tier };
   return d;
@@ -2784,7 +2829,8 @@ function updateHero(dt) {
     const g = H.gather; g.t += dt;
     if (mv[0] || mv[1]) H.gather = null;
     else {
-      if (g.job === "light") { const k = Math.floor(g.t / g.dur * 4); if (k & 1 && g.hitK !== k) { g.hitK = k; sfx(g.snd); } }   // (a strike as the flint comes down, each time)
+      if (g.job === "send") { if (g.t > g.beat) { g.beat += 1.5; burst(H.x, H.y + 0.6, H.z, 8, VIOLET, 3); G.rings.push({ x: H.x, z: H.z, r: 0.3, grow: 3, life: 0.6, col: VIOLET }); } }
+      else if (g.job === "light") { const k = Math.floor(g.t / g.dur * 4); if (k & 1 && g.hitK !== k) { g.hitK = k; sfx(g.snd); } }   // (a strike as the flint comes down, each time)
       else if (!g.hit && g.t >= g.dur * 0.55) { g.hit = true; if (g.snd) sfx(g.snd); }
       if (g.t >= g.dur) { if (workDone(g)) { g.t = 0; g.hit = false; if (g.again) g.dur = g.again(); } else if (H.gather === g) H.gather = null; }
     }
@@ -2862,7 +2908,7 @@ function updateHero(dt) {
 function interact(nd) {
   switch (nd.kind) {
     case "ore": case "tree": gatherStart(nd); break;
-    case "herb": if (H.ride) H.ride = false; H.gather = { job: "herb", nd, t: 0, dur: 0.7 }; H.yaw = Math.atan2(nd.x - H.x, nd.z - H.z); sfx("herb"); break;
+    case "herb": if (H.ride) H.ride = false; workBegan("herb", nd.herb, nd); H.gather = { job: "herb", nd, t: 0, dur: 0.7 }; H.yaw = Math.atan2(nd.x - H.x, nd.z - H.z); sfx("herb"); break;
     case "fire": feedFire(nd); break;
     case "furnace": case "kin": openShop(nd.kind); break;
     case "chest": nd.on = false; sfx("chest"); { const n = 2 + (R() < 0.4 ? 1 : 0); const L = nd.lvl || W.lvl; for (let k = 0; k < n; k++) dropLoot(nd.x, nd.z, L + 1, k === 0 ? 1 : 0, true, WR.SET_DROP.chest); dropCoin(nd.x, nd.z, 8 + L * 4); } if (nd.back) { nd.spent = true; nd.backT = nd.back; } openChestMesh(nd); break;
@@ -2888,6 +2934,7 @@ function gatherStart(nd) {
   if (packCount() >= packMax()) { toast("Your pack is full: store it in Brinkstead, or smelt and burn it", PINK); sfx("no"); return; }
   if (H.ride) H.ride = false;
   H.gather = { job: ore ? "ore" : "tree", nd, k, tier, t: 0, dur: swingTime(k), snd: ore ? "mine" : "chop", again: () => swingTime(k) };
+  workBegan(k, tier, nd);
   H.yaw = Math.atan2(nd.x - H.x, nd.z - H.z);
 }
 let stalkTold = -1;                                  // (the herb whose fibre was last said to be beyond the delver: said once, not at every plant)
@@ -2896,7 +2943,7 @@ function workDone(g) {
   const nd = g.nd;
   if (g.job === "herb") {
     const n = Math.max(1, Math.round((1 + R()) * (1 + stat("delve") / 100))); D.herbs[nd.herb] += n; toast("+" + n + " " + HERBS[nd.herb], HERBCOL[nd.herb]); sfx("herb");
-    const t = nd.herb;                                // its stalks: fibre, once its cloth is within the delver's Weaving
+    const t = nd.herb; D.toil.did = "herb"; D.toil.at.herb = t;   // its stalks: fibre, once its cloth is within the delver's Weaving
     if (lv("weave") >= WR.TIER_LVL[t]) { D.fibre[t] += WR.FIBRE; drop(nd.x, nd.y + 1.9, nd.z, "+" + WR.FIBRE + " " + WR.CLOTHS[t] + " fibre", CLOTHCOL[t]); gainSkill("weave", WR.STRIP_XP[t], nd.x, nd.y + 1.4, nd.z); }
     else if (stalkTold !== t) { stalkTold = t; toast("Weaving " + WR.TIER_LVL[t] + " would strip its stalks for " + WR.CLOTHS[t], CLOTHCOL[t]); }
     burst(nd.x, nd.y + 0.6, nd.z, 10, HERBCOL[nd.herb], 3); nd.left--; if (nd.left <= 0) { nd.on = false; if (nd.back) { nd.spent = true; nd.backT = nd.back; } nodeGone(nd); }
@@ -2918,9 +2965,9 @@ function workDone(g) {
         G.gemFx.push({ x: nd.x + fx / fl * rr0, y: nd.y + 0.85, z: nd.z + fz / fl * rr0, col: gc, t: 0, life: 1.2 }); if (G.gemFx.length > 6) G.gemFx.shift(); }
       drop(nd.x, nd.y + 2.6, nd.z, "+" + n + " " + (ore ? ORES[tier] : WR.TREES[tier]), mix(col, 0xffffff, ore ? 0.25 : 0.55)); gainSkill(g.k, WR.GATHER_XP[tier] * n, nd.x, nd.y + 2.1, nd.z);
       burst(nd.x, nd.y + 0.8, nd.z, 8, col, 3); seek(g.k);
-      nd.left--;
+      nd.left--; D.toil.did = g.k; D.toil.at[g.k] = tier;
       if (nd.left <= 0) { nd.on = false; if (nd.back) { nd.spent = true; nd.backT = nd.back; } nodeGone(nd); if (!ore) sfx("fell"); return false; }
-      if (room - n <= 0) { toast("Your pack is full", PINK); return false; }
+      if (room - n <= 0) { if (!TOIL.on) toast("Your pack is full", PINK); return false; }
     }
     return true;
   }
@@ -2931,10 +2978,145 @@ function workDone(g) {
     return false;
   }
   if (g.job === "feed") { const t = bestLog(); if (t < 0 || !nd.on) return false; burnLog(nd, t); return bestLog() >= 0; }
+  if (g.job === "send") { const n = putBy(); toast(n + " sent home to your stash", VIOLET); sfx("thread"); burst(H.x, H.y + 1.2, H.z, 24, VIOLET, 6); saveT = Math.max(saveT, 41); return false; }
   if (g.job === "smelt") return smeltOne(g);
   if (g.job === "weave") return weaveOne(g);
   return false;
 }
+// ---- work that goes on (Options: Work). A rock, a tree or a herb begun by hand, and when it's spent the delver walks to the
+// next and works that: the same kind first, else the best they can, never far from where the work was begun, and never one a foe
+// stands by. With none up they wait by the soonest back. With a full pack they walk to Brinkstead's stash, if it's near,
+// and come back; farther off under the open sky they kneel and send the load home along the thread, which takes a while; in a cave
+// or down the Maw the work ends. A foe that comes after them is met with plain blows, and with a draught if it comes to
+// that. A step, a blow, a dodge or another order ends it. There's no work in a lair, and no dice here that the play uses
+const TOIL = { on: false, self: false, k: "", tier: 0, x: 0, z: 0, t: 0, at: null, tries: 0, skip: [], haul: 0, foeT: 0, legs: 0, wait: false, time: 0, xp: 0, say: "", sayT: 0 };
+const HAULFAR = 100, SENDT = 12, ALONE = 1800, LEG = 22, WORKENDS = /^(a|b|x|y|s[1-4]|space|enter|ff|fan|fire|lb|lt|ride)$/;
+const kindOfWork = k => k === "mine" ? "ore" : k === "wood" ? "tree" : "herb", skillOfWork = k => k === "herb" ? "weave" : k;
+function workOff(why, col) { if (!TOIL.on) return; TOIL.on = TOIL.wait = false; TOIL.at = null; TOIL.skip.length = 0; TOIL.haul = 0; TOIL.say = ""; GO.way.length = 0; GO.thing = null; if (why) { toast(why, col == null ? BONE : col); sfx("rest"); } }
+function workBegan(k, tier, nd) {
+  if (!save.opts.work || E.demo || AI.on || W.kind === "lair") return;
+  if (!TOIL.on || !TOIL.self) { TOIL.x = nd.x; TOIL.z = nd.z; TOIL.tier = tier; TOIL.skip.length = 0; TOIL.haul = 0; TOIL.time = 0; TOIL.xp = D.sk[skillOfWork(k)]; TOIL.say = ""; TOIL.sayT = 0; }
+  TOIL.on = true; TOIL.k = k; TOIL.t = 0.25; TOIL.wait = false; TOIL.tries = 0; TOIL.at = nd;
+}
+// a leg of a longer way: as far toward it as is looked at once (a click's worth of looking, on the slowest box), turned aside if it must be
+function legTo(x, z, side) {
+  const dx = x - H.x, dz = z - H.z, d = Math.sqrt(dx * dx + dz * dz); if (d <= LEG && !side) { goTo(x, z, null, false, true); return GO.way.length > 0; }
+  const a = Math.atan2(dx, dz) + (side || 0); for (let r = Math.min(LEG, side ? 16 : LEG); r > 4; r -= 4) { const px = H.x + Math.sin(a) * r, pz = H.z + Math.cos(a) * r; if (walkable(px, pz)) { goTo(px, pz, null, false, true); return GO.way.length > 0; } }
+  return false;
+}
+// who's after them, near enough to matter
+function hunter(r) { let best = null, bd = r * r; for (let i = 0; i < G.foes.length; i++) { const f = G.foes[i]; if (!AFTER[f.st]) continue; const d = dist2(f.x, f.z, H.x, H.z); if (d < bd) { bd = d; best = f; } } return best; }
+function foeBy(nd) { for (let i = 0; i < G.foes.length; i++) { const f = G.foes[i]; if (f.st !== "dead" && dist2(f.x, f.z, nd.x, nd.z) < 49) return true; } return false; }
+const SPOT = { nd: null, up: false };                 // (the next to work, or the soonest back)
+function workNext() {
+  const kind = kindOfWork(TOIL.k), herb = TOIL.k === "herb", L = herb ? 99 : lv(TOIL.k), N = W.nodes, r = herb ? 60 : 42, far = herb ? 90 : 70; let bs = 1e9, ws = 1e9, back = null; SPOT.nd = null; SPOT.up = false;
+  for (let i = 0; i < N.length; i++) { const nd = N[i]; if (nd.kind !== kind || nd.hidden || !(nd.on || nd.spent)) continue;
+    const t = nd[kind]; if (L < WR.TIER_LVL[t]) continue; const d2 = dist2(nd.x, nd.z, H.x, H.z); if (d2 > r * r || dist2(nd.x, nd.z, TOIL.x, TOIL.z) > far * far || TOIL.skip.indexOf(nd) >= 0 || foeBy(nd)) continue;
+    const s = Math.sqrt(d2) + (t === TOIL.tier ? 0 : 25 + (TOIL.tier - t) * 2); if (nd.on) { if (s < bs) { bs = s; SPOT.nd = nd; SPOT.up = true; } } else if (s + nd.backT * 5 < ws) { ws = s + nd.backT * 5; back = nd; } }
+  if (!SPOT.nd) SPOT.nd = back; return SPOT;
+}
+function workStep(dt) {
+  if (H.dead || W.kind === "lair" || E.demo || AI.on) { workOff(); return; }
+  TOIL.time += dt; TOIL.t -= dt; if ((TOIL.sayT -= dt) <= 0) { TOIL.sayT = 1; workSays(); }
+  G.track = skillOfWork(TOIL.k); G.trackT = Math.max(G.trackT || 0, 1.5); const f = hunter(14);
+  if (f) {                                            // (one after them: the tool's put down and they turn on it)
+    const by = autoReach(f); if (H.gather) H.gather = null; TOIL.foeT = by ? 0.01 : TOIL.foeT + dt; TOIL.wait = false; TOIL.at = null;
+    if (H.hp < S.hpMax * 0.35 && D.draughts > 0 && !(H.heal > 0) && H.cdD <= 0) drink();
+    if (TOIL.foeT > 15) { workOff("Something keeps after you: the work is put down", PINK); return; }
+    if (!canAct()) return;
+    if (by) { GO.way.length = 0; GO.thing = null; startAttack(false, f); } else if (!GO.thing) { goTo(f.x, f.z, f, true, true); GO.thing = f; }
+    return;
+  }
+  if (TOIL.foeT > 0) { TOIL.foeT = 0; if (GO.thing && GO.thing.def) { GO.thing = null; GO.way.length = 0; } }
+  if (H.gather || !canAct() || GO.way.length || GO.thing || TOIL.t > 0) return;
+  TOIL.t = 0.3;
+  if (GO.queue.length || GO.fight) { workOff(); return; }   // (what was ordered after it is next)
+  if (TOIL.k !== "herb" && !TOIL.haul && packCount() >= packMax()) {
+    const st = W.over ? W.nodes.find(n => n.kind === "stash") : null;
+    if (!W.over) { workOff("Your pack is full, so the work ends here", PINK); return; }
+    if (!st || dist2(st.x, st.z, H.x, H.z) > HAULFAR * HAULFAR) { H.ride = false; H.gather = { job: "send", t: 0, dur: SENDT, beat: 0 }; workSays(); return; }
+    TOIL.haul = 1; TOIL.hx = st.x; TOIL.hz = st.z; TOIL.legs = 0;
+  }
+  if (TOIL.haul) {
+    const x = TOIL.haul === 1 ? TOIL.hx : TOIL.x, z = TOIL.haul === 1 ? TOIL.hz : TOIL.z, near = TOIL.haul === 1 ? 3 : 14;
+    if (dist2(x, z, H.x, H.z) < near * near) { if (TOIL.haul === 2) TOIL.haul = 0; else { const n = putBy(); TOIL.haul = 2; TOIL.legs = 0; TOIL.t = 0.6; H.yaw = Math.atan2(x - H.x, z - H.z); toast("Put by " + n + " in your stash", GREEN); sfx("chest"); saveT = Math.max(saveT, 41); } }
+    else if (++TOIL.legs > 14 || !legTo(x, z, TOIL.legs > 5 ? (TOIL.legs & 1 ? 1 : -1) : 0) && TOIL.legs > 5) workOff("There's no way through: the work ends here", PINK);
+    return;
+  }
+  const s = workNext(), nd = s.nd;
+  if (!nd) { workOff(TOIL.skip.length ? "No way to the next one" : TOIL.k === "herb" ? "No more herbs near here" : TOIL.k === "mine" ? "No more rock here you can work" : "No more trees here you can fell"); return; }
+  if (nd !== TOIL.at) { TOIL.at = nd; TOIL.tries = 0; }
+  if (!s.up) { TOIL.wait = true; if (dist2(nd.x, nd.z, H.x, H.z) > 9) { if (++TOIL.tries > 4) skipSpot(nd); else legTo(nd.x, nd.z, 0); } return; }
+  TOIL.wait = false; if (++TOIL.tries > 5) { skipSpot(nd); return; }
+  if (dist2(nd.x, nd.z, H.x, H.z) > 900) { legTo(nd.x, nd.z, 0); return; }
+  TOIL.self = true; goTo(nd.x, nd.z, nd, true, true); TOIL.self = false;
+}
+// what's said under the skill's name while the work goes on: how long to the next level at the pace it's going, or what they're about
+function workSays() {
+  const T = TOIL, k = skillOfWork(T.k), L = lv(k), got = D.sk[k] - T.xp; if (T.time > 900) { T.xp += got / 2; T.time /= 2; }   // (the pace: of the last while, not of the whole day)
+  T.say = T.haul === 1 ? "to the stash" : T.haul === 2 ? "back to work" : H.gather && H.gather.job === "send" ? "sending it home" : T.wait ? "waiting for more" : L >= WR.MAX ? "mastered" : got > 0 && T.time > 20 ? (n => n > 90 ? Math.round(n / 60) + " h to " + (L + 1) : n + " min to " + (L + 1))(Math.max(1, Math.ceil((WR.TOTAL[L + 1] - D.sk[k]) / (got / T.time) / 60))) : "";
+}
+function skipSpot(nd) { TOIL.skip.push(nd); if (TOIL.skip.length > 12) TOIL.skip.shift(); TOIL.at = null; }
+function putBy() { let n = 0; for (const k of ["ore", "bars", "logs"]) for (let t = 0; t < 6; t++) { n += D[k][t]; D.store[k][t] += D[k][t]; D[k][t] = 0; } return n; }
+// ---- while you're away. Whenever the game hasn't run for five minutes or more (closed, hidden, asleep, or resting under a menu
+// nobody touches), the delver has been at work the while: slowly, and eight hours at most (WR.away). What they make goes to the
+// stash, and it's told once, on a screen of its own. The clock is the box's own: set back, nothing is lost and nothing given
+const JOBS = ["last", "mine", "wood", "herb", "smith", "fire", "weave", "none"], BACK = { got: null, t: 0, from: null };
+const jobNow = d => (q => q === "none" ? "" : q)(d.toil.leave === "last" ? d.toil.did : d.toil.leave);
+const jobSkill = k => k === "herb" ? "weave" : k, jobTier = k => k === "herb" ? D.toil.at.herb | 0 : Math.min(D.toil.at[k] | 0, WR.tierFor(lv(k)));
+function jobName(k, short) { const t = k === "mine" || k === "wood" || k === "herb" ? jobTier(k) : 0; return k === "mine" ? "mining " + ORES[t] : k === "wood" ? "felling " + WR.TREES[t] : k === "herb" ? "picking " + HERBS[t] : k === "smith" ? (short ? "smelting" : "smelting the ore you have") : k === "fire" ? (short ? "tending a fire" : "burning the logs you have") : k === "weave" ? (short ? "weaving" : "weaving the fibre you have") : "resting"; }
+const Cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+function jobDone(k, secs) {                            // (what so long at it comes to)
+  const both = q => D[q].map((n, t) => n + D.store[q][t]), t = k === "mine" || k === "wood" || k === "herb" ? jobTier(k) : 0;
+  return WR.away(k, secs, { xp: D.sk[jobSkill(k)], tier: t, tool: k === "mine" ? D.tools.pick : D.tools.axe, can: lv("weave") >= WR.TIER_LVL[t], stock: k === "smith" ? both("ore") : k === "fire" ? both("logs") : D.fibre, embers: D.embers, heat: D.heat });
+}
+function seenNow(dt) {
+  BACK.t += dt; if (BACK.t < 0.5) return; BACK.t = 0; const now = Date.now(), gone = (now - D.seen) / 1000; D.seen = now;
+  if (gone >= WR.AWAY.least) cameBack(gone);
+}
+function cameBack(secs) {
+  const k = jobNow(D); if (!k) return; const a = jobDone(k, secs), q = jobSkill(k), L0 = lv(q), p0 = WR.into(D.sk[q]), t = jobTier(k); if (!a.n) return;
+  const from = (kind, i, n) => { const s = Math.min(n, D.store[kind][i]); D.store[kind][i] -= s; D[kind][i] = Math.max(0, D[kind][i] - (n - s)); };
+  for (let i = 0; i < 6; i++) { const n = a.made[i], u = a.used[i];
+    if (k === "mine") D.store.ore[i] += n; else if (k === "wood") D.store.logs[i] += n; else if (k === "herb") D.herbs[i] += n; else if (k === "smith") { from("ore", i, u); D.store.bars[i] += n; } else if (k === "fire") from("logs", i, u); else { D.fibre[i] -= u; D.cloth[i] += n; } }
+  if (k === "herb" && a.xp) D.fibre[t] += a.n * WR.FIBRE;
+  const coals = a.embers - D.embers; D.embers = a.embers; D.heat = a.heat; D.sk[q] += a.xp; heroStale = true;
+  const was = BACK.got; BACK.got = was && was.d === D && was.k === k ? { d: D, k, q, t, secs: was.secs + a.secs, xp: was.xp + a.xp, L0: was.L0, p0: was.p0, made: was.made.map((n, i) => n + a.made[i]), coals: was.coals + coals, fibre: was.fibre + (a.xp ? a.n * WR.FIBRE : 0) }
+    : { d: D, k, q, t, secs: a.secs, xp: a.xp, L0, p0, made: a.made, coals, fibre: k === "herb" && a.xp ? a.n * WR.FIBRE : 0 };
+  store();
+}
+const spell = s => { const m = Math.round(s / 60), h = Math.floor(m / 60), q = m % 60; return (h ? h + " hour" + (h > 1 ? "s" : "") + (q ? " " : "") : "") + (q || !h ? q + " minute" + (q === 1 ? "" : "s") : ""); };
+function goodsOf(k, made, coals, fibre) {              // [picture, how many, of what]
+  const L = [], add = (of, n, what) => { if (n > 0) L.push([of, n, what]); };
+  for (let i = 5; i >= 0; i--) { if (k === "mine") add(["ore", i], made[i], ORES[i] + " ore"); else if (k === "wood") add(["logs", i], made[i], WR.TREES[i] + " logs"); else if (k === "herb") add(["herb", i], made[i], HERBS[i]); else if (k === "smith") add(["bars", i], made[i], ORES[i] + " bars"); else if (k === "weave") add(["cloth", i], made[i], WR.CLOTHS[i]); }
+  if (k === "fire") add(["embers", 0], coals, "embers"); if (fibre) add(["fibre", jobTier("herb")], fibre, WR.CLOTHS[jobTier("herb")] + " fibre"); return L;
+}
+function renderAway() {
+  hints(); const g = BACK.got, el = $("awaySaid"); if (!g) { el.innerHTML = ""; return 0; }
+  const sk = WR.SKILL[g.q], L1 = lv(g.q), says = [], opens = [];
+  for (let t = 1; t < 6; t++) if (WR.TIER_LVL[t] > g.L0 && WR.TIER_LVL[t] <= L1) opens.push(g.q === "mine" ? ORES[t] + " can be mined" : g.q === "wood" ? WR.TREES[t] + " can be felled" : g.q === "smith" ? ORES[t] + " can be worked" : g.q === "fire" ? WR.TREES[t] + " can be burned" : WR.CLOTHS[t] + " can be woven");
+  says.push(`<b class="nm">${esc(D.name)} spent ${spell(g.secs)} ${esc(jobName(g.k, true))}</b>`);
+  says.push('<div class="got">' + goodsOf(g.k, g.made, g.coals, g.fibre).slice(0, 6).map(q => `<span>${(q[0][0] === "embers" ? EMBLEMS.fire : stuffPic(q[0][0] === "fibre" ? "cloth" : q[0][0], q[0][1])).svg(0xf0dcb0, 0xd9a860)}<b>${q[1].toLocaleString("en")}</b> ${esc(q[2])}</span>`).join("") + "</div>");
+  says.push(`<span>${g.xp ? "<b>+" + g.xp.toLocaleString("en") + "</b> " + esc(sk.name) + " xp" + (L1 > g.L0 ? `, from level ${g.L0} to <b class="better">${L1}</b>` : "") : D.sk[g.q] >= WR.TOTAL[WR.MAX] - 1 ? "Nothing left to learn at it by themselves" : "Their stalks are beyond " + esc(D.name) + "'s Weaving yet"}</span>`);
+  if (opens.length) says.push(`<span class="better">Now: ${esc(opens.join(", "))}</span>`);
+  if (L1 === WR.MAX - 1 && D.sk[g.q] >= WR.TOTAL[WR.MAX] - 1) says.push("<span>One more by your own hand, and it's mastered</span>");
+  const p = L1 >= WR.MAX ? 100 : Math.round(WR.into(D.sk[g.q]) * 100);
+  el.innerHTML = `<div class="bigring" style="--c:${hex(sk.col)};--p:${p}%"><span class="xp"></span>${EMBLEMS[g.q].svg(sk.col)}</div><div class="told">${says.join("")}</div>`;
+  const it = document.querySelector('#away [data-do="leave"]'); if (it) it.textContent = "Change their work"; return 0;
+}
+// what they'll be at next time: each with what eight hours of it comes to
+function renderLeave() {
+  hints(); $("leavelist").innerHTML = JOBS.map((k, i) => { const j = k === "last" ? D.toil.did : k === "none" ? "" : k, a = j ? jobDone(j, WR.AWAY.most) : null, g = a && a.n ? goodsOf(j, a.made, a.embers - D.embers, 0) : [], n = g.reduce((s, q) => s + q[1], 0), q = j ? jobSkill(j) : "";
+    const name = k === "last" ? "What they last gathered" + (j ? ": " + jobName(j, true) : "") : k === "none" ? "Nothing: they rest" : Cap(jobName(j));
+    return `<div class="item row${D.toil.leave === k ? " mine" : ""}" data-do="work" data-i="${i}"><span class="what">${(q ? EMBLEMS[q] : HICON.pack).svg(q ? WR.SKILL[q].col : BONE)}<span>${esc(name)}</span></span><span class="cost">${!j ? "" : !n ? (k === "last" ? "" : "nothing to work with") : "<span>" + n.toLocaleString("en") + " " + esc(g.length > 1 ? ({ smith: "bars", weave: "cloths" })[j] || "" : g[0][2]) + "</span>" + (a.xp ? "<span>+" + a.xp.toLocaleString("en") + " xp</span>" : "")}</span></div>`; }).join("");
+  return Math.max(0, JOBS.indexOf(D.toil.leave));
+}
+function setLeave(i) { D.toil.leave = JOBS[i] || "last"; store(); renderLeave(); menu.focus(i); sfx("ok"); }
+function leaveBack() { const f = BACK.from; BACK.from = null; if (f === "away" || f === "skills") { menu.show(f); if (f === "skills") menu.focus(6); } else closeMenu(); }
+const leaveSays = () => (k => k ? jobName(k, true) : "resting")(jobNow(D));
+// kept as the page is hidden or closed, if there's been play since it was last kept (a second page left open on the title has nothing to say)
+function keepNow() { if (D && D !== GHOST && !E.demo && !AI.on && saveT > 0) { saveT = 0; store(); } }
+document.addEventListener("visibilitychange", () => { if (document.hidden) keepNow(); }); addEventListener("pagehide", keepNow);
 // ---- fires: a log is lit where you stand, more are fed to it; it mends who stands by it and leaves embers
 function bestLog() { const L = lv("fire"); for (let t = 5; t >= 0; t--) if (D.logs[t] > 0 && L >= WR.TIER_LVL[t]) return t; return -1; }
 function burnLog(f, t) {
@@ -3153,6 +3335,7 @@ function pickUp(dt) {
     else if (d.kind === "thread") { D.thread += d.n; toast("+" + d.n + " wyrd thread", VIOLET); sfx("thread"); }
     else if (d.kind === "draught") { if (D.draughts >= maxDraughts()) continue; D.draughts++; toast("A draught", GREEN); sfx("pick"); }
     else if (d.kind === "item") {
+      if (save.opts.junk && lesser(d.item)) { const it = d.item, v = salvageValue(it); D.ore[it.tier] += v.ore; D.coin += v.coin; D.thread += v.thread; keepGems(it); toast(it.n + ": " + salvageSays(v), RARITY[0].col); sfx("smash"); saveT = Math.max(saveT, 41); G.drops.splice(i, 1); continue; }
       if (D.bag.length >= 30) { if (!d.full) { toast("Your bag is full: salvage something", PINK); d.full = 1; } continue; }
       D.bag.push(d.item); const it = d.item, better = itemScore(it) > itemScore(D.gear[it.k]);
       toast((better ? "\x19 " : "") + it.n, itemCol(it)); sfx(it.r >= 2 ? "rare" : "pick");
@@ -3160,6 +3343,7 @@ function pickUp(dt) {
     G.drops.splice(i, 1);
   }
 }
+const lesser = it => it.r < save.opts.junk && it.r < 2 && !it.set && !it.m && itemScore(it) <= itemScore(D.gear[it.k]);   // (Options: Lesser finds. Never one that's better than what's worn)
 const maxDraughts = () => 5 + Math.floor(D.level / 10);
 
 // ---------------------------------------------------------------- the foes' turn
@@ -4883,14 +5067,14 @@ function foeMat(M, f, fy, s, sy, t) {
 // taking to you), forge and loom (the anvil's work and the Loom's, once the menu closes) are H.deed's, a short while that stops nothing.
 // light, forge and loom go twice through their two in their while.
 const WORK = { tree: ["hew0", "hew1", "hatchet"], ore: ["mine0", "mine1", "pick"], smelt: ["smith0", "smith1", "hammer"], herb: ["reach", "reach", "sickle"],
-  light: ["kneel0", "kneel1", "flint"], feed: ["kneel0", "kneel1", "flint"], weave: ["weave0", "weave1", "shuttle"], loom: ["weave0", "weave1", "shuttle"], bind: ["bind0", "bind1", "hands"], forge: ["smith0", "smith1", "hammer"] };
+  light: ["kneel0", "kneel1", "flint"], feed: ["kneel0", "kneel1", "flint"], weave: ["weave0", "weave1", "shuttle"], loom: ["weave0", "weave1", "shuttle"], bind: ["bind0", "bind1", "hands"], send: ["bind0", "bind1", "hands"], forge: ["smith0", "smith1", "hammer"] };
 const WORKTOOL = {}; for (const k in WORK) WORKTOOL[WORK[k][0]] = WORKTOOL[WORK[k][1]] = WORK[k][2];   // (#test's close looks: a work pose shows its tool)
 function workOf() { return H && !H.dead ? H.deed || H.gather : null; }
 function workTool() {
   if (SHOW && SHOW.pose) return SHOW.tool !== undefined ? SHOW.tool : WORKTOOL[SHOW.pose] || null;
   const g = workOf(), w = g && WORK[g.job]; return w ? w[2] : null;
 }
-function workPose(g) { const w = WORK[g.job]; if (!w) return "mine1"; const n = g.job === "light" || g.job === "forge" || g.job === "loom" ? 4 : 2; return w[Math.min(n - 1, Math.floor(g.t / g.dur * n)) & 1]; }
+function workPose(g) { const w = WORK[g.job]; if (!w) return "mine1"; const n = g.job === "light" || g.job === "forge" || g.job === "loom" ? 4 : g.job === "send" ? 8 : 2; return w[Math.min(n - 1, Math.floor(g.t / g.dur * n)) & 1]; }
 // a short while of work that shows, and stops nothing: moving, a swing, a dodge or a mount ends it
 function deed(job, dur, face) { if (!H || H.dead) return; H.ride = false; H.deed = { job, t: 0, dur, hit: -1 }; if (face) H.yaw = Math.atan2(face.x - H.x, face.z - H.z); }
 function heroPose() {
@@ -6323,9 +6507,9 @@ function drawHUD(now) {
     const big = n.slow ? 0.8 : n.col === PINK ? 1.5 : 1.05, k = u * big * (1 + 0.8 * Math.max(0, 1 - n.t * 7)); ui.text(n.v, PRJ[0], PRJ[1] - 3.5 * k, k, n.col, clamp(2 - n.t * 2, 0, 1), 0.5, INK); }
   // the skill being learned: its emblem in a ring that fills, for a few seconds after each gain (left, by the life and what's on
   // the delver, over them or, on a touch screen, under: never over the delver)
-  if (G.trackT > 0 && G.track) { const sk = WR.SKILL[G.track], a = clamp(G.trackT, 0, 1), r = 10 * u, nw = ui.width(HS.trkN, 0.8 * u), x = Math.round(M + 2 * u + r * 1.4), y = thumbs ? M + 69 * u : h - M - r - 43 * u; TRKP[0] = x - r * 1.4 - 2 * u; TRKP[1] = y - r - 2 * u; TRKP[2] = x + nw + r * 0.6 + 11 * u; TRKP[3] = y + r + 2 * u;
-    hudPlate(ui, x - r * 0.4, y - 6.5 * u, nw + r + 11 * u, 13 * u, u, a); const b = a >= 1 ? 1 : 1 - Math.pow(1 - a, 0.25); ui.disc(x - r * 0.4, y, r + 2 * u, BRZ.dark, b); ui.disc(x - r * 0.4, y, r + 1.2 * u, BRZ.mid, b); ui.disc(x - r * 0.4, y, r, 0x2a2420, b); ui.disc(x - r * 0.4, y, r * 0.84, GLASS, b); ui.dial(x - r * 0.4, y, r * 0.84, r, 0, TAU * WR.into(D.sk[G.track]), sk.col, a);
-    EMBLEMS[G.track].draw(ui, x - r * 0.4, y, r * 0.52, sk.col, a); ui.text(HS.trkN, x + r * 0.95, y - 2.8 * u, 0.8 * u, BONE, a); }
+  if (G.trackT > 0 && G.track) { const sk = WR.SKILL[G.track], a = clamp(G.trackT, 0, 1), r = 10 * u, does = TOIL.on ? TOIL.say : "", dk2 = letterK(ui, 0.66 * u), nw = Math.max(ui.width(HS.trkN, 0.8 * u), does ? ui.width(does, dk2) : 0), x = Math.round(M + 2 * u + r * 1.4), y = thumbs ? M + 69 * u : h - M - r - 43 * u; TRKP[0] = x - r * 1.4 - 2 * u; TRKP[1] = y - r - 2 * u; TRKP[2] = x + nw + r * 0.6 + 11 * u; TRKP[3] = y + r + 2 * u;
+    const tall = does ? 3 * u : 0; hudPlate(ui, x - r * 0.4, y - 6.5 * u - tall, nw + r + 11 * u, 13 * u + tall * 2, u, a); const b = a >= 1 ? 1 : 1 - Math.pow(1 - a, 0.25); ui.disc(x - r * 0.4, y, r + 2 * u, BRZ.dark, b); ui.disc(x - r * 0.4, y, r + 1.2 * u, BRZ.mid, b); ui.disc(x - r * 0.4, y, r, 0x2a2420, b); ui.disc(x - r * 0.4, y, r * 0.84, GLASS, b); ui.dial(x - r * 0.4, y, r * 0.84, r, 0, TAU * WR.into(D.sk[G.track]), sk.col, a);
+    EMBLEMS[G.track].draw(ui, x - r * 0.4, y, r * 0.52, sk.col, a); ui.text(HS.trkN, x + r * 0.95, y - (does ? 6.6 : 2.8) * u, 0.8 * u, BONE, a); if (does) ui.text(does, x + r * 0.95, y + 1.6 * u, dk2, mix(sk.col, BONE, 0.55), a); }
   // life, with the level at its head and what's to go to the next round it; focus under it
   const lr = 12.5 * u, x0 = M + lr, y0 = thumbs ? M + lr + 14 * u : h - M - lr, bx0 = x0 + lr * 0.7, bw = 88 * u, hurtNow = H.hurtT > 0.12;
   hudTrough(ui, bx0, y0 + 3.4 * u, bw * 0.72, 3.4 * u, u); if (H.focus > 2) { ui.rect(bx0, y0 + 3.4 * u, bw * 0.72 * H.focus / 100, 3.4 * u, CALMCOL, 1); ui.rect(bx0, y0 + 3.9 * u, bw * 0.72 * H.focus / 100, 0.8 * u, 0xffffff, 0.3); }
@@ -6460,6 +6644,7 @@ const synth = new L3.Synth();
   d("mine", (s, t) => { s.note(t, 880, 0.05, "square", 0.05); s.noise(t, 0.05, 0.2, 2400, 0.4); });
   d("ore", (s, t) => { s.note(t, 660, 0.12, "triangle", 0.09); s.note(t + 0.06, 990, 0.16, "triangle", 0.08); });
   d("herb", (s, t) => s.noise(t, 0.18, 0.12, 3000, 0.3));
+  d("rest", (s, t) => { s.note(t, 494, 0.3, "triangle", 0.08, null, 0.01); s.note(t + 0.16, 370, 0.45, "triangle", 0.08, null, 0.01); });
   d("chest", (s, t) => { s.noise(t, 0.2, 0.25, 500, 0.5); [523, 659, 784].forEach((f, i) => s.note(t + 0.15 + i * 0.08, f, 0.3, "triangle", 0.09)); });
   d("boon", synth.fx.chime); d("way", synth.fx.whoosh); d("unseal", (s, t) => [392, 523, 659, 784].forEach((f, i) => s.note(t + i * 0.1, f, 0.5, "sine", 0.1)));
   d("roar", (s, t) => { s.noise(t, 0.9, 0.45, 220, 0.7); s.note(t, 90, 0.9, "sawtooth", 0.12, null, 0.005, 440); });
@@ -6562,7 +6747,7 @@ function volumes() { synth.volume(save.opts.music / 10, save.opts.sound / 10); }
 // works it (or fights it); the right button opens a menu of what can be done there. Keys to move, click to act (the
 // hybrid): you walk by the keys or a stick, and a click works the thing under the pointer or swings that way. Keys or a
 // controller: the pointer only turns the camera. Auto: point and click where there's a mouse, keys on a box.
-const GO = { way: [], thing: null, act: false, stuck: 0, lx: 0, lz: 0, out: [0, 0], queue: [], fight: null }, ROUTE = new L3.Route({ cell: 0.5, reach: 40 }), PICKG = [0, 0];
+const GO = { way: [], thing: null, act: false, stuck: 0, lx: 0, lz: 0, out: [0, 0], queue: [], fight: null, far: null }, ROUTE = new L3.Route({ cell: 0.5, reach: 40 }), PICKG = [0, 0];
 let POP = null;
 function playStyle() {
   const p = save.opts.play;
@@ -6590,7 +6775,24 @@ function goStep() {                                   // the way's next step, as
 // orders one after another (shift and a click: after what's being done), and fighting the way there (alt or ctrl and a
 // click, or "Fight your way here"): any foe that comes near on the way is fought, and then on
 const FIGHTNEAR = 6;
-function stopGoing() { GO.way.length = 0; GO.thing = null; GO.queue.length = 0; GO.fight = null; }
+function stopGoing() { GO.way.length = 0; GO.thing = null; GO.queue.length = 0; GO.fight = null; GO.far = null; workOff(); }
+// a long way, to a place chosen on the map: a leg at a time, round what's in the way, on a mount if there's one. It ends there, at
+// a press or a step, when something comes after them, or where there's no way on
+function farTo(x, z, name) {
+  stopGoing(); GO.far = { x, z, name, best: 1e9, t: 0, turns: 0, side: 0 }; if (D.kin.ride && !H.ride && canAct() && dist2(x, z, H.x, H.z) > 1600) toggleRide();
+  toast("On the way to " + name, BONE);
+}
+const FARSIDE = [0.9, -0.9, 1.7, -1.7, 2.5, -2.5];
+function farStep(dt) {
+  const F = GO.far, d = Math.sqrt(dist2(F.x, F.z, H.x, H.z));
+  if (H.dead || lairUp()) { GO.far = null; return; }
+  if (d < 4.5) { stopGoing(); if (CHART.mark && CHART.mark.x === F.x && CHART.mark.z === F.z) CHART.mark = null; toast(Cap(F.name) + ": you're there", GREEN); return; }
+  if (hunter(13)) { stopGoing(); toast("Something's after you", PINK); sfx("rest"); return; }
+  F.t += dt; if (d < F.best - 3) { F.best = d; F.t = 0; }
+  if (F.t > 9) { F.t = 3; if (F.turns >= FARSIDE.length) { stopGoing(); toast("There's no way on from here", PINK); sfx("rest"); return; } F.side = FARSIDE[F.turns++]; GO.way.length = 0; }
+  if (GO.way.length || GO.thing || !canAct()) return;
+  const s = F.side; F.side = 0; if (!legTo(F.x, F.z, s)) F.t += 1.5;
+}
 function busy() { return GO.way.length || GO.thing || H.gather || (H.act && H.act !== "walk"); }
 function goNext() {
   if (GO.fight && lairUp()) GO.fight = null;         // (a power is fought by hand)
@@ -6606,6 +6808,7 @@ function goNext() {
   goTo(o.x, o.z, o.thing, o.act, true);
 }
 function order(o, after) {                            // a click's order: now, or after the ones before it
+  if (!after) { workOff(); GO.far = null; }
   if (lairUp()) { if (o.fight) { toast("Not while a power stands", BONE); return; } if (o.thing && o.thing.def) after = false; }   // (no fighting by orders left in a line)
   if (after && (busy() || GO.queue.length || GO.fight)) { GO.queue.push(o); G.rings.push({ x: o.x, z: o.z, r: 0.2, grow: 1.6, life: 0.5, col: BONE }); toast((GO.queue.length === 1 ? "Then: " : "Then (" + GO.queue.length + "): ") + o.say, BONE); return; }
   GO.queue.length = 0; GO.fight = null;
@@ -6615,7 +6818,7 @@ function order(o, after) {                            // a click's order: now, o
 function arrive(t) {                                  // at the thing pointed at: work it, or fight it
   H.yaw = Math.atan2(t.x - H.x, t.z - H.z);
   if (t.def) { if (canAct()) { autoArm(t); startAttack(); } }
-  else if (GO.act !== false && canAct()) interact(t);
+  else if (GO.act !== false && canAct()) { TOIL.self = TOIL.on; interact(t); TOIL.self = false; }
 }
 function goTo(x, z, thing, act, keep) {
   if (!keep) { GO.queue.length = 0; GO.fight = null; }
@@ -6666,7 +6869,7 @@ function onPoint(b, cx, cy, e) {
   }
   if (b !== 0) return;
   if (style === "hybrid" && !p.thing && !touch && !(e && (e.shiftKey || e.altKey || e.ctrlKey))) {               // keys move you; a click swings toward the pointer
-    H.yaw = Math.atan2(p.x - H.x, p.z - H.z); if (canAct()) startAttack(); return;
+    workOff(); H.yaw = Math.atan2(p.x - H.x, p.z - H.z); if (canAct()) startAttack(); return;
   }
   if (!touch && !p.thing && !HAND.arrows) HAND.walks = true; const after = !!(e && e.shiftKey), fight = !!(e && (e.altKey || e.ctrlKey)) && !p.thing, t = p.thing;
   order(fight ? { x: p.x, z: p.z, fight: true, say: "fight the way" } : t ? { x: t.x, z: t.z, thing: t, act: true, say: t.def ? "attack " + t.def.name : nodeLabel(t).toLowerCase() } : { x: p.x, z: p.z, thing: null, act: false, say: "walk" }, after);
@@ -6737,6 +6940,7 @@ function onButton(b, how, who) {
   if (E.demo) return;
   used(); handUsed(b, how, who);
   if (inBook() && how !== "release" && bookKey(b, how)) return;
+  if (how === "press" && (TOIL.on || GO.far) && inPlay() && !DOCK.on && WORKENDS.test(b)) { GO.far = null; workOff(); GO.way.length = 0; }   // (a blow, a dodge, a fire, a ride: the work is put down)
   if (handKey(b, how)) return; const was = b;
   if (b === "enter") { if (DOCK.on && !dockGone()) { if (how === "press") dockDo(); return; } b = "a"; }
   if (b === "space") b = menu.at ? "a" : "b";        // (the space bar: a dodge in play, and yes in a menu, never back)
@@ -6752,6 +6956,7 @@ function onButton(b, how, who) {
   if ((b === "fire" || b === "ride" || b === "tabL" || b === "tabR") && menu.at) return;
   if (b === "book" || b === "map") { if (inBook()) { if (how === "press") { if (b === "map" && menu.at !== "map") bookGo("map"); else closeMenu(); } } else if (how === "press" && inPlay()) { state = "menu"; menu.show(b === "map" ? "map" : BOOKS.last); } return; }
   if (menu.at === "slots" && how === "press" && b === "x") { letGo(); return; }
+  if (menu.at === "map" && how === "press" && b === "x") { goPlace(menu.i); return; }
   if (menu.at === "pause" && how === "press" && b === "start") { closeMenu(); return; }
   if (menu.button(b, how)) return;
   if (state !== "play" || !H || pendingWorld) return;
@@ -6779,9 +6984,9 @@ function inHand() { const on = !!(window.SofaPad && SofaPad.touch.on); $("view")
 function hints() {
   inHand();
   if (window.SofaPad && SofaPad.touch.on) {          // (a touch screen: what to tap)
-    for (const id of ["titleHint", "shopHint", "wayHint", "boxHint", "pauseHint", "endHint", "fallenHint", "renewedHint"]) $(id).textContent = "tap to choose";
+    for (const id of ["titleHint", "shopHint", "wayHint", "boxHint", "pauseHint", "endHint", "fallenHint", "renewedHint", "awayHint", "leaveHint"]) $(id).textContent = "tap to choose";
     $("slotsHint").textContent = "tap a delver to play, or Let go of one"; $("createHint").textContent = "tap the left or right of a choice to change it, then Begin"; $("selfHint").textContent = "tap the left or right of a choice to change it, drag the delver round";
-    $("bagHint").textContent = "tap a thing to wear it, or Salvage the one chosen"; $("skillsHint").textContent = "tap a skill to read it"; $("artsHint").textContent = "tap a way to use it"; $("mapHint").textContent = "tap a place, and the small map points to it"; bookTabs();
+    $("bagHint").textContent = "tap a thing to wear it, or Salvage the one chosen"; $("skillsHint").textContent = "tap a skill to read it"; $("artsHint").textContent = "tap a way to use it"; $("mapHint").textContent = "tap a place, and the small map points to it, or Walk there"; bookTabs();
     $("optionsHint").textContent = $("graphicsHint").textContent = "tap the left or right of a choice to change it";
     return;
   }
@@ -6791,11 +6996,11 @@ function hints() {
   $("createHint").innerHTML = "◀ ▶ change &nbsp; " + act("a", "on Begin") + " &nbsp; " + act("b", "back");
   $("bagHint").innerHTML = act("a", "wear it") + " &nbsp; " + act("x", "salvage") + " &nbsp; " + act("b", "back");
   $("shopHint").innerHTML = $("wayHint").innerHTML = act("a", "choose") + " &nbsp; " + act("b", "back");
-  $("artsHint").innerHTML = act("a", "use it") + " &nbsp; " + act("b", "back"); $("mapHint").innerHTML = act("a", "point the way") + " &nbsp; " + act("b", "back"); bookTabs();
+  $("artsHint").innerHTML = act("a", "use it") + " &nbsp; " + act("b", "back"); $("mapHint").innerHTML = (remoteNow() ? act("a", "point the way, again to walk there") : act("a", "point the way") + " &nbsp; " + act("x", "walk there")) + " &nbsp; " + act("b", "back"); bookTabs();
   $("skillsHint").innerHTML = "◀ ▶ look &nbsp; " + act("b", "back");
   $("optionsHint").innerHTML = $("graphicsHint").innerHTML = "◀ ▶ change &nbsp; " + act("b", "back"); $("boxHint").innerHTML = act("a", "choose") + " &nbsp; " + act("b", "back");
   $("pauseHint").innerHTML = kb("a") + " choose &nbsp; " + kb("start") + " carry on &nbsp; " + (input.pad() ? "right stick: the camera" + (CAM.mode === "action" ? ", " + kb("rt") + " held: look freely" : "") : (CAM.mode === "orbit" && HAND.walks ? "arrows or a mouse drag" : "<kbd>Z</kbd> <kbd>C</kbd> or a mouse drag") + ": the camera, <kbd>V</kbd> its height");
-  $("renewedHint").innerHTML = "◀ ▶ choose &nbsp; " + act("a", "yes"); $("fallenHint").innerHTML = $("endHint").innerHTML = kb("a") + " go on";
+  $("awayHint").innerHTML = "◀ ▶ choose &nbsp; " + act("a", "yes"); $("leaveHint").innerHTML = act("a", "choose") + " &nbsp; " + act("b", "back"); $("renewedHint").innerHTML = "◀ ▶ choose &nbsp; " + act("a", "yes"); $("fallenHint").innerHTML = $("endHint").innerHTML = kb("a") + " go on";
 }
 
 // ---------------------------------------------------------------- the menus
@@ -6806,6 +7011,8 @@ const OPTS = [
   { k: "numbers", name: "Damage numbers", vals: [1, 0], names: { 1: "Shown", 0: "Hidden" } },
   { k: "cam", name: "Camera height", vals: ["auto", 0, 1, 2], names: { auto: "Suited to this box", 0: "High, looking down", 1: "Middle", 2: "Low, the sky ahead" } },
   { k: "auto", name: "Attacking", vals: [0, 1, 2], names: { 0: "Each press, or held", 1: "Goes on once you attack", 2: "By itself" } },
+  { k: "work", name: "Work", vals: [1, 0], names: { 1: "Goes on to the next", 0: "Only the one you chose" } },
+  { k: "junk", name: "Lesser finds", vals: [0, 1, 2], names: { 0: "Kept", 1: "Common ones salvaged", 2: "Common and fine salvaged" } },
   { k: "view", name: "Camera turns", vals: ["action", "orbit"], names: { action: "Behind you as you walk", orbit: "Only when you turn it" } },
   { k: "rumble", name: "Controller shakes", vals: [1, 0], names: { 1: "On", 0: "Off" } }
 ];
@@ -6868,11 +7075,13 @@ const menu = new L3.Menu({
     way: { back: () => closeMenu(), enter: renderWay },
     skills: { grid: 6, back: bookBack, enter: renderSkills },
     arts: { grid: 3, back: bookBack, enter: renderArts },
-    map: { back: bookBack, enter: renderMap },
+    map: { back: bookBack, enter: renderMap, touch: [["x", "Walk there"]] },
     options: { options: OPTS, values: save.opts, back: () => menu.show(pausedFrom ? "pause" : "title"), changed: optionChanged, tilt: "Tilt to move", extra: '<div class="item" data-do="graphics">Graphics</div>' },
     graphics: { options: GFX_OPTS, values: save.opts, back: () => menu.show("options"), changed: optionChanged, enter: () => { gfxNow(); return 0; } },
     box: { row: true, back: "title", enter: renderBox },
     pause: { back: () => closeMenu(), enter: renderPause },
+    away: { row: true, back: () => closeMenu(), enter: renderAway },
+    leave: { back: leaveBack, enter: renderLeave },
     renewed: { row: true, enter: renderRenewed, back: () => settleNew(true) },
     fallen: { row: true, back: () => {} },
     ending: { row: true, back: () => {} }
@@ -6889,6 +7098,8 @@ const menu = new L3.Menu({
     else if (act === "slot") { const i = +el.dataset.i; if (save.slots[i]) play(i); else { slotNo = i; menu.show("create"); } }
     else if (act === "begin") begin();
     else if (act === "resume") closeMenu();
+    else if (act === "leave") { BACK.from = menu.at; menu.show("leave"); }
+    else if (act === "work") setLeave(+el.dataset.i);
     else if (act === "bag") menu.show("bag");
     else if (act === "self") menu.show("self");
     else if (act === "skills") menu.show("skills");
@@ -6904,7 +7115,7 @@ const menu = new L3.Menu({
     else if (act === "quit") { store(); closeMenu(); toTitle(); }
     else if (act === "wear") wearFocused();
     else if (act === "do") shopDo(el);
-    else if (act === "mark") markPlace(+el.dataset.i);
+    else if (act === "mark") { const i = +el.dataset.i; if (remoteNow() && CHART.list[i] && markIs(CHART.list[i])) goPlace(i); else markPlace(i); }
     else if (act === "way") { const o = WAYS[+el.dataset.i]; if (o && o.act) { closeMenu(); o.act(); } else sfx("no"); }
     else if (act === "rise") { closeMenu(); G.fallen = null; H.dead = false; H.act = null; recalc(); H.hp = S.hpMax; H.focus = 60; toWorld("town", 0, wakePlace()); }
     else if (act === "endnext") endingNext();
@@ -6959,7 +7170,7 @@ function tie() {
 }
 { const focus = menu.focus; menu.focus = function (i) { if (BOOKS.held && !BOOKS.turning) bookLit(false); focus.call(this, i); if (this.at === "shop") shopCard(); tie(); }; }
 $("view").addEventListener("scroll", tie, { capture: true, passive: true }); addEventListener("resize", () => tie());
-function closeMenu() { menu.hide(); state = D && D !== GHOST ? "play" : state; pausedFrom = null; hudKey = ""; }
+function closeMenu() { if (menu.at === "away" || BACK.from === "away") BACK.got = null; BACK.from = null; menu.hide(); state = D && D !== GHOST ? "play" : state; pausedFrom = null; hudKey = ""; }
 function optionChanged(k) {
   chosen(k); store(); if (k === "picture" || k === "deep") rested(); if (k === "music" || k === "sound") volumes(); if (k === "picture") E.setPicture(); if (k === "pixels") E.resize(); if (k === "cam") CAM.to(eyeSet()); if (k === "view" || k === "play") hints();
   if (k === "grass" && rich() || k === "deep" && !LUSHOFF && rich() && E.rung.h >= 720 && E.probe.family === "desktop") prepare();   // (the grass is grown as the ground is built, and the ground is finer with the deep look)
@@ -7020,7 +7231,7 @@ function renderPause() {
   if (held && (far || artIn(2)) && D.logs.some(n => n > 0)) items.push('<div class="item" data-do="fire">' + (nearFire(3) ? "Feed the fire" : "Light a fire") + '</div>');
   if (held && (far || artIn(3)) && D.kin.ride) items.push('<div class="item" data-do="ride">' + (H.ride ? "Dismount" : "Ride the " + esc(kinOf(D.kin.ride).name)) + '</div>');
   if (W && W.kind !== "town") items.push('<div class="item" data-do="home">Back to Brinkstead</div>');
-  items.push('<div class="item" data-do="options">Options</div>', '<div class="item" data-do="quit">Leave to the title</div>');
+  items.push('<div class="item" data-do="options">Options</div>', '<div class="item" data-do="quit">Leave to the title<small>' + esc(leaveSays()) + "</small></div>");
   const m = $("pausemenu"); m.innerHTML = items.join(""); m.style.setProperty("--n", Math.max(6, items.length)); m.classList.toggle("many", items.length > 7); m.classList.toggle("most", items.length > 10); return 0;   // (as tall a row as there's room for)
 }
 // the new settings, said once to whoever played with the old ones (see renewed), and put back with a press. Only what they'll
@@ -7069,11 +7280,13 @@ function pickArt(n) {
 function renderSkills() {
   $("skilllist").innerHTML = WR.SKILLS.map((k, i) => { const sk = WR.SKILL[k], L = lv(k);
     return `<div class="item sk" data-do="skill" data-i="${i}" style="--c:${hex(sk.col)};--p:${L >= WR.MAX ? 100 : Math.round(WR.into(D.sk[k]) * 100)}%"><span class="bigring"><span class="xp"></span>${EMBLEMS[k].svg(sk.col)}</span><span class="cap"><b>${L}</b>${esc(sk.name)}</span></div>`; }).join("");
-  const i = Math.min(menu.i || 0, WR.SKILLS.length - 1); skillI = -1; return i;
+  $("skillaway").firstElementChild.innerHTML = "While you're away: " + esc(leaveSays());
+  const i = Math.min(menu.i || 0, WR.SKILLS.length); skillI = -1; return i;
 }
 let skillI = -1;
 function skillAbout() {
-  skillI = menu.i; const k = WR.SKILLS[menu.i], sk = WR.SKILL[k]; if (!sk) return;
+  skillI = menu.i; const k = WR.SKILLS[menu.i], sk = WR.SKILL[k];
+  if (!sk) { $("skillabout").innerHTML = `<div><b class="nm">While you're away</b>Close the game, and ${esc(D.name)} goes on working.</div><div class="r">Up to eight hours of it, at a twentieth of the pace they keep with you there.<br>Ore, bars and logs go to your stash, herbs and cloth to your pack, and the skill grows.<br>No coin and no gear: those are found by hand. So is the last step to ${WR.MAX}.</div>`; return; }
   const L = lv(k), M_ = WR.MASTERY[k], lines = [esc(sk.about)];
   lines.push(L >= WR.MAX ? `<span class="better">Mastered: ${D.sk[k].toLocaleString("en")} xp.</span>` : `Level ${L}: ${(WR.TOTAL[L + 1] - D.sk[k]).toLocaleString("en")} xp to level ${L + 1}.`);
   const nt = WR.TIER_LVL.findIndex(n => n > L), names = k === "mine" || k === "smith" ? ORES : WR.TREES;
@@ -7130,6 +7343,7 @@ function renderMap() {
 }
 const markIs = q => !!CHART.mark && CHART.mark.at === mapNo(W) && CHART.mark.x === q.x && CHART.mark.z === q.z;
 function markPlace(i) { const q = CHART.list[i]; if (!q) return; CHART.mark = markIs(q) ? null : { at: mapNo(W), x: q.x, z: q.z }; renderMap(); menu.focus(i); mapDraw(); }
+function goPlace(i) { const q = CHART.list[i]; if (!q || lairUp() || !calm()) { sfx("no"); return; } CHART.mark = { at: mapNo(W), x: q.x, z: q.z }; closeMenu(); farTo(q.x, q.z, q.name.replace(/^The /, "the ")); }
 function mapDraw() {
   mapI = menu.i; const cv = $("mapc"), g = cv.getContext("2d"), n = cv.width, half = CHART.half, X = x => (x + half) / (half * 2) * n, font = getComputedStyle($("view")).fontFamily; if (!CHART.c) return;
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; g.drawImage(CHART.c, 0, 0, n, n); g.textAlign = "center"; g.lineJoin = "round";
@@ -7476,6 +7690,8 @@ function renderShop() {
     const L = lv("weave"), nd = W.nodes.find(n => n.kind === "loom") || { x: H.x, y: H.y, z: H.z }, col = WR.SKILL.weave.col;
     // every piece of work here teaches Weaving, and shows once the menu closes; a master's, now and then, takes no thread
     const wove = (xp, o) => { gainSkill("weave", xp, H.x, H.y + 2.4, H.z); if (o && o.thread && mastered("weave") && Math.random() < 0.25) { D.thread += o.thread; toast("The thread held: none spent", col); } deed("loom", 1.2, nearNodeOf("loom")); };
+    { const T = []; let all = 0; for (let t = 5; t >= 0; t--) if (D.fibre[t] > 1 && L >= WR.TIER_LVL[t]) { T.push(t); all += D.fibre[t] >> 1; }
+      if (T.length > 1) SHOP.push({ of: ["cloth", T[0]], label: "Weave all the fibre (" + all + " cloth)", col: GREEN, close: true, pay: {}, act: () => { H.ride = false; H.deed = null; const t = T.shift(); H.gather = { job: "weave", nd, tier: t, left: D.fibre[t] >> 1, more: T, t: 0, dur: 0.55, snd: "weave" }; H.yaw = Math.atan2(nd.x - H.x, nd.z - H.z); } }); }
     for (let t = 5; t >= 0; t--) { const n = D.fibre[t] >> 1; if (!n) continue;
       SHOP.push({ of: ["cloth", t], label: "Weave " + D.fibre[t] + " " + WR.CLOTHS[t] + " fibre into cloth", col: CLOTHCOL[t], close: true, pay: { need: ["weave", WR.TIER_LVL[t]] }, act: () => { H.ride = false; H.deed = null; H.gather = { job: "weave", nd, tier: t, left: n, t: 0, dur: 0.55, snd: "weave" }; H.yaw = Math.atan2(nd.x - H.x, nd.z - H.z); } }); }
     const size = D.tools.pack; if (size < 6) SHOP.push({ of: ["pack"], label: "Sew your pack larger (holds " + WR.PACK_SEWN + " more)", col, pay: { need: ["weave", WR.TIER_LVL[size]], cloth: [size, WR.sewCloth(size)] }, act: () => { D.tools.pack++; wove(WR.WEAVE_XP[size] * 3); toast("Your pack holds " + packMax() + " now", GREEN); } });
@@ -7503,6 +7719,8 @@ function renderShop() {
     if (!SHOP.length) SHOP.push({ label: "Nothing here for the Loom: wear a piece, or bring fibre from the herbs", pay: { coin: 1e9 }, act: () => {} });
   } else if (shopKind === "furnace") {
     const nd = W.nodes.find(n => n.kind === "furnace") || { x: H.x, y: H.y, z: H.z };
+    { const L = []; for (let t = 5; t >= 0; t--) if (matHave("ore", t) && lv("smith") >= WR.TIER_LVL[t]) L.push(t); let n = 0; for (const t of L) n += matHave("ore", t);
+      if (L.length > 1) SHOP.push({ of: ["bars", L[0]], label: "Smelt all of it (" + n + " ore)", col: GREEN, close: true, pay: {}, act: () => { H.ride = false; const t = L.shift(); H.gather = { job: "smelt", nd, tier: t, left: matHave("ore", t), more: L, t: 0, dur: 0.55, snd: "smelt" }; H.yaw = Math.atan2(nd.x - H.x, nd.z - H.z); } }); }
     for (let t = 0; t < 6; t++) { const n = matHave("ore", t); if (!n) continue;
       SHOP.push({ of: ["ore", t], label: "Smelt " + n + " " + ORES[t] + " ore into bars", col: ORECOL[t], close: true, pay: { need: ["smith", WR.TIER_LVL[t]] }, act: () => { H.ride = false; H.gather = { job: "smelt", nd, tier: t, left: n, t: 0, dur: 0.55, snd: "smelt" }; H.yaw = Math.atan2(nd.x - H.x, nd.z - H.z); } }); }
     if (!SHOP.length) SHOP.push({ label: "No ore to smelt: the rocks round Brinkstead hold copper", pay: { coin: 1e9 }, act: () => {} });
@@ -7515,7 +7733,7 @@ function renderShop() {
     if (next) SHOP.push({ of: ["kin", next.id], label: "Next: a " + next.name + ", at Summoning " + next.lvl + (next.kind === "mount" ? ": a saddle from the anvil calls it" : ": it shows itself while you're " + TRADE[next.found]), pay: { coin: 1e9 }, act: () => {} });
   } else if (shopKind === "stash") {
     const carried = packCount(), kinds = [["ore", ORES, " ore", ORECOL], ["bars", ORES, " bars", ORECOL], ["logs", WR.TREES, " logs", TREECOL]];
-    if (carried) SHOP.push({ label: "Put by all the ore, bars and logs you carry (" + carried + ")", pay: {}, col: GREEN, act: () => { for (const [k] of kinds) for (let t = 0; t < 6; t++) { D.store[k][t] += D[k][t]; D[k][t] = 0; } } });
+    if (carried) SHOP.push({ label: "Put by all the ore, bars and logs you carry (" + carried + ")", pay: {}, col: GREEN, act: putBy });
     for (const [k, names, word, cols] of kinds) for (let t = 0; t < 6; t++) { const n = D.store[k][t]; if (!n) continue;
       SHOP.push({ of: [k, t], label: "Take out " + n + " " + names[t] + word, pay: {}, col: cols[t], act: () => { const q = Math.min(D.store[k][t], Math.max(0, packMax() - packCount())); if (!q) { toast("Your pack is full", PINK); return; } D.store[k][t] -= q; D[k][t] += q; } }); }
     D.stash.forEach((it, i) => SHOP.push({ pic: it, label: "To the bag: " + it.n, pay: {}, col: itemCol(it), act: () => { if (D.bag.length >= 30) { toast("The bag is full", PINK); return; } D.bag.push(D.stash.splice(i, 1)[0]); } }));
@@ -7549,13 +7767,13 @@ function shopDo(el) {
 }
 // a bar from the furnace: its ore, the heat silver and better want, and what it teaches
 function smeltOne(g) {
-  const t = g.tier, nd = g.nd;
-  if (g.left <= 0 || matHave("ore", t) <= 0) return false;
-  if (t >= WR.HEAT_TIER) { if (D.heat <= 0) { if (D.embers <= 0) { toast("The furnace is cold: " + ORES[t] + " wants an ember from a fire", PINK); sfx("no"); return false; } D.embers--; D.heat = WR.EMBER_BARS; } D.heat--; }
+  const t = g.tier, nd = g.nd, on = () => { if (!g.more || !g.more.length) return false; g.tier = g.more.shift(); g.left = matHave("ore", g.tier); return g.left > 0 || on(); };   // (all of it: the next kind)
+  if (g.left <= 0 || matHave("ore", t) <= 0) return on();
+  if (t >= WR.HEAT_TIER) { if (D.heat <= 0) { if (D.embers <= 0) { if (g.more) { while (g.more.length && g.more[0] >= WR.HEAT_TIER) g.more.shift(); if (on()) { toast("No embers for the " + ORES[t] + ": on to the " + ORES[g.tier], BONE); return true; } } toast("The furnace is cold: " + ORES[t] + " wants an ember from a fire", PINK); sfx("no"); return false; } D.embers--; D.heat = WR.EMBER_BARS; } D.heat--; }
   matTake("ore", t, 1); matGive("bars", t, 1); g.left--;
   drop(nd.x, nd.y + 3.0, nd.z, "+1 " + ORES[t] + " bar", ORECOL[t]); gainSkill("smith", WR.SMELT_XP[t], nd.x, nd.y + 2.5, nd.z); seek("smith");
   burst(nd.x, nd.y + 1.2, nd.z, 6, 0xff8a3a, 3);
-  if (g.left <= 0 || matHave("ore", t) <= 0) { store(); return false; }
+  if (g.left <= 0 || matHave("ore", t) <= 0) { store(); return on(); }
   return true;
 }
 // a cloth off the Loom: two stalks of its fibre, and what it teaches; now and then, for a practised hand, a second
@@ -7563,7 +7781,7 @@ function weaveOne(g) {
   const t = g.tier, nd = g.nd; if (g.left <= 0 || D.fibre[t] < 2) return false;
   const n = WR.loomCan(lv("weave"), "Double weave") && Math.random() < 0.25 ? 2 : 1; D.fibre[t] -= 2; D.cloth[t] += n; g.left--;
   drop(nd.x, nd.y + 2.6, nd.z, "+" + n + " " + WR.CLOTHS[t], CLOTHCOL[t]); gainSkill("weave", WR.WEAVE_XP[t], nd.x, nd.y + 2.1, nd.z); burst(nd.x, nd.y + 1.1, nd.z, 5, CLOTHCOL[t], 2);
-  if (g.left <= 0 || D.fibre[t] < 2) { store(); return false; }
+  if (g.left <= 0 || D.fibre[t] < 2) { store(); while (g.more && g.more.length) { g.tier = g.more.shift(); g.left = D.fibre[g.tier] >> 1; if (g.left > 0) return true; } return false; }
   return true;
 }
 function nearNodeOf(kind) { for (const nd of W.nodes) if (nd.kind === kind && dist2(H.x, H.z, nd.x, nd.z) < 16) return nd; return null; }
@@ -7719,7 +7937,7 @@ const GHOST = newDelver("Wren", { build: 1, skin: 0, hair: 1, cloth: 0 }, "blade
 let saveT = 0, focusAt = null, focusI = -1;
 // left alone: a menu nobody has touched for two minutes rests (its picture stands, a frame a second in case the page
 // changed under it), and a delver standing idle in the world for five is given the pause menu, so a box left on all
-// night isn't drawing a town for no one. The sound stops with a page that's hidden, and ten minutes into a rest. Any key,
+// night isn't drawing a town for no one (one whose work goes on by itself has half an hour). The sound stops with a page that's hidden, and ten minutes into a rest. Any key,
 // button, stick or touch and it goes on
 const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;   // (someone who has asked their computer for less movement: the picture never shakes)
 const REST = 120, AWAY = 300, HUSH = 600;
@@ -7732,7 +7950,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) used
 function hush() { if (synth.ac && synth.ac.state === "running") synth.ac.suspend(); }
 function restless() {                                 // (asked once a step, before anything else: is this step wanted?)
   const st = input.stick(), s2 = closeWanted() && window.SofaPad && SofaPad.stick2 ? SofaPad.stick2() : null; if (st.x || st.y || s2 && (s2.x || s2.y)) used();
-  if (state === "play" && !E.demo && !AI.on && !menu.at && H && !H.dead && !H.gather && !pendingWorld && idleFor() > AWAY) openPause();
+  if (state === "play" && !E.demo && !AI.on && !menu.at && H && !H.dead && !pendingWorld && (TOIL.on ? idleFor() > ALONE : !H.gather && idleFor() > AWAY)) openPause();
   if (!resting()) return false;
   if (idleFor() > HUSH) hush();
   return true;
@@ -7747,6 +7965,7 @@ function update(dt) {
   for (let i = G.nums.length - 1; i >= 0; i--) { const n = G.nums[i]; n.t += n.slow ? dt * 0.6 : dt; if (n.t > 1) G.nums.splice(i, 1); }
   G.sayT = Math.max(0, G.sayT - dt); G.shake = Math.max(0, G.shake - dt);
   if (KICK[0] || KICK[1]) { const k = Math.exp(-14 * dt); KICK[0] *= k; KICK[1] *= k; if (Math.abs(KICK[0]) + Math.abs(KICK[1]) < 0.002) KICK[0] = KICK[1] = 0; }
+  if (D !== GHOST && !E.demo && !AI.on) { seenNow(dt); if (BACK.got && BACK.got.d !== D) BACK.got = null; if (BACK.got && state === "play" && !menu.at && !pendingWorld && !H.dead && !G.fallen) { state = "menu"; menu.show("away"); } }
   if (menu.at === "bag" && menu.i !== bagI) bagAbout();
   if (menu.at === "skills" && menu.i !== skillI) skillAbout();
   if (menu.at === "arts" && menu.i !== artsI) artAbout();
@@ -7764,7 +7983,7 @@ function update(dt) {
   if (pendingWorld) return;
   if (E.demo || AI.on) aiThink(dt);
   D.time += dt; PLAYED += dt;
-  stepArts(dt); stepMoths(dt); stepTwists(dt); updateHero(dt); offerFire(dt); updateNodes(dt); updatePet(dt); const fd = dt * (G.slow > 0 ? 0.28 : 1); G.slow = Math.max(0, (G.slow || 0) - dt); updateFoes(fd);
+  stepArts(dt); stepMoths(dt); stepTwists(dt); if (TOIL.on) workStep(dt); else if (GO.far) farStep(dt); updateHero(dt); offerFire(dt); updateNodes(dt); updatePet(dt); const fd = dt * (G.slow > 0 ? 0.28 : 1); G.slow = Math.max(0, (G.slow || 0) - dt); updateFoes(fd);
   if (W.over && STREAM) { W.clock += dt; if (E.mode === "gl") followLook(); STREAM.update(E.mode === "gl" && E.g3 ? E.g3 : NOGPU, H.x, H.z); growGrass(E.mode === "gl" ? E.g3 : null); } else { noGrass(); if (GPU && GPU.den) { const on = lushOn(); if (GPU.lit && !on) restLush(); GPU.lit = on; } }
   if (BAKES.length) bakeStep(); updateShots(dt, fd); updateTele(fd); hearBlows(); pickUp(dt); updateFallen(dt);
   if (G.endT > 0) { G.endT -= dt; if (G.endT <= 0) startEnding(); }
@@ -7801,7 +8020,7 @@ if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() 
     for (const [k, b] of BODIES) { const n = Object.keys(b.h).length; o.gl += n; o.sprites += Object.keys(b.spr).length; if (b.mh) o.moved++; if (b.pool) o.moved += b.pool.length; if (k.startsWith("hero:")) { o.heroes++; o.heroGl += n; } }
     return o; },
   point: (b, x, y) => onPoint(b, x, y), pointAt: (b, x, y, z) => { const r = $("view").getBoundingClientRect(), o = [0, 0, 0]; if (!project(x, y, z, r.width, r.height, o)) return false; onPoint(b, o[0] + r.left, o[1] + r.top); return true; },
-  GO, playStyle, pointedAt, pop: () => POP, ROUTE, walkable,
+  GO, TOIL, BACK, farTo, goPlace, lesser, jobNow, jobDone, jobName, cameBack, keepNow, workNext, putBy, playStyle, pointedAt, pop: () => POP, ROUTE, walkable,
   STYLES, FOLK, POSES, fxStrip, body: (m, st, pose) => { buildBody(m, st, pose, 1, 0); return m; }, tree: treeMesh, node: nodeMesh, deco: decoMesh,
   view: m => { if (m) { save.opts.view = m; CAM.set(m); } return CAM.mode; },
   cam: (h, turn) => { CAM.h = h == null ? CAM.h : h; CAM.turn = turn == null ? CAM.turn : turn; CAM.goal = null; return { h: CAM.h, turn: CAM.turn }; }, CAM, eye: cam, updateCam,
