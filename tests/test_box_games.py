@@ -2958,6 +2958,8 @@ out.fire = R.FIRE.map(f => f.lvl); out.can = [R.fireCan(14, "Torch"), R.fireCan(
         self.assertEqual(out["can"], [False, True, True])
         # an homage, never a copy: none of that game's own words, and never "skillcape"
         script = "".join(re.findall(r"<script>(.*?)</script>", page, re.S)[1:])
+        script = re.sub(r'"[A-Za-z0-9+/=]{120,}"', '""', script)               # (a packed shape's bytes are no words: four letters in a row turn up by chance)
+        self.assertIn("function startAttack", script)
         for word in ("runescape", "osrs", "jagex", "gielinor", "skillcape", "skill cape", "max cape", "lumbridge", "varrock", "falador", "mithril", "adamant", "runite",
                      "rune pickaxe", "tinderbox", "bank chest", "grand exchange", "total level", "magic logs", "yew logs", "willow"):
             self.assertNotIn(word, script.lower(), word)
@@ -4149,7 +4151,7 @@ out.far = far; out.wearers = Object.keys(G.dress);
             made = json.load(f)
         with open(os.path.join(os.path.dirname(os.path.dirname(BOX)), "tools", "blender", "wyrd_people.json"), encoding="utf-8") as f:
             parts = json.load(f)
-        for more in ("halls", "keepers", "heads", "country"):
+        for more in ("halls", "keepers", "heads", "country", "arms", "faces"):
             with open(os.path.join(os.path.dirname(os.path.dirname(BOX)), "tools", "blender", "wyrd_%s.json" % more), encoding="utf-8") as f:
                 parts.update(json.load(f))
         self.assertEqual({k for k, m in models.items() if m.get("v") == 2}, set(made) | set(parts))

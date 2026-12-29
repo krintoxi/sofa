@@ -80,7 +80,9 @@ class Gloamwell(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
         return json.loads(r.stdout.strip().splitlines()[-1])
 
-    ALONE = "GW.newGame(CLS); GW.goFloorOmen(2, -1); step(90); const P = GW.P; for (const m of GW.MON) m.on = false; P.hp = P.mhp = 1e6;"
+    # a floor made afresh, with nobody on it and nothing in reach of the hand: beside a tree or a vein the same button
+    # works at that instead of striking, and about one floor in sixty begins beside one
+    ALONE = "GW.newGame(CLS); GW.goFloorOmen(2, -1); step(90); const P = GW.P; for (const m of GW.MON) m.on = false; for (const i of GW.INT) i.off = true; P.hp = P.mhp = 1e6;"
     DUMMY = "const foe = () => { const m = GW.spawnMon(4, P.x + 16, P.y, false); m.hp = m.mhp = 1e6; m.awake = true; m.stun = 1e9; return m; };"
 
     def test_a_press_in_a_roll_or_between_blows_is_answered(self):
