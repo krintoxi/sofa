@@ -248,7 +248,7 @@ time a texture is seen far off. Marked faces and see-through walls are drawn as 
 Ironmaw as a Pi 3 gets it, before and after this (the harness, an Apple A18 Pro standing in: **not a Pi's numbers**;
 10 s a scene, garbage after 25 s of play; the collector's pauses are the page's own thread's):
 
-| | 1.1.60 | now |
+| | 1.1.60 | 1.1.66 |
 |---|---|---|
 | picture | 320×180, on a 640×360 canvas | 240×135, on a 640×360 canvas |
 | frames a second | 30 (by design) | 60 |
