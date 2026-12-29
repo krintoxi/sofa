@@ -33,6 +33,8 @@ come out the same to the last blow. Your saves open as they are.
   that's better than what you wear. It's off until you choose it.
 - **Left alone.** At work with nobody at the controls, the game goes on for half an hour, then rests, and your delver works on at the slower pace.
   What you've done is kept as you close or leave the page, not only every forty-five seconds.
+- **Open twice.** With the game open in two tabs or windows, the one left behind opens again on the newer save when you come back to it. It used
+  to write its older one over it.
 
 ## 1.1.169
 

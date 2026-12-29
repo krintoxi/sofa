@@ -135,10 +135,22 @@ class WyrdWork(unittest.TestCase):
             self.until("!window.realNow && !!(window.WY && WY.save && WY.save.slots[0])")
             self.assertEqual(self.p.value("[JSON.parse(localStorage.getItem('wyrd')).slots[0].coin, WY.save.slots[0].coin]"), [987654, 987654], press)
 
+    def test_a_save_that_cant_be_read_is_started_afresh(self):
+        """cut short, or of another kind, with a count in it: a new delver is begun and kept, and the page doesn't open again and again"""
+        for text in ('{"v":1,"writes":900,"slots":[{"na', '{"v":7,"writes":900,"slots":[]}'):
+            self.ready()
+            self.p.value("WY.TOIL.on = false; window.old = 1; Storage.prototype.setItem.call(localStorage, 'wyrd', %r); location.reload(); 1" % text)
+            time.sleep(1.5)
+            self.until("!window.old && !!(window.WY && WY.E && WY.E.ready && WY.W)")
+            r = self.p.value("""(() => { window.same = 1; dispatchEvent(new Event("focus")); const name = WY.begin(); WY.sim(1); WY.keepNow(); const j = JSON.parse(localStorage.getItem("wyrd")); return [j.v, j.slots.filter(Boolean).length, j.slots[j.last].name === name, j.writes > 900]; })()""")
+            self.assertEqual(r, [1, 1, True, True], text)
+            time.sleep(1)
+            self.assertEqual(self.p.value("window.same"), 1, text)
+
     def test_a_page_whose_save_is_the_newest_goes_on(self):
         """an older version's save has no count, and a page written over by a stale one keeps its play"""
         self.ready()
-        r = self.p.value("""(() => { const W = WY, now = () => JSON.parse(localStorage.getItem("wyrd")); const o = now(); delete o.writes; o.slots[0].coin = 5; localStorage.setItem("wyrd", JSON.stringify(o)); W.D.coin = 777; W.sim(1); W.keepNow(); dispatchEvent(new Event("focus")); const a = now().slots[0].coin; localStorage.removeItem("wyrd"); W.sim(1); W.keepNow(); return [a, now().slots[0].coin, now().writes > 1]; })()""")
+        r = self.p.value("""(() => { const W = WY, now = () => JSON.parse(localStorage.getItem("wyrd")); const o = now(); delete o.writes; o.slots[0].coin = 5; localStorage.setItem("wyrd", JSON.stringify(o)); W.D.coin = 777; W.sim(1); W.keepNow(); dispatchEvent(new Event("focus")); const left = now().slots[0].coin; if (left !== 5) return left; watch(47); const a = now().slots[0].coin; localStorage.removeItem("wyrd"); watch(47); return [a, now().slots[0].coin, now().writes > 1]; })()""")
         self.assertEqual(r, [777, 777, True])
 
     def test_a_clock_that_starts_behind_and_is_put_right_gives_nothing_twice(self):
