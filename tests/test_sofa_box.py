@@ -2599,7 +2599,8 @@ class BoxBrowser(unittest.TestCase):
         # (a blow lands only off a hit's moment of grace, a dash and a lucky block: the fight just before may have left one on)
         js("(() => { const B = GW.PL[1]; B.inv = 0; B.dashT = 0; B.block = 0; GW.hurtP(1, 1e9); return 1; })()")
         self.assertEqual(json.loads(js("JSON.stringify({ down: GW.PL[1].dead, mode: GW.mode })")), {"down": True, "mode": 3})
-        js("(() => { const A = GW.PL[0], B = GW.PL[1]; A.x = B.x + 8; A.y = B.y; return 1; })()")
+        # (nobody left to come between them: the floor is a new one each time, and a creature with a hook would haul the first away)
+        js("(() => { const A = GW.PL[0], B = GW.PL[1]; for (const m of GW.MON) if (m.kind !== 6) m.on = false; A.x = B.x + 8; A.y = B.y; return 1; })()")
         js("__btn(0, 0, true); 1")
         end = time.time() + 10                                      # (1.2 s of the game's own time with A held: longer by the clock
         while time.time() < end and js("GW.PL[1].dead"):            # on a machine whose frames are slow, each counted as 50 ms at most)

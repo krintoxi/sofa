@@ -99,7 +99,7 @@ class WyrdBronze(unittest.TestCase):
             self.p.value("WY.menu.show('pause'); WY.press('start'); WY.go(7); 1")   # (closed as a player closes it: the play goes on)
             self.until("WY.W.kind !== 'town'")
             r = self.p.value("(() => { WY.menu.show('pause'); calm(); const n = WY.menu.items(); return { n: n.length, spills: spills(), last: box(n[n.length - 1]).b, hint: box(document.getElementById('pauseHint')).t, foot: box(document.getElementById('view')).b, least: Math.min(...n.map(e => box(e).h)) }; })()")
-            self.assertEqual((r["n"], r["spills"]), (9, []), r)
+            self.assertEqual((r["n"], r["spills"]), (10, []), r)
             if size == "tv":
                 self.assertLess(r["last"], r["hint"], r)
 
