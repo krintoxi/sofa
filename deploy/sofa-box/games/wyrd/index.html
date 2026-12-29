@@ -5022,7 +5022,8 @@ function backToWall(dt) {
   if (back > was) {
     let up = (cam.y - chest) / was; const y0 = chest + up * back; for (let i = 1; i <= 9; i++) { const q = back * i / 9; up = Math.max(up, (W.h(CAM.fx + sx * q, CAM.fz + sz * q) + 0.35 - chest) / q); }
     cam.x = CAM.fx + sx * back; cam.z = CAM.fz + sz * back; overWall += ((chest + up * back - y0) * Math.min(1, back - was) - overWall) * (1 - Math.exp(-9 * dt)); cam.y = y0 + overWall; cam.near = Math.max(cam.near, 0.6 * Math.hypot(back, cam.y - chest));
-  } else overWall = 0;
+  } else if (overWall) { overWall *= Math.exp(-9 * dt); if (overWall < 0.01) overWall = 0; cam.y += overWall; }   // (let down gently, when they turn from the wall)
+  CAM.eye[0] = cam.y - CAM.fy; CAM.eye[1] = back;     // (where it really is: the air underground is measured from it)
   const feet = Math.atan2(cam.y - CAM.fy - 0.15, back), far = Math.atan2(cam.y - CAM.fy - 3.3, back + 9), away = Math.hypot(cam.tx - cam.x, cam.tz - cam.z) || 0.01, look = Math.atan2(cam.y - cam.ty, away);
   cam.fov += (clamp((feet - far) / 0.66, cam.fov, 1.08) - cam.fov) * near;
   const least = Math.min(1.4, feet - cam.fov * 0.3); if (look < least) cam.ty = cam.y - Math.tan(look + (least - look) * near) * away;
@@ -6511,6 +6512,8 @@ const synth = new L3.Synth();
 })();
 // A browser holds sound back till a key or a click (a controller's press doesn't count): what's asked for meanwhile would wait,
 // all of it, for as long as the play goes on, and then sound at once. So all but the first few are let go
+// (and it's asked to let it out once, then not again till there's been a key or a click: each asking in vain is kept too)
+const soundUp = () => { const u = navigator.userActivation; if (synth.ac && u && !u.hasBeenActive) return; synth.start(); };
 let held = 0; const canSound = () => { if (!synth.ac) return false; if (synth.ac.state === "running") { held = 0; return true; } return ++held <= 3; };
 function sfx(n) { if (HEARD) HEARD.push(n); if (!E.demo && canSound()) try { synth.play(n); } catch (e) { /* a sound that failed is never worth a frame */ } }
 // a sound from where it happens: to the side of the picture it's on, and fainter further off
@@ -6644,7 +6647,7 @@ function onPoint(b, cx, cy, e) {
   const style = playStyle(), touch = !!(e && e.pointerType === "touch");   // (a tap off the drawn controls walks and acts, whatever the style)
   if ((style === "direct" && !touch) || !H || H.dead) return;
   hoverAt(null);
-  synth.start(); volumes();
+  soundUp(); volumes();
   const p = pointedAt(cx, cy); if (!p) return;
   if (b === 2) {                                      // the right button: what can be done here
     const items = [], t = p.thing;
@@ -6737,7 +6740,7 @@ function onButton(b, how, who) {
   if (b === "space") b = menu.at ? "a" : "b";        // (the space bar: a dodge in play, and yes in a menu, never back)
   if (b === "del") { if (DOCK.on && how === "press") dockSalvage(); return; }
   if (ARROWS[b]) { if (!DOCK.on && arrowsTurn()) return; b = ARROWS[b]; if (dockButton(b, how === "release" ? "release" : "press")) return; }   // (an arrow key: a direction like any other, but the orbit view's while playing)
-  synth.start(); volumes(); if (how === "press" && FANOF[was]) HAND.downT = performance.now();   // (the first press of all wakes the sound, which takes longer than a tap on a remote does)
+  soundUp(); volumes(); if (how === "press" && FANOF[was]) HAND.downT = performance.now();   // (the first press of all wakes the sound, which takes longer than a tap on a remote does)
   if (how === "release") return;
   if (SLOT[b] != null && b[0] === "s" && menu.at) return;   // (the bar's own keys are for the fight)
   if (menu.at === "bag" && how === "press") {

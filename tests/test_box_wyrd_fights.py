@@ -84,7 +84,7 @@ class WyrdFights(unittest.TestCase):
         self.p.value("WY.hold(false); WY.go(8); 1")
         self.until("WY.W.fi === 8 && !!WY.boss()")
         r = self.p.value("""(() => { const W = WY, G = W.G, H = W.H, b = W.boss(); if (W.E.mode !== "flat") return null; W.hold(true); G.foes.length = 0; G.tele.length = 0; const P = [0, 0, 0], cv = W.E.flat.canvas || W.E.flat.ctx.canvas, c = cv.getContext("2d");
-          const red = (x, z) => { W.drawNow(); W.E.flat.project(x, W.W.h(x, z), z, P); const a = c.getImageData(P[0] | 0, P[1] | 0, 1, 1).data; return a[0] - (a[1] + a[2]) / 2; };
+          const red = (x, z) => { W.updateCam(1 / 60); W.drawNow(); W.E.flat.project(x, W.W.h(x, z), z, P); const a = c.getImageData(P[0] | 0, P[1] | 0, 1, 1).data; return a[0] - (a[1] + a[2]) / 2; };
           const a0 = [red(H.x + 3, H.z - 2), red(H.x - 3, H.z - 2)]; G.tele.push({ kind: "cone", x: H.x, z: H.z - 2, r: 6, ang: Math.PI / 2, arc: 1.2, t: 0.2, dur: 1, dmg: 1, owner: b }); return a0.concat([red(H.x + 3, H.z - 2), red(H.x - 3, H.z - 2)]); })()""")
         if r is None:
             self.skipTest("this machine draws it in 3D")
@@ -98,7 +98,7 @@ class WyrdFights(unittest.TestCase):
         self.until("WY.W.fi === 2 && !!WY.boss()")
         r = self.p.value("""(() => { const W = WY, G = W.G, H = W.H, b = W.boss(); if (W.E.mode !== "flat") return null; W.hold(true); G.foes.length = 0; G.foes.push(b); G.tele.length = 0; b.x = H.x; b.z = H.z - 6; H.inv = 1e6; b.st = "idle"; b.t = 0; b.cd = 0; b.step = b.def.moves.indexOf("charge"); const P = [0, 0, 0], cv = W.E.flat.canvas || W.E.flat.ctx.canvas, c = cv.getContext("2d");
           for (let i = 0; i < 90 && !(b.st === "move" && b.move === "charge"); i++) W.sim(1 / 60); if (b.move !== "charge") return "no charge"; H.x += 4.5; let dark = 0, n = 0, back = 0; const red = l => { const x = b.x + Math.sin(b.cy) * l, z = b.z + Math.cos(b.cy) * l; W.E.flat.project(x, W.W.h(x, z), z, P); const a = c.getImageData(P[0] | 0, P[1] | 0, 1, 1).data; return a[0] - (a[1] + a[2]) / 2; };
-          while (b.t < b.wait && n < 200) { H.x = b.x + 5; if (n === 20 || n === 34) b.stop = 0.1; W.sim(1 / 60); W.drawNow(); n++; if (b.t < b.wait) { if (red(2.4) < 40) dark++; if (red(-1.1) < 40) back++; } } return [n > 50, dark, back]; })()""")
+          while (b.t < b.wait && n < 200) { H.x = b.x + 5; if (n === 20 || n === 34) b.stop = 0.1; W.sim(1 / 60); W.updateCam(1 / 60); W.drawNow(); n++; if (b.t < b.wait) { if (red(2.4) < 40) dark++; if (red(-1.1) < 40) back++; } } return [n > 50, dark, back]; })()""")
         if r is None:
             self.skipTest("this machine draws it in 3D")
         self.assertEqual(r[:2], [True, 0], r)
@@ -113,7 +113,13 @@ class WyrdFights(unittest.TestCase):
         r = self.p.value("""(() => { const W = WY, H = W.H, w = W.W, e = W.eye, C = W.CAM, out = []; W.hold(true); W.G.foes.length = 0; const x0 = H.x, z0 = H.z - 7;
           const at = (x, y, z) => { const d = [x - e.x, y - e.y, z - e.z], f = [e.tx - e.x, e.ty - e.y, e.tz - e.z], l = Math.hypot(...f), h = Math.hypot(f[0], f[2]) / l; for (let i = 0; i < 3; i++) f[i] /= l; const u = [-f[0] * f[1] / h, h, -f[2] * f[1] / h], dot = v => d[0] * v[0] + d[1] * v[1] + d[2] * v[2]; return dot(f) < 0.3 ? 9 : 0.5 - dot(u) / dot(f) / Math.tan(e.fov / 2) / 2; };
           for (const h of [1, 0.5]) for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, sx = Math.sin(a), sz = Math.cos(a); let x = x0, z = z0, n = 0; if (!w.inside(x, z, 0.06)) continue; while (w.inside(x + sx * 0.4, z + sz * 0.4, 0.06) && n++ < 60) { x += sx * 0.4; z += sz * 0.4; }
-            H.x = x; H.z = z; H.y = w.h(x, z); W.cam(h, a); for (let i = 0; i < 80; i++) W.updateCam(1 / 30); out.push([C.pull, at(x, H.y + 0.1, z), at(x, H.y + 1.75, z), at(x - sx * 9, H.y + 3.3, z - sz * 9)]); } return out; })()""")
+            H.x = x; H.z = z; H.y = w.h(x, z); W.cam(h, a); for (let i = 0; i < 80; i++) W.updateCam(1 / 30); if (Math.abs(Math.hypot(e.x - C.fx, e.z - C.fz) - C.eye[1]) + Math.abs(e.y - C.fy - C.eye[0]) > 0.7) out.air = 1; out.push([C.pull, at(x, H.y + 0.1, z), at(x, H.y + 1.75, z), at(x - sx * 9, H.y + 3.3, z - sz * 9)]); }
+          // turned from the wall in a moment, the eye comes down to its line and never drops
+          const a = Math.atan2(H.x - x0, H.z - z0); let worst = 0, o = null; W.cam(1, a); for (let i = 0; i < 120; i++) W.updateCam(1 / 60); for (let i = 0; i < 90; i++) { if (i < 9) W.cam(1, a + (i + 1) * 0.3); W.updateCam(1 / 60); if (o != null && i > 9) worst = Math.max(worst, o - e.y); o = e.y; }
+          return { at: out, air: !!out.air, worst }; })()""")
+        self.assertFalse(r["air"], "the air underground is measured from where the eye isn't")
+        self.assertLess(r["worst"], 0.4)
+        r = r["at"]
         self.assertGreater(len(r), 12)
         self.assertLess(min(q[0] for q in r), 0.5, "no wall was near enough to try it")
         self.assertLess(max(q[1] for q in r), 0.92, r)
