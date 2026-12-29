@@ -807,8 +807,8 @@ const dist2 = (ax, az, bx, bz) => (ax - bx) * (ax - bx) + (az - bz) * (az - bz);
 // ---------------------------------------------------------------- what's kept on the box: three delvers and the options
 const SAVE = "wyrd";
 function freshSave() { return { v: 1, slots: [null, null, null], last: -1, set: 2, opts: { picture: "auto", music: 6, sound: 8, numbers: 1, pixels: 1, aim: 1, glow: 1, cam: "auto", view: "orbit", play: "auto", sight: 1, grass: 2, shade: 1, grade: 1, wind: 1, deep: 1, sky: 1, auto: 1, rumble: 1, work: 1, junk: 0 } }; }
-let save = freshSave();
-try { const j = JSON.parse(localStorage.getItem(SAVE) || "null"); if (j && j.v === 1) { save = Object.assign(freshSave(), j, { opts: Object.assign(freshSave().opts, j.opts || {}) }); if (!(j.set >= 2)) renewed(j.opts || {}); } } catch (e) { /* a fresh start */ }
+let save = freshSave(), kept = null;                 // (kept: the save as this page last read or wrote it)
+try { kept = localStorage.getItem(SAVE); const j = JSON.parse(kept || "null"); if (j && j.v === 1) { save = Object.assign(freshSave(), j, { opts: Object.assign(freshSave().opts, j.opts || {}) }); if (!(j.set >= 2)) renewed(j.opts || {}); } } catch (e) { /* a fresh start */ }
 // The settings a game starts with changed once: attacking goes on once begun, the view stays where it's turned, and the
 // eye suits the box. What was set to anything else is kept. A save can't tell a first setting left alone from one chosen,
 // so those move to the new ones and the player is asked, once, when a delver's next played (save.asked: which moved)
@@ -818,7 +818,7 @@ function renewed(had) {
   if (!save.asked.length || !save.slots.some(Boolean)) delete save.asked;
 }
 save.opts.picture = ({ light: "low", rich: "high" })[save.opts.picture] || save.opts.picture;   // (the older pair, before the presets)
-function store() { if (E.demo) return; try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch (e) { /* full or blocked: play goes on */ } }
+function store() { if (E.demo) return; try { const s = JSON.stringify(save); localStorage.setItem(SAVE, s); kept = s; } catch (e) { /* full or blocked: play goes on */ } }
 let D = null, slotNo = -1;                           // the delver playing, and which of the three
 
 // ---------------------------------------------------------------- the strata: six worlds down the Maw, each its own look
@@ -3114,8 +3114,8 @@ function renderLeave() {
 function setLeave(i) { D.toil.leave = JOBS[i] || "last"; store(); renderLeave(); menu.focus(i); sfx("ok"); }
 function leaveBack() { const f = BACK.from; BACK.from = null; if (f === "away" || f === "skills") { menu.show(f); if (f === "skills") menu.focus(6); } else closeMenu(); }
 const leaveSays = () => (k => k ? jobName(k, true) : "resting")(jobNow(D));
-// kept as the page is hidden or closed, if there's been play since it was last kept (a second page left open on the title has nothing to say)
-function keepNow() { if (D && D !== GHOST && !E.demo && !AI.on && saveT > 0) { saveT = 0; store(); } }
+// kept as the page is hidden or closed, if there's been play since it was last kept, and never over a save another page has written since
+function keepNow() { if (!D || D === GHOST || E.demo || AI.on || !(saveT > 0)) return; try { if (localStorage.getItem(SAVE) !== kept) return; } catch (e) { return; } saveT = 0; store(); }
 document.addEventListener("visibilitychange", () => { if (document.hidden) keepNow(); }); addEventListener("pagehide", keepNow);
 // ---- fires: a log is lit where you stand, more are fed to it; it mends who stands by it and leaves embers
 function bestLog() { const L = lv("fire"); for (let t = 5; t >= 0; t--) if (D.logs[t] > 0 && L >= WR.TIER_LVL[t]) return t; return -1; }

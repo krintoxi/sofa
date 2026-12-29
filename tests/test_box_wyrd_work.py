@@ -110,11 +110,12 @@ class WyrdWork(unittest.TestCase):
         r = self.p.value("""(() => { const W = WY; W.D.toil.did = "mine"; W.save.asked = ["auto"]; W.sim(0.6); shift += 7200e3; W.play(0); const a = W.menu.at; W.hold(false); W.sim(1); const b = W.menu.at; W.press("a"); W.sim(0.6); return [a, b, W.menu.at]; })()""")
         self.assertEqual(r, ["renewed", "renewed", "away"])
 
-    def test_a_page_with_no_play_in_it_keeps_nothing_as_it_goes(self):
-        """a second page left open on the title would put its older save over the newer one"""
+    def test_a_page_going_away_keeps_its_play_but_never_over_another_pages(self):
+        """a second page left open with an older save would put it over the newer one as it closed"""
         self.ready()
-        r = self.p.value("""(() => { const W = WY; W.sim(1); const other = JSON.parse(localStorage.getItem("wyrd")); other.slots[0].coin = 987654; W.keepNow(); const first = JSON.parse(localStorage.getItem("wyrd")).slots[0].coin; localStorage.setItem("wyrd", JSON.stringify(other)); W.keepNow(); dispatchEvent(new Event("pagehide")); return [first !== 987654, JSON.parse(localStorage.getItem("wyrd")).slots[0].coin]; })()""")
-        self.assertEqual(r, [True, 987654])
+        r = self.p.value("""(() => { const W = WY, now = () => JSON.parse(localStorage.getItem("wyrd")).slots[0].coin, out = []; W.D.coin = 111; W.sim(1); dispatchEvent(new Event("pagehide")); out.push(now()); W.D.coin = 222; W.keepNow(); out.push(now());
+          const other = JSON.parse(localStorage.getItem("wyrd")); other.slots[0].coin = 987654; localStorage.setItem("wyrd", JSON.stringify(other)); W.sim(1); W.keepNow(); out.push(now()); return out; })()""")
+        self.assertEqual(r, [111, 111, 987654])
 
     # ---- work that goes on
     def test_the_work_goes_on_from_rock_to_rock_and_the_pack_to_the_stash(self):
