@@ -8,6 +8,12 @@ Each version gets its own release on GitHub, "Sofa Box OS X.Y.Z", with its card 
 A new version: change the number in `deploy/sofa-box/VERSION`, add a section here, and merge to `main`.
 GitHub builds the card and makes the release by itself.
 
+## 1.1.168
+
+**Ironmaw: a softer light on the great ones.** When you hit the Furnace Warden or the Coldheart it lightens for a moment, every part in its own
+colour, instead of its whole shape going white up to three times a second. The smaller creatures still go white, so that you see your
+shots land.
+
 ## 1.1.167
 
 **Kharrow: your delver.** On a computer with a graphics chip of its own, the character is made anew, and shows what you've done with
