@@ -6373,7 +6373,19 @@ function drawFlat(now) {
 }
 // 2D's warnings: the shape itself on the ground, filled out to its edge as its moment comes
 const FW = [0, 0, 0];
-function flatShape(ctx, pts) { let on = false; ctx.beginPath(); for (let i = 0; i < pts.length; i += 2) { if (!E.flat.project(pts[i], W.h(pts[i], pts[i + 1]), pts[i + 1], FW)) return false; if (on) ctx.lineTo(FW[0], FW[1]); else { ctx.moveTo(FW[0], FW[1]); on = true; } } ctx.closePath(); return true; }
+const flatAt = (x, z) => !!E.flat.project(x, W.h(x, z), z, FW);
+// (what passes behind the eye is cut off there, not the whole of it left out: a long charge's far end, a wide ring's near side)
+function flatShape(ctx, pts) {
+  const n = pts.length; let on = false, a = flatAt(pts[0], pts[1]); ctx.beginPath(); if (a) { ctx.moveTo(FW[0], FW[1]); on = true; }
+  for (let i = 0; i < n; i += 2) {
+    const j = (i + 2) % n, x = pts[i], z = pts[i + 1], b = flatAt(pts[j], pts[j + 1]), bx = FW[0], by = FW[1];
+    if (a !== b) {                                    // (one end seen and one not: the last of it that's seen)
+      const dx = pts[j] - x, dz = pts[j + 1] - z; let seen = a ? 0 : 1, not = 1 - seen; for (let k = 0; k < 8; k++) { const m = (seen + not) / 2; if (flatAt(x + dx * m, z + dz * m)) seen = m; else not = m; }
+      if (flatAt(x + dx * seen, z + dz * seen)) { if (on) ctx.lineTo(FW[0], FW[1]); else { ctx.moveTo(FW[0], FW[1]); on = true; } } }
+    if (b && j) { if (on) ctx.lineTo(bx, by); else { ctx.moveTo(bx, by); on = true; } }
+    a = b; }
+  if (on) ctx.closePath(); return on;
+}
 function flatArc(x, z, r0, r1, a0, a1) { const n = Math.max(6, Math.ceil((a1 - a0) * 4)), P = []; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; P.push(x + Math.sin(a) * r1, z + Math.cos(a) * r1); } if (r0 > 0) for (let i = n; i >= 0; i--) { const a = a0 + (a1 - a0) * i / n; P.push(x + Math.sin(a) * r0, z + Math.cos(a) * r0); } else if (a1 - a0 < TAU - 0.01) P.push(x, z); return P; }
 function flatWarn(ctx, x, z, r0, r1, a0, a1, p) { ctx.globalAlpha = 0.3; if (!flatShape(ctx, flatArc(x, z, r0, r1, a0, a1))) return; ctx.fill(); ctx.globalAlpha = 0.9; ctx.strokeStyle = "#ff3a4a"; ctx.lineWidth = 1.5; if (r0 > 0 && a1 - a0 > TAU - 0.01) { if (flatShape(ctx, flatArc(x, z, 0, r0, a0, a1))) ctx.stroke(); if (flatShape(ctx, flatArc(x, z, 0, r1, a0, a1))) ctx.stroke(); } else ctx.stroke(); if (p > 0.05 && p < 1) { ctx.globalAlpha = 0.32; if (flatShape(ctx, flatArc(x, z, r0, r0 + (r1 - r0) * p, a0, a1))) ctx.fill(); } }
 function flatLane(ctx, x, z, ang, w, len, p) {

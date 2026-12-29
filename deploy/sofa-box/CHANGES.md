@@ -8,6 +8,12 @@ Each version gets its own release on GitHub, "Sofa Box OS X.Y.Z", with its card 
 A new version: change the number in `deploy/sofa-box/VERSION`, add a section here, and merge to `main`.
 GitHub builds the card and makes the release by itself.
 
+## 1.1.172
+
+**Kharrow: no blow without its warning.** On a box that draws Kharrow in 2D, the red on the ground could go missing, whole, when any corner
+of it was behind the eye: most often a long charge. It's now cut off there, and the rest is drawn. Discs, rings and fans had the same fault.
+Nothing about the fights has changed, and with a graphics chip nothing looks different.
+
 ## 1.1.170
 
 **Kharrow: work that goes on.** Begin a rock, a tree or a herb, and your delver carries on from one to the next until you say otherwise.
