@@ -27,7 +27,7 @@ TOOLS = """window.box = e => { const r = e.getBoundingClientRect(); return { l: 
   window.spills = () => { calm(); const s = up(), out = [], v = box(document.getElementById("view"));
     for (const e of s.querySelectorAll(".item:not(.slot), .lintel, .held, .cast")) { const q = box(e); if (!q.w) continue; if (e.matches(".item")) { const R = document.createRange(); R.selectNodeContents(e); let was = null; for (const n of [R, ...e.children]) { const w = box(n); if (!w.w || n.matches && n.matches(".bigring")) continue; if (w.l < q.l - 1 || w.r > q.r + 1 || w.b > q.b + 1) out.push("past its row: " + e.textContent.slice(0, 60)); if (n !== R && !e.matches(".card, .sk")) { if (was && w.l < was - 1) out.push("words over words: " + e.textContent.slice(0, 60)); was = w.r; } } } if (q.l < v.l - 1 || q.r > v.r + 1) out.push("off " + e.className + e.textContent.slice(0, 40)); }
     for (const e of s.querySelectorAll(".lintel")) { const h = e.querySelector("h2"), k = e.querySelector(".held"), L = box(e), H = box(h); if (H.w > L.w * 0.94) out.push("heading " + h.getAttribute("aria-label")); if (k && box(k).w && box(k).l < H.r - 1 && box(k).r > H.l) out.push("held over " + h.getAttribute("aria-label"));
-      const b = s.querySelector(":scope > .sofa-tbar"); if (b && b.style.display !== "none" && box(b).r > H.l) out.push("back over " + h.getAttribute("aria-label")); }
+      const b = s.querySelector(":scope > .sofa-tbar"); if (b && b.style.display !== "none" && H.w && box(b).r > H.l) out.push("back over " + h.getAttribute("aria-label")); }
     return out; }; 1"""
 
 

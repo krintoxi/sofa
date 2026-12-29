@@ -17,6 +17,7 @@ class WyrdFights(unittest.TestCase):
     until, middle, mouse, click = menus.WyrdMenus.until, menus.WyrdMenus.middle, menus.WyrdMenus.mouse, menus.WyrdMenus.click
 
     def ready(self, size="tv", full=False):
+        menus.SIZES.setdefault("upright", (375, 667, 2, True)); menus.SIZES.setdefault("tablet", (1024, 768, 1, True))
         menus.WyrdMenus.open(self, size, full)
         self.assertEqual(self.p.value(KIT), 1)
 
@@ -113,7 +114,7 @@ class WyrdFights(unittest.TestCase):
         self.assertEqual(self.p.value(at), "map")
 
     def test_the_tabs_lie_clear_of_the_page_on_every_screen(self):
-        for size in ("tv", "phone"):
+        for size in ("tv", "phone", "upright", "tablet"):
             self.ready(size)
             for page in ("bag", "arts", "skills", "map", "self"):
                 r = self.p.value("""(() => { WY.menu.show("%s"); const S = document.getElementById("%s"), T = box(document.getElementById("book")), v = box(document.getElementById("view")), hit = [], clear = e => { const b = box(e); if (b[2] > b[0] && b[0] < T[2] - 1 && b[2] > T[0] + 1 && b[1] < T[3] - 1 && b[3] > T[1] + 1) hit.push(e.id || e.className); };
