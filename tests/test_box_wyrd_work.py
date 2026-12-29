@@ -147,6 +147,23 @@ class WyrdWork(unittest.TestCase):
             time.sleep(1)
             self.assertEqual(self.p.value("window.same"), 1, text)
 
+    def test_a_page_only_opened_writes_nothing(self):
+        """a second tab at its title, or going back to it: the first one's play goes on, and neither opens again and again"""
+        self.ready()
+        r = self.p.value("""(async () => { const W = WY; W.sim(1); W.keepNow(); const was = localStorage.getItem("wyrd"), f = document.createElement("iframe"); f.src = location.pathname + "?second#test"; f.style.cssText = "position:fixed;left:0;top:0;width:640px;height:360px;opacity:.01;pointer-events:none"; document.body.appendChild(f);
+          for (let i = 0; i < 200; i++) { await new Promise(r => setTimeout(r, 100)); if (f.contentWindow.WY && f.contentWindow.WY.E && f.contentWindow.WY.E.ready && f.contentWindow.WY.W) break; } await new Promise(r => setTimeout(r, 500)); const B = f.contentWindow, same = localStorage.getItem("wyrd") === was; B.mark = 1; window.mark = 1;
+          W.D.coin = 4321; W.sim(1); W.keepNow(); const first = JSON.parse(localStorage.getItem("wyrd")).slots[0].coin; B.dispatchEvent(new B.Event("focus")); await new Promise(r => setTimeout(r, 2500));
+          for (let i = 0; i < 100 && !(f.contentWindow.WY && f.contentWindow.WY.save && f.contentWindow.WY.E.ready); i++) await new Promise(r => setTimeout(r, 100)); const again = f.contentWindow.mark === undefined, sees = f.contentWindow.WY.save.slots[0].coin; dispatchEvent(new Event("focus")); await new Promise(r => setTimeout(r, 300)); return [same, first, again, sees, window.mark]; })()""")
+        self.assertEqual(r, [True, 4321, True, 4321, 1])
+
+    def test_hours_played_on_a_page_of_the_version_before_are_seen(self):
+        """it puts no count of its own in the save: the text tells"""
+        self.ready()
+        self.p.value("""(() => { WY.keepNow(); const other = JSON.parse(localStorage.getItem("wyrd")); other.slots[0].coin = 987654; localStorage.setItem("wyrd", JSON.stringify(other)); setTimeout(() => WY.play(0), 300); return 1; })()""")
+        time.sleep(1.5)
+        self.until("!window.realNow && !!(window.WY && WY.save && WY.save.slots[0])")
+        self.assertEqual(self.p.value("[JSON.parse(localStorage.getItem('wyrd')).slots[0].coin, WY.save.slots[0].coin]"), [987654, 987654])
+
     def test_a_page_whose_save_is_the_newest_goes_on(self):
         """an older version's save has no count, and a page written over by a stale one keeps its play"""
         self.ready()

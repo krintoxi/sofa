@@ -16,7 +16,7 @@ come out the same to the last blow. Your saves open as they are.
 
 - **On to the next.** When a rock or a tree is spent, the delver walks to the next of its kind and works that. With none up, they wait
   by the one that's soonest back. A step, a blow or a dodge ends it, and Options, Work can turn it off.
-- **A full pack.** Near Brinkstead they carry it to your stash and come back to the work. Farther off they kneel and send the load home,
+- **A full pack.** Near Brinkstead they carry it to your stash and come back to the work. Farther off they stop, bind the load up and send it home,
   which takes twelve seconds. What you carried for
   yourself stays with you while there's room. In a cave or down the Maw a full pack ends the work, as it did.
 - **Something after them.** They put the tool down, fight it with plain blows, and take the work up again. Badly hurt, they drink a draught;
