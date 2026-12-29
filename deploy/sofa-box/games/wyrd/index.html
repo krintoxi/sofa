@@ -5017,7 +5017,8 @@ function cycleView() { const h = CAM.goal != null ? CAM.goal : CAM.h, next = h <
 // wider) so that their feet are clear of the row of skills and what stands nine paces before them, tall as a power, is in the picture too
 let overWall = 0;                                      // how much higher than its line the eye stands, eased
 function backToWall(dt) {
-  const p = CAM.pull; if (!(p < 1) || CAM.mode === "fixed" || !W.h) { overWall = 0; return; }
+  const p = CAM.pull, m = Math.min(1, CAM.h * 4); if (!(p < 1) || !m || CAM.mode === "fixed" || !W.h) { overWall = 0; return; }   // (the high eye, a small box's, stays as it always was)
+  const x0 = cam.x, y00 = cam.y, z0 = cam.z, ty0 = cam.ty, fov0 = cam.fov, near0 = cam.near;
   const sx = Math.sin(CAM.turn), sz = Math.cos(CAM.turn), was = Math.hypot(cam.x - CAM.fx, cam.z - CAM.fz) || 0.01, back = Math.max(was, 4.5), chest = CAM.fy + 1.2, near = Math.min(1, (1 - p) * 4);
   if (back > was) {
     let up = (cam.y - chest) / was; const y0 = chest + up * back; for (let i = 1; i <= 9; i++) { const q = back * i / 9; up = Math.max(up, (W.h(CAM.fx + sx * q, CAM.fz + sz * q) + 0.35 - chest) / q); }
@@ -5027,6 +5028,7 @@ function backToWall(dt) {
   const feet = Math.atan2(cam.y - CAM.fy - 0.15, back), far = Math.atan2(cam.y - CAM.fy - 3.3, back + 9), away = Math.hypot(cam.tx - cam.x, cam.tz - cam.z) || 0.01, look = Math.atan2(cam.y - cam.ty, away);
   cam.fov += (clamp((feet - far) / 0.66, cam.fov, 1.08) - cam.fov) * near;
   const least = Math.min(1.4, feet - cam.fov * 0.3); if (look < least) cam.ty = cam.y - Math.tan(look + (least - look) * near) * away;
+  if (m < 1) { cam.x = x0 + (cam.x - x0) * m; cam.y = y00 + (cam.y - y00) * m; cam.z = z0 + (cam.z - z0) * m; cam.ty = ty0 + (cam.ty - ty0) * m; cam.fov = fov0 + (cam.fov - fov0) * m; cam.near = near0 + (cam.near - near0) * m; CAM.eye[0] = cam.y - CAM.fy; CAM.eye[1] = Math.hypot(cam.x - CAM.fx, cam.z - CAM.fz); }
 }
 function updateCam(dt) {
   const sh = G.shake > 0 && !CALM ? G.shake : 0, j = sh * 0.6;
@@ -6510,9 +6512,9 @@ const synth = new L3.Synth();
   });
   d("skillup", (s, t) => [523, 659, 784, 1047].forEach((f, i) => { s.note(t + i * 0.08, f, 0.35, "triangle", 0.11); s.note(t + i * 0.08, f / 2, 0.3, "square", 0.03, null, 0.005, 1400); }));
 })();
-// A browser holds sound back till a key or a click (a controller's press doesn't count): what's asked for meanwhile would wait,
+// A browser holds a page's sound back till they've pressed something it counts as theirs: what's asked for meanwhile would wait,
 // all of it, for as long as the play goes on, and then sound at once. So all but the first few are let go
-// (and it's asked to let it out once, then not again till there's been a key or a click: each asking in vain is kept too)
+// (and it's asked to let it out once, then not again till there's been such a press: each asking in vain is kept too)
 const soundUp = () => { const u = navigator.userActivation; if (synth.ac && u && !u.hasBeenActive) return; synth.start(); };
 let held = 0; const canSound = () => { if (!synth.ac) return false; if (synth.ac.state === "running") { held = 0; return true; } return ++held <= 3; };
 function sfx(n) { if (HEARD) HEARD.push(n); if (!E.demo && canSound()) try { synth.play(n); } catch (e) { /* a sound that failed is never worth a frame */ } }

@@ -62,6 +62,17 @@ class WyrdFights(unittest.TestCase):
         self.assertGreaterEqual(r[1], 50)
         self.assertLessEqual(r[2], 3)
 
+    def test_a_real_key_wakes_the_sound(self):
+        self.ready()
+        self.p.value("WY.hold(false); WY.press('a'); 1")                      # (asked for with no key pressed: the browser may hold it back)
+        self.until("!!WY.synth.ac")
+        before = self.p.value("[WY.synth.ac.state, !!(navigator.userActivation && navigator.userActivation.hasBeenActive)]")
+        for kind in ("rawKeyDown", "keyUp"):
+            self.p.call("Input.dispatchKeyEvent", {"type": kind, "key": "j", "code": "KeyJ", "windowsVirtualKeyCode": 74})
+        self.until("WY.synth.ac.state === 'running'", 20)
+        n = self.p.value("(() => { const S = WY.synth, was = S.play; let n = 0; S.play = () => { n++; }; for (let i = 0; i < 20; i++) WY.sfxAt('hit', WY.H.x, WY.H.z); S.play = was; return n; })()")
+        self.assertEqual(n, 20, before)
+
     # ---- warnings
     def test_a_warning_is_as_big_as_what_strikes(self):
         self.ready()

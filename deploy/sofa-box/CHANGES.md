@@ -23,8 +23,8 @@ fights played by both versions, 112 of them, come out the same to the last blow.
   A Glowbat's swoop shows the way it will dart.
 - **With your back to a wall.** The eye came in so close there that your delver dropped off the bottom of the picture. It now goes up over
   the wall and stays back, and shows both them and what they face.
-- **Sounds a browser holds back.** A browser can keep a page silent until a key or a click, and a controller's press doesn't count. Every
-  sound asked for meanwhile was kept, for as long as you played. Now they're let go.
+- **Sounds a browser holds back.** A browser can keep a page silent until you've pressed something. Every sound asked for meanwhile was
+  kept, for as long as that went on. Now they're let go.
 - **Pictures.** The bag, the shops and your saved delvers show the thing itself: your own sword of its own metal, ore, bars, logs, cloth,
   gems, a draught, a creature to bind.
 - **One book.** The bag, abilities, skills, map and your delver are pages with tabs. B opens it on a keyboard and M opens the map; from the
