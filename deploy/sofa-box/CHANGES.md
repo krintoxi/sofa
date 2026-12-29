@@ -8,6 +8,25 @@ Each version gets its own release on GitHub, "Sofa Box OS X.Y.Z", with its card 
 A new version: change the number in `deploy/sofa-box/VERSION`, add a section here, and merge to `main`.
 GitHub builds the card and makes the release by itself.
 
+## 1.1.167
+
+**Kharrow: your delver.** On a computer with a graphics chip of its own, the character is made anew, and shows what you've done with
+them. A Raspberry Pi and a phone keep the plain body and their frame rate; the screen for it is there for everyone.
+
+- **A screen to see them.** "Your delver", in the pause menu: the camera comes round to them, and in to the face when that's what you're
+  changing. Turn them with the right stick or a drag. Hair, cut, skin, build and cloth can be changed as often as you like, and a helm
+  can be put by without losing what it does. Making a new delver works the same way.
+- **Faces.** Five of them, with lids, lips and brows; four beards; four more cuts of hair, four more colours, two more skins.
+- **Weapons.** Twenty-four, one for each metal of each kind, each its own shape and held in the hand as it should be: an axe rests on the
+  shoulder, a staff stands on the ground, a blade is carried low at a run and snaps through in a blow.
+- **What you've earned is on you.** Something from each lair hangs at the belt. A cord goes round the wrist for each craft at 20, and burns
+  at 50. The buckle changes every ten levels. Gems set in a breastplate show, and each temper is a small light on the piece. A delver from
+  before has them already.
+- **They stand as themselves.** A stance for each weapon, on guard when something is near, bowed when nearly done for. Left alone they look
+  about, stretch, see to an edge, wipe the rain off, shiver, warm a hand at a fire, and sit down after a while. A step ends it at once.
+- **Hands, plate, a pack and a cloak** of their own from the third metal up.
+- Your saves open as they are, and nothing about fights or lairs has changed.
+
 ## 1.1.166
 
 **Kharrow: easier to get on with.** Small things that were in the way, put right.

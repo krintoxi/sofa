@@ -24,7 +24,7 @@ class WyrdSuit(unittest.TestCase):
                 strong, pi = (self.p.value("dress('%s', %d)" % (f, tier)) for f in ("desktop", "pi5"))
                 self.assertEqual([strong["suit"], pi["suit"], strong["fine"], pi["fine"]], [1, 0, 2, 2])
                 self.assertGreater(strong["tris"], pi["tris"] + 400)
-                self.assertLessEqual(strong["tris"], 8000)
+                self.assertLessEqual(strong["tris"], 10500)                   # (a face, hair and a weapon of their own: no slower to draw than the 5,600 before them)
                 self.assertLessEqual(pi["tris"], 6200)
         # mastery gear: moved as every other body is, not a stiff mesh a pose; and no coarser under it
         strong, pi = (self.p.value("dress('%s', 5, true)" % f) for f in ("desktop", "pi5"))
