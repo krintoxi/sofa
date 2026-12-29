@@ -25,7 +25,7 @@ class WyrdFights(unittest.TestCase):
     def test_a_blow_sounds_of_what_it_lands_on_and_a_crowd_makes_one_sound(self):
         self.ready()
         r = self.p.value("""(() => { const W = WY, H = W.H, G = W.G, out = {}; W.hold(true); W.goto(3, 30); const at = (k, n) => { G.foes.length = 0; for (let i = 0; i < n; i++) { const f = W.spawn(k, H.x + (i - n / 2) * 0.4, H.z + 1.4, 30, false, false); f.hp = f.hpMax = 1e6; f.st = "chase"; } };
-          const blow = (k, n) => { at(k, n); H.act = null; H.cdA = 0; H.yaw = 0; W.heard(true); W.press("a"); W.sim(0.6); return W.heard(false).filter(s => /^(b|m)-/.test(s)); };
+          const blow = (k, n) => { at(k, n); H.act = null; H.cdA = 0; H.yaw = 0; W.press("a"); let got = []; for (let i = 0; i < 60 && !got.length; i++) { W.heard(true); W.sim(1 / 60); got = W.heard(false).filter(s => /^(b|m)-/.test(s)); } return got; };
           for (const [k, n] of [["spider", 1], ["skeleton", 1], ["golem", 1], ["wraith", 1], ["bat", 6]]) out[k] = blow(k, n); return out; })()""")
         for k, of in (("spider", "shell"), ("skeleton", "bone"), ("golem", "iron"), ("wraith", "air"), ("bat", "flesh")):
             self.assertEqual(r[k][:2], ["b-blade", "m-" + of], r)
@@ -50,8 +50,8 @@ class WyrdFights(unittest.TestCase):
     def test_a_blow_shakes_the_controller_that_is_played_with_and_nothing_else(self):
         self.ready()
         r = self.p.value("""(() => { const W = WY, H = W.H, G = W.G, P = window.SofaPad, was = [P.rumble, P.kind], out = []; let n = 0, kind = "xbox"; P.rumble = () => { n++; }; P.kind = () => kind; W.hold(true); W.goto(3, 30);
-          const blow = () => { n = 0; G.foes.length = 0; const f = W.spawn("golem", H.x, H.z + 1.4, 30, false, false); f.hp = f.hpMax = 1e6; H.act = null; H.cdA = 0; H.yaw = 0; H.inv = 1e6; W.press("a"); W.sim(0.6); return n; };
-          W.HAND.pad = true; out.push(blow() > 0); W.save.opts.rumble = 0; out.push(blow()); W.save.opts.rumble = 1; W.HAND.pad = false; out.push(blow()); W.HAND.pad = true; kind = "touch"; out.push(blow()); [P.rumble, P.kind] = was; return out; })()""")
+          const blow = inHand => { n = 0; G.foes.length = 0; const f = W.spawn("golem", H.x, H.z + 1.4, 30, false, false); f.hp = f.hpMax = 1e6; H.act = null; H.cdA = 0; H.yaw = 0; H.inv = 1e6; W.press("a"); W.HAND.pad = inHand; W.sim(0.6); return n; };
+          out.push(blow(true) > 0); W.save.opts.rumble = 0; out.push(blow(true)); W.save.opts.rumble = 1; out.push(blow(false)); kind = "touch"; out.push(blow(true)); [P.rumble, P.kind] = was; return out; })()""")
         self.assertEqual(r, [True, 0, 0, 0])
 
     # ---- warnings
