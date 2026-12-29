@@ -166,7 +166,7 @@
   #shoplist .item:not(.on)::after, #waylist .item:not(.on)::after { left: calc(var(--u) * 3); right: calc(var(--u) * 3); top: auto; bottom: calc(var(--u) * -.6); width: auto; height: calc(var(--u) * .2); margin: 0; background: #38281a; }
   #shoplist .item, #waylist .item { min-height: calc(var(--u) * 5.8) !important; min-width: 0; font-size: calc(var(--u) * 2.35) !important; padding: calc(var(--u) * .4) calc(var(--u) * 5) calc(var(--u) * .4) calc(var(--u) * 11) !important; }
   #waylist .item { justify-content: flex-start; text-align: left; }
-  .what { display: flex; align-items: center; gap: calc(var(--u) * 1.6); } .what svg.emblem { flex: none; width: calc(var(--u) * 3); height: calc(var(--u) * 3); } .item:not(.on) .what svg.emblem path { fill: var(--pale); } .item:not(.on) .what svg.emblem path + path { fill: var(--hi); } .what img.emblem { flex: none; width: calc(var(--u) * 5); height: calc(var(--u) * 5); margin: calc(var(--u) * -.6) calc(var(--u) * -.2) calc(var(--u) * -.6) calc(var(--u) * -1); border-radius: 50%; background: radial-gradient(closest-side, #725d46 20%, #33271c 94%, transparent); }
+  #map .slab.list, .chart { min-width: 0; min-height: 0; } #maplist { min-width: 0; width: 100%; box-sizing: border-box; overflow-y: auto; } #self.booked .lintel { width: calc(var(--u) * 66); } #map .item.row { min-width: 0; } #map .what { min-width: 0; } #map .cost { flex: none; white-space: nowrap; } #maplist small { display: block; font-size: .8em; font-weight: 500; opacity: .75; } #maplist i { flex: none; width: calc(var(--u) * 2); height: calc(var(--u) * 2); border-radius: 50%; } .what { display: flex; align-items: center; gap: calc(var(--u) * 1.6); } .what svg.emblem { flex: none; width: calc(var(--u) * 3); height: calc(var(--u) * 3); } .item:not(.on) .what svg.emblem path { fill: var(--pale); } .item:not(.on) .what svg.emblem path + path { fill: var(--hi); } .what img.emblem { flex: none; width: calc(var(--u) * 5); height: calc(var(--u) * 5); margin: calc(var(--u) * -.6) calc(var(--u) * -.2) calc(var(--u) * -.6) calc(var(--u) * -1); border-radius: 50%; background: radial-gradient(closest-side, #725d46 20%, #33271c 94%, transparent); }
   #way .slab.list { width: calc(var(--u) * 124); max-height: calc(var(--u) * 70); }
   #shopcard { display: flex; flex-direction: column; min-height: 0; overflow: hidden; } #shopcard .bigring { position: relative; left: auto; margin: 0 auto calc(var(--u) * 1); flex: none; width: calc(var(--u) * 17); height: calc(var(--u) * 17); --c: var(--hi); --p: 100%; } #shopcard .nm { font-size: calc(var(--u) * 2.9); text-align: center; margin-bottom: calc(var(--u) * 1.4); }
   #shopHave { margin-top: auto; padding-top: calc(var(--u) * 1); border-top: calc(var(--u) * .4) solid var(--mid); }
@@ -185,6 +185,11 @@
   .dt { flex: 1; box-sizing: border-box; height: calc(var(--u) * 6.4); display: flex; align-items: center; justify-content: center; border: calc(var(--u) * .3) solid var(--low); border-radius: calc(var(--u) * 1); background: #1b130d; cursor: pointer; font-size: calc(var(--u) * 2.15); font-weight: 700; color: var(--bone); }
   .dt svg.emblem { width: auto; height: 62%; aspect-ratio: 1; } .dt.on { background: var(--hi); border-color: var(--pale); } .dt.on svg.emblem path { fill: var(--ink); }
   .dt.x { flex: 0 0 calc(var(--u) * 6); }
+  /* the book: a row of tabs over the bag, the abilities, the skills, the map and the delver */
+  #book { position: absolute; z-index: 3; left: 57.6%; top: calc(var(--u) * 4.4); transform: translateX(-50%); display: flex; align-items: center; gap: calc(var(--u) * .9); font-size: calc(var(--u) * 2.15); }
+  #book .dt { flex: none; position: relative; width: calc(var(--u) * 7.6); height: calc(var(--u) * 7); } #book .dt.new::after { content: ""; position: absolute; right: calc(var(--u) * -.5); top: calc(var(--u) * -.5); width: calc(var(--u) * 1.8); height: calc(var(--u) * 1.8); border-radius: 50%; background: var(--thread); }
+  #book kbd { padding: 0 .5em; background: var(--pale); color: var(--ink); font: inherit; font-weight: 700; line-height: 1.35; border-radius: calc(var(--u) * .8); } #book.held .dt.on { outline: calc(var(--u) * .5) solid var(--thread); outline-offset: calc(var(--u) * .3); }
+  .chartwrap { display: grid; grid-template-columns: calc(var(--u) * 76) calc(var(--u) * 78); gap: calc(var(--u) * 3); height: calc(var(--u) * 76); } .chart { box-sizing: border-box; border: calc(var(--u) * .7) solid var(--mid); border-radius: calc(var(--u) * 1.4); overflow: hidden; background: #0b0910; } .chart canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
   #dockbar { position: absolute; z-index: 3; right: calc(var(--u) * 3); top: calc(var(--u) * 27); } #dockbar .dt { flex: none; width: calc(var(--u) * 5.8); height: calc(var(--u) * 5.8); border-radius: 50%; border-color: var(--mid); background: var(--well); } #dockbar .dt:hover { border-color: var(--pale); }
   #dockgrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: calc(var(--u) * .4); margin: calc(var(--u) * 1) 0; }
   #dock .slot { height: calc(var(--u) * 6.5); cursor: pointer; } #dock .slot.on { transform: scale(1.08); }
@@ -240,6 +245,8 @@
   .hand .bagwrap { display: flex; flex: 1 1 0; min-height: 0; gap: 8px; } .hand .grid { display: grid; grid-template-columns: repeat(6, 48px); gap: 2px; align-content: start; } .hand .worn { display: grid; grid-template-columns: repeat(2, 48px); gap: 2px; align-content: start; } .hand #worn { background-image: none; } .hand #worn .slot { position: relative !important; left: auto; top: auto; width: auto; }
   .hand .slot { height: 48px; font-size: 11px; } .hand .slot .up { font-size: 11px; } .hand .slot.on { transform: none; }
   .hand .baglow { display: flex; flex-direction: column; height: 100%; width: 238px; } .hand .baglow .about { flex: 1; min-height: 0; font-size: 12.5px; overflow-y: auto; padding: 12px 14px; } .hand .baglow .stats { display: none; } .hand .about .nm { font-size: 16px; } .hand .about .kind, .hand .was { font-size: 12px; } .hand .verdict { font-size: 14px; }
+  .hand #book { left: auto; right: 8px; top: 5px; transform: none; gap: 4px; } .hand #book .dt { width: 40px; height: 34px; border-radius: 6px; } .hand #book kbd { display: none; } .hand .booked .lintel h2 { display: none; } .hand .booked .lintel { justify-content: center; } .hand #self.booked .lintel { width: calc(100% - 16px); }
+  .hand .chartwrap { display: flex; flex: 1 1 0; min-height: 0; width: 96%; height: auto; gap: 8px; } .hand .chart { flex: none; height: 100%; aspect-ratio: 1; } .hand #maplist { flex: 1; padding: 5px 12px; gap: 5px; }
   .hand .counter { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; width: 96%; gap: 6px; } .hand .slab.list { flex: 1 1 0; min-height: 0; padding: 6px; } .hand #shoplist, .hand #waylist { flex: 1; padding: 5px 12px; gap: 5px; }
   .hand #shopnow { display: none; } .hand #shopcard { flex: none; display: block; padding: 8px 20px; border-image-width: 12px; } .hand #shopHave { border: 0; padding: 0; font-size: 12px; gap: 1px 12px; max-height: 32px; overflow: hidden; }
   .hand #way .slab.list { width: 90%; flex: 0 1 auto; display: flex; }
@@ -252,6 +259,7 @@
     .hand #dock { width: 62%; } .hand #dockgrid { grid-template-columns: repeat(4, 1fr); } .hand #dockcard { max-height: 46px; }
     .hand .lintel { --b: 2.7px; } .hand #shop .lintel { --b: 2.2px; } .hand .row-buttons { gap: 6px; } .hand .row-buttons .item:not(.slot) { padding-left: 14px; padding-right: 14px; } .hand .held { font-size: 12px; gap: 6px; } .hand .sofa-tbar { left: 8px; gap: 4px; } .hand .sofa-tbtn { padding: 0 8px; font-size: 12px; }
     .hand .cards { margin-top: 4px; gap: 5px; min-height: 0; overflow-y: auto; } .hand .card { padding: 9px; min-height: 0; } .hand .card .bigring { display: none; } .hand #title .menu { width: 90%; } .hand #title h1.logo { width: 200px; height: 46px; } .hand .item.row:not(.slot):not(.card) { padding-left: 34px; gap: 8px; }
+    .hand #book .dt { width: 34px; height: 30px; } .hand #book { gap: 3px; right: 5px; } .hand .booked .held { display: none; } .hand #maplist { padding: 3px 4px; } .hand #maplist small, .hand #maplist i { display: none; }
     .hand #bag .bagwrap { flex-direction: column; align-items: center; width: 96%; } .hand .grid { flex: 1 1 0; min-height: 0; overflow-y: auto; } .hand .worn { display: none; } .hand .baglow { width: 100%; height: 62px; flex: none; }
     .hand #arts .grid3 { grid-template-columns: repeat(3, 1fr); } .hand #arts .grid3 { gap: 3px 5px; } .hand #arts .ab { grid-column: 1 / -1; flex-direction: row; justify-content: flex-start; gap: 6px; } .hand #arts .ab svg.emblem { width: 16px; height: 16px; } .hand #artabout { padding: 4px 14px; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0; font-size: 11px; line-height: 1.25; min-height: 0; max-height: 66px; overflow-y: auto; } .hand #artabout > * { width: 100%; text-align: left; } .hand #artabout br { display: none; } .hand #artabout span:first-child b { margin-right: 6px; } .hand #artabout br + b { margin-left: 12px; } .hand #arts .tw { padding: 6px 7px 8px; } .hand #arts .tw .nm { font-size: 13px; }
     .hand .sk { padding: 48px 6px 2px; font-size: 10px; letter-spacing: -.045em; } .hand .sk .bigring { width: 44px; height: 44px; margin-left: -22px; } .hand #skills .menu { width: 100%; } .hand #skills .menu::before { top: 9px; height: 28px; border-image-width: 0 36px; } .hand .sk .cap { margin: -2px -5px; } .hand #skillabout { grid-template-columns: 1fr; gap: 4px; }
@@ -316,6 +324,9 @@
     <div class="menu" id="skilllist"></div><div class="slab" id="skillabout"></div><p class="hint" id="skillsHint"></p></div>
   <div id="arts" class="screen solid hidden"><div class="lintel beam"><h2>Abilities</h2><div class="held" id="artKind"></div></div>
     <div class="grid3" id="artlist"></div><div class="slab" id="artabout"></div><p class="hint" id="artsHint"></p></div>
+  <div id="map" class="screen solid hidden"><div class="lintel beam"><h2>The map</h2><div class="held" id="mapHere"></div></div>
+    <div class="chartwrap"><div class="chart"><canvas id="mapc" width="720" height="720"></canvas></div><div class="slab list"><div class="menu" id="maplist"></div></div></div><p class="hint" id="mapHint"></p></div>
+  <div id="book" class="hidden"></div>
   <div id="options" class="screen solid hidden"><div class="lintel beam"><h2>Options</h2></div><div class="menu" id="optlist"></div><p class="hint" id="optionsHint"></p></div>
   <div id="graphics" class="screen solid hidden"><div class="lintel beam"><h2>Graphics</h2></div><div class="menu" id="gfxlist"></div><p class="tag" id="gfxNow"></p><p class="hint" id="graphicsHint"></p></div>
   <div id="box" class="screen solid hidden"><div class="lintel beam"><h2>This box</h2></div><table class="box slab" id="boxtable"></table>
@@ -6328,6 +6339,7 @@ function drawHUD(now) {
     for (let i = 0; i < W.feats.length; i++) { const q = W.feats[i], d = dist2(H.x, H.z, q.x, q.z); if (q.kind === "well" && d < dw) { dw = d; bw2 = q; } else if (q.kind === "portal" && d < dp) { dp = d; bp = q; } }
     edgeMark(ui, 0, 4, mcx, mcy, mr, sc, u, BONE); if (bw2) edgeMark(ui, bw2.x, bw2.z, mcx, mcy, mr, sc, u, 0x6ae8ff); if (bp) edgeMark(ui, bp.x, bp.z, mcx, mcy, mr, sc, u, PINK);
   }
+  const mk = CHART.mark; if (mk && mk.at === W.mapNo) { const mx = mk.x - H.x, mz = mk.z - H.z, md = mx * mx + mz * mz; if (md < 36) CHART.mark = null; else if (md > rr2) edgeMark(ui, mk.x, mk.z, mcx, mcy, mr, sc, 1.35 * u, COIN); else ui.dial(mcx + mx * sc, mcy + mz * sc, 3.2 * u, 4.4 * u, 0, TAU, COIN, 1); }   // (a place chosen on the big map)
   ui.arrow(mcx, mcy, 3.4 * u, PI - H.yaw, INK, 0.8); ui.arrow(mcx, mcy, 2.7 * u, PI - H.yaw, 0xffffff, 1);   // (the way the delver faces; the map stays north up)
   // the purse and the pack, left of the map: in town, and for a moment when they change (or the pack is nearly full)
   const inTown_ = W.kind === "town" && H.x * H.x + H.z * H.z < 3600, pa = inTown_ ? 1 : clamp(HS.coinT, 0, 1), ka = inTown_ || HS.pc >= HS.pm * 0.85 ? 1 : clamp(HS.packT, 0, 1); let px = mcx - mr - 11 * u, py = M + 5 * u;
@@ -6645,7 +6657,7 @@ const pointer = new L3.Pointer({ on: onPoint, ok: pointOk, touch: true, hover: (
 
 // ---------------------------------------------------------------- the controller and the keys
 const KEYS = { ArrowUp: "aU", ArrowDown: "aD", ArrowLeft: "aL", ArrowRight: "aR", w: "up", s: "down", a: "left", d: "right", W: "up", S: "down", A: "left", D: "right",
-  Enter: "enter", Delete: "del", j: "a", J: "a", e: "a", E: "a", " ": "space", k: "x", K: "x", l: "y", L: "y", q: "rb", Q: "rb", f: "fire", F: "fire", r: "ride", R: "ride", i: "select", I: "select", Tab: "select",
+  Enter: "enter", Delete: "del", j: "a", J: "a", e: "a", E: "a", " ": "space", k: "x", K: "x", l: "y", L: "y", q: "rb", Q: "rb", f: "fire", F: "fire", r: "ride", R: "ride", i: "select", I: "select", Tab: "select", b: "book", B: "book", m: "map", M: "map", PageUp: "tabL", PageDown: "tabR",
   Escape: "back", Backspace: "back", BrowserBack: "back", GoBack: "back", p: "start", P: "start", z: "camL", Z: "camL", c: "camR", C: "camR", v: "view", V: "view", 1: "s1", 2: "s2", 3: "s3", 4: "s4", Digit1: "s1", Digit2: "s2", Digit3: "s3", Digit4: "s4", u: "s3", U: "s3", o: "s4", O: "s4", MediaPlayPause: "fan", MediaPlay: "fan", MediaPause: "fan", MediaFastForward: "ff", MediaTrackNext: "ff", MediaRewind: "rw", MediaTrackPrevious: "rw" };
 const input = new L3.Input({ keys: KEYS, on: onButton, top: () => menu.top(), connected: hints });
 const kb = b => "<kbd>" + esc(input.pad() || remoteNow() ? keyLabel(b) : { a: "Space", b: "Esc" }[b] || keyLabel(b)) + "</kbd>";
@@ -6693,6 +6705,7 @@ function handKey(b, how) {                            // (true: it was the remot
 function onButton(b, how, who) {
   if (E.demo) return;
   used(); handUsed(b, how, who);
+  if (inBook() && how !== "release" && bookKey(b, how)) return;
   if (handKey(b, how)) return; const was = b;
   if (b === "enter") { if (DOCK.on && !dockGone()) { if (how === "press") dockDo(); return; } b = "a"; }
   if (b === "space") b = menu.at ? "a" : "b";        // (the space bar: a dodge in play, and yes in a menu, never back)
@@ -6705,7 +6718,8 @@ function onButton(b, how, who) {
     if (b === "x") { salvageFocused(); return; }
     if (b === "select" || b === "start") { closeMenu(); return; }
   }
-  if ((b === "fire" || b === "ride") && menu.at) return;
+  if ((b === "fire" || b === "ride" || b === "tabL" || b === "tabR") && menu.at) return;
+  if (b === "book" || b === "map") { if (inBook()) { if (how === "press") { if (b === "map" && menu.at !== "map") bookGo("map"); else closeMenu(); } } else if (how === "press" && inPlay()) { state = "menu"; menu.show(b === "map" ? "map" : BOOKS.last); } return; }
   if (menu.at === "slots" && how === "press" && b === "x") { letGo(); return; }
   if (menu.at === "pause" && how === "press" && b === "start") { closeMenu(); return; }
   if (menu.button(b, how)) return;
@@ -6736,7 +6750,7 @@ function hints() {
   if (window.SofaPad && SofaPad.touch.on) {          // (a touch screen: what to tap)
     for (const id of ["titleHint", "shopHint", "wayHint", "boxHint", "pauseHint", "endHint", "fallenHint", "renewedHint"]) $(id).textContent = "tap to choose";
     $("slotsHint").textContent = "tap a delver to play, or Let go of one"; $("createHint").textContent = "tap the left or right of a choice to change it, then Begin"; $("selfHint").textContent = "tap the left or right of a choice to change it, drag the delver round";
-    $("bagHint").textContent = "tap a thing to wear it, or Salvage the one chosen"; $("skillsHint").textContent = "tap a skill to read it"; $("artsHint").textContent = "tap a way to use it";
+    $("bagHint").textContent = "tap a thing to wear it, or Salvage the one chosen"; $("skillsHint").textContent = "tap a skill to read it"; $("artsHint").textContent = "tap a way to use it"; $("mapHint").textContent = "tap a place, and the small map points to it"; bookTabs();
     $("optionsHint").textContent = $("graphicsHint").textContent = "tap the left or right of a choice to change it";
     return;
   }
@@ -6746,7 +6760,7 @@ function hints() {
   $("createHint").innerHTML = "◀ ▶ change &nbsp; " + act("a", "on Begin") + " &nbsp; " + act("b", "back");
   $("bagHint").innerHTML = act("a", "wear it") + " &nbsp; " + act("x", "salvage") + " &nbsp; " + act("b", "back");
   $("shopHint").innerHTML = $("wayHint").innerHTML = act("a", "choose") + " &nbsp; " + act("b", "back");
-  $("artsHint").innerHTML = act("a", "use it") + " &nbsp; " + act("b", "back");
+  $("artsHint").innerHTML = act("a", "use it") + " &nbsp; " + act("b", "back"); $("mapHint").innerHTML = act("a", "point the way") + " &nbsp; " + act("b", "back"); bookTabs();
   $("skillsHint").innerHTML = "◀ ▶ look &nbsp; " + act("b", "back");
   $("optionsHint").innerHTML = $("graphicsHint").innerHTML = "◀ ▶ change &nbsp; " + act("b", "back"); $("boxHint").innerHTML = act("a", "choose") + " &nbsp; " + act("b", "back");
   $("pauseHint").innerHTML = kb("a") + " choose &nbsp; " + kb("start") + " carry on &nbsp; " + (input.pad() ? "right stick: the camera" + (CAM.mode === "action" ? ", " + kb("rt") + " held: look freely" : "") : (CAM.mode === "orbit" && HAND.walks ? "arrows or a mouse drag" : "<kbd>Z</kbd> <kbd>C</kbd> or a mouse drag") + ": the camera, <kbd>V</kbd> its height");
@@ -6792,7 +6806,7 @@ CREATE.face = CREATE.beard = 0;
 // your delver, looked at from near to: how they look (changed as often as you like), and what they've earned
 const SELF = { face: 0, skin: 0, hair: 0, cut: 0, beard: 0, build: 1, cloth: 0, hide: 0 }, CHOICES = ["face", "skin", "hair", "cut", "beard", "build", "cloth"], NEARER = { face: 1, skin: 1, hair: 1, cut: 1, beard: 1, hide: 1 };
 const SELF_OPTS = CHOICES.map(k => CREATE_OPTS.find(o => o.k === k)).concat([{ k: "hide", name: "Helm", vals: [0, 1], names: { 0: "Shown", 1: "Put by" } }]);
-let selfFrom = null; const FINE_ONLY = { face: 1, beard: 1 }, seen = L => strong() ? L : L.filter(o => !FINE_ONLY[o.k]);   // (a face or a beard to choose only where it shows)
+const FINE_ONLY = { face: 1, beard: 1 }, seen = L => strong() ? L : L.filter(o => !FINE_ONLY[o.k]);   // (a face or a beard to choose only where it shows)
 const LAIRPIC = [[[-0.35, 0.95, 0.35, 0.95, 0.35, 0.3, -0.35, 0.3], [-0.12, 0.3, 0.12, 0.3, 0.12, -0.95, -0.12, -0.95], [0.12, -0.45, 0.48, -0.45, 0.48, -0.65, 0.12, -0.65], [0.12, -0.75, 0.4, -0.75, 0.4, -0.95, 0.12, -0.95]], [[0, 1, 0.75, 0.2, 0, -1, -0.75, 0.2]], [[-0.18, 0.6, 0.18, 0.6, 0.18, -0.6, -0.18, -0.6], [-0.42, 0.95, 0.42, 0.95, 0.25, 0.5, -0.25, 0.5], [-0.42, -0.95, 0.42, -0.95, 0.25, -0.5, -0.25, -0.5]], [[-0.55, 0.85, 0.35, 0.85, 0.3, 0.1, -0.35, 0.1], [-0.35, 0.1, 0.3, 0.1, 0.7, -0.95, 0.7, -0.95]], [[-0.6, 0.6, 0.6, 0.6, 0.6, -0.6, -0.6, -0.6], [0, 0.98, 0.98, 0, 0, -0.98, -0.98, 0]], [[0, 1, 0.5, -0.1, 0, -1, -0.5, -0.1]], [[-0.3, 0.9, 0.3, 0.9, 0.08, -1, -0.08, -1], [0.1, 0.2, 0.75, 0.5, 0.75, 0.5, 0.1, -0.1]]].map(p => new L3.Emblem(p)), LAIRCOL = [0xc09a52, 0x3aa0a8, 0xe8e2cc, 0x6aa040, 0xb87048, 0xff6a3a, 0xc04a7a];
 function selfEnter() {
   menu.o.screens.self.options = seen(SELF_OPTS); for (const k in SELF) SELF[k] = D.look[k] | 0; const E_ = deeds(D), n = E_.b < 5 && D.level < 50 ? "a new buckle at level " + (E_.b + 1) * 10 : "";
@@ -6816,13 +6830,14 @@ const menu = new L3.Menu({
   screens: {
     title: { enter: renderTitle },
     slots: { grid: 3, back: "title", enter: renderSlots, touch: [["x", "Let go of one"]] },
-    self: { back: () => selfFrom ? menu.show(selfFrom) : closeMenu(), list: $("selflist"), options: SELF_OPTS, values: SELF, changed: selfChanged, enter: selfEnter },
+    self: { back: bookBack, list: $("selflist"), options: SELF_OPTS, values: SELF, changed: selfChanged, enter: selfEnter },
     create: { back: "slots", list: $("createlist"), options: CREATE_OPTS, values: CREATE, changed: createChanged, extra: '<div class="item" data-do="begin">Begin the descent</div>', enter: createEnter },
-    bag: { grid: 6, back: () => closeMenu(), enter: renderBag, touch: [["x", "Salvage"]] },
+    bag: { grid: 6, back: bookBack, enter: renderBag, touch: [["x", "Salvage"]] },
     shop: { back: () => closeMenu(), enter: renderShop },
     way: { back: () => closeMenu(), enter: renderWay },
-    skills: { grid: 6, back: () => menu.show("pause"), enter: renderSkills },
-    arts: { grid: 3, back: () => menu.show("pause"), enter: renderArts },
+    skills: { grid: 6, back: bookBack, enter: renderSkills },
+    arts: { grid: 3, back: bookBack, enter: renderArts },
+    map: { back: bookBack, enter: renderMap },
     options: { options: OPTS, values: save.opts, back: () => menu.show(pausedFrom ? "pause" : "title"), changed: optionChanged, tilt: "Tilt to move", extra: '<div class="item" data-do="graphics">Graphics</div>' },
     graphics: { options: GFX_OPTS, values: save.opts, back: () => menu.show("options"), changed: optionChanged, enter: () => { gfxNow(); return 0; } },
     box: { row: true, back: "title", enter: renderBox },
@@ -6844,7 +6859,7 @@ const menu = new L3.Menu({
     else if (act === "begin") begin();
     else if (act === "resume") closeMenu();
     else if (act === "bag") menu.show("bag");
-    else if (act === "self") { selfFrom = "pause"; menu.show("self"); }
+    else if (act === "self") menu.show("self");
     else if (act === "skills") menu.show("skills");
     else if (act === "arts") { artsKind = S.kind; menu.show("arts"); }
     else if (act === "art") pickArt(+el.dataset.i);
@@ -6858,12 +6873,37 @@ const menu = new L3.Menu({
     else if (act === "quit") { store(); closeMenu(); toTitle(); }
     else if (act === "wear") wearFocused();
     else if (act === "do") shopDo(el);
+    else if (act === "mark") markPlace(+el.dataset.i);
     else if (act === "way") { const o = WAYS[+el.dataset.i]; if (o && o.act) { closeMenu(); o.act(); } else sfx("no"); }
     else if (act === "rise") { closeMenu(); G.fallen = null; H.dead = false; H.act = null; recalc(); H.hp = S.hpMax; H.focus = 60; toWorld("town", 0, wakePlace()); }
     else if (act === "endnext") endingNext();
   }
 });
 { const tap = menu.tap, focus = menu.focus; menu.tap = t => CLOSE.moved || tap.call(menu, t); menu.focus = i => { if (!(CLOSE.moved && CLOSE.drag != null)) focus.call(menu, i); }; }   // (the delver being turned: see CLOSE)
+// ---- the book: the bag, the abilities, the skills, the map and the delver are its pages, a tab each. LB and RB turn them (Page Up
+// and Page Down, a remote's Rewind and Fast-forward), a click or a tap, or, with arrows alone, up from a page's top row
+const BOOK = ["bag", "arts", "skills", "map", "self"], BOOKNAME = { bag: "The bag", arts: "Abilities", skills: "Skills", map: "The map", self: "Your delver" }, BOOKS = { from: null, held: false, last: "bag", key: "" };
+const inBook = () => BOOK.includes(menu.at);
+function bookBack() { if (BOOKS.from === "pause") menu.show("pause"); else closeMenu(); }
+function bookGo(k) { if (k === menu.at) return; if (k === "arts") artsKind = S.kind; sfx("move"); menu.show(k); if (BOOKS.held) bookHold(true); }
+function bookHold(on) { BOOKS.held = on; $("book").classList.toggle("held", on); if (on) menu.items().forEach(e => e.classList.remove("on")); else menu.focus(menu.i); }
+function bookKey(b, how) {                             // (true: it was the tabs')
+  b = ARROWS[b] || b; const by = b === "lb" || b === "rw" || b === "tabL" ? -1 : b === "rb" || b === "ff" || b === "tabR" ? 1 : 0, turn = d => bookGo(BOOK[(BOOK.indexOf(menu.at) + d + BOOK.length) % BOOK.length]);
+  if (by) { if (how === "press") turn(by); return true; }
+  if (!BOOKS.held) { if (b !== "up" || how !== "press" || menu.i >= (menu.o.screens[menu.at].grid || 1)) return false; bookHold(true); sfx("move"); return true; }
+  if (b === "left" || b === "right") { turn(b === "left" ? -1 : 1); return true; }
+  if (b === "up") return true;
+  if (b === "down" || b === "a" || b === "enter" || b === "space") { if (how === "press") { bookHold(false); sfx("move"); } return true; }
+  return false;
+}
+function bookTabs() {
+  const el = $("book"), on = inBook(); el.classList.toggle("hidden", !on); if (!on) { BOOKS.held = false; el.classList.remove("held"); return; }
+  const touch = !!(window.SofaPad && SofaPad.touch.on), pad = input.pad(), far = remoteNow(), nu = artsNew(), key = [menu.at, touch, pad, far, nu, S.kind].join(" "); BOOKS.last = menu.at; if (key === BOOKS.key) return; BOOKS.key = key;
+  const pic = { bag: HICON.pack, arts: ITEMIC[S.kind], skills: DOCKIC.skills, map: MAPIC, self: SELFIC }, lab = s => touch ? "" : `<kbd>${esc(s)}</kbd>`;
+  el.innerHTML = lab(pad ? keyLabel("lb") : far ? "\u25c0\u25c0" : "PgUp") + BOOK.map(k => `<div class="dt${k === menu.at ? " on" : ""}${k === "arts" && nu ? " new" : ""}" data-tab="${k}" aria-label="${BOOKNAME[k]}">${pic[k].svg(BONE)}</div>`).join("") + lab(pad ? keyLabel("rb") : far ? "\u25b6\u25b6" : "PgDn");
+}
+{ const show = menu.show, hide = menu.hide; menu.show = function (name, keep) { const from = this.at; if (BOOK.includes(name) && !BOOK.includes(from)) BOOKS.from = from === "pause" ? "pause" : null; show.call(this, name, keep); const el = $(name); if (el) el.classList.toggle("booked", BOOK.includes(name)); bookTabs(); }; menu.hide = function () { hide.call(this); bookTabs(); }; }
+{ const el = $("book"); for (const n of ["pointerdown", "touchstart", "mousedown", "click"]) el.addEventListener(n, e => e.stopPropagation(), { passive: true }); el.addEventListener("pointerup", e => { e.stopPropagation(); const t = e.target.closest("[data-tab]"); if (t && inBook()) { BOOKS.held = false; el.classList.remove("held"); bookGo(t.dataset.tab); } }); }
 // ---- the thread: let down from the beam over a screen (on the title, from the stone in the name) to what's chosen, and wound
 // round it. Two small layers, moved and never drawn again; where they go is worked out from the page's own layout, not from what
 // is on the screen that moment (a menu coming in is still moving)
@@ -7020,6 +7060,50 @@ function skillAbout() {
   }
   lines.push(D.mastered.indexOf(k) >= 0 ? `<span class="better">Yours: the ${esc(M_.mantle)} and ${esc(M_.weapon)}.</span> ${esc(M_.perk)}` : `At ${WR.MAX}: the <b>${esc(M_.mantle)}</b> and <b>${esc(M_.weapon)}</b> are yours.`);
   $("skillabout").innerHTML = `<div><b class="nm" style="color:${hex(sk.col)}">${esc(sk.name)}</b>${lines[0]}</div><div class="r">${lines.slice(1).join("<br>")}</div>`;
+}
+// ---- the map: the land as it lies, north up, drawn once for each place and kept with it; on it what the small map shows: the
+// wells and gates, Brinkstead, the delver. Choosing a place has the small map point to it, till they're there
+const mapNo = w => w.mapNo || (w.mapNo = ++CHART.n);
+const CHART = { n: 0, at: 0, c: null, half: 1, names: [], list: [], mark: null };
+function chartOf(w) {
+  if (CHART.at === mapNo(w)) return; const n = w.over ? 240 : 150, half = w.over ? w.size * 0.46 : Math.max(w.rx, w.rz) * 1.12, c = CHART.c || (CHART.c = document.createElement("canvas")); c.width = c.height = n; CHART.at = mapNo(w); CHART.half = half; CHART.names = [];
+  const g = c.getContext("2d"), I = g.createImageData(n, n), P = I.data, st = half * 2 / n, h = new Float32Array(n * n), at = REGIONS.map(() => [0, 0, 0]);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = w.land.at(-half + (i + 0.5) * st, -half + (j + 0.5) * st);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const k = j * n + i, x = -half + (i + 0.5) * st, z = -half + (j + 0.5) * st, q = h[k], slope = (h[j * n + Math.min(n - 1, i + 1)] - h[j * n + Math.max(0, i - 1)] + h[Math.min(n - 1, j + 1) * n + i] - h[Math.max(0, j - 1) * n + i]) / st; let col;
+    if (w.over) { const reg = w.region(x, z), R_ = REGIONS[reg]; at[reg][0] += x; at[reg][1] += z; at[reg][2]++; col = mix(R_.ground[2], 0xd8c090, 0.16); if (REGIONS[reg].pool && q < -0.15) col = 0x2f6478;
+      if (x * x + (z - 4) * (z - 4) < 260) col = 0xa09078; else for (const r of w.roads) { const t = clamp((x * r[0] + z * r[1]) / r[2], 0, 1), dx = x - r[0] * t, dz = z - r[1] * t; if (dx * dx + dz * dz < 9) { col = 0xb09a70; break; } }
+      if (Math.hypot(x - w.maw.x, z - w.maw.z) < w.maw.r) col = 0x120c14; else if (!w.inside(x, z, 1)) col = mix(col, 0x3a3430, 0.75); }
+    else col = w.edge(x, z) < 1 ? mix(st0(w), 0xd8c090, 0.12) : 0x14100e;
+    const l = clamp(1.25 + slope * (w.over ? 0.34 : 0.2), 0.5, 1.8); P[k * 4] = Math.min(255, (col >> 16 & 255) * l); P[k * 4 + 1] = Math.min(255, (col >> 8 & 255) * l); P[k * 4 + 2] = Math.min(255, (col & 255) * l); P[k * 4 + 3] = 255; }
+  g.putImageData(I, 0, 0); if (w.over) CHART.names = at.map((q, i) => i && q[2] ? [q[0] / q[2], q[1] / q[2], REGIONS[i].name, "level " + REGIONS[i].lvl + " and up"] : null).filter(Boolean);
+}
+const st0 = w => (w.st && w.st.ground && w.st.ground[2]) || 0x5a5248;
+const wayTo = (x, z) => { const d = Math.hypot(x - H.x, z - H.z); return d < 8 ? "here" : Math.round(d / 5) * 5 + " " + "\u2192\u2198\u2193\u2199\u2190\u2196\u2191\u2197"[Math.round(Math.atan2(z - H.z, x - H.x) / (PI / 4)) + 8 & 7]; };   // (how many paces, and which way with north up)
+function mapPlaces() {                                 // what the list names, nearest first
+  if (!W.over) return W.nodes.filter(q => q.on && !q.hidden && /^(gate|well|portal|hollow|chest|fire)$/.test(q.kind)).map(q => ({ x: q.x, z: q.z, col: q.kind === "gate" ? PINK : q.kind === "chest" ? COIN : q.kind === "well" ? 0x6ae8ff : BONE, name: q.kind === "gate" ? (q.sealed ? "The way down, sealed" : "The way down") : q.kind === "chest" ? "A chest" : q.kind === "fire" ? "A fire" : q.kind === "well" ? "A well" : "The way out", say: "" }));
+  const L = [{ x: 0, z: 4, col: BONE, name: "Brinkstead", say: "the smith, the herbalist, the Loom" }, { x: W.maw.x, z: W.maw.z + W.maw.r + 3, col: PINK, name: "The Maw", say: "floors deep: " + (D.deepest + 1) }];
+  for (const q of W.feats) if (q.kind === "well" && q.id) L.push({ x: q.x, z: q.z, col: 0x6ae8ff, name: WELLS[q.id].replace(/^the /, "The "), say: REGIONS[q.reg].name + (D.wells[q.id] ? ", " + D.wells[q.id] + " of 3 depths" : ", not gone down yet") });
+    else if (q.kind === "portal" && q.id) L.push({ x: q.x, z: q.z, col: 0xff6aa8, name: REGIONS[q.reg].name + "'s gate", say: D.gates.indexOf(q.id) >= 0 ? "it knows you" : "it doesn't know you yet" });
+  return L.sort((a, b) => dist2(a.x, a.z, H.x, H.z) - dist2(b.x, b.z, H.x, H.z));
+}
+let mapI = -1;
+function renderMap() {
+  chartOf(W); CHART.list = mapPlaces(); $("mapHere").textContent = G.title || "";
+  $("maplist").innerHTML = CHART.list.map((q, i) => `<div class="item row" data-do="mark" data-i="${i}"><span class="what"><i style="background:${hex(q.col)}"></i><span>${esc(q.name)}${q.say ? `<small>${esc(q.say)}</small>` : ""}</span></span><span class="cost">${markIs(q) ? "\u25c6 " : ""}${wayTo(q.x, q.z)}</span></div>`).join("") || '<div class="item row off" data-do="mark" data-i="-1"><span>Nothing found here yet</span></div>';
+  mapI = -1; return Math.min(menu.i || 0, Math.max(0, CHART.list.length - 1));
+}
+const markIs = q => !!CHART.mark && CHART.mark.at === mapNo(W) && CHART.mark.x === q.x && CHART.mark.z === q.z;
+function markPlace(i) { const q = CHART.list[i]; if (!q) return; CHART.mark = markIs(q) ? null : { at: mapNo(W), x: q.x, z: q.z }; renderMap(); menu.focus(i); mapDraw(); }
+function mapDraw() {
+  mapI = menu.i; const cv = $("mapc"), g = cv.getContext("2d"), n = cv.width, half = CHART.half, X = x => (x + half) / (half * 2) * n, font = getComputedStyle($("view")).fontFamily; if (!CHART.c) return;
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; g.drawImage(CHART.c, 0, 0, n, n); g.textAlign = "center"; g.lineJoin = "round";
+  const word = (t, x, y, px, col, w) => { g.font = (w || 700) + " " + px + "px " + font; g.lineWidth = px * 0.28; g.strokeStyle = "rgba(20,14,10,.85)"; g.strokeText(t, x, y); g.fillStyle = col; g.fillText(t, x, y); };
+  for (const h of W.houses || []) { g.fillStyle = "#5a3a26"; g.fillRect(X(h.x) - 3, X(h.z) - 3, 6, 6); }
+  for (const q of CHART.names) { const x = X(q[0]); let y = X(q[1]); for (const d of [0, -44, 44, -80, 80, -116, 116]) if (!CHART.list.some(p => Math.abs(X(p.x) - x) < 104 && X(p.z) > y + d - 36 && X(p.z) < y + d + 42)) { y += d; break; }   // (a region's name, clear of what's marked there)
+    word(q[2], x, y, 27, "#f4e6c8"); word(q[3], x, y + 25, 19, "#e6d8b8", 600); }
+  CHART.list.forEach((q, i) => { const on = i === menu.i, r = on ? 11 : 8; g.beginPath(); g.arc(X(q.x), X(q.z), r, 0, TAU); g.fillStyle = hex(q.col); g.fill(); g.lineWidth = 3; g.strokeStyle = "#1a120c"; g.stroke(); if (on) { g.beginPath(); g.arc(X(q.x), X(q.z), 18, 0, TAU); g.strokeStyle = "#fff"; g.lineWidth = 3.5; g.stroke(); } if (markIs(q)) { g.beginPath(); g.arc(X(q.x), X(q.z), 24, 0, TAU); g.strokeStyle = "#ffd27a"; g.lineWidth = 4; g.stroke(); } });
+  g.save(); g.translate(X(H.x), X(H.z)); g.rotate(PI - H.yaw); g.beginPath(); g.moveTo(0, -17); g.lineTo(11, 12); g.lineTo(0, 6); g.lineTo(-11, 12); g.closePath(); g.lineWidth = 5; g.strokeStyle = "#1a120c"; g.stroke(); g.fillStyle = "#fff"; g.fill(); g.restore();
 }
 function openBag() { state = "menu"; bagMode = "bag"; menu.show("bag"); }
 function renderBox() {
@@ -7195,6 +7279,7 @@ function wearFocused() { const i = menu.i; if (wear(i)) { renderBag(); menu.focu
 // press it to wear it, the right button for what else. A finger: one tap reads it, another does it
 const DOCKS = ["bag", "gear", "skills", "kin"], DOCKC = { bag: 6, gear: 4, skills: 4, kin: 4 };
 const DOCK = { on: false, at: "bag", i: 0, n: 0, t: 0, was: [], pop: null, sure: null };
+const MAPIC = new L3.Emblem([[-0.95, 0.7, -0.35, 0.9, -0.35, -0.7, -0.95, -0.9], [0.35, 0.9, 0.95, 0.7, 0.95, -0.9, 0.35, -0.7]], [[-0.3, 0.9, 0.3, 0.9, 0.3, -0.7, -0.3, -0.7]]), SELFIC = new L3.Emblem([...icRound(0, 0.48, 0.42, 12), [-0.8, -0.95, 0.8, -0.95, 0.62, -0.18, 0.3, 0.02, -0.3, 0.02, -0.62, -0.18]]);
 const DOCKIC = { bag: HICON.pack, gear: ITEMIC.chest || ITEMIC.blade, skills: EMBLEMS.smith || HICON.dodge, kin: EMBLEMS.summon };
 const dockGone = () => state !== "play" || !!menu.at || !H || H.dead || pendingWorld || E.demo || !!(G && G.fallen);
 function openDock(at) { if (dockGone()) return; DOCK.on = true; if (at) DOCK.at = at; DOCK.i = 0; $("dock").classList.remove("hidden"); hoverAt(null); sfx("move"); renderDock(); }
@@ -7633,6 +7718,7 @@ function update(dt) {
   G.titleT = (G.titleT || 0) - dt; if (G.titleT <= 0) { G.titleT = 0.5; titles(); }
   updateFest(dt);
   updateDock(dt); stepPics();
+  if (menu.at === "map" && mapI !== menu.i) mapDraw();
   if (menu.at && (menu.at !== focusAt || menu.i !== focusI)) { focusAt = menu.at; focusI = menu.i; const it = menu.items()[menu.i]; if (it && it.scrollIntoView) it.scrollIntoView({ block: "nearest" }); }
   if (menu.at) { THREAD.t += dt; if (THREAD.t > 0.5) tie(); }   // (the page's font come late, a touch bar put in: it's found its place again)
   rainHeard();
@@ -7671,7 +7757,7 @@ if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() 
   growGrass: () => { const s = STREAM; for (let i = 0; i < 40000 && s; i++) { followLook(); s.update(E.g3, H.x, H.z); if (!s.turn && !s.job && !s.more && !s.dirty.length) break; } growGrass(E.g3, true); return [s && s.list.length, GRASS && GRASS.list.length]; }, castWord, openWay, WELLS, ENDING, tie, openDock, closeDock, DOCK, press: b => onButton(b, "press"), go: fi => descend(fi), town: () => toWorld("town", 0), play, makeItem, makeSetPiece, salvageValue, give: it => D.bag.push(it), level: n => { D.level = n; recalc(); H.hp = S.hpMax; },
   killAll: () => { for (const f of G.foes) if (f.st !== "dead" && !f.boss) { f.hp = 0; killFoe(f); } }, boss: () => G.boss, startEnding, recalc, heroBody, interact, nearNode, skill, startAttack, dodge, hidden, AI, ABIL, FXA, FXC, FXC, MOTHS, HAND, artIn, lairUp, fighting,
   spawn: spawnFoe, TWISTS, TWIST_AT, PATCHES, patch, echoHit, artNow, artState, setTwist, calm, twistsOff, STRIDES, strides: { going, stepPose, stepLegs, GAITS, GAIT, shaded, dutyAt: (v, c) => dutyOf(runOf(v), strideLen(v) * c.len), hero: HEROGO, RIG, body: () => HB, cloak: CLOAK, shadeAt: (x, z) => shadeAt(W, x, z), heroMat, ridden: RIDDEN, shade: (g, x, z, k) => Array.from(shaded(g, x, z, k)) },
-  begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, lush: () => lushOn(), den: () => GPU && GPU.den, hurt: heroHurt, furnish: () => { const m = new L3.Mesh(4096), g = new L3.Mesh(256), den = denPlan(W); den.laid = []; den.spires = []; furnish(W, den, { mesh: (x, z, l) => l === "glow" ? g : m }, denColour(W, den)); return { m, g, den }; }, luck: n => { R = rng(n); }, under: () => JSON.stringify(GRADE.under), looks: () => LAMPSNOW(), sky: (p, kind) => { SKYN.pin = p == null ? null : p === "live" ? { live: true } : { p, kind: kind || "clear" }; SKYN.on = false; return SKYN; }, skyAt: (T, seed) => { const on = SKYN.pin, was = D.seed; SKYN.pin = null; D.seed = seed == null ? was : seed; skyStep(T, H.x, H.z, 0); SKYN.pin = on; D.seed = was; return { p: SKYN.p, dark: SKYN.dark, rain: SKYN.rain, mist: SKYN.mist, grey: SKYN.grey, wind: SKYN.wind, tint: SKYN.tint.slice() }; }, airNow: () => AIRNOW, skyNow: () => SKYN, rainVol: () => RAINS ? rainV : -1, sound: () => synth.start(), synth, heard: on => { const was = HEARD; HEARD = on ? [] : null; return was; }, sfxAt, emitModel, buildArm, itemPic, stuffPic, bakePic, PICS, PICQ, stepPics, clouds: o => { CLOUDTEST = o; }, CLOSE, SELF, applyRung, deeds, delverStyle, killFoe, IDLE, MOMENTS, STANCE, GUARD, idlePose, drawNow: () => { bodiesFrame(); if (E.mode === "gl") drawGL(performance.now()); else if (E.mode === "flat") drawFlat(performance.now()); }, airMesh: () => GPU.airM, SKYPICS, FOGS, airN: () => GPU.airM ? [GPU.airM.n, GPU.airM.cap] : null, picture: () => { SPENT = 0; }, RESTS, rested, grow: () => { SPENT = 0; followLook(); STREAM.update(E.g3, H.x, H.z); growGrass(E.g3); return !!(STREAM.turn || STREAM.job || STREAM.more || STREAM.dirty.length || GRASS && (GRASS.job || GRASS.more || GRASS.dirty.length) || MOWN.length); }, optionTo: (k, v) => { save.opts[k] = v; optionChanged(k); }, grass: () => GRASS, nodeGone, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
+  begin: () => { slotNo = 0; begin(); return D.name; }, resting, idle: sec => { usedAt = performance.now() - sec * 1000; }, lying: () => LYING, kill: f => { f.hp = 0; killFoe(f); }, toWorld, cavePlace, hollowPlace, stream: () => STREAM, lush: () => lushOn(), den: () => GPU && GPU.den, hurt: heroHurt, furnish: () => { const m = new L3.Mesh(4096), g = new L3.Mesh(256), den = denPlan(W); den.laid = []; den.spires = []; furnish(W, den, { mesh: (x, z, l) => l === "glow" ? g : m }, denColour(W, den)); return { m, g, den }; }, luck: n => { R = rng(n); }, under: () => JSON.stringify(GRADE.under), looks: () => LAMPSNOW(), sky: (p, kind) => { SKYN.pin = p == null ? null : p === "live" ? { live: true } : { p, kind: kind || "clear" }; SKYN.on = false; return SKYN; }, skyAt: (T, seed) => { const on = SKYN.pin, was = D.seed; SKYN.pin = null; D.seed = seed == null ? was : seed; skyStep(T, H.x, H.z, 0); SKYN.pin = on; D.seed = was; return { p: SKYN.p, dark: SKYN.dark, rain: SKYN.rain, mist: SKYN.mist, grey: SKYN.grey, wind: SKYN.wind, tint: SKYN.tint.slice() }; }, airNow: () => AIRNOW, skyNow: () => SKYN, rainVol: () => RAINS ? rainV : -1, sound: () => synth.start(), synth, heard: on => { const was = HEARD; HEARD = on ? [] : null; return was; }, sfxAt, emitModel, buildArm, BOOKS, BOOK, bookGo, CHART, mapDraw, itemPic, stuffPic, bakePic, PICS, PICQ, stepPics, clouds: o => { CLOUDTEST = o; }, CLOSE, SELF, applyRung, deeds, delverStyle, killFoe, IDLE, MOMENTS, STANCE, GUARD, idlePose, drawNow: () => { bodiesFrame(); if (E.mode === "gl") drawGL(performance.now()); else if (E.mode === "flat") drawFlat(performance.now()); }, airMesh: () => GPU.airM, SKYPICS, FOGS, airN: () => GPU.airM ? [GPU.airM.n, GPU.airM.cap] : null, picture: () => { SPENT = 0; }, RESTS, rested, grow: () => { SPENT = 0; followLook(); STREAM.update(E.g3, H.x, H.z); growGrass(E.g3); return !!(STREAM.turn || STREAM.job || STREAM.more || STREAM.dirty.length || GRASS && (GRASS.job || GRASS.more || GRASS.dirty.length) || MOWN.length); }, optionTo: (k, v) => { save.opts[k] = v; optionChanged(k); }, grass: () => GRASS, nodeGone, over: () => OVER, celebrate: k => celebrate(k, masteryItem(k, "mantle"), masteryItem(k, "weapon")), noteBest, makeDrop: (p, lvl, tier) => { const it = makeItem("weapon", tier, lvl, 2, "blade"); it.p = p; noteBest(it); return it; }, goto: (x, z) => { H.x = x; H.z = z; H.y = W.h(x, z); }, near: kind => { let b = null, bd = 1e9; for (const nd of W.nodes) if (nd.kind === kind && nd.on) { const d = dist2(H.x, H.z, nd.x, nd.z); if (d < bd) { b = nd; bd = d; } } return b; },
   gainSkill, lightFire, toggleRide, bind, kinOf, lv, WR, EMBLEMS, packCount, packMax, openShop, shopDo: i => shopDo({ dataset: { i } }), SHOP: () => SHOP, master,
   moves: on => { MOVE.off = !on; return !MOVE.off; },
   bodies: () => { const o = { bodies: BODIES.size, gl: 0, sprites: 0, heroes: 0, heroGl: 0, moved: 0, queued: BAKES.length };   // (what's baked: GL meshes, 2D sets of eight pictures)
