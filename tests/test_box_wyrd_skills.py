@@ -210,7 +210,9 @@ class WyrdSkills(unittest.TestCase):
 
     def test_an_old_save_opens_with_its_abilities(self):
         self.open("tv")
-        self.assertEqual(self.p.value("WY.opts.auto"), 1)
+        self.p.value("""(() => { WY.opts.auto = 1; WY.sim(0.1); WY.keepNow(); const j = JSON.parse(localStorage.getItem("wyrd")); for (const k of ["auto", "work", "junk"]) delete j.opts[k]; delete j.writes; localStorage.setItem("wyrd", JSON.stringify(j)); return 1; })()""")
+        self.open("tv")
+        self.assertEqual(self.p.value("[WY.opts.auto, WY.opts.work, WY.opts.junk]"), [1, 1, 0])
         # and the bar's keys are for the fight: in a menu they choose, salvage and let go of nothing
         self.p.value(self.KEYS)
         self.assertEqual(self.p.value("(() => { WY.menu.show('pause'); tap('1'); tap('4'); return WY.menu.at; })()"), "pause")

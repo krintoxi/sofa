@@ -8,6 +8,34 @@ Each version gets its own release on GitHub, "Sofa Box OS X.Y.Z", with its card 
 A new version: change the number in `deploy/sofa-box/VERSION`, add a section here, and merge to `main`.
 GitHub builds the card and makes the release by itself.
 
+## 1.1.170
+
+**Kharrow: work that goes on.** Begin a rock, a tree or a herb, and your delver carries on from one to the next until you say otherwise.
+Close the game, and they keep at it, slowly, until you're back. Lairs are as hard as they were: the same 112 fights played by both versions
+come out the same to the last blow. Your saves open as they are.
+
+- **On to the next.** When a rock or a tree is spent, the delver walks to the next of its kind and works that. With none up, they wait
+  by the one that's soonest back. A step, a blow or a dodge ends it, and Options, Work can turn it off.
+- **A full pack.** Near Brinkstead they carry it to your stash and come back to the work. Farther off they stop, bind the load up and send it home,
+  which takes twelve seconds. What you carried for
+  yourself stays with you while there's room. In a cave or down the Maw a full pack ends the work, as it did.
+- **Something after them.** They put the tool down, fight it with plain blows, and take the work up again. Badly hurt, they drink a draught;
+  hurt with nobody at the controls, they stop.
+- **How it's going.** The skill's plate says how long to the next level at the pace you're keeping.
+- **While you're away.** Close the game, and your delver works for up to eight hours at a twentieth of the pace they keep with you there. You
+  come back to one screen that says what they made. It's skill and goods only: never coin, never gear, and never the last step to 75. They
+  carry on with what they last gathered, or you choose: under Skills, mining, felling, picking herbs, smelting, tending a fire, weaving, or rest.
+  Each of your delvers has their own work. A delver from before this version starts counting the first time you play them.
+- **Walk there.** Choose a place on the map, and X (Walk there on a touch screen, OK again on a remote) takes you to it, on your mount if you
+  have one. A step, a blow or a dodge stops it, and so does anything that comes after you.
+- **All of it at once.** The furnace smelts every ore you can work at one press, and the Loom weaves every fibre.
+- **Lesser finds.** Options can have common finds, or common and fine ones, salvaged as you pick them up. Never a set piece, and never one
+  that's better than what you wear. It's off until you choose it.
+- **Left alone.** At work with nobody at the controls, the game goes on for half an hour, then rests, and your delver works on at the slower pace.
+  What you've done is kept as you close or leave the page, not only every forty-five seconds.
+- **Open twice.** With the game open in two tabs or windows, the one left behind opens again on the newer save when you come back to it. It used
+  to write its older one over it.
+
 ## 1.1.169
 
 **Kharrow: fights and screens.** Blows you can hear and feel, warnings that show all of what's coming, pictures of the things
