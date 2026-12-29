@@ -212,7 +212,7 @@ class WyrdFights(unittest.TestCase):
         self.ready()
         self.p.value("WY.goto(-60, 90); WY.D.gates.push(2); 1")
         r = self.p.value("""(() => { const W = WY; W.menu.show("map"); const L = W.CHART.list, d = L.map(q => Math.hypot(q.x - W.H.x, q.z - W.H.z)), rows = document.querySelectorAll("#maplist .item").length; W.menu.focus(3); W.menu.button("a", "press"); const m = W.CHART.mark; return [L.length, rows, d.every((x, i) => !i || x >= d[i - 1]), m.x === L[3].x && m.z === L[3].z, L.some(q => q.say === "it knows you")]; })()""")
-        self.assertEqual(r, [18, 18, True, True, True])                       # (Brinkstead, the Maw, ten wells, five gates and the Thornhollow)
+        self.assertEqual(r, [19, 19, True, True, True])                       # (Brinkstead and the way home to it, the Maw, ten wells, five gates and the Thornhollow)
         # it's drawn: the land's colours, not one flat one
         self.assertGreater(self.p.value("(() => { WY.mapDraw(); const c = document.getElementById('mapc'), a = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = new Set(); for (let i = 0; i < a.length; i += 4 * 997) s.add((a[i] >> 4) * 256 + (a[i + 1] >> 4) * 16 + (a[i + 2] >> 4)); return s.size; })()"), 25)
         # there: it points no more; and a floor has a map of its own

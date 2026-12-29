@@ -2393,7 +2393,7 @@ function ensure(d) {
   d.mastered = d.mastered || []; d.best = d.best || null;
   d.gems = d.gems || Array(WR.GEMS.length * 3).fill(0);   // (a gem: kind * 3 + grade)
   d.well = d.well || 0; d.wells = d.wells || {}; d.twist = d.twist || {}; d.twSaw = d.twSaw || 0;   // (twSaw: how many of the four openings have been looked at)
-  d.gates = d.gates || [0]; d.hollow = d.hollow || 0;
+  d.gates = d.gates || [0]; d.hollow = d.hollow || 0; d.home = Math.max(0, +d.home || 0);   // (home: how many seconds till the thread can be followed again)
   if (!d.seen || d.seenAt != null && d.time - d.seenAt > 120) { d.seen = Date.now(); d.seenAt = d.time; }   // (played since by a version that didn't keep it: that wasn't being away)
   d.toil = d.toil || {}; d.toil.at = Object.assign({ mine: 0, wood: 0, herb: 0 }, d.toil.at || {}); d.toil.did = d.toil.did || ""; d.toil.leave = d.toil.leave || "last";   // (seen: when they were last played with; toil: what they last gathered and of which kind, and what they do while you're away)
   if (!("mantle" in d.gear)) d.gear.mantle = null;
@@ -2805,7 +2805,7 @@ function heroHurt(dmg, from) {
   H.hp -= d; H.hurtT = 0.25; H.inv = 0.25; G.shake = Math.max(G.shake, 0.22);
   num(H.x, H.y + 2, H.z, d, RED); sfx("hurt"); if (from) kick(from.vx != null ? from.vx : H.x - from.x, from.vz != null ? from.vz : H.z - from.z, 0.15);   // (the eye goes the way the blow went; never the delver)
   if (save.opts.rumble && input && input.player) { try { const p = window.SofaPad; if (p && p.rumble) p.rumble(0.5, 0.3, 120); } catch (e) { /* no rumble */ } }
-  if (H.gather) H.gather = null;
+  if (H.gather) { if (H.gather.job === "home") toast("The thread slips from your hands", PINK); H.gather = null; }
   H.ride = false; if (lairUp()) { H.auto = false; H.keep = null; }
   if (H.hp <= 0) heroFalls();
 }
@@ -2839,7 +2839,7 @@ function updateHero(dt) {
     const g = H.gather; g.t += dt;
     if (mv[0] || mv[1]) H.gather = null;
     else {
-      if (g.job === "send") { if (g.t > g.beat) { g.beat += 1.5; burst(H.x, H.y + 0.6, H.z, 8, VIOLET, 3); G.rings.push({ x: H.x, z: H.z, r: 0.3, grow: 3, life: 0.6, col: VIOLET }); } }
+      if (g.job === "send" || g.job === "home") { if (g.t > g.beat) { g.beat += 1.5; burst(H.x, H.y + 0.6, H.z, 8, VIOLET, 3); G.rings.push({ x: H.x, z: H.z, r: 0.3, grow: 3, life: 0.6, col: VIOLET }); } }
       else if (g.job === "light") { const k = Math.floor(g.t / g.dur * 4); if (k & 1 && g.hitK !== k) { g.hitK = k; sfx(g.snd); } }   // (a strike as the flint comes down, each time)
       else if (!g.hit && g.t >= g.dur * 0.55) { g.hit = true; if (g.snd) sfx(g.snd); }
       if (g.t >= g.dur) { if (workDone(g)) { g.t = 0; g.hit = false; if (g.again) g.dur = g.again(); } else if (H.gather === g) H.gather = null; }
@@ -2981,6 +2981,7 @@ function workDone(g) {
     }
     return true;
   }
+  if (g.job === "home") { D.home = HOME.wait; sfx("way"); burst(H.x, H.y + 1.2, H.z, 24, VIOLET, 6); toWorld("town", 0); return false; }
   if (g.job === "light") {                            // a fire where the delver knelt
     const t = g.tier; if (D.logs[t] <= 0) return false;
     const f = mkNode("fire", g.x, g.z, W.h(g.x, g.z), { dyn: true, tier: t, burn: 0, label: "Feed the fire" });
@@ -3094,7 +3095,7 @@ function seenNow(dt) {
   BACK.t += dt; if (BACK.t < 0.5) return; const now = Date.now(), p = performance.now(), gone = (now - D.seen) / 1000, step = Math.min(2000, p - BACK.p); BACK.t = 0; BACK.p = p; D.seenAt = D.time;
   if (gone < 0) { BACK.low += step; D.seen = gone < -172800 && BACK.low > 600000 ? now : D.seen + step; return; }
   BACK.low = 0; if (gone >= WR.AWAY.least && older()) { reopen(); return; }
-  D.seen = now; if (gone >= WR.AWAY.least) cameBack(gone);
+  D.seen = now; if (gone >= WR.AWAY.least) { D.home = Math.max(0, D.home - gone); cameBack(gone); }
 }
 function cameBack(secs) {
   const k = jobNow(D); if (!k) return; const a = jobDone(k, secs), q = jobSkill(k), L0 = lv(q), p0 = WR.into(D.sk[q]), t = jobTier(k), strip = k === "herb" && lv("weave") >= WR.TIER_LVL[t] ? a.n * WR.FIBRE : 0; if (!a.n) return;
@@ -3161,6 +3162,20 @@ function lightFire() {
   if (!ok) { toast("No room for a fire here", PINK); sfx("no"); return; }
   if (H.ride) H.ride = false;
   H.gather = { job: "light", t: 0, dur: 1.1, tier: t, x, z, snd: "strike" };
+}
+// ---- the way home: under the open sky, well away from Brinkstead, the delver takes hold of the thread and it draws them back to
+// the square. It takes a few seconds, still, and anything that moves or hurts them breaks it off (nothing is lost by that);
+// once it has, it's slack for twenty minutes, played or away. Under the ground there's no need of it: the way out is on the menu
+const HOME = { wait: 1200, far: 60, dur: 6 };
+const homeFar = () => !!W && !!W.over && dist2(H.x, H.z, 0, 4) > HOME.far * HOME.far;
+const homeIn = () => D.home > 0 ? "in " + spell(Math.max(60, D.home)) : "ready";
+function goHome() {
+  if (H.gather && H.gather.job === "home") return;
+  const no = !W.over ? "The thread is followed under the open sky" : !homeFar() ? "You're by Brinkstead already" : D.home > 0 ? "The thread is slack: it can be followed again " + homeIn() : !calm() ? "Not with something after you" : "";
+  if (no) { toast(no, PINK); sfx("no"); return; }
+  if (H.gather) H.gather = null;
+  if (!canAct()) return; stopGoing(); H.ride = false; H.deed = null;
+  H.gather = { job: "home", t: 0, dur: HOME.dur, beat: 0 }; H.yaw = Math.atan2(-H.x, 4 - H.z); sfx("thread");
 }
 // a fire is offered where the delver stands: still a moment, nothing after them and nothing else to work there, a log they can
 // burn, and a reason to (hurt, the dark, the rain, or none ever lit). It goes when they move, or after a while of standing
@@ -5091,14 +5106,14 @@ function foeMat(M, f, fy, s, sy, t) {
 // taking to you), forge and loom (the anvil's work and the Loom's, once the menu closes) are H.deed's, a short while that stops nothing.
 // light, forge and loom go twice through their two in their while.
 const WORK = { tree: ["hew0", "hew1", "hatchet"], ore: ["mine0", "mine1", "pick"], smelt: ["smith0", "smith1", "hammer"], herb: ["reach", "reach", "sickle"],
-  light: ["kneel0", "kneel1", "flint"], feed: ["kneel0", "kneel1", "flint"], weave: ["weave0", "weave1", "shuttle"], loom: ["weave0", "weave1", "shuttle"], bind: ["bind0", "bind1", "hands"], send: ["bind0", "bind1", "hands"], forge: ["smith0", "smith1", "hammer"] };
+  light: ["kneel0", "kneel1", "flint"], feed: ["kneel0", "kneel1", "flint"], weave: ["weave0", "weave1", "shuttle"], loom: ["weave0", "weave1", "shuttle"], bind: ["bind0", "bind1", "hands"], send: ["bind0", "bind1", "hands"], home: ["bind0", "bind1", "hands"], forge: ["smith0", "smith1", "hammer"] };
 const WORKTOOL = {}; for (const k in WORK) WORKTOOL[WORK[k][0]] = WORKTOOL[WORK[k][1]] = WORK[k][2];   // (#test's close looks: a work pose shows its tool)
 function workOf() { return H && !H.dead ? H.deed || H.gather : null; }
 function workTool() {
   if (SHOW && SHOW.pose) return SHOW.tool !== undefined ? SHOW.tool : WORKTOOL[SHOW.pose] || null;
   const g = workOf(), w = g && WORK[g.job]; return w ? w[2] : null;
 }
-function workPose(g) { const w = WORK[g.job]; if (!w) return "mine1"; const n = g.job === "light" || g.job === "forge" || g.job === "loom" ? 4 : g.job === "send" ? 8 : 2; return w[Math.min(n - 1, Math.floor(g.t / g.dur * n)) & 1]; }
+function workPose(g) { const w = WORK[g.job]; if (!w) return "mine1"; const n = g.job === "light" || g.job === "forge" || g.job === "loom" ? 4 : g.job === "send" ? 8 : g.job === "home" ? 6 : 2; return w[Math.min(n - 1, Math.floor(g.t / g.dur * n)) & 1]; }
 // a short while of work that shows, and stops nothing: moving, a swing, a dodge or a mount ends it
 function deed(job, dur, face) { if (!H || H.dead) return; H.ride = false; H.deed = { job, t: 0, dur, hit: -1 }; if (face) H.yaw = Math.atan2(face.x - H.x, face.z - H.z); }
 function heroPose() {
@@ -5525,6 +5540,16 @@ function runPath(m, x, z, ang, f, len, p, a, back) {
   fxStrip(m, x, z, ang, w, l0, far, 255, 58, 74, a >> 1, 0); if (p < 1) fxStrip(m, x, z, ang, w, l0, l0 + (far - l0) * p, 255, 58, 74, 90, 0);
   const sx = Math.cos(ang) * (w / 2 - 0.07), sz = -Math.sin(ang) * (w / 2 - 0.07); for (const s of [-1, 1]) fxStrip(m, x + sx * s, z + sz * s, ang, 0.14, l0, far, 255, 58, 74, 230, WLIT);
 }
+function fxHome(m, t) {                                // (the way home: how it looks as it draws tight)
+  const p = clamp(H.gather.t / H.gather.dur, 0, 1), d = Math.sqrt(H.x * H.x + (H.z - 4) * (H.z - 4)) || 1, dx = -H.x / d, dz = (4 - H.z) / d, slack = (1 - smooth(0.1, 0.85, p)) * 2.6, on = smooth(0, 0.18, p), n = rich() ? 14 : 8, y0 = H.y + 1.15;
+  let ax = H.x + dx * 0.35, ay = y0, az = H.z + dz * 0.35;
+  for (let i = 1; i <= n; i++) {
+    const u = i / n, l = 0.35 + u * u * 24, sway = Math.sin(u * 7 - t * 3.2) * slack * 0.16 * u, bx = H.x + dx * l + dz * sway, bz = H.z + dz * l - dx * sway, by = y0 + 13 * Math.pow(u, 1.7) - Math.sin(u * PI) * slack, a = 235 * on * (1 - (u - 1 / n) * 0.85), b = 235 * on * (1 - u * 0.85);
+    fxLine(m, ax, ay, az, bx, by, bz, 0.09 + 0.05 * p, 0.09 + 0.05 * p, 0x9a5cff, a, b, 127); fxLine(m, ax, ay, az, bx, by, bz, 0.03, 0.03, 0xf0e4ff, a, b, 127); ax = bx; ay = by; az = bz; }
+  // and wound round them, turn on turn, as it takes their weight
+  const up = smooth(0.3, 1, p), k = rich() ? 30 : 16; let qx = 0, qy = 0, qz = 0;
+  for (let i = 0; i <= k; i++) { const u = i / k; if (u > up) break; const h = u * TAU * 2.5 + t * 2.4, r = 0.62 - 0.12 * p, x = H.x + Math.sin(h) * r, z = H.z + Math.cos(h) * r, y = H.y + 0.15 + u * 1.9; if (i) fxLine(m, qx, qy, qz, x, y, z, 0.045, 0.045, 0xb98cff, 210, 210, 127); qx = x; qy = y; qz = z; }
+}
 function fxWorld(m, t) {
   const lush = lushNow(); if (lush) { eyeOn(); LIT = save.opts.glow && E.rung.h >= 720 ? 0.62 : 0.9; }
   const w = W, gy = (x, z) => w.h(x, z) + 0.06;
@@ -5537,6 +5562,7 @@ function fxWorld(m, t) {
   const sun = E.g3 && E.g3.sh && E.g3.sh.on, ka = sun ? 0.5 : 1, kr = sun ? 0.75 : 1;
   fxDisc(m, H.x, gy(H.x, H.z), H.z, 0.55 * kr, 0, 0, 0, 120 * ka | 0, 0, 8);
   for (let i = 0; i < G.foes.length; i++) { const f = G.foes[i]; if (!f.seen || f.st === "dead" && f.dieT > 2) continue; fxDisc(m, f.x, gy(f.x, f.z), f.z, f.r * 1.3 * (f.boss && f.def.model ? 1.4 : 1) * kr, 0, 0, 0, (f.fly ? 70 : 115) * (f.fly && sun ? 0.3 : ka) | 0, 0, 8); }
+  if (H.gather && H.gather.job === "home") fxHome(m, t);
   // the target: a ring under it; the elite: a pink one always
   for (let i = 0; i < G.foes.length; i++) { const f = G.foes[i]; if (!f.seen || f.st === "dead" || f.st === "sleep") continue;
     if (f.elite) fxRing(m, f.x, gy(f.x, f.z), f.z, f.r * 1.5, f.r * 1.5 + 0.12, 255, 46, 136, 200, 127, 18);
@@ -6410,7 +6436,7 @@ let hudKey = "";
 const PRJ = new Float32Array(4);
 // what's at hand out of a fight: a fire and a mount, each its picture and key, at the right end of the bar. AT: where they
 // were drawn, and the plate that offers a fire, for a mouse to press. TRKP: where the skill's plate was
-const AT = { n: 0, y: 0, r: 0, x: [0, 0], k: ["", ""], on: false, fire: [0, 0, 0, 0] }, TRKP = [0, 0, 0, 0];
+const AT = { n: 0, y: 0, r: 0, x: [0, 0, 0], k: ["", "", ""], on: false, fire: [0, 0, 0, 0] }, TRKP = [0, 0, 0, 0];
 const HS = { fires: -1, fireS: "", lvl: -1, lvlS: "", hp: -1, hpS: "", ghost: 1, k: 1, seen: 0, coin: -1, coinS: "", coinT: 0, thread: -1, threadS: "", pc: -1, pm: -1, packS: "", packT: 0, dr: -1, drS: "", trk: "", xp: -1, trkN: "", kl: {}, klT: -1, at: 0, rd: [0, 0, 0, 0], no: [0, 0, 0, 0], was: [0, 0, 0, 0], sk: ["1", "2", "3", "4"], title: "", titleT: 9 };
 function hudWords() {                                 // (a word built from numbers is memory made: these are built only when a number changes)
   const dt = clamp(G.t - HS.at, 0, 0.1); HS.at = G.t;
@@ -6427,7 +6453,7 @@ function hudWords() {                                 // (a word built from numb
   const q = G.track; if (q && (HS.trk !== q || HS.xp !== D.sk[q])) { HS.trk = q; HS.xp = D.sk[q]; HS.trkN = WR.SKILL[q].name + " " + lv(q); }
   if (HS.title !== G.title) { HS.title = G.title; HS.titleT = 0; } else HS.titleT += dt;
   for (let i = 0; i < 4; i++) { const c = H.cds[i]; if (HS.was[i] > 0 && c <= 0 && artIn(i)) { HS.rd[i] = 0.4; if (i === 3) sfx("greatready"); else if (i === 2) sfx("ready"); } HS.was[i] = c; if (HS.rd[i] > 0) HS.rd[i] -= dt; if (HS.no[i] > 0) HS.no[i] -= dt; }
-  const pad = remoteNow() ? 2 : input.pad() ? 1 : 0; if (HS.klT !== pad) { HS.klT = pad; for (let i = 0; i < 4; i++) HS.sk[i] = pad === 1 ? keyLabel(["x", "y", "lb", "lt"][i]) : pad ? ["◀", "▶", "↓", "↑"][i] : String(i + 1); for (const b of ["a", "b", "x", "y", "rb", "lb", "lt", "start", "select"]) HS.kl[b] = keyLabel(b); }
+  const pad = remoteNow() ? 2 : input.pad() ? 1 : 0; if (HS.klT !== pad) { HS.klT = pad; for (let i = 0; i < 4; i++) HS.sk[i] = pad === 1 ? keyLabel(["x", "y", "lb", "lt"][i]) : pad ? ["◀", "▶", "↓", "↑"][i] : String(i + 1); for (const b of ["a", "b", "x", "y", "rb", "lb", "lt", "start", "select", "home"]) HS.kl[b] = keyLabel(b); }
 }
 function project(x, y, z, w, h, out) {               // a world point on the picture (GL's view; 2D's own project)
   if (E.mode === "flat") { if (!E.flat.project(x, y, z, out)) return false; out[0] = out[0] * w / E.flat.ctx.canvas.width; out[1] = out[1] * h / E.flat.ctx.canvas.height; return true; }
@@ -6487,12 +6513,12 @@ function drawBar(ui, u0, w, h, M, left, right, t) {
     hudKeyPlate(ui, HS.sk[i], x, yy + r - 1.5 * u, u); }
 }
 function drawAtHand(ui, u, right, y) {                // (gives back the room it took)
-  AT.n = 0; if (DOCK.on || remoteNow()) return 0; if (HS.fires > 0) AT.k[AT.n++] = "fire"; if (D.kin.ride) AT.k[AT.n++] = "ride"; if (!AT.n) return 0;
+  AT.n = 0; if (DOCK.on || remoteNow()) return 0; if (!(D.home > 0) && !input.pad() && homeFar()) AT.k[AT.n++] = "home"; if (HS.fires > 0) AT.k[AT.n++] = "fire"; if (D.kin.ride) AT.k[AT.n++] = "ride"; if (!AT.n) return 0;
   const busy_ = fighting(), r = 8.5 * u, a = busy_ ? 0.35 : 1; AT.r = r; AT.y = y;
-  for (let i = 0; i < AT.n; i++) { const fire = AT.k[i] === "fire", x = AT.x[i] = right - r - 2 * u - (AT.n - 1 - i) * 23 * u, col = fire ? WR.SKILL.fire.col : WR.SKILL.summon.col; hudSocket(ui, x, y, r, u, fire && HEARTH.on ? col : 0x2a2420); if (fire && HEARTH.on) ui.halo(x, y, r * 1.6, col, 0.5);
-    (fire ? EMBLEMS.fire : EMBLEMS.summon).draw(ui, x, y, r * 0.6, col, a, BRZ.pale);
+  for (let i = 0; i < AT.n; i++) { const fire = AT.k[i] === "fire", home = AT.k[i] === "home", x = AT.x[i] = right - r - 2 * u - (AT.n - 1 - i) * 23 * u, col = home ? 0xb98cff : fire ? WR.SKILL.fire.col : WR.SKILL.summon.col; hudSocket(ui, x, y, r, u, fire && HEARTH.on ? col : 0x2a2420); if (fire && HEARTH.on) ui.halo(x, y, r * 1.6, col, 0.5);
+    (home ? HICON.home : fire ? EMBLEMS.fire : EMBLEMS.summon).draw(ui, x, y, r * 0.6, col, a, BRZ.pale);
     if (fire) { const k = letterK(ui, 0.6 * u), dr = ui.fine ? 4.2 * u : Math.max(4.2 * u, 5.5 * k), dy = y - r * 0.85; ui.disc(x + r * 0.85, dy, dr, BRZ.dark, 1); ui.disc(x + r * 0.85, dy, dr - 0.8 * u, 0x6a3a1c, 1); ui.text(HS.fireS, x + r * 0.85, ui.fine ? dy - 2.1 * u : Math.round(dy - 3.5 * k), 0.6 * u, 0xffffff, 1, 0.5); }
-    if (!busy_) hudKeyPlate(ui, fire ? HS.kl.lb : HS.kl.lt, x, y + r - 1.5 * u, u); }
+    if (!busy_) hudKeyPlate(ui, home ? HS.kl.home : fire ? HS.kl.lb : HS.kl.lt, x, y + r - 1.5 * u, u); }
   return AT.n * 23 * u;
 }
 function drawFan(ui, u, w, h, t) {
@@ -6637,7 +6663,7 @@ function nodeLabel(nd) {                             // (worked out when it's fi
   else nd.lab = nd.label;
   return nd.lab;
 }
-function keyLabel(b) { const l = remoteNow() ? ({ a: "OK", b: "Back", start: "Back" })[b] || "" : input.pad() ? window.SofaPad.label(b) : ({ a: "J", b: "Space", x: "K", y: "L", rb: "Q", lb: "F", lt: "R", start: "Esc", select: "I" })[b] || b; return String(l); }
+function keyLabel(b) { const l = remoteNow() ? ({ a: "OK", b: "Back", start: "Back" })[b] || "" : input.pad() ? window.SofaPad.label(b) : ({ a: "J", b: "Space", x: "K", y: "L", rb: "Q", lb: "F", lt: "R", start: "Esc", select: "I", home: "H" })[b] || b; return String(l); }
 
 // ---------------------------------------------------------------- sound: the box's synth, our own effects and a tune a stratum
 const synth = new L3.Synth();
@@ -6884,7 +6910,7 @@ function hudAt(cx, cy) {                              // the part of the bar, or
   if (BARW.on) for (let i = 0; i < 6; i++) if (BARR[i] && dist2(x, y, BARW.x0 + BARX[i], BARW.y) < BARR[i] * BARR[i]) return BARB[i];
   return "";
 }
-const hudName = b => b === "rb" ? "drink a draught" : b === "b" ? "dodge" : b === "ride" ? (H.ride ? "dismount" : "ride") : b === "fire" ? (nearFire(3) ? "feed the fire" : "light a fire") : (q => q ? q.name + (q.tname ? ": " + q.tname : "") : "")(artIn(SLOT[b]));
+const hudName = b => b === "home" ? "follow the thread home" : b === "rb" ? "drink a draught" : b === "b" ? "dodge" : b === "ride" ? (H.ride ? "dismount" : "ride") : b === "fire" ? (nearFire(3) ? "feed the fire" : "light a fire") : (q => q ? q.name + (q.tname ? ": " + q.tname : "") : "")(artIn(SLOT[b]));
 function onPoint(b, cx, cy, e) {
   if (b === 0 && pointOk()) { const k = hudAt(cx, cy); if (k) { onButton(k, "press"); return; } }
   const style = playStyle(), touch = !!(e && e.pointerType === "touch");   // (a tap off the drawn controls walks and acts, whatever the style)
@@ -6928,7 +6954,7 @@ const pointer = new L3.Pointer({ on: onPoint, ok: pointOk, touch: true, hover: (
 
 // ---------------------------------------------------------------- the controller and the keys
 const KEYS = { ArrowUp: "aU", ArrowDown: "aD", ArrowLeft: "aL", ArrowRight: "aR", w: "up", s: "down", a: "left", d: "right", W: "up", S: "down", A: "left", D: "right",
-  Enter: "enter", Delete: "del", j: "a", J: "a", e: "a", E: "a", " ": "space", k: "x", K: "x", l: "y", L: "y", q: "rb", Q: "rb", f: "fire", F: "fire", r: "ride", R: "ride", i: "select", I: "select", Tab: "select", b: "book", B: "book", m: "map", M: "map", PageUp: "tabL", PageDown: "tabR",
+  Enter: "enter", Delete: "del", j: "a", J: "a", e: "a", E: "a", " ": "space", k: "x", K: "x", l: "y", L: "y", q: "rb", Q: "rb", f: "fire", F: "fire", r: "ride", R: "ride", h: "home", H: "home", i: "select", I: "select", Tab: "select", b: "book", B: "book", m: "map", M: "map", PageUp: "tabL", PageDown: "tabR",
   Escape: "back", Backspace: "back", BrowserBack: "back", GoBack: "back", p: "start", P: "start", z: "camL", Z: "camL", c: "camR", C: "camR", v: "view", V: "view", 1: "s1", 2: "s2", 3: "s3", 4: "s4", Digit1: "s1", Digit2: "s2", Digit3: "s3", Digit4: "s4", u: "s3", U: "s3", o: "s4", O: "s4", MediaPlayPause: "fan", MediaPlay: "fan", MediaPause: "fan", MediaFastForward: "ff", MediaTrackNext: "ff", MediaRewind: "rw", MediaTrackPrevious: "rw" };
 const input = new L3.Input({ keys: KEYS, on: onButton, top: () => menu.top(), connected: hints });
 const kb = b => "<kbd>" + esc(input.pad() || remoteNow() ? keyLabel(b) : { a: "Space", b: "Esc" }[b] || keyLabel(b)) + "</kbd>";
@@ -6993,7 +7019,7 @@ function onButton(b, how, who) {
     if (b === "x") { salvageFocused(); return; }
     if (b === "select" || b === "start") { closeMenu(); return; }
   }
-  if ((b === "fire" || b === "ride" || b === "tabL" || b === "tabR") && menu.at) return;
+  if ((b === "fire" || b === "ride" || b === "home" || b === "tabL" || b === "tabR") && menu.at) return;
   if (b === "book" || b === "map") { if (inBook()) { if (how === "press") { if (b === "map" && menu.at !== "map") bookGo("map"); else closeMenu(); } } else if (how === "press" && inPlay()) { state = "menu"; menu.show(b === "map" ? "map" : BOOKS.last); } return; }
   if (menu.at === "slots" && how === "press" && b === "x") { letGo(); return; }
   if (menu.at === "map" && how === "press" && b === "x") { goPlace(menu.i); return; }
@@ -7010,6 +7036,7 @@ function onButton(b, how, who) {
   else if (b === "rb") drink();
   else if (b === "lb" || b === "fire") lightFire();
   else if (b === "lt" || b === "ride") toggleRide();
+  else if (b === "home") goHome();
   else if (b === "start" || b === "back") openPause();
   else if (b === "select") openDock("bag");
   else if (b === "view" && E.mode === "gl") cycleView();
@@ -7152,6 +7179,7 @@ const menu = new L3.Menu({
     else if (act === "ride") { closeMenu(); toggleRide(); }
     else if (act === "keepnew" || act === "putback") settleNew(act === "keepnew");
     else if (act === "home") { closeMenu(); toWorld("town", 0); }
+    else if (act === "thread") homeward();
     else if (act === "quit") { store(); closeMenu(); toTitle(); }
     else if (act === "wear") wearFocused();
     else if (act === "do") shopDo(el);
@@ -7271,6 +7299,7 @@ function renderPause() {
   if (held && (far || artIn(2)) && D.logs.some(n => n > 0)) items.push('<div class="item" data-do="fire">' + (nearFire(3) ? "Feed the fire" : "Light a fire") + '</div>');
   if (held && (far || artIn(3)) && D.kin.ride) items.push('<div class="item" data-do="ride">' + (H.ride ? "Dismount" : "Ride the " + esc(kinOf(D.kin.ride).name)) + '</div>');
   if (W && W.kind !== "town") items.push('<div class="item" data-do="home">Back to Brinkstead</div>');
+  else if (homeFar()) items.push('<div class="item' + (D.home > 0 ? " off" : "") + '" data-do="thread">Follow the thread home<small>' + homeIn() + "</small></div>");
   items.push('<div class="item" data-do="options">Options</div>', '<div class="item" data-do="quit">Leave to the title<small>' + esc(leaveSays()) + "</small></div>");
   const m = $("pausemenu"); m.innerHTML = items.join(""); m.style.setProperty("--n", Math.max(6, items.length)); m.classList.toggle("many", items.length > 7); m.classList.toggle("most", items.length > 10); return 0;   // (as tall a row as there's room for)
 }
@@ -7289,6 +7318,7 @@ function settleNew(keep) {
   delete save.asked; store(); closeMenu();
 }
 function chosen(k) { if (save.asked && save.asked.includes(k)) { save.asked = save.asked.filter(q => q !== k); if (!save.asked.length) delete save.asked; } }   // (set by hand: not to be asked about, or put back)
+function homeward() { if (D.home > 0) { sfx("no"); return; } closeMenu(); goHome(); }   // (chosen from a menu)
 function openPause() { if (H.dead) return; state = "menu"; menu.show("pause"); }
 // ---- the abilities: a row for each of a weapon's four, the way it comes and its two twists. Choosing one is free
 let artsKind = "blade", artsI = -1;
@@ -7373,17 +7403,18 @@ function mapPlaces() {                                 // what the list names, n
   for (const q of W.feats) if (q.kind === "well" && q.id) L.push({ x: q.x, z: q.z, col: 0x6ae8ff, name: WELLS[q.id].replace(/^the /, "The "), say: REGIONS[q.reg].name + (D.wells[q.id] ? ", " + D.wells[q.id] + " of 3 depths" : ", not gone down yet") });
     else if (q.kind === "hollow") L.push({ x: q.x, z: q.z, col: 0xffb0d0, name: "The Thornhollow", say: REGIONS[W.region(q.x, q.z)].name });
     else if (q.kind === "portal" && q.id) L.push({ x: q.x, z: q.z, col: 0xff6aa8, name: REGIONS[q.reg].name + "'s gate", say: D.gates.indexOf(q.id) >= 0 ? "it knows you" : "it doesn't know you yet" });
-  return L.sort(nearer);
+  L.sort(nearer); if (homeFar()) L.splice(L.findIndex(q => q.name === "Brinkstead") + 1, 0, { home: true, x: 0, z: 4, col: 0xb98cff, name: "Follow the thread home", say: "to Brinkstead's square, " + homeIn() });
+  return L;
 }
 let mapI = -1;
 function renderMap() {
   chartOf(W); CHART.list = mapPlaces(); $("mapHere").textContent = G.title || "";
-  $("maplist").innerHTML = CHART.list.map((q, i) => `<div class="item row" data-do="mark" data-i="${i}"><span class="what"><i style="background:${hex(q.col)}"></i><span>${esc(q.name)}${q.say ? `<small>${esc(q.say)}</small>` : ""}</span></span><span class="cost">${markIs(q) ? "\u25c6 " : ""}${wayTo(q.x, q.z)}</span></div>`).join("") || '<div class="item row off" data-do="mark" data-i="-1"><span>Nothing found here yet</span></div>';
+  $("maplist").innerHTML = CHART.list.map((q, i) => `<div class="item row" data-do="mark" data-i="${i}"><span class="what"><i style="background:${hex(q.col)}"></i><span>${esc(q.name)}${q.say ? `<small>${esc(q.say)}</small>` : ""}</span></span><span class="cost">${q.home ? "" : (markIs(q) ? "\u25c6 " : "") + wayTo(q.x, q.z)}</span></div>`).join("") || '<div class="item row off" data-do="mark" data-i="-1"><span>Nothing found here yet</span></div>';
   mapI = -1; return Math.min(menu.i || 0, Math.max(0, CHART.list.length - 1));
 }
-const markIs = q => !!CHART.mark && CHART.mark.at === mapNo(W) && CHART.mark.x === q.x && CHART.mark.z === q.z;
-function markPlace(i) { const q = CHART.list[i]; if (!q) return; CHART.mark = markIs(q) ? null : { at: mapNo(W), x: q.x, z: q.z }; renderMap(); menu.focus(i); mapDraw(); }
-function goPlace(i) { const q = CHART.list[i]; if (!q || lairUp() || !calm()) { sfx("no"); return; } CHART.mark = { at: mapNo(W), x: q.x, z: q.z }; closeMenu(); farTo(q.x, q.z, q.name.replace(/^(The|A) /, w => w.toLowerCase()).replace(/^Waystone/, "the waystone")); }
+const markIs = q => !q.home && !!CHART.mark && CHART.mark.at === mapNo(W) && CHART.mark.x === q.x && CHART.mark.z === q.z;
+function markPlace(i) { const q = CHART.list[i]; if (!q) return; if (q.home) { homeward(); return; } CHART.mark = markIs(q) ? null : { at: mapNo(W), x: q.x, z: q.z }; renderMap(); menu.focus(i); mapDraw(); }
+function goPlace(i) { const q = CHART.list[i]; if (q && q.home) { homeward(); return; } if (!q || lairUp() || !calm()) { sfx("no"); return; } CHART.mark = { at: mapNo(W), x: q.x, z: q.z }; closeMenu(); farTo(q.x, q.z, q.name.replace(/^(The|A) /, w => w.toLowerCase()).replace(/^Waystone/, "the waystone")); }
 function mapDraw() {
   mapI = menu.i; const cv = $("mapc"), g = cv.getContext("2d"), n = cv.width, half = CHART.half, X = x => (x + half) / (half * 2) * n, font = getComputedStyle($("view")).fontFamily; if (!CHART.c) return;
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; g.drawImage(CHART.c, 0, 0, n, n); g.textAlign = "center"; g.lineJoin = "round";
@@ -7391,7 +7422,7 @@ function mapDraw() {
   for (const h of W.houses || []) { g.fillStyle = "#5a3a26"; g.fillRect(X(h.x) - 3, X(h.z) - 3, 6, 6); }
   for (const q of CHART.names) { const x = X(q[0]); let y = X(q[1]); for (const d of [0, -44, 44, -80, 80, -116, 116]) if (!CHART.list.some(p => Math.abs(X(p.x) - x) < 104 && X(p.z) > y + d - 36 && X(p.z) < y + d + 42)) { y += d; break; }   // (a region's name, clear of what's marked there)
     word(q[2], x, y, 27, "#f4e6c8"); word(q[3], x, y + 25, 19, "#e6d8b8", 600); }
-  CHART.list.forEach((q, i) => { const on = i === menu.i, r = on ? 11 : 8; g.beginPath(); g.arc(X(q.x), X(q.z), r, 0, TAU); g.fillStyle = hex(q.col); g.fill(); g.lineWidth = 3; g.strokeStyle = "#1a120c"; g.stroke(); if (on) { g.beginPath(); g.arc(X(q.x), X(q.z), 18, 0, TAU); g.strokeStyle = "#fff"; g.lineWidth = 3.5; g.stroke(); } if (markIs(q)) { g.beginPath(); g.arc(X(q.x), X(q.z), 24, 0, TAU); g.strokeStyle = "#ffd27a"; g.lineWidth = 4; g.stroke(); } });
+  CHART.list.forEach((q, i) => { if (q.home && i !== menu.i) return; const on = i === menu.i, r = on ? 11 : 8; g.beginPath(); g.arc(X(q.x), X(q.z), r, 0, TAU); g.fillStyle = hex(q.col); g.fill(); g.lineWidth = 3; g.strokeStyle = "#1a120c"; g.stroke(); if (on) { g.beginPath(); g.arc(X(q.x), X(q.z), 18, 0, TAU); g.strokeStyle = "#fff"; g.lineWidth = 3.5; g.stroke(); } if (markIs(q)) { g.beginPath(); g.arc(X(q.x), X(q.z), 24, 0, TAU); g.strokeStyle = "#ffd27a"; g.lineWidth = 4; g.stroke(); } });
   g.save(); g.translate(X(H.x), X(H.z)); g.rotate(PI - (CLOSE.on ? CLOSE.yaw : H.yaw)); g.beginPath(); g.moveTo(0, -17); g.lineTo(11, 12); g.lineTo(0, 6); g.lineTo(-11, 12); g.closePath(); g.lineWidth = 5; g.strokeStyle = "#1a120c"; g.stroke(); g.fillStyle = "#fff"; g.fill(); g.restore();
 }
 function openBag() { state = "menu"; bagMode = "bag"; menu.show("bag"); }
@@ -7412,6 +7443,7 @@ const icRound = (x, y, r, n) => { const o = []; for (let i = 0; i < n; i += 2) {
 const icArrow = [[-0.07, -0.95, 0.07, -0.95, 0.07, 0.5, -0.07, 0.5], [0, 1, -0.28, 0.42, 0.28, 0.42], [-0.26, -1, 0, -0.72, 0, -0.5, -0.26, -0.78], [0.26, -1, 0, -0.72, 0, -0.5, 0.26, -0.78]];
 const icBar = (a, w, r) => emTurn([[-w, -r, w, -r, w, r, -w, r]], a, 1, 0, 0);
 const HICON = {
+  home: new L3.Emblem([[0, 1, -1.05, 0.08, 1.05, 0.08], [-0.7, 0.08, -0.22, 0.08, -0.22, -0.88, -0.7, -0.88], [0.22, 0.08, 0.7, 0.08, 0.7, -0.88, 0.22, -0.88], [-0.22, 0.08, 0.22, 0.08, 0.22, -0.2, -0.22, -0.2]], [[-0.22, -0.2, 0.22, -0.2, 0.22, -0.88, -0.22, -0.88]]),
   "Whirl": new L3.Emblem([...icBand(0.42, 0.95, 0.3, 3.0, 8, true), ...icBand(0.42, 0.95, 3.44, 6.14, 8, true)], icRound(0, 0, 0.2, 8)),
   "Lunge": new L3.Emblem(emTurn([[0, 1.15, -0.2, 0.62, 0.2, 0.62], [-0.2, 0.62, 0.2, 0.62, 0.13, -0.5, -0.13, -0.5], [-0.42, -0.5, 0.42, -0.5, 0.42, -0.66, -0.42, -0.66], [-0.09, -0.66, 0.09, -0.66, 0.09, -1.1, -0.09, -1.1]], -0.785, 0.9, 0, 0), emTurn([[-0.62, 0.3, -0.5, 0.3, -0.5, -0.7, -0.62, -0.7], [0.5, 0.3, 0.62, 0.3, 0.62, -0.7, 0.5, -0.7]], -0.785, 0.9, 0, 0)),
   "Cleave": new L3.Emblem([...emTurn([[-0.08, -1.1, 0.08, -1.1, 0.08, 1, -0.08, 1]], 0.6, 0.95, 0.05, 0), ...emTurn([[0.08, 0.9, 0.62, 1.05, 0.8, 0.5, 0.08, 0.5], [0.08, 0.5, 0.8, 0.5, 0.62, -0.05, 0.08, 0.12]], 0.6, 0.95, 0.05, 0)], emTurn(icBand(0.78, 0.92, 0.7, 2.4, 6), 0.6, 1, -0.05, 0.1)),
@@ -8022,7 +8054,7 @@ function update(dt) {
   updateWorldChange(dt);
   if (pendingWorld) return;
   if (E.demo || AI.on) aiThink(dt);
-  D.time += dt; PLAYED += dt;
+  D.time += dt; PLAYED += dt; if (D.home > 0) D.home = Math.max(0, D.home - dt);
   stepArts(dt); stepMoths(dt); stepTwists(dt); if (TOIL.on) workStep(dt); else if (GO.far) farStep(dt); updateHero(dt); offerFire(dt); updateNodes(dt); updatePet(dt); const fd = dt * (G.slow > 0 ? 0.28 : 1); G.slow = Math.max(0, (G.slow || 0) - dt); updateFoes(fd);
   if (W.over && STREAM) { W.clock += dt; if (E.mode === "gl") followLook(); STREAM.update(E.mode === "gl" && E.g3 ? E.g3 : NOGPU, H.x, H.z); growGrass(E.mode === "gl" ? E.g3 : null); } else { noGrass(); if (GPU && GPU.den) { const on = lushOn(); if (GPU.lit && !on) restLush(); GPU.lit = on; } }
   if (BAKES.length) bakeStep(); updateShots(dt, fd); updateTele(fd); hearBlows(); pickUp(dt); updateFallen(dt);
@@ -8060,7 +8092,7 @@ if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() 
     for (const [k, b] of BODIES) { const n = Object.keys(b.h).length; o.gl += n; o.sprites += Object.keys(b.spr).length; if (b.mh) o.moved++; if (b.pool) o.moved += b.pool.length; if (k.startsWith("hero:")) { o.heroes++; o.heroGl += n; } }
     return o; },
   point: (b, x, y) => onPoint(b, x, y), pointAt: (b, x, y, z) => { const r = $("view").getBoundingClientRect(), o = [0, 0, 0]; if (!project(x, y, z, r.width, r.height, o)) return false; onPoint(b, o[0] + r.left, o[1] + r.top); return true; },
-  GO, TOIL, BACK, farTo, goPlace, lesser, jobNow, jobDone, jobName, cameBack, keepNow, workNext, putBy, playStyle, pointedAt, pop: () => POP, ROUTE, walkable,
+  GO, TOIL, BACK, HOME, goHome, homeFar, farTo, goPlace, lesser, jobNow, jobDone, jobName, cameBack, keepNow, workNext, putBy, playStyle, pointedAt, pop: () => POP, ROUTE, walkable,
   STYLES, FOLK, POSES, fxStrip, body: (m, st, pose) => { buildBody(m, st, pose, 1, 0); return m; }, tree: treeMesh, node: nodeMesh, deco: decoMesh,
   view: m => { if (m) { save.opts.view = m; CAM.set(m); } return CAM.mode; },
   cam: (h, turn) => { CAM.h = h == null ? CAM.h : h; CAM.turn = turn == null ? CAM.turn : turn; CAM.goal = null; return { h: CAM.h, turn: CAM.turn }; }, CAM, eye: cam, updateCam,

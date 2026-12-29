@@ -8,6 +8,18 @@ Each version gets its own release on GitHub, "Sofa Box OS X.Y.Z", with its card 
 A new version: change the number in `deploy/sofa-box/VERSION`, add a section here, and merge to `main`.
 GitHub builds the card and makes the release by itself.
 
+## 1.1.173
+
+**Kharrow: a way home from the wild.** Far out in the open country, take hold of the thread and it draws you back to Brinkstead's square.
+
+- **How.** Press **H**, or choose **Follow the thread home** in the pause menu or on the map. A small house beside the play says it's ready.
+  It takes six seconds, standing still.
+- **What stops it.** Moving, or being hit, breaks it off, and that costs nothing. It won't start with something after you, or close to
+  Brinkstead. Under the ground there's **Back to Brinkstead**, as before.
+- **The wait.** Once it has taken you home it needs twenty minutes, whether you play or not. The menu and the map say how long is left.
+
+Lairs and fights are as they were, and your saves open as they are.
+
 ## 1.1.172
 
 **Kharrow: no blow without its warning.** On a box that draws Kharrow in 2D, the red on the ground could go missing, whole, when any corner
