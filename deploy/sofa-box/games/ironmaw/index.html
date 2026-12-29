@@ -2560,7 +2560,12 @@ const E = L3.game({
   helperWork: () => { let ms = ray.helperMs; for (const v of views) if (v.ray !== ray) ms = Math.max(ms, v.ray.helperMs); return ms; }
 });
 const ray = new L3.Ray(pal);
+// what's written over the picture: in the page's own lettering, smooth, where a graphics chip draws it on 480 lines or
+// more. A Raspberry Pi, whichever it is, and a machine that draws everything itself keep the plain letters.
+const LETTERING = { face: 'ui-monospace, "DejaVu Sans Mono", "SFMono-Regular", Menlo, Consolas, monospace', weight: 800, caps: true };
+function lettering() { const p = E.probe; return p && !p.software && !/^pi/.test(p.family) && E.screen.gl && E.screen.ch >= 480 ? LETTERING : null; }
 function resized() {
+  E.ui.wear(lettering());
   ray.size(E.screen.w, E.screen.h, E.screen.u32); pic.w = E.screen.w; pic.h = E.screen.h; E.screen.crisp = !!save.opts.crisp; $("view").classList.toggle("smooth", !save.opts.crisp);
   frozen = ""; hudVer++;
   if (arena && arena.split && fighters.length) setupViews();          // (a split screen's views follow the picture's size)
@@ -4364,7 +4369,7 @@ if (E.test) window.IM = { get state() { return state; }, P, get foes() { return 
   get gov() { return E.gov; }, get screen() { return menu.at; }, E, menu, startLevel, finishLevel, save: () => save, ray, target, WEAPONS, KINDS, ORDER, LEVELS,
   get marks() { return marks; }, get alarm() { return alarm; }, get arena() { return arena; }, get fighters() { return fighters; }, get views() { return views; },
   startArena, leaveArena, toTitle, joined, ARENA_LIST, MODES, SKILLS, think, setP: F => { P = F; }, get shots() { return shots; }, get bits() { return bits; }, newFoe, damage, explode, fire, pick, cycle, stepPlayer, stepFoe, feedLine, hudNow: () => { hudVer++; }, SPR, STUDIO, FIRST, PAINTER, SHOP, studio, bodyPic, gunPic, SKIN, get dressing() { return dressing; }, get FX() { return FX; },
-  ui, TUNE, get hudVer() { return hudVer; }, get frozen() { return frozen; }, get msgs() { return msgs; }, get centerL() { return centerT > 0 ? centerL : []; }, say, center, tier, pictureChanged,
+  ui, lettering, TUNE, get hudVer() { return hudVer; }, get frozen() { return frozen; }, get msgs() { return msgs; }, get centerL() { return centerT > 0 ? centerL : []; }, say, center, tier, pictureChanged,
   go: () => { if (menu.at) resume(); } };
 tier();                                             // (what the player holds of the picture, before the engine picks a rung)
 E.start();
