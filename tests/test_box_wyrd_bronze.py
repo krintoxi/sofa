@@ -15,7 +15,7 @@ from tests.test_box_speed import BOX, chrome
 
 PAGE = os.path.join(BOX, "games", "wyrd", "index.html")
 TOOL = os.path.join(os.path.dirname(os.path.dirname(BOX)), "tools", "wyrd-bronze.mjs")
-SCREENS = ["WY.menu.show('%s')" % s for s in ("title", "slots", "create", "pause", "bag", "skills", "options", "graphics", "box", "fallen", "ending")]
+SCREENS = ["WY.menu.show('%s')" % s for s in ("title", "slots", "create", "self", "pause", "bag", "skills", "options", "graphics", "box", "fallen", "ending")]
 SHOPS = ["WY.openShop('%s')" % s for s in ("loom", "smith", "stash", "kin", "herbalist", "furnace")]
 WAYS = ["WY.openWay(%s)" % s for s in ("null", "{ kind: 'well', id: 1, reg: 1, x: 0, y: 0, z: 0 }", "{ kind: 'portal', id: 0, x: 0, y: 0, z: 0 }")]
 TOOLS = """window.box = e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height, x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
@@ -101,7 +101,7 @@ class WyrdBronze(unittest.TestCase):
             self.until("WY.W.kind !== 'town'")
             r = self.p.value("(() => { WY.menu.show('pause'); calm(); const n = WY.menu.items(); return { n: n.length, spills: spills(), last: box(n[n.length - 1]).b, hint: box(document.getElementById('pauseHint')).t, foot: box(document.getElementById('view')).b, least: Math.min(...n.map(e => box(e).h)) }; })()")
             self.assertEqual(r["spills"], [], r)
-            self.assertIn(r["n"], (11,) if size == "tv" else (8, 10), r)      # (ten with a foe about, whose fight has a thumb's two buttons)
+            self.assertIn(r["n"], (12,) if size == "tv" else (9, 11), r)      # (eleven with a foe about, whose fight has a thumb's two buttons)
             if size == "tv":
                 self.assertLess(r["last"], r["hint"], r)
 
