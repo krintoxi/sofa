@@ -105,6 +105,23 @@ class IronmawsPictures(unittest.TestCase):
         self.assertGreater(out["open"], out["shut"] * 4 + 0.01, out)
         self.assertEqual(out["seen"], {st + str(n): ("shut", "open")[n] for st in ("chase", "pain", "idle") for n in (0, 1)})
 
+    def test_a_great_one_thats_hit_lightens_and_never_goes_white(self):
+        """A hit lights a creature up for a moment, three times a second at most. The small ones go white; a great one, which can
+        fill the screen, keeps its own colours and its shape, only lighter."""
+        out = look(self, r"""
+            const r = {}; for (const [k, lv] of [["warden", 3], ["coldheart", 8], ["husk", 0]]) { IM.startLevel(lv, false); const f = IM.foes.find(q => q.k === k), P = IM.P, sprite = IM.ray.sprite; P.x = f.x - 3; P.y = f.y; P.a = 0; f.a = Math.PI; f.st = "chase"; f.t = 1; f.open = 0; f.shown = -1e9;
+              const seen = on => { f.flashT = on ? 0.05 : 0; let s = null; IM.ray.sprite = function (a, x, y, z, L, full, flip, k, map) { if (x === f.x && y === f.y && a.h > 20 && a.ppu !== 80) s = [a.px, map && map.px]; return sprite.apply(this, arguments); }; draw(); IM.ray.sprite = sprite; return s; };
+              const plain = seen(false), hit = seen(true), px = hit[0].filter(i => i), to = i => hit[1][i], ramps = a => new Set(a.map(i => i >> 4)).size, mean = a => a.reduce((n, i) => n + (i & 15), 0) / a.length, body = Array.from(px).filter(i => i >> 4 < 14);
+              r[k] = { plain: !plain[1], kept: body.every(i => to(i) >> 4 === i >> 4), lighter: mean(body.map(to)) - mean(body), before: ramps(Array.from(px)), after: ramps(Array.from(px).map(to)), order: body.every(i => (i & 15) < 1 || (to(i) & 15) >= (to(i - 1) & 15)), shades: new Set(body.map(i => to(i) & 15)).size, fires: Array.from(px).filter(i => i >> 4 > 13).every(i => to(i) === i) }; }
+            return r;""")
+        for k in ("warden", "coldheart"):
+            r = out[k]
+            self.assertTrue(r["plain"] and r["kept"] and r["order"] and r["fires"], (k, r))
+            self.assertEqual(r["before"], r["after"], (k, r))
+            self.assertGreater(r["lighter"], 1.5, (k, r))
+            self.assertGreaterEqual(r["shades"], 6, (k, r))
+        self.assertEqual(out["husk"]["after"], 1, out["husk"])            # (all of it in the one white)
+
     def test_a_tall_hall_is_only_a_picture(self):
         """The great ones' halls are drawn higher than the rules know them: what the Coldheart sees, and what stops a shot, goes
         by the old height before a picture is drawn and after; and a picture that was drawn left nothing changed."""

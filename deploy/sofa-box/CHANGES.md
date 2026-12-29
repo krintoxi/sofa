@@ -34,6 +34,12 @@ fights played by both versions, 112 of them, come out the same to the last blow.
   and the small map points to it until you're there. Each floor below has its own.
 - **Flowers.** They have petals and a heart now, and none is red: red on the ground means danger.
 
+## 1.1.168
+
+**Ironmaw: a softer light on the great ones.** When you hit the Furnace Warden or the Coldheart it lightens for a moment, every part in its own
+colour, instead of its whole shape going white up to three times a second. The smaller creatures still go white, so that you see your
+shots land.
+
 ## 1.1.167
 
 **Kharrow: your delver.** On a computer with a graphics chip of its own, the character is made anew, and shows what you've done with
