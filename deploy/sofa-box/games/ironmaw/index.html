@@ -3263,6 +3263,8 @@ function speck(x, y, z, ramp, n, full) {
 // most: a nailstorm isn't a strobe), and it's thrown away from the shot, the light ones further. A great one doesn't
 // move. shut: a plate or a closed core took it, which rings instead.
 const FLASH = pal.remap(RAMPS.map((_, i) => i), RAMPS.map(() => 0)); for (let i = 1; i < 256; i++) FLASH.px[i] = 11 + ((i & 15) >> 2);
+// a great one fills too much of the screen to go white: it lightens, every part in its own colour, its fires as they are
+const LIGHTEN = { px: FLASH.px.map((_, i) => i >> 4 > 13 || !i ? i : (i & 240) | Math.min(15, 5 + Math.round((i & 15) * 0.67))) };
 let thudN = 0, thudW = 0;                          // (one blast through a pack is two thuds, not ten on top of each other)
 function struck(f, fx, fy, push, shut) {
   const K = f.K, big = push > 1;
@@ -3714,7 +3716,7 @@ function drawView(r, now, vw, vh, fov) {
     }
     if (!f.K.fly || f.dead) shadow(r, f.x, f.y, f.dead ? m.floor[i] : f.z, f.K.r);
     const fz = f.K.fly && !f.dead ? Math.min(f.z, m.ceil[i] - 0.5) : f.z;
-    if (f.flashT > 0) r.sprite(spr, f.x, f.y, fz, 31, true, false, 1, FLASH); else r.sprite(spr, f.x, f.y, fz, L, false);   // (one that flies: under the ceiling, rotors and all)
+    if (f.flashT > 0) r.sprite(spr, f.x, f.y, fz, 31, true, false, 1, f.K.boss ? LIGHTEN : FLASH); else r.sprite(spr, f.x, f.y, fz, L, false);   // (one that flies: under the ceiling, rotors and all)
     if (f.st === "attack" && !f.dead && f.K.glowAt) {   // what's coming: a glow where it'll come from, growing
       const k = clamp(1 - f.t / f.K.wind, 0, 1), cold = f.k === "drone" || f.k === "coldheart";
       r.sprite(cold ? ITEMS.chargeCold : ITEMS.charge, f.x + Math.cos(f.a) * f.K.r, f.y + Math.sin(f.a) * f.K.r, fz + f.K.h * (f.K.tell || f.K.glowAt) - 0.1, 31, true, false, 0.3 + k * (f.K.boss ? 0.9 : 0.95));

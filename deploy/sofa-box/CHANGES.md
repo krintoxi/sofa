@@ -8,6 +8,12 @@ Each version gets its own release on GitHub, "Sofa Box OS X.Y.Z", with its card 
 A new version: change the number in `deploy/sofa-box/VERSION`, add a section here, and merge to `main`.
 GitHub builds the card and makes the release by itself.
 
+## 1.1.167
+
+**Ironmaw: a softer light on the great ones.** When you hit the Furnace Warden or the Coldheart it lightens for a moment, every part in its own
+colour, instead of its whole shape going white up to three times a second. The smaller creatures still go white, so that you see your
+shots land.
+
 ## 1.1.164
 
 **Ironmaw, drawn anew.** The same nine levels, six arenas, weapons and enemies, the same rules and your own saves; the whole world you
