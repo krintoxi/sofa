@@ -946,6 +946,33 @@ class BaseImage(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_the_empty_space_is_blanked_before_packing(self):
+        """What the build made and deleted stays in the free space, and was packed into every download."""
+        build = read(os.path.join(TOOLS, "build-sofa-box-image.sh"))
+        a, b = build.index('echo "== Blanking the empty space"'), build.index('NAME="sofa-box-os-$VER"')
+        self.assertLess(build.rindex('rm -f "$ROOT/', 0, b), a)                         # after the last file is deleted
+        self.assertRegex(build[:a], r"\nsync\n\s*$")                                     # and that has reached the disk
+        self.assertLess(b, build.index("\ncleanup_mounts\n"))                          # while the card is still mounted
+        self.assertLess(build.index("\ncleanup_mounts\n"), build.index("xz -T0 -6 -c"))
+        tmp = tempfile.mkdtemp()
+        try:
+            def run(fstrim):
+                with open(os.path.join(tmp, "fstrim"), "w") as f:
+                    f.write('#!/bin/sh\necho "$2" >> "%s/asked"\n%s\n' % (tmp, fstrim))
+                os.chmod(os.path.join(tmp, "fstrim"), 0o755)
+                for name in ("asked", "report"):
+                    open(os.path.join(tmp, name), "w").close()
+                r = subprocess.run(["sh", "-euc", build[a:b]], capture_output=True, text=True, timeout=60,
+                                   env=dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"], ROOT="/card", REPORT=os.path.join(tmp, "report")))
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertEqual(read(os.path.join(tmp, "asked")).split(), ["/card/boot/firmware", "/card/."])
+                return read(os.path.join(tmp, "report"))
+            self.assertEqual(run("exit 0"), "Empty space on the card: blank\n")
+            # a disk that can't: the card is still made, and its report says why it's big
+            self.assertIn("NOT blanked", run('[ "$2" != /card/. ] || exit 1'))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -163,6 +163,16 @@ Check it over SSH: sofa-box doctor
 EOF
 sync
 
+echo "== Blanking the empty space"
+# Files made and deleted while building (packages' downloads, each earlier start-up file) leave their bytes behind in
+# the free space, and those were packed too: about half a gigabyte of a 1.4 GB download. fstrim gives the free space
+# back to the image file, where it reads as blanks. Only free space: nothing on the card changes.
+EMPTY="blank"
+for m in boot/firmware .; do
+  fstrim -v "$ROOT/$m" || EMPTY="NOT blanked (this computer's disk can't do it): the download is bigger than it needs to be"
+done
+echo "Empty space on the card: $EMPTY" >> "$REPORT"
+
 NAME="sofa-box-os-$VER"
 echo "== Packing $NAME.img.xz"
 cleanup_mounts() {
