@@ -101,10 +101,16 @@ class WyrdWorld(unittest.TestCase):
         self.assertEqual(r, WAS)
 
     def test_the_first_time_there_pays_and_a_rest_there_waits_ten_minutes(self):
+        """the wait is the delver's own, runs wherever they are, and is saved with them"""
         self.ready()
-        r = self.p.value("""(() => { const W = WY, D = W.D, H = W.H, q = W.W.feats.find(f => f.kind === "great" && f.id === 3), at = []; W.goto(q.x, q.z + 1); W.sim(0.1); W.G.foes.length = 0; D.coin = 0; H.hp = 5; H.buff = {}; W.interact(q); at.push(D.coin, H.hp === W.S.hpMax, H.buff.haste);
-          H.hp = 5; H.buff = {}; W.interact(q); at.push(D.coin, H.hp, H.buff.haste || 0); W.W.clock += 601; W.interact(q); at.push(D.coin, H.hp === W.S.hpMax, H.buff.haste); W.keepNow(); const s = W.save; at.push(JSON.stringify(s.slots[s.last].great)); return at; })()""")
-        self.assertEqual(r, [196, True, 60, 196, 5, 0, 196, True, 60, '{"3":1}'])
+        r = self.p.value("""(() => { const W = WY, D = W.D, H = W.H, q = W.W.feats.find(f => f.kind === "great" && f.id === 3), at = [], rest = () => { H.hp = 5; H.buff = {}; W.interact(q); return [D.coin, H.hp === W.S.hpMax, H.buff.haste || 0]; }; W.goto(q.x, q.z + 1); W.sim(0.1); W.G.foes.length = 0; D.coin = 0;
+          at.push(rest(), rest()); W.keepNow(); const kept = W.save.slots[W.save.last].great[3]; at.push(kept > D.time + 590 && kept <= D.time + 601); D.time += 601; at.push(rest()); D.great = {}; D.coin = 0; at.push(rest()); D.great = { 3: 1 }; at.push(rest()); return at; })()""")
+        self.assertEqual(r, [[196, True, 60], [196, False, 0], True, [196, True, 60], [196, True, 60], [196, True, 60]])
+
+    def test_whoever_is_behind_a_landmark_or_a_tower_is_seen_through_it(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, q = W.W.feats.find(f => f.kind === "great" && f.id === 5), p = W.W.places.find(f => f.v === 0), at = (x, z) => { W.H.x = x; W.H.z = z; return W.hidden(); }; W.W.nodes.length = 0; W.hold(true); return [at(q.x + 9, q.z - 12), at(q.x + 9, q.z), at(q.x, q.z - 12), at(p.x, p.z - 5), at(p.x, p.z + 5)]; })()""")
+        self.assertEqual(r, [True, False, False, True, False])
 
     # ---- the small places
     def test_six_small_places_to_a_region_apart_from_one_another_and_from_the_camps(self):

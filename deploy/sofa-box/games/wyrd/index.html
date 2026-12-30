@@ -2070,11 +2070,11 @@ function makeOver(seed) {
 // The great landmarks: one to a region, 25 to 40 m of it, seen across the country and walked to. name; what's said the first
 // time; what a rest there gives; what's in the way (from where you stand before it: it rises to the north of that)
 const GREATS = [null,
-  { name: "Old Hollowback", say: "A tree older than the Maw, and somebody has kept a light in it", boon: "guard", block: [[0, -9, 4.6], [-6.5, -7, 1.2], [6.5, -8, 1.2], [-4, -15, 1.3], [5, -14.5, 1.3]] },
-  { name: "The Drowned Bell", say: "It rang once, they say, and the water came to hear it", boon: "focus", block: [[0, -7, 4.6], [-8.5, -13, 2.8], [8, -14, 2.2]] },
-  { name: "The Long Stair", say: "It goes up, and up, and nobody has found where to", boon: "haste", block: [[-9, -6, 2.4], [-5.5, -6, 2.4], [-2, -6, 2.4], [1.5, -6, 2.2], [9, -6, 2.0], [17, -6, 2.0]] },
-  { name: "The First Anvil", say: "Still warm. Whatever was made on it has not been found", boon: "might", block: [[0, -8, 5.2], [-4.5, -8, 3.6], [4.5, -8, 3.6]] },
-  { name: "The Sky Loom", say: "Threads go up into it from everywhere. One of them is yours", boon: "focus", block: [[-9, -8, 2.2], [9, -8, 2.2]] }
+  { name: "Old Hollowback", say: "A tree older than the Maw, and somebody has kept a light in it", boon: "guard", block: [[0, -9, 4.6, 14], [-6.5, -7, 1.2, 4], [6.5, -8, 1.2, 4], [-4, -15, 1.3, 4], [5, -14.5, 1.3, 4]] },
+  { name: "The Drowned Bell", say: "It rang once, they say, and the water came to hear it", boon: "focus", block: [[0, -7, 4.6, 8], [-8.5, -13, 2.8, 25], [8, -14, 2.2, 7]] },
+  { name: "The Long Stair", say: "It goes up, and up, and nobody has found where to", boon: "haste", block: [[-9, -6, 2.4, 3], [-5.5, -6, 2.4, 6], [-2, -6, 2.4, 9], [1.5, -6, 2.2, 10], [9, -6, 2.0, 19], [17, -6, 2.0, 26]] },
+  { name: "The First Anvil", say: "Still warm. Whatever was made on it has not been found", boon: "might", block: [[0, -8, 5.2, 16], [-4.5, -8, 3.6, 15], [4.5, -8, 3.6, 15]] },
+  { name: "The Sky Loom", say: "Threads go up into it from everywhere. One of them is yours", boon: "focus", block: [[-9, -8, 2.2, 33], [9, -8, 2.2, 33]] }
 ];
 // The small places: six to a region, scenery to come across. A row a region, in the order placeMesh builds them: a broken
 // watchtower, a ring of stones, somebody's camp, an arch, a cart, and what's left of something big
@@ -2114,13 +2114,14 @@ function buildFeatures(w, r, prop, node) {
     if (k === 2 || k === 5) { feat("kin", camp[0] - 8, camp[1] - 3, { label: "A kinstone: bind and call your creatures" }, 0.8); prop("oathstone", camp[0] - 8, camp[1] - 3, 0.3, 2.0); }
     if (k === 2) { const p = find(310, -0.32); feat("hollow", p[0], p[1], { label: "The Thornhollow: go in" }, 3.6); lamp(p[0] - 5, p[1] + 5); lamp(p[0] + 5, p[1] + 5); w.hollow = p; }
   }
+  w.tall = [];                                         // (what someone can be hidden behind, besides trees and houses)
   for (let k = 1; k <= 5; k++) {                       // each region's great landmark, well away from its camp and its wells
     const q = rng(w.seed + 501 + k), ac = -PI + (k - 0.5) * TAU / 5 + SECT0; let best = null, most = -1e9;
     for (let t = 0; t < 240; t++) { const a = ac + (q() - 0.5) * 1.0, d = 205 + q() * 105, x = Math.cos(a) * d, z = Math.sin(a) * d; if (w.regAt(x, z) !== k || w.regAt(x + 16, z - 12) !== k || w.regAt(x - 16, z - 12) !== k || !w.inside(x, z, 1)) continue;
       let near = 1e9; for (const f of w.feats) near = Math.min(near, dist2(x, z, f.x, f.z)); let lo = 1e9, hi = -1e9; for (let i = 0; i < 9; i++) { const h = w.land.at(x + (i % 3 - 1) * 8, z - 8 + ((i / 3 | 0) - 1) * 8); lo = Math.min(lo, h); hi = Math.max(hi, h); }
       const good = Math.min(70, Math.sqrt(near)) - (hi - lo) * 9 - (lo < -0.15 && k !== 2 ? 30 : 0); if (good > most) { most = good; best = [x, z]; } }
     if (!best) continue; const L = GREATS[k], [x, z] = best; feat("great", x, z, { id: k, reg: k, label: L.name }, 0);
-    for (const b of L.block) w.blocks.add(x + b[0], z + b[1], b[2]);
+    for (const b of L.block) { w.blocks.add(x + b[0], z + b[1], b[2]); if (b[3] > 3) w.tall.push({ x: x + b[0], z: z + b[1], r: b[2] * 0.9, h: b[3] }); }
   }
   w.places = [];                                       // and its six small places, spread out between all that
   for (let k = 1; k <= 5; k++) for (let v = 0; v < 6; v++) {
@@ -2131,7 +2132,7 @@ function buildFeatures(w, r, prop, node) {
       const h0 = w.land.at(x, z); let st = 0; for (let i = 0; i < 8; i++) st = Math.max(st, Math.abs(w.land.at(x + Math.cos(i * 0.785) * 4, z + Math.sin(i * 0.785) * 4) - h0));
       const good = Math.min(75, Math.sqrt(near)) - st * 22 - (h0 < -0.15 ? 25 : 0); if (good > most) { most = good; best = [x, z]; } }
     if (!best) continue; const [x, z] = best, d = { kind: "place", x, z, yaw: (q() - 0.5) * 1.2, s: 1, seed: (q() * 1e6) | 0, land: k, v, id: (k - 1) * 6 + v, fixed: true }; w.deco.push(d); w.places.push(d);
-    const c = Math.cos(d.yaw), sn = Math.sin(d.yaw); for (const b of PLACEB[v]) w.blocks.add(x + b[0] * c + b[1] * sn, z - b[0] * sn + b[1] * c, b[2]);
+    const c = Math.cos(d.yaw), sn = Math.sin(d.yaw); for (const b of PLACEB[v]) w.blocks.add(x + b[0] * c + b[1] * sn, z - b[0] * sn + b[1] * c, b[2]); if (v === 0) w.tall.push({ x, z, r: 2.4, h: 7 });
   }
 }
 // the trees, the rocks and the crags of a chunk, from its own seed r, each where spot() finds room for it; put(kind, what it is, how
@@ -2441,7 +2442,7 @@ function ensure(d) {
   d.mastered = d.mastered || []; d.best = d.best || null;
   d.gems = d.gems || Array(WR.GEMS.length * 3).fill(0);   // (a gem: kind * 3 + grade)
   d.well = d.well || 0; d.wells = d.wells || {}; d.twist = d.twist || {}; d.twSaw = d.twSaw || 0;   // (twSaw: how many of the four openings have been looked at)
-  d.gates = d.gates || [0]; d.hollow = d.hollow || 0; d.home = Math.max(0, +d.home || 0); d.great = d.great || {}; d.found = d.found | 0;   // (home: how many seconds till the thread can be followed again; great: the landmarks found; found: the small places, a bit to each; land: the country seen)
+  d.gates = d.gates || [0]; d.hollow = d.hollow || 0; d.home = Math.max(0, +d.home || 0); d.great = d.great || {}; d.found = d.found | 0;   // (home: how many seconds till the thread can be followed again; great: the landmarks found, and when each can be rested at again; found: the small places, a bit to each; land: the country seen)
   if (!d.seen || d.seenAt != null && d.time - d.seenAt > 120) { d.seen = Date.now(); d.seenAt = d.time; }   // (played since by a version that didn't keep it: that wasn't being away)
   d.toil = d.toil || {}; d.toil.at = Object.assign({ mine: 0, wood: 0, herb: 0 }, d.toil.at || {}); d.toil.did = d.toil.did || ""; d.toil.leave = d.toil.leave || "last";   // (seen: when they were last played with; toil: what they last gathered and of which kind, and what they do while you're away)
   if (!("mantle" in d.gear)) d.gear.mantle = null;
@@ -3214,11 +3215,11 @@ function lightFire() {
 }
 // at the foot of a great landmark: coin for having found it, once; and a rest, which heals, and lends its boon for a minute, but
 // not again there for ten
-function restAt(nd) {
-  const L = GREATS[nd.id], first = !D.great[nd.id];
-  if (first) { D.great[nd.id] = 1; const n = 40 + REGIONS[nd.reg].lvl * 12; D.coin += n; say(L.name, 3.4); toast(L.say, BONE); toast("+" + n + " coin, for finding it", COIN); sfx("unseal"); G.rings.push({ x: nd.x, z: nd.z, r: 0.5, grow: 14, life: 0.9, col: COIN }); }
-  if (nd.rests > W.clock) { if (!first) { const m = Math.ceil((nd.rests - W.clock) / 60); toast("You've rested here: again in " + m + " minute" + (m === 1 ? "" : "s"), BONE); sfx("no"); } return; }
-  nd.rests = W.clock + 600; H.hp = S.hpMax; H.focus = 100; H.buff[L.boon] = 60; if (!first) sfx("boon"); toast("Rested. " + BOONS[L.boon] + " for a minute", GREEN); store();
+function restAt(nd) {                                 // (D.great: by region, when in the delver's own time they can rest there again)
+  const L = GREATS[nd.id], till = D.great[nd.id], wait = (till || 0) - D.time;
+  if (!till) { const n = 40 + REGIONS[nd.reg].lvl * 12; D.coin += n; say(L.name, 3.4); toast(L.say, BONE); toast("+" + n + " coin, for finding it", COIN); sfx("unseal"); G.rings.push({ x: nd.x, z: nd.z, r: 0.5, grow: 14, life: 0.9, col: COIN }); }
+  else if (wait > 0) { const m = Math.ceil(wait / 60); toast("You've rested here: again in " + m + " minute" + (m === 1 ? "" : "s"), BONE); sfx("no"); return; }
+  D.great[nd.id] = Math.round(D.time) + 600; H.hp = S.hpMax; H.focus = 100; H.buff[L.boon] = 60; if (till) sfx("boon"); toast("Rested. " + BOONS[L.boon] + " for a minute", GREEN); store();
 }
 const BOONS = { might: "Might: +30% damage", haste: "Haste: +25% attack speed", guard: "Guard: +40 armour", focus: "Focus flows faster" };
 // ---- the way home: under the open sky, well away from Brinkstead, the delver takes hold of the thread and it draws them back to
@@ -5488,6 +5489,12 @@ function hidden() {
     for (let t = 0.4; t < 9.6; t += 0.4) { const pz = t - dz, lx = (dx * c - pz * sn) * k, lz = (dx * sn + pz * c) * k, ht = (1 + t * 1.24) * k; if (lx > -2.8 && lx < 2.8 && lz > -2.4 && lz < 2.4 && ht < 5.2 + up - 0.875 * Math.abs(lz) && ht > up * 0.6) return true; }
   }
   for (let i = 0; i < nodes.length; i++) { const nd = nodes[i]; if (nd.kind !== "tree" || !nd.on) continue; const dz = nd.z - hz; if (dz < 0.4 || dz > 8) continue; const sz = nd.s, dx = nd.x - hx; if (dz < 7.5 * sz && dx < 1.9 * sz - dz * 0.12 && -dx < 1.9 * sz - dz * 0.12) return true; }
+  return behindTall(0, 1, 1.24, 11);
+}
+// a landmark or a watchtower in the way, along that line (ux, uz: its way over the ground, rising by slope a metre, as far as reach)
+function behindTall(ux, uz, slope, reach) {
+  const L = W.tall; if (!L) return false; for (let i = 0; i < L.length; i++) { const q = L[i], ax = q.x - H.x, az = q.z - H.z; if (ax > 40 || ax < -40 || az > 40 || az < -40) continue;
+    const across = Math.abs(ax * uz - az * ux); if (across >= q.r) continue; const near = ax * ux + az * uz - Math.sqrt(q.r * q.r - across * across); if (near > 0.2 && near < reach && 1 + near * slope < q.h) return true; }
   return false;
 }
 // the same, from an eye anywhere: along the line from the delver's chest to it, as far as what the eye cuts away
@@ -5501,7 +5508,7 @@ function hiddenFrom(ex, ey, ez, near) {
   }
   for (let i = 0; i < nodes.length; i++) { const nd = nodes[i]; if (nd.kind !== "tree" || !nd.on) continue; const ax = nd.x - hx, az = nd.z - hz, along = ax * ux + az * uz; if (along < 0.4 || along > Math.min(8, reach)) continue;
     const sz = nd.s, across = Math.abs(ax * uz - az * ux); if (1 + along * slope < 7.3 * sz && across < 1.9 * sz - along * 0.12) return true; }
-  return false;
+  return behindTall(ux, uz, slope, lh * (1 - near / Math.sqrt(lh * lh + dy0 * dy0)));
 }
 // where the delver stands and how: a roll goes right over, about the middle; a hop back leaves the ground a little
 function heroMat(M, up) {
@@ -6558,7 +6565,7 @@ function prepareFlat() {
   for (const d of w.deco) { if (d.kind === "tuft") continue; const key = "d:" + d.kind + (d.kind === "crag" ? (d.seed % 3) : ""); F2.props.push({ s: sp(key, m => { const gm = new L3.Mesh(64); decoMesh(Object.assign({}, w, { h: () => 0 }), Object.assign({}, d, { x: 0, z: 0, s: 1 }), m, gm); for (let i = 0; i < gm.n; i++) { } m.room(gm.n); m.u8.set(new Uint8Array(gm.buf, 0, gm.n * 20), m.n * 20); m.n += gm.n; }), x: d.x, z: d.z, y: w.h(d.x, d.z), k: d.s }); }
   F2.node = (kind, nd) => sp("n:" + kind + (kind === "well" || kind === "great" ? nd.id : "") + (nd && nd.tree != null ? "t" + nd.tree : "") + (nd && nd.ore != null ? "o" + nd.ore : "") + (nd && !nd.on ? "x" : ""), m => { const gm = new L3.Mesh(64);
     if (kind === "well" || kind === "portal" || kind === "hollow" || kind === "great") featureMesh(w, { kind, x: 0, z: 0, y: 0, id: nd.id || 0 }, m, gm);
-    else nodeMesh(Object.assign({}, w, { kind: "wild" }), { kind, x: 0, z: 0, y: 0, on: !nd || nd.on, tree: nd ? nd.tree : 0, s: nd ? nd.s : 1, seed: nd ? nd.seed : 1, ore: nd && nd.ore != null ? nd.ore : floorStratum(w.fi), herb: floorStratum(w.fi), model: kind === "urn" ? "urn" : null }, m, gm); m.room(gm.n); m.u8.set(new Uint8Array(gm.buf, 0, gm.n * 20), m.n * 20); m.n += gm.n; }, kind === "great" ? 9 : 0, kind === "great" ? PI : 0);
+    else nodeMesh(Object.assign({}, w, { kind: "wild" }), { kind, x: 0, z: 0, y: 0, on: !nd || nd.on, tree: nd ? nd.tree : 0, s: nd ? nd.s : 1, seed: nd ? nd.seed : 1, ore: nd && nd.ore != null ? nd.ore : floorStratum(w.fi), herb: floorStratum(w.fi), model: kind === "urn" ? "urn" : null }, m, gm); m.room(gm.n); m.u8.set(new Uint8Array(gm.buf, 0, gm.n * 20), m.n * 20); m.n += gm.n; }, kind === "great" ? 9 : 0, kind === "great" || kind === "hollow" ? PI : 0);
   F2.gate = sp("gate", m => putModel(m, w.kind === "lair" ? "riftband" : "waygate", 0, 0, 0, 0, 3));
   F2.urn = sp("urn", m => putModel(m, "urn", 0, 0, 0, 0, 1));
   F2.blob = L3.Kit.blob(32, 32, "rgba(255,255,255,0.9)"); F2.shadow = L3.Kit.blob(48, 24, "rgba(0,0,0,0.5)");
