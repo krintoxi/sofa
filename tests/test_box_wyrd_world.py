@@ -4,6 +4,9 @@ import unittest
 
 from tests import test_box_wyrd_menus as menus
 
+# the wells, the gates and the Thornhollow, as they stood before the landmarks came
+WAS = [["well0", 9, 15], ["portal0", -9, 15], ["portal1", -73, -223], ["well1", -64, -219], ["well2", -20, -298], ["portal2", 190, -138], ["well3", 199, -134], ["well4", 308, -105], ["hollow-1", 181, -252], ["portal3", 190, 138], ["well5", 199, 142], ["well6", 195, 260], ["portal4", -73, 224], ["well7", -64, 228], ["well8", -187, 266], ["portal5", -249, -35], ["well9", -240, -31], ["well10", -311, -96]]
+
 # far out in the open, with nothing after the delver; and the menu's or the map's line about the thread
 KIT = """window.out = (x, z) => { const W = WY, H = W.H; W.hold(true); W.goto(x == null ? 120 : x, z == null ? 60 : z); W.sim(0.1); W.G.foes.length = 0; H.act = H.gather = H.deed = null; H.hp = W.S.hpMax; return W.homeFar(); };
 window.line = sel => { const e = [...document.querySelectorAll(sel + " .item")].find(q => q.textContent.includes("Follow the thread home")); return e ? e.textContent + (e.classList.contains("off") ? " (off)" : "") : null; };
@@ -84,6 +87,42 @@ class WyrdWorld(unittest.TestCase):
     def test_an_old_save_has_the_thread_ready(self):
         self.ready()
         self.assertEqual(self.p.value("(() => { const s = WY.save, d = s.slots[s.last]; delete d.home; WY.play(s.last); return WY.D.home; })()"), 0)
+
+    # ---- the great landmarks
+    def test_each_region_has_its_landmark_clear_of_everything_else_and_can_be_walked_to(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, L = W.W.feats.filter(q => q.kind === "great"), out = []; for (const q of L) { const near = Math.min(...W.W.feats.filter(f => f !== q).map(f => Math.hypot(f.x - q.x, f.z - q.z))); W.goto(q.x, q.z + 14); W.sim(0.2); W.G.foes.length = 0; W.GO.way.length = 0; W.pointGo ? 0 : 0; W.H.hp = W.S.hpMax; const n = W.nodeAt(q); for (let i = 0; i < 200 && Math.hypot(W.H.x - q.x, W.H.z - q.z) > 2.2; i++) { W.G.foes.length = 0; if (i % 40 === 0) W.farTo(q.x, q.z, q.label); W.sim(0.1); } out.push([q.reg === W.W.region(q.x, q.z), near > 30, Math.hypot(W.H.x - q.x, W.H.z - q.z) < 5]); } return out; })()""".replace("W.pointGo ? 0 : 0; ", "").replace("const n = W.nodeAt(q); ", ""))
+        self.assertEqual(r, [[True, True, True]] * 5)
+
+    def test_nothing_that_was_there_has_moved_for_them(self):
+        """the wells, the gates and the Thornhollow where they were before there were landmarks: the walk to them, and what's round them, is known"""
+        self.ready()
+        r = self.p.value("WY.W.feats.filter(q => q.kind === 'well' || q.kind === 'portal' || q.kind === 'hollow').map(q => [q.kind + q.id, Math.round(q.x), Math.round(q.z)])")
+        self.assertEqual(r, WAS)
+
+    def test_the_first_time_there_pays_and_a_rest_there_waits_ten_minutes(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, D = W.D, H = W.H, q = W.W.feats.find(f => f.kind === "great" && f.id === 3), at = []; W.goto(q.x, q.z + 1); W.sim(0.1); W.G.foes.length = 0; D.coin = 0; H.hp = 5; H.buff = {}; W.interact(q); at.push(D.coin, H.hp === W.S.hpMax, H.buff.haste);
+          H.hp = 5; H.buff = {}; W.interact(q); at.push(D.coin, H.hp, H.buff.haste || 0); W.W.clock += 601; W.interact(q); at.push(D.coin, H.hp === W.S.hpMax, H.buff.haste); W.keepNow(); const s = W.save; at.push(JSON.stringify(s.slots[s.last].great)); return at; })()""")
+        self.assertEqual(r, [196, True, 60, 196, 5, 0, 196, True, 60, '{"3":1}'])
+
+    # ---- the map, uncovered as they walk
+    def test_the_map_uncovers_as_they_walk_and_is_kept(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, S = W.SEEN, sum = () => S.on.reduce((a, b) => a + b, 0), q = W.W.feats.find(f => f.kind === "great" && f.id === 4), listed = () => { W.menu.show("map"); const y = W.CHART.list.some(e => e.name === W.GREATS[4].name); W.menu.hide(); return y; }; W.seenOpen();
+          const at = [W.hasSeen(0, 0), W.hasSeen(q.x, q.z), listed()], a = sum(); out(q.x, q.z); W.sim(0.1); at.push(sum() > a, W.hasSeen(q.x, q.z), listed(), W.D.land.length); const kept = [...S.on].join(""); W.keepNow(); S.of = null; W.seenOpen(); at.push([...S.on].join("") === kept); return at; })()""")
+        self.assertEqual(r, [True, False, False, True, True, True, 113, True])
+
+    def test_a_delver_from_before_has_seen_what_they_had_got_to(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, f = k => W.W.feats.find(q => q.kind === "portal" && q.id === k); delete W.D.land; W.D.gates = [0, 2]; W.SEEN.of = null; W.seenOpen(); const a = f(2), b = f(4); return [W.hasSeen(a.x, a.z), W.hasSeen(a.x / 2, a.z / 2), W.hasSeen(b.x, b.z)]; })()""")
+        self.assertEqual(r, [True, True, False])
+
+    def test_unseen_country_is_paper(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, c = document.getElementById("mapc"), at = () => { W.menu.show("map"); W.mapDraw(); const g = c.getContext("2d"), n = c.width, half = W.W.size * 0.46, X = x => Math.round((x + half) / (half * 2) * n), p = (x, z) => { const d = g.getImageData(X(x) - 20, X(z) - 20, 40, 40).data, s = new Set(); for (let i = 0; i < d.length; i += 16) s.add(d[i] >> 3); return s.size; }; const r = [p(-60, -60), p(215, 215)]; W.menu.hide(); return r; }; W.seenOpen(); const a = at(); W.SEEN.on.fill(1); W.SEEN.made++; const b = at(); return [a, b]; })()""")
+        self.assertLessEqual(r[0][1], 3, r)
+        self.assertGreater(r[1][1], r[0][1], r)
 
     # ---- the far country
     def strong(self):

@@ -2067,6 +2067,15 @@ function makeOver(seed) {
   w.madeMs = performance.now() - t0;
   return w;
 }
+// The great landmarks: one to a region, 25 to 40 m of it, seen across the country and walked to. name; what's said the first
+// time; what a rest there gives; what's in the way (from where you stand before it: it rises to the north of that)
+const GREATS = [null,
+  { name: "Old Hollowback", say: "A tree older than the Maw, and somebody has kept a light in it", boon: "guard", block: [[0, -9, 4.6], [-6.5, -7, 1.2], [6.5, -8, 1.2], [-4, -15, 1.3], [5, -14.5, 1.3]] },
+  { name: "The Drowned Bell", say: "It rang once, they say, and the water came to hear it", boon: "focus", block: [[0, -7, 4.6], [-8.5, -13, 2.8], [8, -14, 2.2]] },
+  { name: "The Long Stair", say: "It goes up, and up, and nobody has found where to", boon: "haste", block: [[-9, -6, 2.4], [-5.5, -6, 2.4], [-2, -6, 2.4], [1.5, -6, 2.2], [9, -6, 2.0], [17, -6, 2.0]] },
+  { name: "The First Anvil", say: "Still warm. Whatever was made on it has not been found", boon: "might", block: [[0, -8, 5.2], [-4.5, -8, 3.6], [4.5, -8, 3.6]] },
+  { name: "The Sky Loom", say: "Threads go up into it from everywhere. One of them is yours", boon: "focus", block: [[-9, -8, 2.2], [9, -8, 2.2]] }
+];
 const WELLS = ["Brinkstead's Well", "Thornwater", "the Sunk Stair", "Reedmouth", "the Drowned Eye", "Stonethroat", "the Cold Shaft", "Ashwell", "the Glass Throat", "Palewater", "the Last Well"];
 function buildFeatures(w, r, prop, node) {
   const feat = (kind, x, z, o, rad) => { const nd = node(kind, x, z, o); w.feats.push(nd); if (rad) w.blocks.add(x, z, rad); return nd; };
@@ -2096,6 +2105,14 @@ function buildFeatures(w, r, prop, node) {
     if (k === 2 || k === 5) { feat("kin", camp[0] - 8, camp[1] - 3, { label: "A kinstone: bind and call your creatures" }, 0.8); prop("oathstone", camp[0] - 8, camp[1] - 3, 0.3, 2.0); }
     if (k === 2) { const p = find(310, -0.32); feat("hollow", p[0], p[1], { label: "The Thornhollow: go in" }, 3.6); lamp(p[0] - 5, p[1] + 5); lamp(p[0] + 5, p[1] + 5); w.hollow = p; }
   }
+  for (let k = 1; k <= 5; k++) {                       // each region's great landmark, well away from its camp and its wells
+    const q = rng(w.seed + 501 + k), ac = -PI + (k - 0.5) * TAU / 5 + SECT0; let best = null, most = -1e9;
+    for (let t = 0; t < 240; t++) { const a = ac + (q() - 0.5) * 1.0, d = 205 + q() * 105, x = Math.cos(a) * d, z = Math.sin(a) * d; if (w.regAt(x, z) !== k || w.regAt(x + 16, z - 12) !== k || w.regAt(x - 16, z - 12) !== k || !w.inside(x, z, 1)) continue;
+      let near = 1e9; for (const f of w.feats) near = Math.min(near, dist2(x, z, f.x, f.z)); let lo = 1e9, hi = -1e9; for (let i = 0; i < 9; i++) { const h = w.land.at(x + (i % 3 - 1) * 8, z - 8 + ((i / 3 | 0) - 1) * 8); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+      const good = Math.min(70, Math.sqrt(near)) - (hi - lo) * 9 - (lo < -0.15 && k !== 2 ? 30 : 0); if (good > most) { most = good; best = [x, z]; } }
+    if (!best) continue; const L = GREATS[k], [x, z] = best; feat("great", x, z, { id: k, reg: k, label: L.name }, 0);
+    for (const b of L.block) w.blocks.add(x + b[0], z + b[1], b[2]);
+  }
 }
 // the trees, the rocks and the crags of a chunk, from its own seed r, each where spot() finds room for it; put(kind, what it is, how
 // much room it takes), or put() for one that found none
@@ -2106,6 +2123,9 @@ function sow(w, R_, r, spot, put) {
     put("ore", { x: p[0], z: p[1], ore: t, left: WR.NODE.ore.holds, back: WR.NODE.ore.back, reg: reg.tier }, 0.8); }
   for (let k = 0; k < (R_.crags || 0); k++) { const p = spot(3.2); if (!p) continue; const rad = 1.4 + r() * 1.6; put("crag", { kind: "crag", x: p[0], z: p[1], s: rad, seed: (r() * 1e6) | 0 }, rad * 0.85); }
 }
+function clearOf(w, x, z) {                            // (nothing grows within 7 m of a well or a gate, or 21 m of a great landmark's middle: it's to be seen)
+  for (let i = 0; i < w.feats.length; i++) { const q = w.feats[i], big = q.kind === "great", dx = x - q.x, dz = z - q.z + (big ? 6 : 0); if (dx * dx + dz * dz < (big ? 441 : 49)) return false; } return true;
+}
 const chunkSeed = (w, ix, iz) => (w.seed ^ Math.imul(ix + 311, 73856093) ^ Math.imul(iz + 733, 19349663)) | 0;
 // a chunk of it comes into being: Brinkstead's own things if they're here, then what grows and stands and prowls in this
 // region, from the chunk's own seed (so it's the same chunk every time)
@@ -2114,7 +2134,7 @@ function openChunk(c) {
   const mx = (c.x0 + c.x1) / 2, mz = (c.z0 + c.z1) / 2, dc = Math.sqrt(mx * mx + mz * mz);
   if (f) { for (const p of f.props) d.props.push(p); for (const q of f.deco) d.deco.push(q); for (const nd of f.nodes) { d.nodes.push(nd); w.nodes.push(nd); } }
   const r = rng(chunkSeed(w, c.ix, c.iz)), R_ = REGIONS[w.region(mx, mz)];
-  const clear = (x, z) => { for (let i = 0; i < w.feats.length; i++) { const q = w.feats[i], dx = x - q.x, dz = z - q.z; if (dx * dx + dz * dz < 49) return false; } return true; };
+  const clear = (x, z) => clearOf(w, x, z);
   const spot = rad => { for (let t = 0; t < 6; t++) { const x = c.x0 + 1 + r() * (OW.chunk - 2), z = c.z0 + 1 + r() * (OW.chunk - 2); if (w.inside(x, z, 1) && x * x + z * z > 46 * 46 && w.blocks.free(x, z, rad) && clear(x, z)) return [x, z]; } return null; };
   const block = (x, z, rad) => d.blocks.push(w.blocks.add(x, z, rad));
   let id = d.key * 64;
@@ -2399,7 +2419,7 @@ function ensure(d) {
   d.mastered = d.mastered || []; d.best = d.best || null;
   d.gems = d.gems || Array(WR.GEMS.length * 3).fill(0);   // (a gem: kind * 3 + grade)
   d.well = d.well || 0; d.wells = d.wells || {}; d.twist = d.twist || {}; d.twSaw = d.twSaw || 0;   // (twSaw: how many of the four openings have been looked at)
-  d.gates = d.gates || [0]; d.hollow = d.hollow || 0; d.home = Math.max(0, +d.home || 0);   // (home: how many seconds till the thread can be followed again)
+  d.gates = d.gates || [0]; d.hollow = d.hollow || 0; d.home = Math.max(0, +d.home || 0); d.great = d.great || {};   // (home: how many seconds till the thread can be followed again; great: the landmarks found)
   if (!d.seen || d.seenAt != null && d.time - d.seenAt > 120) { d.seen = Date.now(); d.seenAt = d.time; }   // (played since by a version that didn't keep it: that wasn't being away)
   d.toil = d.toil || {}; d.toil.at = Object.assign({ mine: 0, wood: 0, herb: 0 }, d.toil.at || {}); d.toil.did = d.toil.did || ""; d.toil.leave = d.toil.leave || "last";   // (seen: when they were last played with; toil: what they last gathered and of which kind, and what they do while you're away)
   if (!("mantle" in d.gear)) d.gear.mantle = null;
@@ -2928,7 +2948,7 @@ function interact(nd) {
     case "fire": feedFire(nd); break;
     case "furnace": case "kin": openShop(nd.kind); break;
     case "chest": nd.on = false; sfx("chest"); { const n = 2 + (R() < 0.4 ? 1 : 0); const L = nd.lvl || W.lvl; for (let k = 0; k < n; k++) dropLoot(nd.x, nd.z, L + 1, k === 0 ? 1 : 0, true, WR.SET_DROP.chest); dropCoin(nd.x, nd.z, 8 + L * 4); } if (nd.back) { nd.spent = true; nd.backT = nd.back; } openChestMesh(nd); break;
-    case "shrine": nd.on = false; H.buff[nd.boon] = 60; sfx("boon"); toast(({ might: "Might: +30% damage", haste: "Haste: +25% attack speed", guard: "Guard: +40 armour", focus: "Focus flows faster" })[nd.boon] + " for a minute", GREEN);
+    case "shrine": nd.on = false; H.buff[nd.boon] = 60; sfx("boon"); toast(BOONS[nd.boon] + " for a minute", GREEN);
       G.rings.push({ x: nd.x, z: nd.z, r: 0.5, grow: 10, life: 0.6, col: W.st.glow }); break;
     case "waystone": if (W.kind === "town") openWay(nd); else { sfx("way"); toWorld("town", 0); } break;
     case "gate": if (nd.sealed) { toast(W.kind === "lair" ? "The stair opens when the power here falls" : "Sealed. Its keeper walks this floor: an elite, marked on your map", PINK); sfx("no"); }
@@ -2938,6 +2958,7 @@ function interact(nd) {
     case "well": openWay(nd); break;
     case "portal": if (D.gates.indexOf(nd.id) < 0) { D.gates.push(nd.id); toast("The riftgate knows you now", PINK); sfx("unseal"); G.rings.push({ x: nd.x, z: nd.z, r: 0.5, grow: 9, life: 0.6, col: PINK }); store(); } openWay(nd); break;
     case "hollow": sfx("way"); toWorld("wild", 0, hollowPlace(1)); break;
+    case "great": restAt(nd); break;
     case "maw": sfx("way"); descend(D.floor); break;
     case "smith": case "herbalist": case "loom": case "stash": openShop(nd.kind); break;
   }
@@ -3169,6 +3190,15 @@ function lightFire() {
   if (H.ride) H.ride = false;
   H.gather = { job: "light", t: 0, dur: 1.1, tier: t, x, z, snd: "strike" };
 }
+// at the foot of a great landmark: coin for having found it, once; and a rest, which heals, and lends its boon for a minute, but
+// not again there for ten
+function restAt(nd) {
+  const L = GREATS[nd.id], first = !D.great[nd.id];
+  if (first) { D.great[nd.id] = 1; const n = 40 + REGIONS[nd.reg].lvl * 12; D.coin += n; say(L.name, 3.4); toast(L.say, BONE); toast("+" + n + " coin, for finding it", COIN); sfx("unseal"); G.rings.push({ x: nd.x, z: nd.z, r: 0.5, grow: 14, life: 0.9, col: COIN }); }
+  if (nd.rests > W.clock) { if (!first) { const m = Math.ceil((nd.rests - W.clock) / 60); toast("You've rested here: again in " + m + " minute" + (m === 1 ? "" : "s"), BONE); sfx("no"); } return; }
+  nd.rests = W.clock + 600; H.hp = S.hpMax; H.focus = 100; H.buff[L.boon] = 60; if (!first) sfx("boon"); toast("Rested. " + BOONS[L.boon] + " for a minute", GREEN); store();
+}
+const BOONS = { might: "Might: +30% damage", haste: "Haste: +25% attack speed", guard: "Guard: +40 armour", focus: "Focus flows faster" };
 // ---- the way home: under the open sky, well away from Brinkstead, the delver takes hold of the thread and it draws them back to
 // the square. It takes a few seconds, still, and anything that moves or hurts them breaks it off (nothing is lost by that);
 // once it has, it's slack for twenty minutes, played or away. Under the ground there's no need of it: the way out is on the menu
@@ -4052,13 +4082,67 @@ function featureMesh(w, nd, m, g) {
     for (const sd of [-1, 1]) { m.at(x + sd * 1.25, y, z, 0, 1, 1, 1, 0, sd * 0.16); m.stack([[0.42, -0.4], [0.36, 1.6], [0.26, 3.2], [0.1, 4.0]], 4, RIFT.stone, RIFT.stone[2], 0.05, PI / 4);
       g.at(x + sd * 1.25, y, z, 0, 1, 1, 1, 0, sd * 0.16); g.box(-sd * 0.25, 0.4, 0.3, 0.06, 2.9, 0.04, RIFT.line); g.box(-sd * 0.25, 0.4, -0.3, 0.06, 2.9, 0.04, RIFT.line); }
     for (let k = 0; k < 8; k++) { const a = k / 8 * TAU + 0.4; m.at(x + Math.cos(a) * 2.3, y, z + Math.sin(a) * 2.3, a, 1); m.stack([[0.24, -0.2], [0.2, 0.25], [0, 0.4]], 5, 0x4a4a52, null, 0.25); }
-  } else if (nd.kind === "hollow") {                  // a barrow: a mound of dark stone, a black door in it between two tusks, thorns over it
+  } else if (nd.kind === "great") greatMesh(m, g, x, y, z, nd.id, nd.small || 1);
+  else if (nd.kind === "hollow") {                  // a barrow: a mound of dark stone, a black door in it between two tusks, thorns over it
     m.seed = 97; L3.Kit.rock(m, x, z - 2.6, 5.2, 4.4, [0x2a2630, 0x383440, 0x2e3a2c], 0x38462f, 0.2);
     m.at(x, y, z, 0, 1); m.box(0, -0.3, 0.4, 2.4, 3.3, 1.5, 0x1c1a22, 0x2a2630); m.box(0, 0, 1.17, 1.5, 2.5, 0.06, 0x05060a);
     for (const sd of [-1, 1]) { m.at(x + sd * 1.25, y, z + 1.3, 0, 1, 1, 1, 0, sd * -0.2); m.stack([[0.26, -0.2], [0.2, 1.6], [0.08, 3.0], [0, 3.5]], 5, [0xd8ccb0, 0xe8dcc0, 0xefe6d2], null); }
     for (let k = 0; k < 7; k++) { const a = -0.9 + k * 0.3; m.at(x + Math.sin(a) * 2.6, y + 2.6 + Math.cos(a) * 1.2, z + 0.4, a, 1, 1, 1, 0.5, -a); m.stack([[0.09, 0], [0, 1.1]], 4, 0x1e1620, null); }
     g.at(x, y, z, 0, 1); g.box(0, 2.7, 1.2, 0.5, 0.12, 0.05, PINK); g.box(-1.9, 0, 1.9, 0.3, 0.5, 0.3, 0xff7a2a); g.box(1.9, 0, 1.9, 0.3, 0.5, 0.3, 0xff7a2a);
     m.at(x - 1.9, y, z + 1.9, 0, 1); m.stack([[0.3, -0.2], [0.2, 0.3], [0.34, 0.5]], 6, 0x3a3a40, null); m.at(x + 1.9, y, z + 1.9, 0, 1); m.stack([[0.3, -0.2], [0.2, 0.3], [0.34, 0.5]], 6, 0x3a3a40, null);
+  }
+  m.at(0, 0, 0); g.at(0, 0, 0);
+}
+// a great landmark, k its region (S: its size, less in 2D). Its foot goes well into the ground, which isn't level
+function greatMesh(m, g, X, Y, Z, k, S) {
+  const at = (q, x, y, z, yaw, pitch, roll) => q.at(X + x * S, Y + y * S, Z + z * S, yaw || 0, S, S, S, pitch || 0, roll || 0), st = (cols, i) => cols[i % cols.length]; m.seed = 700 + k;
+  const rock = (x, z, r, h, cols, top) => { at(m, x, 0, z, m.rnd() * TAU); m.stack([[r, -2], [r * 0.9, h * 0.35], [r * 0.6, h * 0.75], [r * 0.25, h]], 7, cols, top, 0.22); };
+  if (k === 1) {                                       // a tree hollow at the foot, a light in it, its crown over everything
+    const bark = [0x4a3826, 0x5a4630, 0x3e2e20], leaf = [0x6f8f38, 0x86a644, 0x5a7a30, 0x9ab852];
+    at(m, 0, 0, -9, 0.3); m.stack([[5.4, -2.5], [4.3, 0.6], [3.5, 3.5], [3.0, 8], [3.2, 12], [2.5, 16.5]], 9, bark, null, 0.09);
+    for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + 0.35 + (i === 0 ? 0.25 : i === 8 ? -0.3 : 0), sn = Math.sin(a), c = Math.cos(a), L = 5.4 + (i * 5 % 4); let px = sn * 2.4, py = 4.6 + (i % 3) * 0.7, pz = c * 2.4, pr = 1.35;   // (each root leaves the trunk high, bends over and goes down into the ground)
+      for (let j = 1; j <= 5; j++) { const u = j / 5, r = 2.4 + L * (1 - (1 - u) * (1 - u)) * 0.62 + L * 0.38 * u, h = (4.6 + (i % 3) * 0.7) * (1 - u * u * 1.12) - (j === 5 ? 1.2 : 0), rr = 1.35 - u * 0.85, nx = sn * r + c * Math.sin(j + i) * 0.5, nz = c * r - sn * Math.sin(j + i) * 0.5, dx = nx - px, dy = h - py, dz = nz - pz, l = Math.hypot(dx, dy, dz);
+        at(m, px, py, -9 + pz, Math.atan2(dx, dz), Math.acos(clamp(dy / l, -1, 1))); m.stack([[pr, -0.35], [rr, l + 0.2]], 6, st(bark, i + (j & 1)), null, 0.05); px = nx; py = h; pz = nz; pr = rr; } }
+    for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + 0.9; at(m, Math.sin(a) * 1.4, 12.5 + (i % 3) * 1.6, -9 + Math.cos(a) * 1.4, a, 0.85); m.stack([[1.0, -0.5], [0.7, 4], [0.3, 9]], 5, st(bark, i), null, 0.1); }
+    for (const c of [[0, 25, 0, 7.5], [7, 20.5, 3, 5.6], [-7, 21, 2, 5.8], [4, 21.5, -7, 5.6], [-5, 20, -6.5, 5.2], [1, 19.5, 7.5, 5.2], [-9.5, 17.5, -2, 3.8], [9.8, 17, -2.5, 3.8]]) { at(m, c[0], c[1], -9 + c[2], c[0]); const r = c[3]; m.stack([[r * 0.35, -r * 0.6], [r * 0.95, -r * 0.28], [r, r * 0.12], [r * 0.7, r * 0.52], [0, r * 0.78]], 8, [leaf[2], leaf[0], leaf[1], leaf[3]], leaf[2], 0.16);
+      for (let j = 0; j < 7; j++) { const a = j / 7 * TAU + r; at(m, c[0] + Math.sin(a) * r * 0.86, c[1] - r * 0.3, -9 + c[2] + Math.cos(a) * r * 0.86, a, PI * 0.82); m.stack([[r * 0.24, 0], [0, r * 0.62]], 4, leaf[j & 1 ? 0 : 2], null); } }
+    at(m, 0, 0, -9, 0); m.box(0, -1, 3.35, 2.7, 4.6, 1.0, 0x0d0a08); at(g, 0, 0, -9, 0); g.box(0, 0, 3.92, 1.7, 2.9, 0.06, 0xffb04a); g.box(0, 2.9, 3.9, 1.0, 0.7, 0.06, 0xffd27a);
+    for (let i = 0; i < 8; i++) { const a = i * 0.785 + 0.2, r = 6 + (i % 3) * 1.6, y = 12.5 + (i * 7 % 5) * 0.7; at(m, Math.sin(a) * r, y + 0.5, -9 + Math.cos(a) * r); m.box(0, 0, 0, 0.05, 3.4, 0.05, 0x2a2018); at(g, Math.sin(a) * r, y, -9 + Math.cos(a) * r, a); g.box(0, 0, 0, 0.42, 0.55, 0.42, 0xffc860); }
+  } else if (k === 2) {                                // a bell as big as a house, down in the water, and the tower it fell from
+    const br = [0x3e6a5a, 0x4a7a66, 0x7a6a3c, 0x8a7440], stone = [0x4a5a5a, 0x5a6c6a, 0x3e4c4e], bell = [[5.4, -0.2], [5.0, 0.7], [4.0, 2.2], [3.3, 4.6], [3.0, 6.6], [2.2, 8.0], [0.9, 8.6]];
+    at(m, 0.4, -1.6, -7, 0.5, 0.18, 0.5); m.stack(bell, 14, [br[2], br[0], br[1], br[0], br[1], br[3]], br[3], 0.012); m.stack([[5.55, -0.5], [5.55, 0.1]], 14, br[3], null); m.stack([[3.46, 4.5], [3.5, 4.8], [3.4, 5.1]], 14, br[2], null); m.box(0, 8.4, 0, 0.7, 1.7, 0.7, 0x2a2e2c); m.box(0, 9.7, 0, 2.6, 0.5, 0.6, 0x2a2e2c);
+    at(m, -8.5, 0, -13, 0.2, 0, -0.05); m.stack([[4.0, -3], [3.6, 2]], 8, stone[2], null, 0.05); m.stack([[3.2, 2], [3.0, 11], [2.9, 19.5]], 8, [stone[0], stone[1]], null, 0.04); m.stack([[3.5, 19.4], [3.5, 20.3]], 8, stone[2], stone[1], 0.03);
+    for (let i = 0; i < 6; i++) { const a = i / 8 * TAU + 0.2; m.box(Math.cos(a) * 2.8, 20.2, Math.sin(a) * 2.8, 0.95, 5.2 - (i % 4) * (i > 2 ? 1.1 : 0.2), 0.95, st(stone, i)); }
+    at(m, -8.5, 25.2, -13, 0.5, 0.1, 0.34); m.stack([[4.2, 0], [2.6, 2.6], [0, 6.2]], 8, [0x3a5a52, 0x2e4a46], 0x22302e, 0.05);
+    for (let i = 0; i < 9; i++) { const y = 3 + i * 1.8, a = i * 0.9; at(m, -8.5, 0, -13, 0.2, 0, -0.05); m.box(Math.cos(a) * 2.75, y, Math.sin(a) * 2.75, 0.8, 1.3, 0.8, 0x10181a); }
+    at(m, 8, 0, -14, -0.4, 0, 0.16); m.stack([[2.7, -3], [2.4, 3], [2.2, 7.4]], 7, [stone[2], stone[0]], stone[1], 0.09);
+    for (let i = 0; i < 6; i++) { rock((-1 + (i * 37 % 13)), -(12.5 + (i * 17 % 6)), (0.8 + (i % 3) * 0.5), (0.7 + (i % 2) * 0.6), stone, 0x4e6a58); }
+    at(g, 0.4, -1.6, -7, 0.5, 0.18, 0.5); g.stack([[4.12, 2.05], [4.08, 2.25]], 14, 0x6ae8d8, null); at(g, -8.5, 21.6, -13); g.box(0, 0, 0, 0.8, 1.1, 0.8, 0x8ff0ff);
+  } else if (k === 3) {                                // a stair on its piers, climbing out of the rock and broken off in the sky
+    const s0 = [0x8a8478, 0x9a9486, 0x7a7468, 0xa8a294], n = 30, X0 = -11;
+    for (let i = 0; i < n; i++) { const x = X0 + i * 1.12, y = i * 1.02, cut = i > n - 4; at(m, x, y, -6 + (cut ? (i & 1 ? 0.5 : -0.4) : 0), (i * 37 % 7 - 3) * 0.006); m.box(0, -1.75, 0, 1.36, 1.95, cut ? 3.2 - (i - n + 4) * 0.7 : 4.6, st(s0, i), U.shade(st(s0, i), 1.12)); if (i % 3 === 1 && !cut) for (const sd of [-1, 1]) { if (i === 10 && sd > 0 || i === 19 && sd < 0) continue; m.box(0, 0.2, sd * 2.05, 0.42, 1.25, 0.42, s0[2]); m.box(0, 1.45, sd * 2.05, 0.6, 0.18, 0.6, s0[3]); } }
+    for (let i = 0; i < 8; i++) { const x = X0 + i * 1.12; at(m, x, -3, -6); m.box(0, 0, 0, 1.14, 3 + i * 1.02 - 0.7, 4.1, st(s0, i + 2)); }
+    for (const [i, w] of [[11, 2.6], [18, 2.4], [25, 2.2]]) { const x = X0 + i * 1.12, h = i * 1.02; at(m, x, 0, -6, PI / 4); m.stack([[w * 1.25, -3], [w * 0.95, 1.2]], 4, s0[2], null, 0.05); m.stack([[w * 0.78, 1.2], [w * 0.68, h - 3]], 4, s0[0], null, 0.03); m.stack([[w * 0.7, h - 3], [w * 1.5, h - 0.7]], 4, s0[1], null, 0.03);
+      at(m, x, 0, -6); for (let y = 4; y < h - 4; y += 4.2) m.box(0, y, 0, w * 1.2, 0.35, w * 1.2, s0[2]); }
+    for (let i = 0; i < 8; i++) rock((X0 + n * 1.12 - 3 + (i * 29 % 11)), (-9 + (i * 13 % 9)), (0.7 + (i % 3) * 0.55), (0.6 + (i % 4) * 0.35), s0, s0[3]);
+    for (const sd of [-1, 1]) { at(m, X0 - 1.6, 0, -6 + sd * 3, 0, 0, 0); m.stack([[0.9, -2], [0.75, 4.4], [1.0, 4.7], [1.0, 5.1]], 6, [s0[0], s0[2], s0[3]], s0[1], 0.04); at(g, X0 - 1.6, 5.2, -6 + sd * 3, 0.6); g.stack([[0.5, 0], [0.62, 0.4], [0, 1.5]], 6, [0xffa04a, 0xffd27a], null, 0.1); }
+  } else if (k === 4) {                                // an anvil for something far bigger than a smith, split, and the heat still in it
+    const ir = [0x3a3436, 0x4a4244, 0x2c2628, 0x5a5052];
+    at(m, 0, 0, -8, 0.35); m.box(0, -3, 0, 13, 4.6, 8.4, ir[2], ir[1]); m.box(0, 1.6, 0, 10.4, 1.5, 6.6, ir[0], ir[1]); m.box(0, 3.1, 0, 6.6, 1.6, 4.6, ir[2], ir[1]); m.box(0, 4.7, 0, 5.4, 5.6, 3.9, ir[0]); m.box(0, 10.3, 0, 7.4, 1.6, 5.0, ir[2]);
+    m.box(0.6, 11.9, 0, 15.2, 4.6, 6.2, ir[0], ir[3]); m.box(-4.9, 16.5, 0, 4.2, 0.7, 6.2, ir[1], ir[3]); m.box(-3.6, 16.45, 1.5, 0.9, 0.12, 0.9, 0x0a0808);
+    const c = Math.cos(0.35), q = Math.sin(0.35); at(m, 8.1 * c, 14.4, -8 - 8.1 * q, 0.35, 0, -PI / 2 + 0.14); m.stack([[2.85, 0], [2.5, 3.2], [1.6, 6.8], [0, 10.4]], 9, [ir[0], ir[1], ir[3]], null, 0.02);
+    at(g, 0, 0, -8, 0.35); const hot = [0xff5a1a, 0xff8a2a, 0xffc25a]; let px = -1.2, py = 16.55; for (let i = 0; i < 11; i++) { const nx = -1.2 + (i % 2 ? 0.55 : -0.3) + i * 0.1, ny = 16.55 - (i + 1) * 1.05; if (ny > 11.9 || ny < 10.3 && ny > 4.7) { const dz = ny > 11.9 ? 3.12 : 1.97, w = 0.34 - i * 0.02; g.quad(nx - w, ny, dz, nx + w, ny, dz, px + w, py, dz, px - w, py, dz, hot[(i + 1) % 3]); } px = nx; py = ny; }
+    g.box(-0.9, 16.52, 0, 0.5, 0.06, 6.0, hot[1]); g.box(-0.9, 16.54, 0, 0.2, 0.08, 6.0, hot[2]);
+    for (let i = 0; i < 9; i++) rock((Math.sin(i * 2.4) * (8.6 + i % 3)), (-8 + Math.cos(i * 2.4) * (6.2 + i % 3)), (0.7 + (i % 3) * 0.5), (0.6 + (i % 2) * 0.8), ir, ir[3]);
+    at(m, -7.5, 0, -3.4, 0.9, 0.12, -0.3); m.box(0, -1, 0, 0.9, 13.5, 0.9, 0x4a3226); m.box(0, 11.6, 0, 2.6, 2.8, 6.4, ir[1], ir[3]); // (its hammer, stood against it)
+  } else {                                             // two stones leaning together over the country, a beam across, and the threads that go up into it
+    const sp = [0x3a3450, 0x4a4264, 0x2c2740, 0x5c5278];
+    for (const sd of [-1, 1]) { at(m, sd * 9, 0, -8, sd * 0.2, 0, sd * 0.1); m.stack([[2.9, -3], [2.5, 1.5]], 6, sp[2], null, 0.06); m.stack([[2.0, 1.5], [1.75, 12], [1.5, 24], [1.1, 33], [0, 37.5]], 6, [sp[0], sp[1], sp[0], sp[3]], null, 0.03); for (let i = 0; i < 4; i++) m.stack([[2.2 - i * 0.18, 6 + i * 6.4], [2.2 - i * 0.18, 6.7 + i * 6.4]], 6, sp[2], sp[3]);
+      at(g, sd * 9, 0, -8, sd * 0.2, 0, sd * 0.1); for (let i = 0; i < 6; i++) g.box(0, 3 + i * 4.6, 1.95 - i * 0.12, 0.22, 2.6, 0.12, 0xb06cff); }
+    at(m, 0, 27.5, -8); m.box(0, 0, 0, 16.5, 1.5, 1.7, sp[1], sp[3]); m.box(0, -22.6, 0, 18.5, 0.9, 1.2, sp[1], sp[3]); for (const x of [-7, 7]) m.box(x, -0.4, 0, 1.1, 2.4, 2.2, sp[2], sp[3]);
+    at(g, 0, 0, -8); for (let i = 0; i < 13; i++) { const x = -6.3 + i * 1.05, c = i % 4 === 1 ? 0xffb0ec : i & 1 ? 0xa86cff : 0xd0b0ff; g.box(x, 5.8, i & 1 ? 0.22 : -0.22, 0.09, 21.8, 0.09, c); }
+    for (let i = 0; i < 9; i++) g.box(-1.6 + (i % 2) * 0.3, 6.4 + i * 0.55, 0, 9.6 - i * 0.35, 0.3, 0.12, [0x7a48d8, 0xb06cff, 0xff8ad8][i % 3]);
+    at(m, 3.4, 13.2, -7.6, 0, 0, 0.12); m.box(0, 0, 0, 3.4, 0.7, 0.8, 0xd8c8a0, 0xf0e4c0); for (let i = 0; i < 6; i++) rock((-11 + i * 4.4), (-11.5 - (i % 2) * 2), (0.8 + (i % 3) * 0.4), (0.7 + (i % 2) * 0.5), sp, sp[3]);
   }
   m.at(0, 0, 0); g.at(0, 0, 0);
 }
@@ -4176,6 +4260,7 @@ function castShadows(w, d, base, c) {
     if (nd.hidden || nd.dyn) continue;
     if (nd.kind === "well") { ring(nd.x, nd.z, 1.2, 0, 8); ring(nd.x, nd.z, 1.2, 0.8, 8); const c = Math.cos(nd.id), sn = Math.sin(nd.id);
       for (const sx of [-1, 1]) { for (const sz of [-1, 1]) P.push(nd.x + sx * 1.4 * c + sz * 0.9 * sn, nd.z - sx * 1.4 * sn + sz * 0.9 * c, 2.6); P.push(nd.x + sx * 1.4 * c, nd.z - sx * 1.4 * sn, 3.3); } lay(); }
+    else if (nd.kind === "great") { for (const b of GREATS[nd.id].block) { ring(nd.x + b[0], nd.z + b[1], b[2] * 0.9, 0, 7); ring(nd.x + b[0], nd.z + b[1], b[2] * 0.75, 9, 7); lay(); } }
     else if (nd.kind === "portal") for (const sd of [-1, 1]) { ring(nd.x + sd * 1.25, nd.z, 0.42, 0, 4, PI / 4); ring(nd.x + sd * 0.9, nd.z, 0.26, 3.2, 4, PI / 4); P.push(nd.x + sd * 0.7, nd.z, 4); lay(); }
     else if (rich() && nd.kind === "tree") treeShade(nd);
     else if (rich() && nd.kind === "ore") { ring(nd.x, nd.z, lush ? 0.95 : 1.25, 0, 7, nd.x); ring(nd.x, nd.z, 0.9, 1.0, 5, nd.x); lay(1); }
@@ -4219,7 +4304,7 @@ function farSown(w, c) {
   const S = OW.chunk, open = STREAM && STREAM.map.get((c.iz + 2048) * 4096 + c.ix + 2048), trees = [], crags = [], mine = [], mx = (c.x0 + c.x1) / 2, mz = (c.z0 + c.z1) / 2, r = rng(chunkSeed(w, c.ix, c.iz));
   if (open && open.data) { for (const nd of open.data.nodes) if (nd.kind === "tree") trees.push(nd); for (const q of open.data.deco) if (q.kind === "crag") crags.push(q); }
   else if (mx * mx + mz * mz > 52 * 52) {
-    const spot = rad => { for (let t = 0; t < 6; t++) { const x = c.x0 + 1 + r() * (S - 2), z = c.z0 + 1 + r() * (S - 2); if (w.inside(x, z, 1) && x * x + z * z > 46 * 46 && w.blocks.free(x, z, rad) && mine.every(b => dist2(x, z, b[0], b[1]) >= (rad + b[2]) * (rad + b[2])) && w.feats.every(q => dist2(x, z, q.x, q.z) >= 49)) return [x, z]; } return null; };
+    const spot = rad => { for (let t = 0; t < 6; t++) { const x = c.x0 + 1 + r() * (S - 2), z = c.z0 + 1 + r() * (S - 2); if (w.inside(x, z, 1) && x * x + z * z > 46 * 46 && w.blocks.free(x, z, rad) && mine.every(b => dist2(x, z, b[0], b[1]) >= (rad + b[2]) * (rad + b[2])) && clearOf(w, x, z)) return [x, z]; } return null; };
     sow(w, REGIONS[w.region(mx, mz)], r, spot, (kind, o, rad) => { if (!kind) return; mine.push([o.x, o.z, rad]); if (kind === "tree") trees.push(o); else if (kind === "crag") crags.push(o); });
   }
   return { trees, crags };
@@ -4235,7 +4320,7 @@ function* farChunk(w, ix, iz) {
   for (let j = L.cellOf(c.z0 + 0.01); j < j1; j += 3) { L.part(m, i0, j, i1, Math.min(j1, j + 3), dark, SOFT); m.glow = 0; yield; }
   for (const q of crags) { stampDeco(w, q, m, g); yield; }
   for (const q of trees) { const t = farTree(q.tree, (q.seed % 5 + 1) % 2); m.stamp(t.m, q.x, w.h(q.x, q.z), q.z, (q.seed % 628) / 100, q.s, q.s, 0.9 + (q.seed % 20) / 100); }
-  if (f) { for (const q of f.deco) if (q.kind === "house" || q.kind === "lamp") { stampDeco(w, q, m, g); yield; } for (const p of f.props) stampProp(p, m, g); for (const nd of f.nodes) if (nd.kind === "well" || nd.kind === "portal" || nd.kind === "hollow") stampNode(w, nd, m, g); }
+  if (f) { for (const q of f.deco) if (q.kind === "house" || q.kind === "lamp") { stampDeco(w, q, m, g); yield; } for (const p of f.props) stampProp(p, m, g); for (const nd of f.nodes) if (nd.kind === "well" || nd.kind === "portal" || nd.kind === "hollow" || nd.kind === "great") stampNode(w, nd, m, g); }
   m.at(0, 0, 0); g.at(0, 0, 0); lava(w, c, g); yield;
   const o = STREAM.o, n = m.n; while ((m.lit || 0) < n) { m.n = Math.min(n, (m.lit || 0) + 500); m.light(o.light, o); m.n = n; yield; }
   m.add(g, true); FARC.map.set(key, m.n ? FARC.g3.upload(m) : null);
@@ -6406,8 +6491,8 @@ function prepareFlat() {
   const sp = F2.sp = (key, fn) => { if (!F2.sprites.has(key)) { const m = new L3.Mesh(1024); fn(m); F2.sprites.set(key, L3.bake(m, { pitch: 0.75, ppu: 22, light: FLATLIGHT })); } return F2.sprites.get(key); };
   for (const p of w.props) F2.props.push({ s: sp("p:" + p.name + p.tint, m => putModel(m, p.name, 0, 0, 0, 0, 1, p.tint ? tintTo(p.tint, 0.6) : null)), x: p.x, z: p.z, y: p.y, k: p.s });
   for (const d of w.deco) { if (d.kind === "tuft") continue; const key = "d:" + d.kind + (d.kind === "crag" ? (d.seed % 3) : ""); F2.props.push({ s: sp(key, m => { const gm = new L3.Mesh(64); decoMesh(Object.assign({}, w, { h: () => 0 }), Object.assign({}, d, { x: 0, z: 0, s: 1 }), m, gm); for (let i = 0; i < gm.n; i++) { } m.room(gm.n); m.u8.set(new Uint8Array(gm.buf, 0, gm.n * 20), m.n * 20); m.n += gm.n; }), x: d.x, z: d.z, y: w.h(d.x, d.z), k: d.s }); }
-  F2.node = (kind, nd) => sp("n:" + kind + (kind === "well" ? nd.id : "") + (nd && nd.tree != null ? "t" + nd.tree : "") + (nd && nd.ore != null ? "o" + nd.ore : "") + (nd && !nd.on ? "x" : ""), m => { const gm = new L3.Mesh(64);
-    if (kind === "well" || kind === "portal" || kind === "hollow") featureMesh(w, { kind, x: 0, z: 0, y: 0, id: nd.id || 0 }, m, gm);
+  F2.node = (kind, nd) => sp("n:" + kind + (kind === "well" || kind === "great" ? nd.id : "") + (nd && nd.tree != null ? "t" + nd.tree : "") + (nd && nd.ore != null ? "o" + nd.ore : "") + (nd && !nd.on ? "x" : ""), m => { const gm = new L3.Mesh(64);
+    if (kind === "well" || kind === "portal" || kind === "hollow" || kind === "great") featureMesh(w, { kind, x: 0, z: 0, y: 0, id: nd.id || 0, small: 0.45 }, m, gm);
     else nodeMesh(Object.assign({}, w, { kind: "wild" }), { kind, x: 0, z: 0, y: 0, on: !nd || nd.on, tree: nd ? nd.tree : 0, s: nd ? nd.s : 1, seed: nd ? nd.seed : 1, ore: nd && nd.ore != null ? nd.ore : floorStratum(w.fi), herb: floorStratum(w.fi), model: kind === "urn" ? "urn" : null }, m, gm); m.room(gm.n); m.u8.set(new Uint8Array(gm.buf, 0, gm.n * 20), m.n * 20); m.n += gm.n; });
   F2.gate = sp("gate", m => putModel(m, w.kind === "lair" ? "riftband" : "waygate", 0, 0, 0, 0, 3));
   F2.urn = sp("urn", m => putModel(m, "urn", 0, 0, 0, 0, 1));
@@ -6435,7 +6520,7 @@ function drawFlat(now) {
   }
   for (const nd of W.nodes) { if (nd.hidden || !nd.on && !nd.spent || !near(nd.x, nd.z)) continue; const worked = nd.kind === "tree" || nd.kind === "ore";
     if (nd.kind === "fire") { flat.sprite(fireLogs().spr.idle0[0], nd.x, nd.y, nd.z, 1 / 22); flat.sprite(F2.blob, nd.x, nd.y + 0.5 + Math.sin(t * 9) * 0.05, nd.z, 0.03, 0.9); continue; }
-    if (W.kind === "town" && !worked && nd.kind !== "herb" && nd.kind !== "chest" && nd.kind !== "well" && nd.kind !== "portal" && nd.kind !== "hollow") continue;
+    if (W.kind === "town" && !worked && nd.kind !== "herb" && nd.kind !== "chest" && nd.kind !== "well" && nd.kind !== "portal" && nd.kind !== "hollow" && nd.kind !== "great") continue;
     const s = nd.kind === "gate" ? F2.gate : nd.kind === "urn" ? F2.urn : F2.node(nd.kind, nd); flat.sprite(s, nd.x, nd.y, nd.z, 1 / s.ppu); }
   if (D.kin.pet && G.pet) { const c = kinOf(D.kin.pet), b = modelBody(c.model, c.tint), q = G.pet; flat.sprite(b.spr.idle0[dir(q.yaw)], q.x, W.h(q.x, q.z) + (c.fly || 0), q.z, c.size / 22); }
   if (H.ride && D.kin.ride) { const c = kinOf(D.kin.ride), b = modelBody(c.model, c.tint); flat.sprite(b.spr.idle0[dir(H.yaw)], H.x, H.y, H.z, c.size / 22); }
@@ -6662,8 +6747,8 @@ function drawHUD(now) {
     const nd = nodes[i]; if (!nd.on || nd.hidden) continue;
     const dx = nd.x - H.x, dz = nd.z - H.z; if (dx * dx + dz * dz > rr2) continue;
     const kind = nd.kind; if (kind === "urn" || kind === "tree" && W.over && !nd.fixed) continue;
-    const c = kind === "gate" ? (nd.sealed ? 0x7a5a9a : PINK) : kind === "well" ? 0x6ae8ff : kind === "portal" || kind === "hollow" ? PINK : kind === "tree" ? TREECOL[nd.tree] : kind === "fire" ? FLAMECOL[nd.tier] : kind === "ore" ? ORECOL[nd.ore] : kind === "herb" ? HERBCOL[nd.herb] : kind === "chest" ? COIN : BONE;
-    ui.disc((mcx + dx * sc) | 0, (mcy + dz * sc) | 0, kind === "gate" || kind === "well" || kind === "portal" || kind === "hollow" ? d3 : d2, c, 1);
+    const c = kind === "gate" ? (nd.sealed ? 0x7a5a9a : PINK) : kind === "well" ? 0x6ae8ff : kind === "portal" || kind === "hollow" ? PINK : kind === "great" ? COIN : kind === "tree" ? TREECOL[nd.tree] : kind === "fire" ? FLAMECOL[nd.tier] : kind === "ore" ? ORECOL[nd.ore] : kind === "herb" ? HERBCOL[nd.herb] : kind === "chest" ? COIN : BONE;
+    ui.disc((mcx + dx * sc) | 0, (mcy + dz * sc) | 0, kind === "gate" || kind === "well" || kind === "portal" || kind === "hollow" || kind === "great" ? d3 : d2, c, 1);
   }
   for (let i = 0; i < foes.length; i++) { const f = foes[i]; if (f.st === "dead" || f.st === "sleep" && !f.boss) continue;
     const dx = f.x - H.x, dz = f.z - H.z; if (dx * dx + dz * dz > rr2) continue;
@@ -7442,6 +7527,21 @@ function skillAbout() {
   lines.push(D.mastered.indexOf(k) >= 0 ? `<span class="better">Yours: the ${esc(M_.mantle)} and ${esc(M_.weapon)}.</span> ${esc(M_.perk)}` : `At ${WR.MAX}: the <b>${esc(M_.mantle)}</b> and <b>${esc(M_.weapon)}</b> are yours.`);
   $("skillabout").innerHTML = `<div><b class="nm" style="color:${hex(sk.col)}">${esc(sk.name)}</b>${lines[0]}</div><div class="r">${lines.slice(1).join("<br>")}</div>`;
 }
+// ---- the country as it's been seen: the map is bare paper where the delver has never been near. 26 by 26 squares of 30 m, kept in
+// the save as 113 letters, six squares to each. A delver from before this has seen what lies round the places they'd got to
+const SEEN = { n: 26, on: new Uint8Array(676), of: null, made: 0, at: -1 }, S64 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_";
+function seeRound(x, z, r) { let n = 0; const i0 = Math.floor((x - r) / 30) + 13, i1 = Math.floor((x + r) / 30) + 13, j0 = Math.floor((z - r) / 30) + 13, j1 = Math.floor((z + r) / 30) + 13; for (let j = Math.max(0, j0); j <= Math.min(25, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(25, i1); i++) if (!SEEN.on[j * 26 + i] && dist2((i - 12.5) * 30, (j - 12.5) * 30, x, z) <= r * r) { SEEN.on[j * 26 + i] = 1; n++; } if (n) SEEN.made++; return n; }
+function seenOpen() {                                  // this delver's own, read from their save
+  if (SEEN.of === D) return; SEEN.of = D; SEEN.on.fill(0); SEEN.made++; SEEN.at = -1; const t = typeof D.land === "string" ? D.land : "";
+  for (let i = 0; i < 676; i++) { const v = S64.indexOf(t[(i / 6) | 0] || "0"); if (v > 0 && v >> i % 6 & 1) SEEN.on[i] = 1; }
+  seeRound(0, 0, 130); if (!t && OVER) for (const q of OVER.feats) if (q.kind === "portal" && D.gates.indexOf(q.id) >= 0 || q.kind === "well" && (D.wells[q.id] || D.well === q.id) || q.kind === "great" && D.great[q.id]) { seeRound(q.x, q.z, 100); for (let k = 1; k < 5; k++) seeRound(q.x * k / 5, q.z * k / 5, 60); }
+  seenKeep();
+}
+function seenKeep() { let t = ""; for (let i = 0; i < 676; i += 6) { let v = 0; for (let k = 0; k < 6 && i + k < 676; k++) v |= SEEN.on[i + k] << k; t += S64[v]; } D.land = t; }
+function seenStep() {                                  // (as they walk: asked again when they're in another square)
+  if (!W.over) return; seenOpen(); const at = Math.floor(H.z / 30) * 64 + Math.floor(H.x / 30); if (at === SEEN.at) return; SEEN.at = at; if (seeRound(H.x, H.z, 75)) seenKeep();
+}
+const hasSeen = (x, z) => { const i = clamp(Math.floor(x / 30) + 13, 0, 25), j = clamp(Math.floor(z / 30) + 13, 0, 25); return !!SEEN.on[j * 26 + i]; };
 // ---- the map: the land as it lies, north up, drawn once for each place and kept with it; on it what the small map shows: the
 // wells and gates, Brinkstead, the delver. Choosing a place has the small map point to it, till they're there
 const mapNo = w => w.mapNo || (w.mapNo = ++CHART.n);
@@ -7466,6 +7566,7 @@ function mapPlaces() {                                 // what the list names, n
   if (!W.over) return W.nodes.filter(q => q.on && !q.hidden && /^(gate|rope|waystone|shrine|chest|fire)$/.test(q.kind)).map(q => ({ x: q.x, z: q.z, col: q.kind === "gate" ? PINK : q.kind === "chest" ? COIN : q.kind === "shrine" ? 0xb79aff : q.kind === "fire" ? 0xff9a4a : BONE, name: q.kind === "gate" ? (q.sealed ? "The way down, sealed" : "The way down") : q.kind === "chest" ? "A chest" : q.kind === "fire" ? "A fire" : q.kind === "shrine" ? "A shrine" : q.kind === "rope" ? "The way out" : "Waystone to Brinkstead", say: "" })).sort(nearer);
   const L = [{ x: 0, z: 4, col: BONE, name: "Brinkstead", say: "the smith, the herbalist, the Loom" }, { x: W.maw.x, z: W.maw.z + W.maw.r + 3, col: PINK, name: "The Maw", say: "floors deep: " + (D.deepest + 1) }];
   for (const q of W.feats) if (q.kind === "well" && q.id) L.push({ x: q.x, z: q.z, col: 0x6ae8ff, name: WELLS[q.id].replace(/^the /, "The "), say: REGIONS[q.reg].name + (D.wells[q.id] ? ", " + D.wells[q.id] + " of 3 depths" : ", not gone down yet") });
+    else if (q.kind === "great") { if (hasSeen(q.x, q.z)) L.push({ x: q.x, z: q.z, col: COIN, name: GREATS[q.id].name.replace(/^The /, "The "), say: REGIONS[q.reg].name + (D.great[q.id] ? "" : ", not been to yet") }); }
     else if (q.kind === "hollow") L.push({ x: q.x, z: q.z, col: 0xffb0d0, name: "The Thornhollow", say: REGIONS[W.region(q.x, q.z)].name });
     else if (q.kind === "portal" && q.id) L.push({ x: q.x, z: q.z, col: 0xff6aa8, name: REGIONS[q.reg].name + "'s gate", say: D.gates.indexOf(q.id) >= 0 ? "it knows you" : "it doesn't know you yet" });
   L.sort(nearer); if (homeFar()) L.splice(L.findIndex(q => q.name === "Brinkstead") + 1, 0, { home: true, x: 0, z: 4, col: 0xb98cff, name: "Follow the thread home", say: "to Brinkstead's square, " + homeIn() });
@@ -7473,19 +7574,27 @@ function mapPlaces() {                                 // what the list names, n
 }
 let mapI = -1;
 function renderMap() {
-  chartOf(W); CHART.list = mapPlaces(); $("mapHere").textContent = G.title || "";
+  chartOf(W); if (W.over) seenOpen(); CHART.list = mapPlaces(); $("mapHere").textContent = G.title || "";
   $("maplist").innerHTML = CHART.list.map((q, i) => `<div class="item row" data-do="mark" data-i="${i}"><span class="what"><i style="background:${hex(q.col)}"></i><span>${esc(q.name)}${q.say ? `<small>${esc(q.say)}</small>` : ""}</span></span><span class="cost">${q.home ? "" : (markIs(q) ? "\u25c6 " : "") + wayTo(q.x, q.z)}</span></div>`).join("") || '<div class="item row off" data-do="mark" data-i="-1"><span>Nothing found here yet</span></div>';
   mapI = -1; return Math.min(menu.i || 0, Math.max(0, CHART.list.length - 1));
 }
 const markIs = q => !q.home && !!CHART.mark && CHART.mark.at === mapNo(W) && CHART.mark.x === q.x && CHART.mark.z === q.z;
 function markPlace(i) { const q = CHART.list[i]; if (!q) return; if (q.home) { homeward(); return; } CHART.mark = markIs(q) ? null : { at: mapNo(W), x: q.x, z: q.z }; renderMap(); menu.focus(i); mapDraw(); }
 function goPlace(i) { const q = CHART.list[i]; if (q && q.home) { homeward(); return; } if (!q || lairUp() || !calm()) { sfx("no"); return; } CHART.mark = { at: mapNo(W), x: q.x, z: q.z }; closeMenu(); farTo(q.x, q.z, q.name.replace(/^(The|A) /, w => w.toLowerCase()).replace(/^Waystone/, "the waystone")); }
+let PAPER = null;
+function paperOver(g, n) {
+  if (!W.over) return; seenOpen(); if (!PAPER) { PAPER = document.createElement("canvas"); PAPER.width = PAPER.height = 104; } const c = PAPER.getContext("2d");
+  if (PAPER.made !== SEEN.made) { PAPER.made = SEEN.made; const I = c.createImageData(104, 104), at = (i, j) => i < 0 || j < 0 || i > 25 || j > 25 ? 0 : SEEN.on[j * 26 + i];
+    for (let y = 0; y < 104; y++) for (let x = 0; x < 104; x++) { const u = (x + 0.5) / 4 - 0.5, v = (y + 0.5) / 4 - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, s_ = (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b, k = (y * 104 + x) * 4, f = hash1(x * 3.1 + y * 17.7) * 14; I.data[k] = 74 + f; I.data[k + 1] = 60 + f; I.data[k + 2] = 44 + f; I.data[k + 3] = 255 * (1 - smooth(0.12, 0.6, s_)); }
+    c.putImageData(I, 0, 0); }
+  const q = CHART.half * 2, w = 780 / q * n; g.drawImage(PAPER, (n - w) / 2, (n - w) / 2, w, w);
+}
 function mapDraw() {
   mapI = menu.i; const cv = $("mapc"), g = cv.getContext("2d"), n = cv.width, half = CHART.half, X = x => (x + half) / (half * 2) * n, font = getComputedStyle($("view")).fontFamily; if (!CHART.c) return;
-  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; g.drawImage(CHART.c, 0, 0, n, n); g.textAlign = "center"; g.lineJoin = "round";
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; g.drawImage(CHART.c, 0, 0, n, n); paperOver(g, n); g.textAlign = "center"; g.lineJoin = "round";
   const word = (t, x, y, px, col, w) => { g.font = (w || 700) + " " + px + "px " + font; g.lineWidth = px * 0.28; g.strokeStyle = "rgba(20,14,10,.85)"; g.strokeText(t, x, y); g.fillStyle = col; g.fillText(t, x, y); };
-  for (const h of W.houses || []) { g.fillStyle = "#5a3a26"; g.fillRect(X(h.x) - 3, X(h.z) - 3, 6, 6); }
-  for (const q of CHART.names) { const x = X(q[0]); let y = X(q[1]); for (const d of [0, -44, 44, -80, 80, -116, 116]) if (!CHART.list.some(p => Math.abs(X(p.x) - x) < 104 && X(p.z) > y + d - 36 && X(p.z) < y + d + 42)) { y += d; break; }   // (a region's name, clear of what's marked there)
+  for (const h of W.houses || []) { if (W.over && !hasSeen(h.x, h.z)) continue; g.fillStyle = "#5a3a26"; g.fillRect(X(h.x) - 3, X(h.z) - 3, 6, 6); }
+  for (const q of CHART.names) { if (W.over && !hasSeen(q[0], q[1])) continue; const x = X(q[0]); let y = X(q[1]); for (const d of [0, -44, 44, -80, 80, -116, 116]) if (!CHART.list.some(p => Math.abs(X(p.x) - x) < 104 && X(p.z) > y + d - 36 && X(p.z) < y + d + 42)) { y += d; break; }   // (a region's name, clear of what's marked there)
     word(q[2], x, y, 27, "#f4e6c8"); word(q[3], x, y + 25, 19, "#e6d8b8", 600); }
   CHART.list.forEach((q, i) => { if (q.home && i !== menu.i) return; const on = i === menu.i, r = on ? 11 : 8; g.beginPath(); g.arc(X(q.x), X(q.z), r, 0, TAU); g.fillStyle = hex(q.col); g.fill(); g.lineWidth = 3; g.strokeStyle = "#1a120c"; g.stroke(); if (on) { g.beginPath(); g.arc(X(q.x), X(q.z), 18, 0, TAU); g.strokeStyle = "#fff"; g.lineWidth = 3.5; g.stroke(); } if (markIs(q)) { g.beginPath(); g.arc(X(q.x), X(q.z), 24, 0, TAU); g.strokeStyle = "#ffd27a"; g.lineWidth = 4; g.stroke(); } });
   g.save(); g.translate(X(H.x), X(H.z)); g.rotate(PI - (CLOSE.on ? CLOSE.yaw : H.yaw)); g.beginPath(); g.moveTo(0, -17); g.lineTo(11, 12); g.lineTo(0, 6); g.lineTo(-11, 12); g.closePath(); g.lineWidth = 5; g.strokeStyle = "#1a120c"; g.stroke(); g.fillStyle = "#fff"; g.fill(); g.restore();
@@ -8119,7 +8228,7 @@ function update(dt) {
   updateWorldChange(dt);
   if (pendingWorld) return;
   if (E.demo || AI.on) aiThink(dt);
-  D.time += dt; PLAYED += dt; if (D.home > 0) D.home = Math.max(0, D.home - dt);
+  seenStep(); D.time += dt; PLAYED += dt; if (D.home > 0) D.home = Math.max(0, D.home - dt);
   stepArts(dt); stepMoths(dt); stepTwists(dt); if (TOIL.on) workStep(dt); else if (GO.far) farStep(dt); updateHero(dt); offerFire(dt); updateNodes(dt); updatePet(dt); const fd = dt * (G.slow > 0 ? 0.28 : 1); G.slow = Math.max(0, (G.slow || 0) - dt); updateFoes(fd);
   if (W.over && STREAM) { W.clock += dt; if (E.mode === "gl") followLook(); STREAM.update(E.mode === "gl" && E.g3 ? E.g3 : NOGPU, H.x, H.z); growGrass(E.mode === "gl" ? E.g3 : null); if (E.mode === "gl") farMake(E.g3, 2.5); } else { noGrass(); if (GPU && GPU.den) { const on = lushOn(); if (GPU.lit && !on) restLush(); GPU.lit = on; } }
   if (BAKES.length) bakeStep(); updateShots(dt, fd); updateTele(fd); hearBlows(); pickUp(dt); updateFallen(dt);
@@ -8157,7 +8266,7 @@ if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() 
     for (const [k, b] of BODIES) { const n = Object.keys(b.h).length; o.gl += n; o.sprites += Object.keys(b.spr).length; if (b.mh) o.moved++; if (b.pool) o.moved += b.pool.length; if (k.startsWith("hero:")) { o.heroes++; o.heroGl += n; } }
     return o; },
   point: (b, x, y) => onPoint(b, x, y), pointAt: (b, x, y, z) => { const r = $("view").getBoundingClientRect(), o = [0, 0, 0]; if (!project(x, y, z, r.width, r.height, o)) return false; onPoint(b, o[0] + r.left, o[1] + r.top); return true; },
-  GO, TOIL, BACK, FARC, farOn, farMake: ms => farMake(E.g3, ms), farSown: (ix, iz) => farSown(OVER, { ix, iz, x0: ix * 30, z0: iz * 30, x1: ix * 30 + 30, z1: iz * 30 + 30 }), farTree, HOME, goHome, homeFar, farTo, goPlace, lesser, jobNow, jobDone, jobName, cameBack, keepNow, workNext, putBy, playStyle, pointedAt, pop: () => POP, ROUTE, walkable,
+  GO, TOIL, BACK, SEEN, seeRound, seenOpen, seenKeep, hasSeen, GREATS, FARC, farOn, farMake: ms => farMake(E.g3, ms), farSown: (ix, iz) => farSown(OVER, { ix, iz, x0: ix * 30, z0: iz * 30, x1: ix * 30 + 30, z1: iz * 30 + 30 }), farTree, HOME, goHome, homeFar, farTo, goPlace, lesser, jobNow, jobDone, jobName, cameBack, keepNow, workNext, putBy, playStyle, pointedAt, pop: () => POP, ROUTE, walkable,
   STYLES, FOLK, POSES, fxStrip, body: (m, st, pose) => { buildBody(m, st, pose, 1, 0); return m; }, tree: treeMesh, node: nodeMesh, deco: decoMesh,
   view: m => { if (m) { save.opts.view = m; CAM.set(m); } return CAM.mode; },
   cam: (h, turn) => { CAM.h = h == null ? CAM.h : h; CAM.turn = turn == null ? CAM.turn : turn; CAM.goal = null; return { h: CAM.h, turn: CAM.turn }; }, CAM, eye: cam, updateCam,
