@@ -8,6 +8,19 @@ Each version gets its own release on GitHub, "Sofa Box OS X.Y.Z", with its card 
 A new version: change the number in `deploy/sofa-box/VERSION`, add a section here, and merge to `main`.
 GitHub builds the card and makes the release by itself.
 
+## 1.1.176
+
+**Kharrow takes better care of your characters.** This one is about what's kept, not how it plays.
+
+- **A damaged save can't break the game.** Every part of a save is checked as it's opened. What's whole is kept, and what makes no sense is
+  left out.
+- **Nothing is written over what can't be read.** Before, a save the game couldn't open was replaced the next time it saved. Now it's put by
+  on the same device first, just as it was, and the title screen says so.
+- **A save from a newer version is left alone.** If you go back to an older version, or a second box is behind, the title screen asks you to
+  update. Nothing is saved until you do.
+
+Your characters open as they are.
+
 ## 1.1.175
 
 **Kharrow: somewhere to walk to.** Each region has a great landmark now, tall enough to see from far across the country, and the map fills

@@ -137,7 +137,7 @@ class WyrdWork(unittest.TestCase):
 
     def test_a_save_that_cant_be_read_is_started_afresh(self):
         """cut short, or of another kind, with a count in it: a new delver is begun and kept, and the page doesn't open again and again"""
-        for text in ('{"v":1,"writes":900,"slots":[{"na', '{"v":7,"writes":900,"slots":[]}'):
+        for text in ('{"v":1,"writes":900,"slots":[{"na', '{"v":"x","writes":900,"slots":[]}'):
             self.ready()
             self.p.value("WY.TOIL.on = false; window.old = 1; Storage.prototype.setItem.call(localStorage, 'wyrd', %r); location.reload(); 1" % text)
             time.sleep(1.5)

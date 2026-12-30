@@ -109,7 +109,7 @@ class WyrdWorld(unittest.TestCase):
 
     def test_whoever_is_behind_a_landmark_or_a_tower_is_seen_through_it(self):
         self.ready()
-        r = self.p.value("""(() => { const W = WY, q = W.W.feats.find(f => f.kind === "great" && f.id === 5), p = W.W.places.find(f => f.v === 0), at = (x, z) => { W.H.x = x; W.H.z = z; return W.hidden(); }; W.W.nodes.length = 0; W.hold(true); return [at(q.x + 9, q.z - 12), at(q.x + 9, q.z), at(q.x, q.z - 12), at(p.x, p.z - 5), at(p.x, p.z + 5)]; })()""")
+        r = self.p.value("""(() => { const W = WY, q = W.W.feats.find(f => f.kind === "great" && f.id === 5), p = W.W.places.find(f => f.v === 0), at = (x, z) => { W.H.x = x; W.H.z = z; return W.hidden(); }; W.W.nodes.length = 0; W.hold(true); W.cam(0, 0); return [at(q.x + 9, q.z - 12), at(q.x + 9, q.z), at(q.x, q.z - 12), at(p.x, p.z - 5), at(p.x, p.z + 5)]; })()""")
         self.assertEqual(r, [True, False, False, True, False])
 
     # ---- the small places

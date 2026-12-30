@@ -78,6 +78,7 @@
   #title .item { justify-content: space-between; padding-left: calc(var(--u) * 6); padding-right: calc(var(--u) * 13); }
   .item small { font-size: calc(var(--u) * 2.25); font-weight: 600; }
   #title .hint { left: calc(var(--u) * 13); text-align: left; }
+  #title .putby { width: calc(var(--u) * 66); margin: calc(var(--u) * 2) 0 0; font-size: calc(var(--u) * 2.4); line-height: 1.35; font-weight: 600; color: #ffc9a0; text-shadow: 0 1px 2px #000, 0 0 6px #000, 0 0 12px rgba(0,0,0,.8); } .hand #title .putby { order: 1; width: 94%; font-size: 13px; line-height: 1.25; margin: 0 0 4px; } .hand #title.told .menu { order: 2; } .hand #title.told .tag { display: none; }
 
   /* the delvers */
   .cards { display: grid; grid-template-columns: repeat(3, calc(var(--u) * 50)); gap: calc(var(--u) * 4); margin-top: calc(var(--u) * 9); }
@@ -316,6 +317,7 @@
   <div id="title" class="screen hidden">
     <h1 class="logo">Kharrow</h1><p class="tag">Endless descent. Hold the thread.</p>
     <div class="menu" id="titlemenu"></div>
+    <p class="putby hidden" id="titleNote"></p>
     <p class="hint" id="titleHint"></p>
   </div>
   <div id="slots" class="screen solid hidden"><div class="lintel beam"><h2>Your delvers</h2></div><p class="tag">Three can go down the Maw. Each keeps their own gear and depth.</p>
@@ -767,7 +769,82 @@ const pieceName = (s, slot, kind) => { const p = s.pieces.find(q => q.k === slot
 // teaches Smithing
 const salvageThread = (r, set, knots) => r < 2 ? 0 : (set || r >= 4 ? 3 : r === 3 ? 2 : 1) + (knots || 0);
 const salvageXp = (tier, r) => 3 + tier * 4 + r * 3;
-const R = { MAX, SKILLS, SKILL, need, TOTAL, levelOf, into, TIER_LVL, GEMS, GRADES, GEM_POWER, gemChance, CUT, KNOTS, knotsFor, POWERS, SETS, SET_DROP, setsFor, pieceName, salvageThread, salvageXp, ORES, TREES, CLOTHS, FIBRE, STRIP_XP, WEAVE_XP, LINING, LINE_CLOTH, PACK_SEWN, sewCloth, unpickXp, unpickCloth, LOOM, loomCan, PATTERN, HELD, loomThread, GATHER_XP, SMELT_XP, FORGE_XP, BURN_XP, tierFor, swing, chance, NODE, PACK, EMBER_BARS, HEAT_TIER,
+// ---- a save, read. Nothing of it is taken as it stands: each part is looked at and a new save made of what's known, of
+// the right kind and within bounds, so one that's damaged, or made by hand, can't break the page or put anything in it.
+// Not a judge of play: a delver may be as rich as they like. What isn't there stays away (the game knows an older save by
+// what it lacks, and fills it in); what isn't known is dropped. SO: a new thing kept in a save goes in here too, and
+// raises SAVE_V, or this version's game would drop it. A game leaves a save with a higher number than its own alone.
+const SAVE_V = 1, KINDS4 = ["blade", "axe", "bow", "staff"], PLACES8 = ["weapon", "helm", "chest", "gloves", "boots", "ring", "charm", "mantle"], ANY = 999999999;   // (ANY: the most of a thing: whole in 32 bits, and under the 1e9 that means "not for sale")
+const TENS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], ONOFF = [0, 1], THREE = [0, 1, 2];
+const SAVE_OPTS = { picture: ["auto", "low", "medium", "high", "ultra", "flat", "light", "rich"], music: TENS, sound: TENS, numbers: ONOFF, pixels: ONOFF, aim: ONOFF, glow: ONOFF, cam: ["auto", 0, 1, 2],
+  view: ["action", "orbit"], play: ["auto", "click", "direct", "hybrid"], sight: THREE, grass: THREE, shade: ONOFF, grade: ONOFF, wind: ONOFF, deep: ONOFF, sky: ONOFF, auto: THREE, rumble: ONOFF, work: ONOFF, junk: THREE };
+const SAVE_LOOK = { build: 3, skin: 6, hair: 8, cut: 8, cloth: 6, face: 5, beard: 5, hide: 2 }, SAVE_DID = ["", "mine", "wood", "herb", "smith", "fire", "weave"], SAVE_LEAVE = ["last", "mine", "wood", "herb", "smith", "fire", "weave", "none"];
+const isObj = o => !!o && typeof o === "object" && !Array.isArray(o), hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const num = (v, lo, hi, or) => typeof v === "number" && v === v ? Math.min(hi, Math.max(lo, v)) : or, int = (v, lo, hi, or) => { const n = num(v, lo, hi, or); return typeof n === "number" ? Math.floor(n) : n; };
+const oneOf = (v, list, or) => list.indexOf(v) >= 0 ? v : or;
+const NOTWORDS = /[\u0000-\u001f!-&(-+\/:-@\[-`{-\u009f\u2028-\u202e\u2060-\u206f\ufeff]/g;   // (signs a name has no use for, < > & and " among them; letters of any alphabet stay)
+const words = (v, most, or) => (typeof v === "string" ? Array.from(v.slice(0, 400).replace(NOTWORDS, "")).slice(0, most).join("").trim() : "") || or;
+const counts = (v, n) => { const a = Array.isArray(v) ? v : []; return Array.from({ length: n }, (_, i) => int(a[i], 0, ANY, 0)); };
+const listOf = (v, list) => { const had = new Set(); return (Array.isArray(v) ? v : []).filter(x => list.indexOf(x) >= 0 && !had.has(x) && had.add(x)); };   // (each once, in its order, however long the list)
+const byId = (v, ids, f) => { const o = {}; if (isObj(v)) for (const k of ids) if (hasOwn(v, k)) { const x = f(v[k]); if (x != null) o[k] = x; } return o; };
+const upTo = n => Array.from({ length: n + 1 }, (_, i) => String(i));
+function readItem(it, slot) {                        // (slot: the place it must be for, or none given)
+  if (!isObj(it) || PLACES8.indexOf(it.k) < 0 || slot && it.k !== slot) return null;
+  const m = oneOf(it.m, SKILLS, null); if (it.k === "mantle" && !m) return null;
+  const o = { id: int(it.id, 0, 1e9, 0), k: it.k, kind: it.k === "weapon" ? oneOf(it.kind, KINDS4, "blade") : null, tier: int(it.tier, 0, 5, 0), lvl: num(it.lvl, 1, 1e5, 1), r: int(it.r, 0, 4, 0), up: int(it.up, 0, 5, 0), p: num(it.p, 0, 1e7, 0),
+    a: (Array.isArray(it.a) ? it.a : []).slice(0, 10).filter(q => Array.isArray(q) && POWERS.indexOf(q[0]) >= 0 && num(q[1], 0, 1e6) != null).map(q => [q[0], num(q[1], 0, 1e6, 0)]) };
+  if (Array.isArray(it.kn)) o.kn = it.kn.slice(0, KNOTS[it.k] || 0).map(g => int(g, -1, GEMS.length * 3 - 1, -1));
+  o.n = words(it.n, 60, "Something found");
+  if (it.ln != null) o.ln = int(it.ln, 0, CLOTHS.length, 0);
+  if (m && (it.k === "weapon" || it.k === "mantle")) o.m = m;
+  const set = SETS.find(q => q.id === it.set && q.pieces.some(w => w.k === it.k)); if (set) o.set = set.id;
+  if (it.forged != null) o.forged = it.forged ? 1 : 0; if (it.tied != null) o.tied = int(it.tied, 0, 99, 0);
+  return o;
+}
+function readDelver(d) {
+  if (!isObj(d)) return null;
+  const o = { name: words(d.name, 24, "Delver") }, some = (k, f) => { if (d[k] != null) { const v = f(d[k]); if (v != null) o[k] = v; } }, n = (lo, hi) => v => num(v, lo, hi), whole = (lo, hi) => v => int(v, lo, hi), six = v => Array.isArray(v) ? counts(v, 6) : null;
+  const items = v => (Array.isArray(v) ? v : []).slice(0, 1000).map(it => readItem(it)).filter(Boolean), look = isObj(d.look) ? d.look : {};
+  o.look = {}; for (const k in SAVE_LOOK) { const v = look[k], ok = typeof v === "number" && v >= 0 && v < SAVE_LOOK[k]; if (ok || v == null && (k === "build" || k === "skin" || k === "hair" || k === "cloth") || v != null && k !== "cut") o.look[k] = ok ? Math.floor(v) : 0; }
+  o.kind = oneOf(d.kind, KINDS4, "blade"); o.level = int(d.level, 1, 999, 1); o.xp = num(d.xp, 0, 1e9, 0);
+  for (const k of ["coin", "thread"]) o[k] = num(d[k], 0, ANY, 0);
+  o.ore = counts(d.ore, 6); o.herbs = counts(d.herbs, 6); o.draughts = int(d.draughts, 0, 99, 0); o.bag = items(d.bag); o.stash = items(d.stash);
+  const g = isObj(d.gear) ? d.gear : {}; o.gear = {}; for (const k of PLACES8) if (k !== "mantle" || hasOwn(g, k)) o.gear[k] = readItem(g[k], k);
+  for (const k of ["floor", "deepest", "endless"]) o[k] = int(d[k], 0, 1e5, 0);
+  o.cleared = counts(d.cleared, 6); for (const k of ["kills", "falls", "time"]) o[k] = num(d[k], 0, ANY, 0);
+  o.ended = d.ended === true; o.seed = int(d.seed, -2147483648, 2147483647, 1); some("made", n(0, 8.64e15));
+  some("sk", v => byId(v, SKILLS, n(0, TOTAL[MAX]))); some("bars", six); some("logs", six); some("fibre", six); some("cloth", six);
+  for (const k of ["embers", "heat", "glow", "home"]) some(k, n(0, ANY));
+  some("store", v => { if (!isObj(v)) return null; const q = {}; for (const k of ["ore", "bars", "logs"]) q[k] = counts(v[k], 6); return q; });
+  some("tools", v => { if (!isObj(v)) return null; const q = { pick: int(v.pick, 0, 5, 0), axe: int(v.axe, 0, 5, 0) }; if (v.pack != null) q.pack = int(v.pack, 0, 6, 0); return q; });
+  some("kin", v => { if (!isObj(v)) return null; const ids = KIN.map(c => c.id), of = kind => KIN.filter(c => c.kind === kind).map(c => c.id);
+    return { have: listOf(v.have, ids), found: listOf(v.found, ids), pet: oneOf(v.pet, of("pet"), null), ride: oneOf(v.ride, of("mount"), null), seek: byId(v.seek, ids, n(0, ANY)), at: byId(v.at, ids, n(0, ANY)) }; });
+  some("mastered", v => listOf(v, SKILLS)); if (d.best === null) o.best = null; some("best", v => isObj(v) ? { p: num(v.p, 0, 1e7, 0), lvl: num(v.lvl, 1, 1e5, 1), tier: int(v.tier, 0, 5, 0) } : null);
+  some("gems", v => Array.isArray(v) ? counts(v, GEMS.length * 3) : null);
+  some("well", whole(0, 10)); some("wells", v => byId(v, upTo(10), whole(0, 3))); some("gates", v => listOf(v, TENS)); some("hollow", whole(0, ANY)); some("great", v => byId(v, upTo(5), n(0, ANY)));
+  some("found", whole(-2147483648, 2147483647)); some("land", v => typeof v === "string" && /^[\w-]{0,200}$/.test(v) ? v : null);
+  some("twist", v => byId(v, isObj(v) ? Object.keys(v).filter(k => /^[A-Z][A-Za-z ]{0,23}$/.test(k)).slice(0, 40) : [], whole(0, 2))); some("twSaw", whole(0, 4));
+  some("seen", n(0, 8.64e15)); some("seenAt", n(0, ANY));
+  some("toil", v => { if (!isObj(v)) return null; const q = {}; if (isObj(v.at)) q.at = byId(v.at, ["mine", "wood", "herb"], whole(0, 5)); if (v.did != null) q.did = oneOf(v.did, SAVE_DID, ""); if (v.leave != null) q.leave = oneOf(v.leave, SAVE_LEAVE, "last"); return q; });
+  return o;
+}
+// the whole of it, from its text. why: "" (read), "none" (there's nothing there), "newer" (a later game's: not to be touched)
+// or "lost" (it, or a delver in it, can't be read: what can be is given, and its text is worth keeping)
+function readSave(text) {
+  if (text == null) return { save: null, why: "none" };
+  let j = null; try { j = JSON.parse(text); } catch (e) { return { save: null, why: "lost" }; }
+  if (j === null) return { save: null, why: "none" };
+  if (!isObj(j) || typeof j.v !== "number") return { save: null, why: "lost" };
+  if (j.v > SAVE_V) return { save: null, why: "newer" };
+  if (j.v !== SAVE_V) return { save: null, why: "lost" };
+  let why = Array.isArray(j.slots) ? "" : "lost"; const o = { v: SAVE_V, slots: [null, null, null], last: int(j.last, -1, 2, -1), opts: {} };
+  for (let i = 0; i < 3; i++) { const d = j.slots && j.slots[i]; if (d == null) continue; try { o.slots[i] = readDelver(d); } catch (e) { o.slots[i] = null; } if (!o.slots[i]) why = "lost"; }
+  if (o.last >= 0 && !o.slots[o.last]) o.last = -1;
+  if (j.set != null) o.set = int(j.set, 0, 2, 0); if (isObj(j.opts)) for (const k in SAVE_OPTS) if (SAVE_OPTS[k].indexOf(j.opts[k]) >= 0) o.opts[k] = j.opts[k];
+  if (Array.isArray(j.asked)) o.asked = listOf(j.asked, ["cam", "view", "auto"]);
+  return { save: o, why };
+}
+const R = { SAVE_V, SAVE_OPTS, SAVE_LOOK, SAVE_DID, SAVE_LEAVE, readItem, readDelver, readSave, MAX, SKILLS, SKILL, need, TOTAL, levelOf, into, TIER_LVL, GEMS, GRADES, GEM_POWER, gemChance, CUT, KNOTS, knotsFor, POWERS, SETS, SET_DROP, setsFor, pieceName, salvageThread, salvageXp, ORES, TREES, CLOTHS, FIBRE, STRIP_XP, WEAVE_XP, LINING, LINE_CLOTH, PACK_SEWN, sewCloth, unpickXp, unpickCloth, LOOM, loomCan, PATTERN, HELD, loomThread, GATHER_XP, SMELT_XP, FORGE_XP, BURN_XP, tierFor, swing, chance, NODE, PACK, EMBER_BARS, HEAT_TIER,
   FIRE, fireCan, TOOL, KIN, KINSHIP, FIND, MASTERY, UNDER, MASTER_POWERS, masteryWeapon, betterDrop, hours, AWAY, away };
 if (typeof module !== "undefined" && module.exports) module.exports = R; else root.WyrdRules = R;
 })(typeof window !== "undefined" ? window : globalThis);
@@ -807,8 +884,17 @@ const dist2 = (ax, az, bx, bz) => (ax - bx) * (ax - bx) + (az - bz) * (az - bz);
 // ---------------------------------------------------------------- what's kept on the box: three delvers and the options
 const SAVE = "wyrd";
 function freshSave() { return { v: 1, slots: [null, null, null], last: -1, set: 2, opts: { picture: "auto", music: 6, sound: 8, numbers: 1, pixels: 1, aim: 1, glow: 1, cam: "auto", view: "orbit", play: "auto", sight: 1, grass: 2, shade: 1, grade: 1, wind: 1, deep: 1, sky: 1, auto: 1, rumble: 1, work: 1, junk: 0 } }; }
-let save = freshSave();
-try { const j = JSON.parse(localStorage.getItem(SAVE) || "null"); if (j && j.v === 1) { save = Object.assign(freshSave(), j, { opts: Object.assign(freshSave().opts, j.opts || {}) }); if (!(j.set >= 2)) renewed(j.opts || {}); } } catch (e) { /* a fresh start */ }
+let save = freshSave(), HELD = "";                    // (HELD: why nothing may be written over what's there: a newer game's save, or one that couldn't be put by)
+// What's there is read by the rules (WyrdRules.readSave: rebuilt piece by piece). A newer game's is left exactly as it is
+// and nothing's kept here till this one is updated. One that can't be read is put by, whole, before anything's written: the
+// first such text and the latest, each under a name of its own; if there's no room for that, it's left where it is
+const PUTBY = ["wyrd-putby", "wyrd-putby-2"]; let LOST = false;
+try {
+  const text = localStorage.getItem(SAVE), was = window.WyrdRules.readSave(text), j = was.save;
+  if (j) { save = Object.assign(freshSave(), j, { opts: Object.assign(freshSave().opts, j.opts) }); if (!(j.set >= 2)) renewed(j.opts); }
+  if (was.why === "newer") HELD = "newer";
+  if (was.why === "lost") { LOST = true; HELD = "full"; const at = [0, 1].find(i => { const t = localStorage.getItem(PUTBY[i]); return t === null || t === text; }); localStorage.setItem(PUTBY[at == null ? 1 : at], text); HELD = ""; }
+} catch (e) { /* blocked: a fresh start (or, with no room to put the old one by, HELD says so) */ }
 // The settings a game starts with changed once: attacking goes on once begun, the view stays where it's turned, and the
 // eye suits the box. What was set to anything else is kept. A save can't tell a first setting left alone from one chosen,
 // so those move to the new ones and the player is asked, once, when a delver's next played (save.asked: which moved)
@@ -820,13 +906,17 @@ function renewed(had) {
 save.opts.picture = ({ light: "low", rich: "high" })[save.opts.picture] || save.opts.picture;   // (the older pair, before the presets)
 // Every writing of the save counts one more (save.writes), so a page can tell when another has played on since: a second tab
 // left open, on the title or in a menu. Such a page never writes its old save over the newer one: it opens again on that.
-// (A version from before the count leaves it as it was: then it's by the text.) kept: the save as this page last read or wrote it
+// (A version from before the count leaves it as it was: then it's by the text.) Nor does any page write over a newer game's,
+// or one that can't be read, put there while it's open. kept: the save as this page last read or wrote it
 const textOf = () => { try { return localStorage.getItem(SAVE); } catch (e) { return null; } };
 const writesOf = t => { const m = /"writes":(\d+)/.exec(t || ""); return m ? +m[1] : 0; };
 let kept = textOf(), askedT = -1e9; save.writes = writesOf(kept);   // (as it's written there, even if the rest of it couldn't be read)
-function older() { const t = textOf(), n = writesOf(t); return n > save.writes || n === save.writes && t != null && t !== kept; }
+function older() {
+  const t = textOf(), n = writesOf(t); if (t == null || t === kept) return false; if (n >= save.writes) return true;
+  const why = window.WyrdRules.readSave(t).why; return why === "newer" || why === "lost";   // (whatever its count: opened again, it's left alone or put by)
+}
 function reopen() { const t = performance.now(); if (t - askedT > 5000) { askedT = t; location.reload(); } }
-function store() { if (E.demo) return; if (older()) { reopen(); return; } save.writes++; try { const t = JSON.stringify(save); localStorage.setItem(SAVE, t); kept = t; } catch (e) { save.writes--; /* full or blocked: play goes on */ } }
+function store() { if (E.demo || HELD) return; if (older()) { reopen(); return; } save.writes++; try { const t = JSON.stringify(save); localStorage.setItem(SAVE, t); kept = t; } catch (e) { save.writes--; /* full or blocked: play goes on */ } }
 { const look = () => { if (!document.hidden && !E.demo && older()) reopen(); }; addEventListener("focus", look); addEventListener("pageshow", look); document.addEventListener("visibilitychange", look); }
 let D = null, slotNo = -1;                           // the delver playing, and which of the three
 
@@ -7476,14 +7566,18 @@ function gfxNow() {                                   // what the box holds now,
 }
 function renderTitle() {
   const s = save.slots[save.last], items = [];
-  if (s) items.push(`<div class="item" data-do="continue"><span>Continue</span><small>${esc(s.name)}, level ${s.level}</small></div>`);
+  if (s) items.push(`<div class="item" data-do="continue"><span>Continue</span><small>${esc(s.name)}, level ${+s.level}</small></div>`);
   items.push('<div class="item" data-do="delvers">' + (save.slots.some(Boolean) ? "Delvers" : "Begin") + '</div>', '<div class="item" data-do="options">Options</div>', '<div class="item" data-do="box">This box</div>');
   $("titlemenu").innerHTML = items.join("");
+  const say = HELD === "newer" ? "The delvers here were saved by a newer " + NAME + ". Update this one to play them. Until then, nothing you do here is kept."
+    : HELD ? (save.slots.some(Boolean) ? "Part of the save here" : "The save here") + " can't be read, and there's no room to put it by. So that it isn't lost, nothing you do here is kept."
+    : LOST ? (save.slots.some(Boolean) ? "Part of the save here" : "The save here") + " couldn't be read. It's been put by on this device, as it was." : "";
+  $("titleNote").textContent = say; $("titleNote").classList.toggle("hidden", !say); $("title").classList.toggle("told", !!say);
   return 0;
 }
 function renderSlots() {
   $("slotcards").innerHTML = save.slots.map((s, i) => s
-    ? `<div class="item card" data-do="slot" data-i="${i}"><span class="bigring" style="--c:${hex(KINDCOL[s.gear.weapon ? s.gear.weapon.kind : s.kind])}"><span class="xp"></span>${itemPic(s.gear.weapon || { k: "weapon", kind: s.kind, tier: 0, r: 0 }).svg()}</span><span class="nm">${esc(s.name)}</span><span class="info">Level ${s.level} · ${KINDS[s.gear.weapon ? s.gear.weapon.kind : s.kind].name}<br>${esc(floorName(s.floor))}<br>Deepest: floor ${s.deepest + 1}${s.ended ? " · the Sovereign fell" : ""}</span></div>`
+    ? `<div class="item card" data-do="slot" data-i="${i}"><span class="bigring" style="--c:${hex(KINDCOL[s.gear.weapon ? s.gear.weapon.kind : s.kind])}"><span class="xp"></span>${itemPic(s.gear.weapon || { k: "weapon", kind: s.kind, tier: 0, r: 0 }).svg()}</span><span class="nm">${esc(s.name)}</span><span class="info">Level ${+s.level} · ${KINDS[s.gear.weapon ? s.gear.weapon.kind : s.kind].name}<br>${esc(floorName(s.floor))}<br>Deepest: floor ${+s.deepest + 1}${s.ended ? " · the Sovereign fell" : ""}</span></div>`
     : `<div class="item card" data-do="slot" data-i="${i}"><span class="bigring" style="--c:#2a2420"><span class="xp"></span></span><span class="nm">Empty</span><span class="info">A new delver: their own name, look and weapon.</span></div>`).join("");
   return Math.max(0, save.last);
 }
@@ -7519,7 +7613,7 @@ function renderPause() {
   const items = ['<div class="item" data-do="resume">Carry on</div>', '<div class="item" data-do="self">Your delver</div>', '<div class="item" data-do="bag">The bag</div>', '<div class="item" data-do="arts">Abilities' + (artsNew() ? '<small class="nu">new</small>' : "") + '</div>', '<div class="item" data-do="skills">Skills</div>', '<div class="item" data-do="kin">Your creatures</div>'];
   // (a remote has no button for these; a controller's and a thumb's are taken by two abilities in a fight, and in a lair till it's won)
   const far = remoteNow(), held = far || (input.pad() || !!(window.SofaPad && SofaPad.touch.on)) && fighting();
-  if (far && D.draughts > 0) items.push('<div class="item" data-do="drink">Drink a draught<small>' + D.draughts + " left</small></div>");
+  if (far && D.draughts > 0) items.push('<div class="item" data-do="drink">Drink a draught<small>' + +D.draughts + " left</small></div>");
   if (held && (far || artIn(2)) && D.logs.some(n => n > 0)) items.push('<div class="item" data-do="fire">' + (nearFire(3) ? "Feed the fire" : "Light a fire") + '</div>');
   if (held && (far || artIn(3)) && D.kin.ride) items.push('<div class="item" data-do="ride">' + (H.ride ? "Dismount" : "Ride the " + esc(kinOf(D.kin.ride).name)) + '</div>');
   if (W && W.kind !== "town") items.push('<div class="item" data-do="home">Back to Brinkstead</div>');
@@ -7805,7 +7899,7 @@ function stuffPic(what, t, n) {
 const BAG = new L3.Slots({ grid: $("baggrid"), worn: $("worn"), size: 30, act: "wear", items: () => D.bag, places: WORN.map(k => [k, SLOTNAME[k]]), wearing: k => D.gear[k],
   show: (it, worn) => ({ title: shortName(it), kind: it.k === "weapon" ? KINDS[it.kind].name : SLOTNAME[it.k], col: itemCol(it), mark: !worn && itemScore(it) > itemScore(D.gear[it.k]) ? "\u25b2" : "", icon: itemPic(it),
     pips: it.kn && it.kn.length ? it.kn.map(g => g < 0 ? { col: BONE, hollow: true } : { col: WR.GEMS[g / 3 | 0].col }) : null }) });   // (a pip a knot: a gem's colour, or hollow while empty)
-BAG.cell = function (it, i, place) { const h = L3.Slots.prototype.cell.call(this, it, i, place); return it ? h.replace("<div ", `<div data-r="${it.r}" `) : h; };   // (how rare it is, for the beads on its collar)
+BAG.cell = function (it, i, place) { const h = L3.Slots.prototype.cell.call(this, it, i, place); return it ? h.replace("<div ", `<div data-r="${+it.r}" `) : h; };   // (how rare it is, for the beads on its collar)
 function renderBag() {
   $("bagHeld").textContent = D.bag.length + "/30";
   BAG.render();
@@ -7830,7 +7924,7 @@ function bagAbout() {                                  // the chosen piece, each
   const what = it.a.map(q => q[0]).concat((it.kn || []).map(g => g < 0 ? null : WR.GEMS[g / 3 | 0].power), it.ln ? "vigor" : null);   // (which power each line after the first is about)
   const rows = L.map((s, i) => { let d = ""; const a = what[i - first]; if (cur && i < first) d = by(power(it) - power(cur), ""); else if (cur && a && !told[a]) { told[a] = 1; d = by(now[a] - (was[a] || 0), unit(a)); } return `<div class="ln"><span>${s}</span>${d}</div>`; }).join("");
   const lost = Object.keys(was).filter(a => !(a in now)).map(a => esc(AFFIX[a].f(Math.round(was[a] * 10) / 10))); if (cur && cur.m) lost.push(esc(cur.k === "weapon" ? "a weapon that grows with your best find" : WR.MASTERY[cur.m].perk));
-  el.innerHTML = `<b class="nm" style="color:${hex(itemCol(it))}">${esc(it.n)}</b><span class="kind">${it.m ? "Mastery" : it.set ? "Set" : RARITY[it.r].name} ${esc(SLOTNAME[it.k].toLowerCase())}, level ${it.lvl}</span>` +
+  el.innerHTML = `<b class="nm" style="color:${hex(itemCol(it))}">${esc(it.n)}</b><span class="kind">${it.m ? "Mastery" : it.set ? "Set" : RARITY[it.r].name} ${esc(SLOTNAME[it.k].toLowerCase())}, level ${+it.lvl}</span>` +
     `<span class="verdict ${better ? "better" : "worse"}">${cur ? (better ? "\u25b2 better" : "\u25bc weaker") + " than yours" : "\u25b2 nothing worn there"}</span>` + rows + (it.set ? `<div class="was">${setAbout(it)}</div>` : "") +
     (cur ? `<div class="was">Worn: <b>${esc(cur.n)}</b>${lost.length ? `<br><span class="worse">You'd lose ${lost.join(", ")}</span>` : ""}</div>` : "");
   el.classList.remove("tight"); if (el.scrollHeight > el.clientHeight + 1) el.classList.add("tight");   // (a piece with everything on it: its lines close up)
