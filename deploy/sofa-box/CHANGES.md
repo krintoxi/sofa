@@ -8,6 +8,20 @@ Each version gets its own release on GitHub, "Sofa Box OS X.Y.Z", with its card 
 A new version: change the number in `deploy/sofa-box/VERSION`, add a section here, and merge to `main`.
 GitHub builds the card and makes the release by itself.
 
+## 1.1.175
+
+**Kharrow: somewhere to walk to.** Each region has a great landmark now, tall enough to see from far across the country, and the map fills
+in as you go.
+
+- **The landmarks:** Old Hollowback, the Drowned Bell, the Long Stair, the First Anvil and the Sky Loom. The first time you reach one it pays
+  you some coin. A rest there heals you and lends you a boon for a minute, once every ten minutes.
+- **Thirty small places**, six to a region: broken watchtowers, rings of stones, camps, arches, carts, and the bones of something big. Walk up
+  to one to find it. Each pays a little, and the sixth in a region pays five times over.
+- **The map** is bare paper until you've been near. It marks the small places it has uncovered, in gold once you've found them, and counts
+  them for each region. A character from before this keeps the country round every gate and well they had woken, and the way to it.
+
+The wells, the gates, the camps and the Thornhollow are where they were. Fights are as they were, and your saves open as they are.
+
 ## 1.1.174
 
 **Kharrow: the country to the horizon.** On a strong computer the land no longer stops in grey air 60 to 90 metres off. It goes on, forest,

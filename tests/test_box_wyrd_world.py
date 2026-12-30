@@ -106,6 +106,24 @@ class WyrdWorld(unittest.TestCase):
           H.hp = 5; H.buff = {}; W.interact(q); at.push(D.coin, H.hp, H.buff.haste || 0); W.W.clock += 601; W.interact(q); at.push(D.coin, H.hp === W.S.hpMax, H.buff.haste); W.keepNow(); const s = W.save; at.push(JSON.stringify(s.slots[s.last].great)); return at; })()""")
         self.assertEqual(r, [196, True, 60, 196, 5, 0, 196, True, 60, '{"3":1}'])
 
+    # ---- the small places
+    def test_six_small_places_to_a_region_apart_from_one_another_and_from_the_camps(self):
+        self.ready()
+        r = self.p.value("""(() => { const w = WY.W, P = w.places, gap = (p, L) => Math.min(...L.filter(q => q !== p).map(q => Math.hypot(q.x - p.x, q.z - p.z)));
+          return [P.length, new Set(P.map(p => p.id)).size, [1, 2, 3, 4, 5].every(k => P.filter(p => p.land === k && w.region(p.x, p.z) === k).length === 6), P.every(p => gap(p, P) >= 30 && gap(p, w.feats) >= 30), new Set(WY.PLACES.flat().filter(Boolean)).size]; })()""")
+        self.assertEqual(r, [30, 30, True, True, 30])
+
+    def test_a_small_place_is_found_once_and_all_six_pay_more(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, D = W.D, P = W.W.places.filter(p => p.land === 1), at = [], go = p => { W.goto(p.x + 5, p.z + 5); W.sim(0.05); W.G.foes.length = 0; }; W.hold(true); D.coin = 0; D.found = 0; go(P[0]); at.push(D.coin, W.foundIn(1)); go(P[0]); at.push(D.coin); for (const p of P.slice(1)) go(p); at.push(D.coin, W.foundIn(1), W.foundIn(2));
+          W.keepNow(); at.push(W.save.slots[W.save.last].found); return at; })()""")
+        self.assertEqual(r, [22, 1, 22, 220, 6, 0, 63])
+
+    def test_nothing_is_sown_on_a_landmark_or_a_small_place(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, bad = []; for (const p of [...W.W.places, ...W.W.feats.filter(q => q.kind === "great")]) { W.goto(p.x + 3, p.z + 8); W.sim(0.2); W.G.foes.length = 0; const d = p.kind === "great" ? 19 : 6.5, z = p.kind === "great" ? p.z - 6 : p.z; for (const n of W.W.nodes) if ((n.kind === "tree" || n.kind === "ore") && Math.hypot(n.x - p.x, n.z - z) < d) bad.push([p.kind, p.id, n.kind]); } return bad; })()""")
+        self.assertEqual(r, [])
+
     # ---- the map, uncovered as they walk
     def test_the_map_uncovers_as_they_walk_and_is_kept(self):
         self.ready()
