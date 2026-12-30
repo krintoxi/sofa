@@ -252,6 +252,16 @@ Written to a USB stick (Sofa Box Imager, Raspberry Pi Imager, balenaEtcher or dd
 EOF
 sync
 
+echo "== Blanking the empty space"
+# Files made and deleted while building (packages' downloads, each earlier start-up file) leave their bytes behind in
+# the free space, and those were packed too: nearly half of a 1.4 GB download. fstrim gives the free space back to the
+# image file, where it reads as blanks. Only free space: nothing on the image changes.
+EMPTY="blank"
+for m in boot/efi .; do
+  fstrim -v "$ROOT/$m" || EMPTY="NOT blanked (this computer's disk can't do it): the download is bigger than it needs to be"
+done
+echo "Empty space on the image: $EMPTY" >> "$REPORT"
+
 echo "== Packing"
 for m in run sys proc dev/pts dev boot/efi; do umount "$ROOT/$m"; done
 umount "$ROOT"
