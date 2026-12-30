@@ -114,6 +114,22 @@ class WyrdFights(unittest.TestCase):
             self.skipTest("this machine draws it in 3D")
         self.assertEqual(r[:2], [True, 0], r)
 
+    def test_a_warning_that_goes_on_past_the_eye_is_still_red(self):
+        """one corner of it behind the eye, and the flat picture left the whole of it out: a long charge, a wide disc, a ring, a fan"""
+        self.ready()
+        self.p.value("WY.hold(false); WY.go(2); 1")
+        self.until("WY.W.fi === 2 && !!WY.boss()")
+        r = self.p.value("""(() => { const W = WY, G = W.G, H = W.H, b = W.boss(); if (W.E.mode !== "flat") return null; W.hold(true); G.foes.length = 0; G.tele.length = 0; const P = [0, 0, 0], cv = W.E.flat.canvas || W.E.flat.ctx.canvas, c = cv.getContext("2d"), out = {};
+          const red = (x, z) => { W.updateCam(1 / 60); W.drawNow(); W.E.flat.project(x, W.W.h(x, z), z, P); const a = c.getImageData(P[0] | 0, P[1] | 0, 1, 1).data; return a[0] - (a[1] + a[2]) / 2; }, seen = (x, z) => !!W.E.flat.project(x, W.W.h(x, z), z, P);
+          b.x = H.x - 4; b.z = H.z - 6; b.st = "move"; b.move = "charge"; b.cy = 0; b.wait = 0.85; b.t = 0.4; for (const len of [10, 40]) { b.len = len; out["charge" + len] = [red(b.x, b.z + 2.4), seen(b.x, b.z + len)]; } b.st = "idle"; b.move = "";
+          const x = H.x + 3, z = H.z - 2, bare = red(x, z), o = { x, z: H.z - 6, t: 0.3, dur: 1, dmg: 1, owner: b }; for (const far of [0, 1]) for (const [k, q] of [["disc", { r: far ? 40 : 6 }], ["ring", { r: 2, r2: far ? 40 : 6 }], ["cone", { r: far ? 40 : 6, ang: 0, arc: 1 }]]) { G.tele.length = 0; G.tele.push(Object.assign({ kind: k }, o, q)); out[k + far] = [red(x, z) - bare, seen(x, o.z + (far ? 40 : 6))]; } return out; })()""")
+        if r is None:
+            self.skipTest("this machine draws it in 3D")
+        for k in ("charge40", "disc1", "ring1", "cone1"):
+            self.assertFalse(r[k][1], (k, r))                                 # (its far side is behind the eye…)
+        for k, q in r.items():
+            self.assertGreater(q[0], 25, (k, r))                              # (…and it's as red as one that isn't)
+
     def test_with_a_wall_at_their_back_the_delver_is_still_in_the_picture(self):
         """the eye is brought in close there: their feet stay above the row of skills, and what's before them is seen"""
         self.ready()
