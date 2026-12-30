@@ -119,6 +119,17 @@ class WyrdWorld(unittest.TestCase):
           W.keepNow(); at.push(W.save.slots[W.save.last].found); return at; })()""")
         self.assertEqual(r, [22, 1, 22, 220, 6, 0, 63])
 
+    def test_the_title_and_the_demo_find_nothing(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, D = W.D, p = W.W.places[0]; W.hold(true); D.coin = 0; D.found = 0; W.E.demo = true; W.goto(p.x + 5, p.z + 5); W.sim(0.05); const a = [D.coin, D.found]; W.E.demo = false; W.G.foes.length = 0; W.sim(0.05); return [...a, D.found]; })()""")
+        self.assertEqual(r, [0, 0, 1])
+
+    def test_a_landmark_and_a_small_place_are_light_to_draw(self):
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, n = f => { const m = new W.Mesh(64), g = new W.Mesh(64); f(m, g); return Math.round((m.n + g.n) / 3); }; return [[1, 2, 3, 4, 5].map(k => n((m, g) => W.greatMesh(m, g, 0, 0, 0, k, 1))), W.W.places.map(p => n((m, g) => W.placeMesh(m, g, p, 0)))]; })()""")
+        self.assertLessEqual(max(r[0]), 2600, r)
+        self.assertLessEqual(max(r[1]), 1100, r)
+
     def test_nothing_is_sown_on_a_landmark_or_a_small_place(self):
         self.ready()
         r = self.p.value("""(() => { const W = WY, bad = []; for (const p of [...W.W.places, ...W.W.feats.filter(q => q.kind === "great")]) { W.goto(p.x + 3, p.z + 8); W.sim(0.2); W.G.foes.length = 0; const d = p.kind === "great" ? 19 : 6.5, z = p.kind === "great" ? p.z - 6 : p.z; for (const n of W.W.nodes) if ((n.kind === "tree" || n.kind === "ore") && Math.hypot(n.x - p.x, n.z - z) < d) bad.push([p.kind, p.id, n.kind]); } return bad; })()""")
@@ -133,8 +144,8 @@ class WyrdWorld(unittest.TestCase):
 
     def test_a_delver_from_before_has_seen_what_they_had_got_to(self):
         self.ready()
-        r = self.p.value("""(() => { const W = WY, f = k => W.W.feats.find(q => q.kind === "portal" && q.id === k); delete W.D.land; W.D.gates = [0, 2]; W.SEEN.of = null; W.seenOpen(); const a = f(2), b = f(4); return [W.hasSeen(a.x, a.z), W.hasSeen(a.x / 2, a.z / 2), W.hasSeen(b.x, b.z)]; })()""")
-        self.assertEqual(r, [True, True, False])
+        r = self.p.value("""(() => { const W = WY, f = k => W.W.feats.find(q => q.kind === "portal" && q.id === k); delete W.D.land; W.D.gates = [0]; W.D.wells = { 6: 2 }; W.D.well = 0; W.interact(Object.assign(f(2), { on: true })); W.menu.hide(); delete W.D.land; W.SEEN.of = null; W.seenOpen(); const a = f(2), b = f(4), c = W.W.feats.find(q => q.kind === "well" && q.id === 6); return [W.D.gates, W.hasSeen(a.x, a.z), W.hasSeen(a.x / 2, a.z / 2), W.hasSeen(b.x, b.z), W.hasSeen(c.x, c.z)]; })()""")
+        self.assertEqual(r, [[0, 2], True, True, False, True])
 
     def test_unseen_country_is_paper(self):
         self.ready()

@@ -20,6 +20,8 @@ in as you go.
 - **The map** is bare paper until you've been near. It marks the small places it has uncovered, in gold once you've found them, and counts
   them for each region. A character from before this keeps the country round every gate and well they had woken, and the way to it.
 
+In 2D, houses now show you their front. They had their backs turned.
+
 The wells, the gates, the camps and the Thornhollow are where they were. Fights are as they were, and your saves open as they are.
 
 ## 1.1.174
