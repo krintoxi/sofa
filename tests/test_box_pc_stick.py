@@ -4,7 +4,9 @@ QEMU before it's published, and the list's entries for it. What's proven on GitH
 the workflow's runs; these check that it's asked for, here, without building anything."""
 import os
 import re
+import shutil
 import subprocess
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -47,6 +49,34 @@ class TheImage(unittest.TestCase):
         self.assertIn('say "grown: fail', proof)
         for f in ("build-sofa-box-vm-image.sh", "boot-sofa-box-vm.sh", "sofa-box-vm-proof.sh"):
             subprocess.run(["sh", "-n", os.path.join(TOOLS, f)], check=True)
+
+    def test_the_empty_space_is_blanked_before_packing(self):
+        """What the build made and deleted stays in the free space, and was packed into every download."""
+        build = read("tools", "build-sofa-box-vm-image.sh")
+        a, b = build.index('echo "== Blanking the empty space"'), build.index('echo "== Packing"')
+        self.assertLess(build.rindex('rm -f "$ROOT/', 0, b), a)                   # after the last file is deleted
+        self.assertRegex(build[:a], r"\nsync\n\s*$")                               # and that has reached the disk
+        unmount = build.index('umount "$ROOT/$m"; done\numount "$ROOT"\n', b)     # while the image is still mounted
+        self.assertLess(unmount, build.index('cp --sparse=always "$IMG"'))        # and before every copy of it
+        self.assertLess(unmount, build.index("xz -T0 -6 -c"))
+        tmp = tempfile.mkdtemp()
+        try:
+            def run(fstrim):
+                with open(os.path.join(tmp, "fstrim"), "w") as f:
+                    f.write('#!/bin/sh\necho "$2" >> "%s/asked"\n%s\n' % (tmp, fstrim))
+                os.chmod(os.path.join(tmp, "fstrim"), 0o755)
+                for name in ("asked", "report"):
+                    open(os.path.join(tmp, name), "w").close()
+                r = subprocess.run(["sh", "-euc", build[a:b]], capture_output=True, text=True, timeout=60,
+                                   env=dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"], ROOT="/image", REPORT=os.path.join(tmp, "report")))
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertEqual(read(tmp, "asked").split(), ["/image/boot/efi", "/image/."])
+                return read(tmp, "report")
+            self.assertEqual(run("exit 0"), "Empty space on the image: blank\n")
+            # a disk that can't: the image is still made, and its report says why it's big
+            self.assertIn("NOT blanked", run('[ "$2" != /image/. ] || exit 1'))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 class PublishedBesideTheCard(unittest.TestCase):
