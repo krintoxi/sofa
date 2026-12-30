@@ -255,13 +255,13 @@ class WyrdHands(unittest.TestCase):
 
     def test_a_dodge_breaks_a_blow_that_goes_on_by_itself(self):
         """attacking goes on by itself from the start now: a dodge as a blow would land still slows the world, whichever way it goes, out of the middle of a swing
-        (the foe set back in reach first: one the delver's own blow has just thrown off would have missed, and that's no such dodge)"""
+        (each time from a later moment of the swing, with the foe in reach and its blow about to land: left to come to that by itself it may be beaten back for good)"""
         menus.WyrdMenus.open(self, "tv")
         menus.WyrdMenus.floor(self, 7)
-        r = self.p.value("""(() => { WY.opts.auto = 1; const o = []; for (let k = 0; k < 8; k++) { fight(1, 2); const f = WY.G.foes[0], H = WY.H, G = WY.G; H.auto = false; H.keep = null; WY.press("a"); H.cdB = 0; for (let i = 0; i < 300 && !(f.st === "wind" && f.t < 0.03); i++) WY.sim(1 / 60);
-          const act = H.act; f.x = H.x; f.z = H.z - 1.6; f.kx = f.kz = 0; f.yaw = 0; H.inv = 0; H.yaw = Math.atan2(f.x - H.x, f.z - H.z) + k * Math.PI / 4; WY.dodge(); for (let i = 0; i < 16 && !(G.slow > 0); i++) WY.sim(1 / 60); o.push([act, G.slow > 0]); } return o; })()""")
-        self.assertEqual([slow for _, slow in r], [True] * 8)
-        self.assertGreater(sum(act == "atk" for act, _ in r), 0)                   # (now and then it falls between two swings)
+        r = self.p.value("""(() => { WY.opts.auto = 1; const o = []; for (let k = 0; k < 8; k++) { fight(1, 2); const f = WY.G.foes[0], H = WY.H, G = WY.G; H.auto = false; H.keep = null; WY.press("a"); H.cdB = 0; for (let i = 0; i < 60 && H.act !== "atk"; i++) WY.sim(1 / 60);
+          for (let i = 0; i < k && H.act === "atk"; i++) WY.sim(1 / 60); const act = H.act; f.x = H.x; f.z = H.z - 1.6; f.kx = f.kz = 0; f.yaw = 0; f.st = "wind"; f.windT = 0.5; f.t = 0.025; f.more = f.struck = f.reel = f.stun = 0;
+          H.inv = 0; H.yaw = Math.atan2(f.x - H.x, f.z - H.z) + k * Math.PI / 4; WY.dodge(); const now = H.act; for (let i = 0; i < 16 && !(G.slow > 0); i++) WY.sim(1 / 60); o.push([act, now, G.slow > 0]); } return o; })()""")
+        self.assertEqual(r, [["atk", "roll", True]] * 8)
 
     def test_nothing_is_written_over_the_delver(self):
         """at every size and height of the eye, with the dock open and shut: the skill's plate and the offer of a fire are clear of them, and at the height a game starts with so is the bar"""
