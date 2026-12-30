@@ -6614,7 +6614,9 @@ function drawFlat(now) {
 }
 // 2D's warnings: the shape itself on the ground, filled out to its edge as its moment comes
 const FW = [0, 0, 0];
-const flatAt = (x, z) => !!E.flat.project(x, W.h(x, z), z, FW);
+// (past a room's wall the ground is rock that climbs above the eye, and the shape would fold over itself: a warning keeps near the
+// floor there. A room's floor rises less than 1 m in a warning's reach; the open country's 4 m, so there it goes up the slope)
+const flatAt = (x, z) => !!E.flat.project(x, Math.min(W.h(x, z), H.y + (W.over ? 6 : 1.5)), z, FW);
 // (what passes behind the eye is cut off there, not the whole of it left out: a long charge's far end, a wide ring's near side)
 function flatShape(ctx, pts) {
   const n = pts.length; let on = false, a = flatAt(pts[0], pts[1]); ctx.beginPath(); if (a) { ctx.moveTo(FW[0], FW[1]); on = true; }
@@ -8337,7 +8339,7 @@ if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() 
     for (const [k, b] of BODIES) { const n = Object.keys(b.h).length; o.gl += n; o.sprites += Object.keys(b.spr).length; if (b.mh) o.moved++; if (b.pool) o.moved += b.pool.length; if (k.startsWith("hero:")) { o.heroes++; o.heroGl += n; } }
     return o; },
   point: (b, x, y) => onPoint(b, x, y), pointAt: (b, x, y, z) => { const r = $("view").getBoundingClientRect(), o = [0, 0, 0]; if (!project(x, y, z, r.width, r.height, o)) return false; onPoint(b, o[0] + r.left, o[1] + r.top); return true; },
-  GO, TOIL, BACK, SEEN, seeRound, seenOpen, seenKeep, hasSeen, GREATS, Mesh: L3.Mesh, greatMesh, placeMesh, PLACES, foundIn, FARC, farOn, farMake: ms => farMake(E.g3, ms), farSown: (ix, iz) => farSown(OVER, { ix, iz, x0: ix * 30, z0: iz * 30, x1: ix * 30 + 30, z1: iz * 30 + 30 }), farTree, HOME, goHome, homeFar, farTo, goPlace, lesser, jobNow, jobDone, jobName, cameBack, keepNow, workNext, putBy, playStyle, pointedAt, pop: () => POP, ROUTE, walkable,
+  flatAt: (x, z) => flatAt(x, z) ? [FW[0], FW[1]] : null, GO, TOIL, BACK, SEEN, seeRound, seenOpen, seenKeep, hasSeen, GREATS, Mesh: L3.Mesh, greatMesh, placeMesh, PLACES, foundIn, FARC, farOn, farMake: ms => farMake(E.g3, ms), farSown: (ix, iz) => farSown(OVER, { ix, iz, x0: ix * 30, z0: iz * 30, x1: ix * 30 + 30, z1: iz * 30 + 30 }), farTree, HOME, goHome, homeFar, farTo, goPlace, lesser, jobNow, jobDone, jobName, cameBack, keepNow, workNext, putBy, playStyle, pointedAt, pop: () => POP, ROUTE, walkable,
   STYLES, FOLK, POSES, fxStrip, body: (m, st, pose) => { buildBody(m, st, pose, 1, 0); return m; }, tree: treeMesh, node: nodeMesh, deco: decoMesh,
   view: m => { if (m) { save.opts.view = m; CAM.set(m); } return CAM.mode; },
   cam: (h, turn) => { CAM.h = h == null ? CAM.h : h; CAM.turn = turn == null ? CAM.turn : turn; CAM.goal = null; return { h: CAM.h, turn: CAM.turn }; }, CAM, eye: cam, updateCam,
