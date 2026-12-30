@@ -18,7 +18,9 @@ GitHub builds the card and makes the release by itself.
   Brinkstead. Under the ground there's **Back to Brinkstead**, as before.
 - **The wait.** Once it has taken you home it needs twenty minutes, whether you play or not. The menu and the map say how long is left.
 
-Lairs and fights are as they were, and your saves open as they are.
+In 2D, a charge's red warning no longer breaks up when it runs into the rock past a room's wall.
+
+Lairs and fights are as they were otherwise, and your saves open as they are.
 
 ## 1.1.172
 
