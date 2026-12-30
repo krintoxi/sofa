@@ -200,7 +200,7 @@ class WyrdWork(unittest.TestCase):
     # ---- work that goes on
     def test_the_work_goes_on_from_rock_to_rock_and_the_pack_to_the_stash(self):
         self.ready()
-        r = self.p.value("""(() => { const W = WY, D = W.D, seen = new Set(); let hauled = 0; const first = workAt("ore", 0); watch(240, () => { W.G.foes.length = 0; if (W.H.gather && W.H.gather.nd) seen.add(W.H.gather.nd); if (W.TOIL.haul === 1) hauled++; return W.TOIL.on; });
+        r = self.p.value("""(() => { const W = WY, D = W.D, seen = new Set(); let hauled = 0; const first = workAt("ore", 0); watch(240, () => { W.G.foes.length = 0; if (W.H.gather && W.H.gather.nd) seen.add(W.H.gather.nd); if (W.TOIL.haul === 1 || W.H.gather && W.H.gather.job === "send") hauled++; return W.TOIL.on; });   // (carried there, or sent along the thread if they've gone more than 100 m from it)
           return { on: W.TOIL.on, rocks: seen.size, kinds: [...seen].every(n => n.ore === 0), kept: D.store.ore[0], hauled, did: D.toil.did, says: W.TOIL.say }; })()""")
         self.assertTrue(r["on"] and r["kinds"] and r["rocks"] >= 4 and r["hauled"] and r["kept"] >= 40, r)
         self.assertEqual(r["did"], "mine")
