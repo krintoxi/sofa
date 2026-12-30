@@ -368,8 +368,9 @@ class WyrdMenus(unittest.TestCase):
         as the page before it did is on the title, opens as it was, and is kept there again."""
         self.open("tv")
         self.p.value("WY.D.name = 'Oldhand'; WY.play(0); 1")
-        self.p.value("""(() => { const s = JSON.parse(localStorage.getItem("wyrd")); s.opts.music = 2; s.opts.pixels = 0; const d = s.slots[0];
-          window.__was = JSON.stringify([d.name, d.level, d.coin, d.thread, d.bag, d.gear, d.sk, d.cloth, d.gates, d.well]);
+        byname = """const BYNAME = (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.keys(v).sort().reduce((o, q) => (o[q] = v[q], o), {}) : v;"""       # (what's in it, whatever order a piece's parts were written in)
+        self.p.value("""(() => { """ + byname + """const s = JSON.parse(localStorage.getItem("wyrd")); s.opts.music = 2; s.opts.pixels = 0; const d = s.slots[0];
+          window.__was = JSON.stringify([d.name, d.level, d.coin, d.thread, d.bag, d.gear, d.sk, d.cloth, d.gates, d.well], BYNAME);
           sessionStorage.setItem("was", window.__was); localStorage.setItem("wyrd", JSON.stringify(s)); return 1; })()""")
         self.p.call("Page.navigate", {"url": "http://127.0.0.1:%d/games/wyrd/index.html?%s#test" % (self.server.server_port, time.time())})
         self.until("!!(window.WY && WY.E.ready && WY.W) && sessionStorage.getItem('was')")
@@ -379,8 +380,8 @@ class WyrdMenus(unittest.TestCase):
         self.until("document.querySelector('[data-do=continue]').getBoundingClientRect().height > 0")
         self.click("[data-do=continue]")
         self.until("WY.D && WY.D.name === 'Oldhand' && !document.querySelector('#view > .screen:not(.hidden)')")
-        out = self.p.value("""(() => { const d = WY.D, s = JSON.parse(localStorage.getItem("wyrd"));
-          return { same: JSON.stringify([d.name, d.level, d.coin, d.thread, d.bag, d.gear, d.sk, d.cloth, d.gates, d.well]) === sessionStorage.getItem("was"),
+        out = self.p.value("""(() => { """ + byname + """const d = WY.D, s = JSON.parse(localStorage.getItem("wyrd"));
+          return { same: JSON.stringify([d.name, d.level, d.coin, d.thread, d.bag, d.gear, d.sk, d.cloth, d.gates, d.well], BYNAME) === sessionStorage.getItem("was"),
             opts: [s.opts.music, s.opts.pixels], kept: s.slots[0].name, keys: Object.keys(localStorage).filter(k => /kharrow/i.test(k)) }; })()""")
         self.assertEqual(out, {"same": True, "opts": [2, 0], "kept": "Oldhand", "keys": []})
         self.p.value("localStorage.removeItem('wyrd'); 1")
