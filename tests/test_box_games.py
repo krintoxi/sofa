@@ -3808,6 +3808,27 @@ for (const [name, sh] of [["plain", 0], ["face", 256], ["accents", 512]]) { cons
             self.assertLessEqual(out[k][5], most * 2, k); self.assertLessEqual(out[k][6], most, k)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_lettering_put_on_while_a_game_runs(self):
+        """UI.wear(): from the pixels to smooth letters and back. Each has a sheet of its own size, and the old one is let go;
+        the same lettering again changes nothing, and under 480 lines the pixels write whatever it wears. With caps, small
+        letters are written as capitals, as the pixels write them, with an accent or without."""
+        out = self.node(r"""
+const ctx = () => new Proxy({ canvas: { width: 640, height: 360 } }, { get: (o, k) => k in o ? o[k] : k === "measureText" ? s => ({ width: 10 + s.charCodeAt(0) % 7, actualBoundingBoxAscent: 21 }) : () => ({ addColorStop() {} }), set: (o, k, v) => { o[k] = v; return true; } });
+document.createElement = () => { const g = ctx(); return { width: 0, height: 0, getContext: () => g }; };
+let gone = 0, sent = []; const gl = new Proxy({}, { get: (o, k) => k === "deleteTexture" ? () => { gone++; } : typeof k === "string" && k === k.toUpperCase() ? 1 : () => ({}) });
+const g3 = { gl, canvas: { width: 1920, height: 1080 }, calls: 0, lean: true, prog: () => ({}), use: () => ({}), picture: (c, o) => { sent.push([c.width, c.height, !!o.mip]); return {}; } };
+const u = new L3.UI(), face = { face: "monospace", weight: 800, caps: true }, line = h => { u.begin(h * 16 / 9, h); u.text("Rivets \u00f1", 0, 0, 6, 1, 1, 0, 2); u.end(); u.show(g3); return u.fine; };
+out.fine = [line(1080)]; u.wear(null); out.same = gone; u.wear(face); out.empty = u.n; out.fine.push(line(1080), line(360)); u.wear(face); line(1080); out.kept = !!u.atlas; u.wear(null); out.fine.push(line(1080)); out.sent = sent; out.gone = gone;
+u.wear(face); u.begin(1920, 1080); out.caps = u.width("Rivets \u00f1", 6) === u.width("RIVETS \u00d1", 6); u.wear({ face: "monospace" }); u.begin(1920, 1080); out.small = u.width("Rivets", 6) === u.width("RIVETS", 6);
+""")
+        self.assertEqual(out["fine"], [False, True, False, False])
+        self.assertEqual((out["same"], out["empty"], out["kept"], out["caps"], out["small"]), (0, 0, False, True, False))
+        self.assertEqual(out["sent"][0], [256, 128, False])
+        self.assertTrue(all(w == 1024 and h in (512, 1024) and mip for w, h, mip in out["sent"][1:-1]), out["sent"])   # (taller once an accent is written)
+        self.assertEqual(out["sent"][-1], [256, 128, False])
+        self.assertEqual(out["gone"], len(out["sent"]) - 1)                     # (each sheet but the last is let go)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_a_model_with_shapes(self):
         """Low3D's Model and the packer together: a lopsided box from the Blender side's data comes back where it was, facing
         out, shaded round where it's gentle and sharp where it isn't; finer, it still has no gap in it; and a body goes from
@@ -4470,13 +4491,13 @@ out.show = [{ pose: "hew0" }, { pose: "smith1" }, { pose: "hew0", tool: null }, 
 out.jobs = jobs; out.bad = bad;
 """, b)
         self.assertEqual(out["bad"], [])
-        self.assertEqual(sorted(out["jobs"]), ["bind", "feed", "forge", "herb", "light", "loom", "ore", "smelt", "tree", "weave"])
+        self.assertEqual(sorted(out["jobs"]), ["bind", "feed", "forge", "herb", "home", "light", "loom", "ore", "send", "smelt", "tree", "weave"])
         self.assertEqual(out["deed"], ["hands", None, None])                   # a deed before the work; nothing in a fallen hand
         self.assertEqual(out["show"], ["hatchet", "hammer", None, None])
         # every way into work names a job WORK knows: the rock and the tree, a herb, a fire lit or fed, the furnace; a
         # creature bound or taking to you, the anvil's work
         gathers = set(re.findall(r'H\.gather = \{ job: (?:ore \? "ore" : "tree"|"(\w+)")', page))
-        self.assertEqual(sorted(g for g in gathers if g), ["feed", "herb", "light", "smelt", "weave"])
+        self.assertEqual(sorted(g for g in gathers if g), ["feed", "herb", "home", "light", "send", "smelt", "weave"])
         self.assertIn('H.gather = { job: ore ? "ore" : "tree"', page)
         deeds = re.findall(r'\bdeed\("(\w+)"', page)
         self.assertEqual(sorted(set(deeds)), ["bind", "forge", "loom"])

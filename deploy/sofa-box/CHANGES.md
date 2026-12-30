@@ -8,6 +8,61 @@ Each version gets its own release on GitHub, "Sofa Box OS X.Y.Z", with its card 
 A new version: change the number in `deploy/sofa-box/VERSION`, add a section here, and merge to `main`.
 GitHub builds the card and makes the release by itself.
 
+## 1.1.173
+
+**Kharrow: a way home from the wild.** Far out in the open country, take hold of the thread and it draws you back to Brinkstead's square.
+
+- **How.** Press **H**, or choose **Follow the thread home** in the pause menu or on the map. A small house beside the play says it's ready.
+  It takes six seconds, standing still.
+- **What stops it.** Moving, or being hit, breaks it off, and that costs nothing. It won't start with something after you, or close to
+  Brinkstead. Under the ground there's **Back to Brinkstead**, as before.
+- **The wait.** Once it has taken you home it needs twenty minutes, whether you play or not. The menu and the map say how long is left.
+
+In 2D, a charge's red warning no longer breaks up when it runs into the rock past a room's wall.
+
+Lairs and fights are as they were otherwise, and your saves open as they are.
+
+## 1.1.172
+
+**Kharrow: no blow without its warning.** On a box that draws Kharrow in 2D, the red on the ground could go missing, whole, when any corner
+of it was behind the eye: most often a long charge. It's now cut off there, and the rest is drawn. Discs, rings and fans had the same fault.
+Nothing about the fights has changed, and with a graphics chip nothing looks different.
+
+## 1.1.171
+
+**Ironmaw: smooth letters.** What's written over the picture (your health and armour, what a gun has left, messages, a level's name, a match's
+board) is in the same lettering as the menus now, with clean edges, instead of blocks. It says the same, in the same places, and in capitals
+as before. The small pictures beside the numbers keep their dots, as the world has. A Raspberry Pi keeps the plain letters, and so does a
+machine with no graphics chip. Your saves open as they are.
+
+## 1.1.170
+
+**Kharrow: work that goes on.** Begin a rock, a tree or a herb, and your delver carries on from one to the next until you say otherwise.
+Close the game, and they keep at it, slowly, until you're back. Lairs are as hard as they were: the same 112 fights played by both versions
+come out the same to the last blow. Your saves open as they are.
+
+- **On to the next.** When a rock or a tree is spent, the delver walks to the next of its kind and works that. With none up, they wait
+  by the one that's soonest back. A step, a blow or a dodge ends it, and Options, Work can turn it off.
+- **A full pack.** Near Brinkstead they carry it to your stash and come back to the work. Farther off they stop, bind the load up and send it home,
+  which takes twelve seconds. What you carried for
+  yourself stays with you while there's room. In a cave or down the Maw a full pack ends the work, as it did.
+- **Something after them.** They put the tool down, fight it with plain blows, and take the work up again. Badly hurt, they drink a draught;
+  hurt with nobody at the controls, they stop.
+- **How it's going.** The skill's plate says how long to the next level at the pace you're keeping.
+- **While you're away.** Close the game, and your delver works for up to eight hours at a twentieth of the pace they keep with you there. You
+  come back to one screen that says what they made. It's skill and goods only: never coin, never gear, and never the last step to 75. They
+  carry on with what they last gathered, or you choose: under Skills, mining, felling, picking herbs, smelting, tending a fire, weaving, or rest.
+  Each of your delvers has their own work. A delver from before this version starts counting the first time you play them.
+- **Walk there.** Choose a place on the map, and X (Walk there on a touch screen, OK again on a remote) takes you to it, on your mount if you
+  have one. A step, a blow or a dodge stops it, and so does anything that comes after you.
+- **All of it at once.** The furnace smelts every ore you can work at one press, and the Loom weaves every fibre.
+- **Lesser finds.** Options can have common finds, or common and fine ones, salvaged as you pick them up. Never a set piece, and never one
+  that's better than what you wear. It's off until you choose it.
+- **Left alone.** At work with nobody at the controls, the game goes on for half an hour, then rests, and your delver works on at the slower pace.
+  What you've done is kept as you close or leave the page, not only every forty-five seconds.
+- **Open twice.** With the game open in two tabs or windows, the one left behind opens again on the newer save when you come back to it. It used
+  to write its older one over it.
+
 ## 1.1.169
 
 **Kharrow: fights and screens.** Blows you can hear and feel, warnings that show all of what's coming, pictures of the things
