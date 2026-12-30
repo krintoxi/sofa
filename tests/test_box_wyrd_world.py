@@ -1,4 +1,4 @@
-"""Kharrow's country: the way home by the thread."""
+"""Kharrow's country: the way home by the thread, and the land drawn on to the horizon where a computer can carry it."""
 import time
 import unittest
 
@@ -84,6 +84,44 @@ class WyrdWorld(unittest.TestCase):
     def test_an_old_save_has_the_thread_ready(self):
         self.ready()
         self.assertEqual(self.p.value("(() => { const s = WY.save, d = s.slots[s.last]; delete d.home; WY.play(s.last); return WY.D.home; })()"), 0)
+
+    # ---- the far country
+    def strong(self):
+        """the fullest look, as on a strong computer (a machine with no graphics chip is told it's one), the far country all made"""
+        self.ready(full=8)
+        self.p.value("WY.E.probe.family = 'desktop'; WY.E.gov.lock = true; WY.optionChanged('deep'); WY.hold(true); 1")
+        self.p.value("""window.made = () => { const F = WY.FARC; for (let i = 0; i < 4000; i++) { WY.farMake(60); if (F.w && !F.todo.length && !F.it) break; } return [F.map.size, F.todo.length, !!F.it]; }; 1""")
+        self.assertTrue(self.p.value("WY.farOn()"))
+        self.assertEqual(self.p.value("made()"), [676, 0, False])
+
+    def test_the_land_goes_on_to_the_horizon_and_no_chunk_is_drawn_twice(self):
+        self.strong()
+        r = self.p.value("""(() => { const W = WY, g3 = W.E.g3, still = g3.still, far = new Map([...W.FARC.map].filter(q => q[1]).map(q => [q[1], q[0]])), out = []; W.view("orbit");
+          for (const [x, z] of [[0, 30], [140, 60], [-60, -200]]) { W.goto(x, z); W.sim(0.2); W.G.foes.length = 0; W.growGrass(); W.cam(1, 0.5); for (let i = 0; i < 40; i++) W.updateCam(1 / 30); const seen = []; g3.still = function (h) { if (far.has(h)) seen.push(far.get(h)); return still.call(this, h); }; W.drawNow(); g3.still = still;
+            out.push([seen.length, seen.filter(k => { const c = W.stream().map.get(k); return c && c.h; }).length]); } return out; })()""")
+        for far, twice in r:
+            self.assertGreater(far, 20, r)
+            self.assertEqual(twice, 0, r)
+
+    def test_the_same_trees_stand_there_when_you_come_to_them(self):
+        self.strong()
+        r = self.p.value("""(() => { const W = WY, k = q => q.x.toFixed(2) + "," + q.z.toFixed(2) + "," + q.tree + "," + q.seed; let same = 0, all = 0, far = 0;
+          for (const [x, z] of [[-165, 135], [165, 75], [-195, -105], [75, -225], [15, 255]]) { const ix = Math.floor(x / 30), iz = Math.floor(z / 30), was = W.farSown(ix, iz).trees.map(k); W.goto(x, z); W.sim(0.1); W.growGrass(); const c = W.stream().at(x, z), now = new Set(c.data.nodes.filter(q => q.kind === "tree").map(k)); far += was.length; all += now.size; same += was.filter(q => now.has(q)).length; }
+          return [same, all, far]; })()""")
+        self.assertGreater(r[1], 15, r)
+        self.assertEqual(r, [r[0]] * 3)
+
+    def test_it_is_given_back_when_it_is_not_wanted(self):
+        self.strong()
+        r = self.p.value("""(() => { const W = WY, g3 = W.E.g3, free = g3.free; let gone = 0; g3.free = function (h) { gone++; return free.call(this, h); }; const had = [...W.FARC.map.values()].filter(Boolean).length;
+          W.opts.sight = 0; W.optionChanged("sight"); W.sim(0.1); const near = [W.farOn(), W.FARC.map.size, gone >= had]; g3.free = free; W.opts.sight = 1; W.optionChanged("sight"); made(); return [near, W.FARC.map.size]; })()""")
+        self.assertEqual(r, [[False, 0, True], 676])
+        # under the ground it's kept for the way back, and not drawn
+        self.assertEqual(self.p.value("(() => { WY.go(0); WY.sim(1); WY.FARC.drawn = -1; WY.drawNow(); return [WY.W.kind, WY.farOn(), WY.FARC.drawn, WY.FARC.map.size]; })()"), ["wild", False, -1, 676])
+
+    def test_a_plain_picture_has_none_of_it(self):
+        self.ready(full=3)
+        self.assertEqual(self.p.value("(() => { WY.sim(1); WY.drawNow(); return [WY.E.mode, WY.farOn(), WY.FARC.map.size, WY.FARC.todo.length]; })()"), ["gl", False, 0, 0])
 
 
 if __name__ == "__main__":

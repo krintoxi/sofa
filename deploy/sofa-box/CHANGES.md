@@ -8,6 +8,19 @@ Each version gets its own release on GitHub, "Sofa Box OS X.Y.Z", with its card 
 A new version: change the number in `deploy/sofa-box/VERSION`, add a section here, and merge to `main`.
 GitHub builds the card and makes the release by itself.
 
+## 1.1.174
+
+**Kharrow: the country to the horizon.** On a strong computer the land no longer stops in grey air 60 to 90 metres off. It goes on, forest,
+fen, crag and lava, to the peaks round its edge.
+
+- **What you see** is what's there: the same trees in the same places, the houses, wells and gates of every camp, in the light and the weather
+  of the hour.
+- **How far you see**, in the graphics options, says **To the horizon** on a computer that draws it. **Near** and **Far** are as they were.
+- **What it takes:** some 35 MB on the graphics chip, and about a tenth of a millisecond more a picture on the Mac mini it was measured on. If
+  a computer can't keep up, the game leaves it out by itself, as it does with the rest of its fullest look.
+
+A Raspberry Pi keeps its plain look and its pace. Fights are as they were, and your saves open as they are.
+
 ## 1.1.173
 
 **Kharrow: a way home from the wild.** Far out in the open country, take hold of the thread and it draws you back to Brinkstead's square.

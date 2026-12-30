@@ -2097,13 +2097,23 @@ function buildFeatures(w, r, prop, node) {
     if (k === 2) { const p = find(310, -0.32); feat("hollow", p[0], p[1], { label: "The Thornhollow: go in" }, 3.6); lamp(p[0] - 5, p[1] + 5); lamp(p[0] + 5, p[1] + 5); w.hollow = p; }
   }
 }
+// the trees, the rocks and the crags of a chunk, from its own seed r, each where spot() finds room for it; put(kind, what it is, how
+// much room it takes), or put() for one that found none
+function sow(w, R_, r, spot, put) {
+  for (let k = 0, n = Math.round(R_.trees * (0.6 + r() * 0.8)); k < n; k++) { const p = spot(1.3); if (!p) { put(); continue; } const reg = REGIONS[w.region(p[0], p[1])], t = reg.tier > 0 && r() < 0.28 ? reg.tier - 1 : reg.tier;
+    put("tree", { x: p[0], z: p[1], tree: t, left: WR.NODE.tree.holds, back: WR.NODE.tree.back, s: 0.8 + r() * 0.45, seed: (r() * 1e6) | 0 }, 0.5); }
+  for (let k = 0, n = Math.round(R_.rocks * (0.5 + r())); k < n; k++) { const p = spot(1.5); if (!p) { put(); continue; } const reg = REGIONS[w.region(p[0], p[1])], t = reg.tier > 0 && r() < 0.28 ? reg.tier - 1 : reg.tier;
+    put("ore", { x: p[0], z: p[1], ore: t, left: WR.NODE.ore.holds, back: WR.NODE.ore.back, reg: reg.tier }, 0.8); }
+  for (let k = 0; k < (R_.crags || 0); k++) { const p = spot(3.2); if (!p) continue; const rad = 1.4 + r() * 1.6; put("crag", { kind: "crag", x: p[0], z: p[1], s: rad, seed: (r() * 1e6) | 0 }, rad * 0.85); }
+}
+const chunkSeed = (w, ix, iz) => (w.seed ^ Math.imul(ix + 311, 73856093) ^ Math.imul(iz + 733, 19349663)) | 0;
 // a chunk of it comes into being: Brinkstead's own things if they're here, then what grows and stands and prowls in this
 // region, from the chunk's own seed (so it's the same chunk every time)
 function openChunk(c) {
   const w = OVER, d = c.data = { nodes: [], deco: [], props: [], blocks: [], key: (c.iz + 2048) * 4096 + c.ix + 2048 }, f = w.fixed.get(d.key);
   const mx = (c.x0 + c.x1) / 2, mz = (c.z0 + c.z1) / 2, dc = Math.sqrt(mx * mx + mz * mz);
   if (f) { for (const p of f.props) d.props.push(p); for (const q of f.deco) d.deco.push(q); for (const nd of f.nodes) { d.nodes.push(nd); w.nodes.push(nd); } }
-  const r = rng((w.seed ^ Math.imul(c.ix + 311, 73856093) ^ Math.imul(c.iz + 733, 19349663)) | 0), R_ = REGIONS[w.region(mx, mz)];
+  const r = rng(chunkSeed(w, c.ix, c.iz)), R_ = REGIONS[w.region(mx, mz)];
   const clear = (x, z) => { for (let i = 0; i < w.feats.length; i++) { const q = w.feats[i], dx = x - q.x, dz = z - q.z; if (dx * dx + dz * dz < 49) return false; } return true; };
   const spot = rad => { for (let t = 0; t < 6; t++) { const x = c.x0 + 1 + r() * (OW.chunk - 2), z = c.z0 + 1 + r() * (OW.chunk - 2); if (w.inside(x, z, 1) && x * x + z * z > 46 * 46 && w.blocks.free(x, z, rad) && clear(x, z)) return [x, z]; } return null; };
   const block = (x, z, rad) => d.blocks.push(w.blocks.add(x, z, rad));
@@ -2113,11 +2123,7 @@ function openChunk(c) {
     d.nodes.push(nd); w.nodes.push(nd); return nd; };
   const wild = dc > 52;
   if (wild) {
-    for (let k = 0, n = Math.round(R_.trees * (0.6 + r() * 0.8)); k < n; k++) { const p = spot(1.3); if (!p) { id++; continue; } const reg = REGIONS[w.region(p[0], p[1])], t = reg.tier > 0 && r() < 0.28 ? reg.tier - 1 : reg.tier;
-      grow("tree", { x: p[0], z: p[1], tree: t, left: WR.NODE.tree.holds, back: WR.NODE.tree.back, s: 0.8 + r() * 0.45, seed: (r() * 1e6) | 0 }); block(p[0], p[1], 0.5); }
-    for (let k = 0, n = Math.round(R_.rocks * (0.5 + r())); k < n; k++) { const p = spot(1.5); if (!p) { id++; continue; } const reg = REGIONS[w.region(p[0], p[1])], t = reg.tier > 0 && r() < 0.28 ? reg.tier - 1 : reg.tier;
-      grow("ore", { x: p[0], z: p[1], ore: t, left: WR.NODE.ore.holds, back: WR.NODE.ore.back, reg: reg.tier }); block(p[0], p[1], 0.8); }
-    for (let k = 0; k < (R_.crags || 0); k++) { const p = spot(3.2); if (!p) continue; const rad = 1.4 + r() * 1.6; d.deco.push({ kind: "crag", x: p[0], z: p[1], s: rad, seed: (r() * 1e6) | 0 }); block(p[0], p[1], rad * 0.85); }
+    sow(w, R_, r, spot, (kind, o, rad) => { if (!kind) { id++; return; } if (kind === "crag") d.deco.push(o); else grow(kind, o); block(o.x, o.z, rad); });
     if (r() < 0.45) { const p = spot(0.8); if (p) grow("herb", { x: p[0], z: p[1], herb: R_.tier, left: 2, back: 90, label: "Pick " + HERBS[R_.tier] }); else id++; } else id++;
     if (r() < 0.035) { const p = spot(1.4); if (p) { grow("chest", { x: p[0], z: p[1], label: "Open the chest", yaw: r() * TAU, back: 900, lvl: R_.lvl }); block(p[0], p[1], 0.8); } else id++; } else id++;
     if (r() < R_.pack && dc > 95) { const p = spot(2.5); if (p) { const kind = R_.foes[(r() * R_.foes.length) | 0], n = 2 + ((r() * 2) | 0);
@@ -3966,9 +3972,10 @@ function skyDraw(g3, turn) {
   const g = N.grey * 0.94; if (g > 0.004) { const F = N.fog; g3.shine(t0 * (F >> 16 & 255) / 0xac, t1 * (F >> 8 & 255) / 0xb6, t2 * (F & 255) / 0xbe);   // (its haze is the air's own colour, so there's no edge where the land goes into it)
     sum = g < 1 ? g * (1 / g - 1) : 0; lay(skyPic(g3, 2), g); g3.shine(t0, t1, t2); }
 }
+const airNear = r => horizonOn() ? FARC.air[0] : FOGD.near[r], airFar = r => horizonOn() ? FARC.air[1] : FOGD.far[r];   // (with the far country there, the land goes on to the peaks)
 function skyLight(g3, sk) {
   const N = SKYN, L = N.light, r = rich() ? 1 : 0; N.on = true; L.sunCol = N.sun; L.amb = N.amb; L.ground = N.low; L.fog = N.fog; L.fogSun = mix(N.fog, N.sun, 0.34 * (1 - N.grey) * (1 - 0.6 * N.dark));
-  const plain = FOGD.near[r] * AIRNOW.far * sk; L.near = Math.max(Math.min(plain, 25), FOGD.near[r] * N.far * sk * (1 - 0.45 * N.mist)); L.far = Math.max(L.near + 22, FOGD.far[r] * N.far * sk); g3.light(L);   // (it never closes in on the delver, who's some 17 m from the eye: what thins with the air is the warnings too)
+  const plain = FOGD.near[r] * AIRNOW.far * sk; L.near = Math.max(Math.min(plain, 25), airNear(r) * N.far * sk * (1 - 0.45 * N.mist)); L.far = Math.max(L.near + 22, airFar(r) * N.far * sk); g3.light(L);   // (it never closes in on the delver, who's some 17 m from the eye: what thins with the air is the warnings too)
 }
 function skyRest(g3) { SKYN.on = false; AIRNOW.at[0] = 1e9; if (W && !(GPU && GPU.den)) g3.light(lightOf(W, W.st)); }   // (all as it was: the hour's light given back)
 // What falls and what lies in the air, in a mesh of its own, drawn before the abilities and the warnings. Rain: streaks
@@ -4186,6 +4193,63 @@ const HANDHELD = /iphone|ipad|ipod|android/i.test(navigator.userAgent || "") || 
 const RESTS = { till: 0, n: 0 }, rested = () => { RESTS.till = RESTS.n = 0; };
 const LUSHOFF = /[#&]lush=0/.test(location.hash), lushOn = () => !LUSHOFF && !HANDHELD && performance.now() >= RESTS.till && deepOn(), lushNow = () => !!(W && (W.over || GPU && GPU.den)) && lushOn();   // (lushNow: and where the delver is was made so: the open country, or a hall)
 
+// ---- the far country (a strong computer, with How far you see as it comes): the rest of the Rimlands, to the peaks round its edge.
+// Past the chunks that are open each 30 m of it is a likeness of itself, made once: its own ground in its own colours, the same
+// trees in the same places with a few faces each (their outline taken from the real ones), its crags, houses,
+// wells and gates. The nearest are made as the country is come into, the rest a few thousandths of a second at a time; one
+// isn't drawn while the real chunk is. Some 35 MB on the graphics chip, given back when it's not wanted.
+const FARC = { map: new Map(), todo: [], it: null, w: null, g3: null, off: /[#&]horizon=0/.test(location.hash), m: null, g: null, air: [70, 560], drawn: 0 };
+const farOn = () => !FARC.off && save.opts.sight === 1 && !!W && !!W.over && lushOn(), horizonOn = () => farOn() && FARC.w === W && FARC.map.size > 60;
+function farFree() { if (FARC.g3) for (const h of FARC.map.values()) if (h) FARC.g3.free(h); FARC.map.clear(); FARC.todo.length = 0; FARC.it = null; FARC.w = null; FARC.g3 = null; }
+// a tree from far off: the real one's outline, band by band (how far out it reaches, what colour it is there), as a stack of five sides
+const FARTREES = new Map();
+function farTree(kind, v) {                            // (v: which of its two models)
+  const key = kind * 2 + v; let t = FARTREES.get(key); if (t) return t;
+  const m = new L3.Mesh(1024), g = new L3.Mesh(64), B = 6; treeMesh(m, g, 0, 0, 0, kind, 1, v, false, 2); let top = 0.1; for (let i = 0; i < m.n; i++) top = Math.max(top, m.f[i * 5 + 1]);
+  const bands = Array.from({ length: B }, () => []), leaf = TREECOL[kind], cols = [], rings = []; let last = 0.2;
+  for (let i = 0; i < m.n; i += 3) for (let u = 0; u <= 4; u++) for (let q = 0; q <= 4 - u; q++) { const k = [u / 4, q / 4, 1 - (u + q) / 4]; let x = 0, y = 0, z = 0; for (let j = 0; j < 3; j++) { const f = (i + j) * 5; x += m.f[f] * k[j]; y += m.f[f + 1] * k[j]; z += m.f[f + 2] * k[j]; }
+    bands[clamp(Math.floor(y / top * B), 0, B - 1)].push(Math.sqrt(x * x + z * z)); }
+  for (let i = 0; i < B; i++) { const b = bands[i].sort((p, q) => p - q), r = b.length ? b[Math.floor(b.length * 0.9)] : last; last = r; rings.push([r, (i + 0.5) / B * top]); cols.push(r < 0.6 && i < B / 2 ? TRUNKCOL[kind] : kind === 5 ? [0x4a2a6a, 0x5e3488, 0x7a44a4][Math.min(2, i >> 1)] : U.shade(leaf, 0.78 + 0.4 * i / (B - 1))); }
+  const out = new L3.Mesh(256), wide = Math.max(...rings.map(q => q[0])); out.seed = 5 + key; out.at(0, 0, 0);
+  if (kind === 0) { out.stack([[0.24, -0.3], [0.22, top * 0.2]], 4, TRUNKCOL[0]); out.stack([[wide, top * 0.15], [wide * 0.5, top * 0.52]], 6, U.shade(leaf, 0.84), null, 0.1); out.stack([[wide * 0.74, top * 0.46], [wide * 0.3, top * 0.78]], 6, leaf, null, 0.1, 0.5); out.stack([[wide * 0.46, top * 0.72], [0, top]], 5, U.shade(leaf, 1.14), null, 0.1); }   // (a fir: its three skirts)
+  else out.stack([[rings[0][0], -0.3], ...rings.slice(1), [0, top]], 5, cols, null, 0.12, v * 1.1); t = { m: out, r: wide, top }; FARTREES.set(key, t); return t;
+}
+// what stands in a chunk, by the same seed and the same rules as when it opens (or, open already, what's there)
+function farSown(w, c) {
+  const S = OW.chunk, open = STREAM && STREAM.map.get((c.iz + 2048) * 4096 + c.ix + 2048), trees = [], crags = [], mine = [], mx = (c.x0 + c.x1) / 2, mz = (c.z0 + c.z1) / 2, r = rng(chunkSeed(w, c.ix, c.iz));
+  if (open && open.data) { for (const nd of open.data.nodes) if (nd.kind === "tree") trees.push(nd); for (const q of open.data.deco) if (q.kind === "crag") crags.push(q); }
+  else if (mx * mx + mz * mz > 52 * 52) {
+    const spot = rad => { for (let t = 0; t < 6; t++) { const x = c.x0 + 1 + r() * (S - 2), z = c.z0 + 1 + r() * (S - 2); if (w.inside(x, z, 1) && x * x + z * z > 46 * 46 && w.blocks.free(x, z, rad) && mine.every(b => dist2(x, z, b[0], b[1]) >= (rad + b[2]) * (rad + b[2])) && w.feats.every(q => dist2(x, z, q.x, q.z) >= 49)) return [x, z]; } return null; };
+    sow(w, REGIONS[w.region(mx, mz)], r, spot, (kind, o, rad) => { if (!kind) return; mine.push([o.x, o.z, rad]); if (kind === "tree") trees.push(o); else if (kind === "crag") crags.push(o); });
+  }
+  return { trees, crags };
+}
+function* farChunk(w, ix, iz) {
+  const S = OW.chunk, c = { ix, iz, x0: ix * S, z0: iz * S, x1: (ix + 1) * S, z1: (iz + 1) * S }, m = FARC.m || (FARC.m = new L3.Mesh(8192)), g = FARC.g || (FARC.g = new L3.Mesh(512)), L = w.land, key = (iz + 2048) * 4096 + ix + 2048, f = w.fixed.get(key);
+  m.reset(); g.reset();
+  const { trees, crags } = farSown(w, c);
+  yield;
+  // the ground, darker under what stands on it (its shade lies the sun's way)
+  const col = FARC.col && FARC.colOf === w ? FARC.col : (FARC.colOf = w, FARC.col = lushColour(w, m)), dx = w.cast[0] * 1.6, dz = w.cast[1] * 1.6, i0 = L.cellOf(c.x0 + 0.01), i1 = L.cellOf(c.x1 - 0.01) + 1, j1 = L.cellOf(c.z1 - 0.01) + 1;
+  const dark = (h, st, x, z) => { const cc = col(h, st, x, z); let k = 0; for (const q of trees) { const d = dist2(x, z, q.x + dx, q.z + dz); if (d < 9) k = Math.max(k, 1 - Math.sqrt(d) / 3); } return k > 0 ? cool(cc, k * 0.8) : cc; };
+  for (let j = L.cellOf(c.z0 + 0.01); j < j1; j += 3) { L.part(m, i0, j, i1, Math.min(j1, j + 3), dark, SOFT); m.glow = 0; yield; }
+  for (const q of crags) { stampDeco(w, q, m, g); yield; }
+  for (const q of trees) { const t = farTree(q.tree, (q.seed % 5 + 1) % 2); m.stamp(t.m, q.x, w.h(q.x, q.z), q.z, (q.seed % 628) / 100, q.s, q.s, 0.9 + (q.seed % 20) / 100); }
+  if (f) { for (const q of f.deco) if (q.kind === "house" || q.kind === "lamp") { stampDeco(w, q, m, g); yield; } for (const p of f.props) stampProp(p, m, g); for (const nd of f.nodes) if (nd.kind === "well" || nd.kind === "portal" || nd.kind === "hollow") stampNode(w, nd, m, g); }
+  m.at(0, 0, 0); g.at(0, 0, 0); lava(w, c, g); yield;
+  const o = STREAM.o, n = m.n; while ((m.lit || 0) < n) { m.n = Math.min(n, (m.lit || 0) + 500); m.light(o.light, o); m.n = n; yield; }
+  m.add(g, true); FARC.map.set(key, m.n ? FARC.g3.upload(m) : null);
+}
+function farMake(g3, ms) {                             // (the chunks round the delver come first: this waits for them, unless it's behind the fade)
+  if (!farOn()) { if (FARC.w && !(W && !W.over && lushOn() && save.opts.sight === 1)) farFree(); return; }
+  if (FARC.w !== W || FARC.g3 !== g3) { farFree(); FARC.w = W; FARC.g3 = g3; for (let iz = -13; iz <= 12; iz++) for (let ix = -13; ix <= 12; ix++) FARC.todo.push([ix, iz]); const cx = H.x / OW.chunk - 0.5, cz = H.z / OW.chunk - 0.5; FARC.todo.sort((a, b) => dist2(b[0], b[1], cx, cz) - dist2(a[0], a[1], cx, cz)); }
+  if (!FARC.it && !FARC.todo.length || ms < 50 && STREAM.job) return;
+  const end = performance.now() + ms; do { if (!FARC.it) { const q = FARC.todo.pop(); if (!q) return; FARC.it = farChunk(W, q[0], q[1]); } if (FARC.it.next().done) FARC.it = null; } while (performance.now() < end);
+}
+function farDraw(g3) {
+  let n = 0; for (const [key, h] of FARC.map) { if (!h) continue; const c = STREAM.map.get(key); if (c && c.h || !g3.sees(h.x, h.y, h.z, h.r)) continue; g3.still(h); n++; } FARC.drawn = n;
+}
+
 let GATHER = null, GRASS = null; const MOWN = [];
 // A chunk of it is a lot of work, so it's made in slices: maker() is a generator that stops wherever it may, and each
 // frame's step takes it as far as ms allows. What comes out is the same however it was cut. True when it's done; step 0
@@ -4387,6 +4451,7 @@ function prepareOver(g3) {
   o.verts = lushOn() ? 5000 : 900;
   noGrass(); w.lcol = null; STREAM.lush = lushOn(); STREAM.turn = false;
   STREAM.unload(); for (const c of STREAM.list) c.again = false; STREAM.fill(gl ? g3 : NOGPU, H.x, H.z); growGrass(gl ? g3 : null, 1);   // (and the grass nearest the delver, behind the same fade)
+  if (gl) farMake(g3, 260);
 }
 // A hall's ground, shaded smooth as the open country's is (its cliffs cut): a chunk's own cells into its own mesh
 function hallGround(w, chunks) {
@@ -5351,9 +5416,9 @@ function drawGL(now) {
   const g3 = E.g3, w = W, R_ = E.rung, sk = SIGHTK[save.opts.sight], far = (w.kind === "town" ? (rich() ? 86 : 60) : 52) * sk, t = G.t, glowOn = save.opts.glow && R_.look === 1 && R_.h >= 720;
   g3.hold(glowOn ? BLOOM.hold : 0); g3.wind(t, rich() && w.over && save.opts.wind ? 0.09 * (SKYN.on ? 0.6 + 0.4 * SKYN.wind : 1) : 0);
   const hour = skyOn(); if (hour) { airAt(w, cam.tx, cam.tz); skyStep(D.time || 0, cam.tx, cam.tz, SKYN.on && t >= skyT ? clamp(t - skyT, 1e-6, 0.25) : 0); skyT = t; skyLight(g3, sk); } else if (SKYN.on) skyRest(g3);
-  if (!hour && w.over && airAt(w, cam.tx, cam.tz)) g3.light({ fog: AIRNOW.fog, fogSun: AIRNOW.fog, near: FOGD.near[rich() ? 1 : 0] * AIRNOW.far * sk, far: FOGD.far[rich() ? 1 : 0] * AIRNOW.far * sk });
+  if (!hour && w.over && airAt(w, cam.tx, cam.tz)) g3.light({ fog: AIRNOW.fog, fogSun: AIRNOW.fog, near: airNear(rich() ? 1 : 0) * AIRNOW.far * sk, far: airFar(rich() ? 1 : 0) * AIRNOW.far * sk });
   caveAir(g3); artsShine(g3);
-  L3.begin(E, cam, SHOW && !SHOW.game ? 0.5 : cam.near || 0.5, far + 30);
+  const horizon = horizonOn(); L3.begin(E, cam, SHOW && !SHOW.game ? 0.5 : cam.near || 0.5, horizon ? 760 : far + 30);
   // the shadows of what moves, on the fuller look in the open country: the sun's picture of them first (the still world's own are laid on the ground)
   const deep = deepLook(g3, w, t);
   if (rich() && (w.over || deep) && save.opts.shade && g3.shadows({ sun: w.st.sun, x: cam.tx, y: w.h(cam.tx, cam.tz), z: cam.tz, reach: 22, size: R_.h >= 1080 ? 1024 : 512 })) { movers(g3, t, true, CAST); g3.shadowsDone(); if (hour) g3.sh.k *= (1 - 0.75 * SKYN.grey) * (1 - 0.45 * SKYN.dark); }
@@ -5361,7 +5426,7 @@ function drawGL(now) {
   if (hour && GPU.sky) { skyDraw(g3, t * 0.0004); const T = g3.tint, N = SKYN.tint; g3.shine(T[0] * N[0], T[1] * N[1], T[2] * N[2]); }
   else if (GPU.sky) g3.dome(GPU.sky, t * 0.0004);
   if (GPU.chunks) { if (SEE < far) GPU.chunks.draw(g3, cam.x, cam.z, SEE, R_.detail == null ? 1 : Math.max(0.55, R_.detail)); else GPU.chunks.draw(g3, cam.tx, cam.tz, far, R_.detail == null ? 1 : Math.max(0.55, R_.detail)); }
-  else if (STREAM) { STREAM.draw(g3, cam.tx, cam.tz, far); if (GRASS && w.over) GRASS.draw(g3, cam.tx, cam.tz, 40); }
+  else if (STREAM) { STREAM.draw(g3, cam.tx, cam.tz, far); if (horizon) farDraw(g3); if (GRASS && w.over) GRASS.draw(g3, cam.tx, cam.tz, 40); }
   for (const c of GPU.nodeCells) if (c.h && g3.sees(c.h.x, c.h.y, c.h.z, c.h.r + 2) && (SEE === Infinity || dist2(c.h.x, c.h.z, cam.x, cam.z) < (SEE + c.h.r) * (SEE + c.h.r))) g3.still(c.h);
   movers(g3, t, false, DRAW);
   // everything see-through, in one mesh
@@ -7088,7 +7153,7 @@ const OPTS = [
 // a Pi keeps its frame rate whatever is chosen here.
 const GFX_OPTS = [
   { k: "picture", name: "Preset", vals: ["auto", "low", "medium", "high", "ultra", "flat"], names: { auto: "Auto: tuned to this box", low: "Low", medium: "Medium", high: "High", ultra: "Ultra", flat: "2D" } },
-  { k: "sight", name: "How far you see", vals: [1, 0, 2], names: { 0: "Near", 1: "Normal", 2: "Far" } },
+  { k: "sight", name: "How far you see", vals: [1, 0, 2], names: { 0: "Near", get 1() { return !FARC.off && lushOn() ? "To the horizon" : "Normal"; }, 2: "Far" } },
   { k: "grass", name: "Grass", vals: [2, 1, 0], names: { 0: "None", 1: "Some", 2: "Full" } },
   { k: "shade", name: "Shadows of what moves", vals: [1, 0], names: { 1: "On", 0: "Off" } },
   { k: "deep", name: "Stone, lamps and shine", vals: [1, 0], names: { 1: "On", 0: "Off" } },
@@ -8056,7 +8121,7 @@ function update(dt) {
   if (E.demo || AI.on) aiThink(dt);
   D.time += dt; PLAYED += dt; if (D.home > 0) D.home = Math.max(0, D.home - dt);
   stepArts(dt); stepMoths(dt); stepTwists(dt); if (TOIL.on) workStep(dt); else if (GO.far) farStep(dt); updateHero(dt); offerFire(dt); updateNodes(dt); updatePet(dt); const fd = dt * (G.slow > 0 ? 0.28 : 1); G.slow = Math.max(0, (G.slow || 0) - dt); updateFoes(fd);
-  if (W.over && STREAM) { W.clock += dt; if (E.mode === "gl") followLook(); STREAM.update(E.mode === "gl" && E.g3 ? E.g3 : NOGPU, H.x, H.z); growGrass(E.mode === "gl" ? E.g3 : null); } else { noGrass(); if (GPU && GPU.den) { const on = lushOn(); if (GPU.lit && !on) restLush(); GPU.lit = on; } }
+  if (W.over && STREAM) { W.clock += dt; if (E.mode === "gl") followLook(); STREAM.update(E.mode === "gl" && E.g3 ? E.g3 : NOGPU, H.x, H.z); growGrass(E.mode === "gl" ? E.g3 : null); if (E.mode === "gl") farMake(E.g3, 2.5); } else { noGrass(); if (GPU && GPU.den) { const on = lushOn(); if (GPU.lit && !on) restLush(); GPU.lit = on; } }
   if (BAKES.length) bakeStep(); updateShots(dt, fd); updateTele(fd); hearBlows(); pickUp(dt); updateFallen(dt);
   if (G.endT > 0) { G.endT -= dt; if (G.endT <= 0) startEnding(); }
   if (G.boss && H.dead) { G.boss.st = G.boss.st === "dead" ? "dead" : "idle"; }
@@ -8092,7 +8157,7 @@ if (E.test) window.WY = { get G() { return G; }, get H() { return H; }, get D() 
     for (const [k, b] of BODIES) { const n = Object.keys(b.h).length; o.gl += n; o.sprites += Object.keys(b.spr).length; if (b.mh) o.moved++; if (b.pool) o.moved += b.pool.length; if (k.startsWith("hero:")) { o.heroes++; o.heroGl += n; } }
     return o; },
   point: (b, x, y) => onPoint(b, x, y), pointAt: (b, x, y, z) => { const r = $("view").getBoundingClientRect(), o = [0, 0, 0]; if (!project(x, y, z, r.width, r.height, o)) return false; onPoint(b, o[0] + r.left, o[1] + r.top); return true; },
-  GO, TOIL, BACK, HOME, goHome, homeFar, farTo, goPlace, lesser, jobNow, jobDone, jobName, cameBack, keepNow, workNext, putBy, playStyle, pointedAt, pop: () => POP, ROUTE, walkable,
+  GO, TOIL, BACK, FARC, farOn, farMake: ms => farMake(E.g3, ms), farSown: (ix, iz) => farSown(OVER, { ix, iz, x0: ix * 30, z0: iz * 30, x1: ix * 30 + 30, z1: iz * 30 + 30 }), farTree, HOME, goHome, homeFar, farTo, goPlace, lesser, jobNow, jobDone, jobName, cameBack, keepNow, workNext, putBy, playStyle, pointedAt, pop: () => POP, ROUTE, walkable,
   STYLES, FOLK, POSES, fxStrip, body: (m, st, pose) => { buildBody(m, st, pose, 1, 0); return m; }, tree: treeMesh, node: nodeMesh, deco: decoMesh,
   view: m => { if (m) { save.opts.view = m; CAM.set(m); } return CAM.mode; },
   cam: (h, turn) => { CAM.h = h == null ? CAM.h : h; CAM.turn = turn == null ? CAM.turn : turn; CAM.goal = null; return { h: CAM.h, turn: CAM.turn }; }, CAM, eye: cam, updateCam,
