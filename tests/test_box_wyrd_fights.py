@@ -109,7 +109,7 @@ class WyrdFights(unittest.TestCase):
         self.until("WY.W.fi === 2 && !!WY.boss()")
         r = self.p.value("""(() => { const W = WY, G = W.G, H = W.H, b = W.boss(); if (W.E.mode !== "flat") return null; W.hold(true); G.foes.length = 0; G.foes.push(b); G.tele.length = 0; b.x = H.x; b.z = H.z - 6; H.inv = 1e6; b.st = "idle"; b.t = 0; b.cd = 0; b.step = b.def.moves.indexOf("charge"); const P = [0, 0, 0], cv = W.E.flat.canvas || W.E.flat.ctx.canvas, c = cv.getContext("2d");
           for (let i = 0; i < 90 && !(b.st === "move" && b.move === "charge"); i++) W.sim(1 / 60); if (b.move !== "charge") return "no charge"; H.x += 4.5; let dark = 0, n = 0, back = 0; const red = l => { const x = b.x + Math.sin(b.cy) * l, z = b.z + Math.cos(b.cy) * l; W.E.flat.project(x, W.W.h(x, z), z, P); const a = c.getImageData(P[0] | 0, P[1] | 0, 1, 1).data; return a[0] - (a[1] + a[2]) / 2; };
-          while (b.t < b.wait && n < 200) { H.x = b.x + 5; if (n === 20 || n === 34) b.stop = 0.1; W.sim(1 / 60); W.updateCam(1 / 60); W.drawNow(); n++; if (b.t < b.wait) { if (red(2.4) < 40) dark++; if (red(-1.1) < 40) back++; } } return [n > 50, dark, back]; })()""")
+          while (b.t < b.wait && n < 200) { H.x = b.x + 5; if (n === 20 || n === 34) b.stop = 0.1; W.sim(1 / 60); W.updateCam(1 / 60); n++; if (b.t < b.wait) { b.st = "idle"; W.drawNow(); const bare = [red(2.4), red(-1.1)]; b.st = "move"; W.drawNow(); if (red(2.4) - bare[0] < 25) dark++; if (red(-1.1) - bare[1] < 25) back++; } } return [n > 50, dark, back]; })()""")
         if r is None:
             self.skipTest("this machine draws it in 3D")
         self.assertEqual(r[:2], [True, 0], r)
@@ -129,6 +129,31 @@ class WyrdFights(unittest.TestCase):
             self.assertFalse(r[k][1], (k, r))                                 # (its far side is behind the eye…)
         for k, q in r.items():
             self.assertGreater(q[0], 25, (k, r))                              # (…and it's as red as one that isn't)
+
+    def test_a_charge_that_ends_in_the_rock_is_red_all_the_way(self):
+        """past a room's wall the ground climbs above the eye: the flat picture's warning went up with it, and folded over itself"""
+        self.ready()
+        self.p.value("WY.hold(false); WY.go(2); 1")
+        self.until("WY.W.fi === 2 && !!WY.boss()")
+        r = self.p.value("""(() => { const W = WY, G = W.G, H = W.H, w = W.W, b = W.boss(); if (W.E.mode !== "flat") return null; W.hold(true); G.foes.length = 0; G.foes.push(b); G.tele.length = 0; const P = [0, 0, 0], cv = W.E.flat.canvas || W.E.flat.ctx.canvas, c = cv.getContext("2d");
+          const z0 = H.z, h = w.h, y = h(H.x, H.z); b.x = H.x; b.z = z0 - 6; b.cy = 0; b.move = "charge"; b.wait = 0.85; b.t = 0.02; w.h = (x, z) => z < z0 + 1.5 ? y : y + Math.min(15, (z - z0 - 1.5) ** 2 * 0.16); H.y = y;
+          const red = l => { W.E.flat.project(b.x, y, b.z + l, P); const a = c.getImageData(P[0] | 0, P[1] | 0, 1, 1).data; return a[0] - (a[1] + a[2]) / 2; }, bad = []; let n = 0;
+          H.z = z0 + 2; H.y = y; for (let i = 0; i < 40; i++) W.updateCam(1 / 30);
+          for (let len = 12; len < 18; len += 0.1) { b.len = len; b.st = "idle"; W.drawNow(); const bare = [red(-1.1), red(2.4), red(4)]; b.st = "move"; W.drawNow(); const now = [red(-1.1), red(2.4), red(4)]; n++; if (now.some((v, i) => v - bare[i] < 25)) bad.push([+len.toFixed(1), now, bare]); }
+          w.h = h; return { n, bad: bad.length, first: bad.slice(0, 2) }; })()""")
+        if r is None:
+            self.skipTest("this machine draws it in 3D")
+        self.assertGreater(r["n"], 50)
+        self.assertEqual(r["bad"], 0, r)
+
+    def test_on_a_hillside_a_warning_lies_on_the_slope(self):
+        """the open country climbs 4 m in a warning's reach: the flat picture's warning goes up it, not into the hill"""
+        self.ready()
+        r = self.p.value("""(() => { const W = WY, H = W.H, w = W.W; if (W.E.mode !== "flat") return null; W.hold(true); const P = [0, 0, 0], h = w.h; H.y = h(H.x, H.z); let worst = 0, n = 0;
+          for (let i = 0; i < 40; i++) W.updateCam(1 / 30); w.h = (x, z) => H.y + Math.max(0, H.z - z) * 0.3; for (let d = 0.5; d < 13.5; d += 0.5) { const at = W.flatAt(H.x, H.z - d); if (!at) continue; n++; W.E.flat.project(H.x, w.h(H.x, H.z - d), H.z - d, P); worst = Math.max(worst, Math.abs(at[0] - P[0]), Math.abs(at[1] - P[1])); } w.h = h; return [!!w.over, n > 20, worst]; })()""")
+        if r is None:
+            self.skipTest("this machine draws it in 3D")
+        self.assertEqual(r, [True, True, 0])
 
     def test_with_a_wall_at_their_back_the_delver_is_still_in_the_picture(self):
         """the eye is brought in close there: their feet stay above the row of skills, and what's before them is seen"""
@@ -212,7 +237,7 @@ class WyrdFights(unittest.TestCase):
         self.ready()
         self.p.value("WY.goto(-60, 90); WY.D.gates.push(2); 1")
         r = self.p.value("""(() => { const W = WY; W.menu.show("map"); const L = W.CHART.list, d = L.map(q => Math.hypot(q.x - W.H.x, q.z - W.H.z)), rows = document.querySelectorAll("#maplist .item").length; W.menu.focus(3); W.menu.button("a", "press"); const m = W.CHART.mark; return [L.length, rows, d.every((x, i) => !i || x >= d[i - 1]), m.x === L[3].x && m.z === L[3].z, L.some(q => q.say === "it knows you")]; })()""")
-        self.assertEqual(r, [18, 18, True, True, True])                       # (Brinkstead, the Maw, ten wells, five gates and the Thornhollow)
+        self.assertEqual(r, [19, 19, True, True, True])                       # (Brinkstead and the way home to it, the Maw, ten wells, five gates and the Thornhollow)
         # it's drawn: the land's colours, not one flat one
         self.assertGreater(self.p.value("(() => { WY.mapDraw(); const c = document.getElementById('mapc'), a = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = new Set(); for (let i = 0; i < a.length; i += 4 * 997) s.add((a[i] >> 4) * 256 + (a[i + 1] >> 4) * 16 + (a[i + 2] >> 4)); return s.size; })()"), 25)
         # there: it points no more; and a floor has a map of its own

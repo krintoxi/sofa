@@ -4491,13 +4491,13 @@ out.show = [{ pose: "hew0" }, { pose: "smith1" }, { pose: "hew0", tool: null }, 
 out.jobs = jobs; out.bad = bad;
 """, b)
         self.assertEqual(out["bad"], [])
-        self.assertEqual(sorted(out["jobs"]), ["bind", "feed", "forge", "herb", "light", "loom", "ore", "send", "smelt", "tree", "weave"])
+        self.assertEqual(sorted(out["jobs"]), ["bind", "feed", "forge", "herb", "home", "light", "loom", "ore", "send", "smelt", "tree", "weave"])
         self.assertEqual(out["deed"], ["hands", None, None])                   # a deed before the work; nothing in a fallen hand
         self.assertEqual(out["show"], ["hatchet", "hammer", None, None])
         # every way into work names a job WORK knows: the rock and the tree, a herb, a fire lit or fed, the furnace; a
         # creature bound or taking to you, the anvil's work
         gathers = set(re.findall(r'H\.gather = \{ job: (?:ore \? "ore" : "tree"|"(\w+)")', page))
-        self.assertEqual(sorted(g for g in gathers if g), ["feed", "herb", "light", "send", "smelt", "weave"])
+        self.assertEqual(sorted(g for g in gathers if g), ["feed", "herb", "home", "light", "send", "smelt", "weave"])
         self.assertIn('H.gather = { job: ore ? "ore" : "tree"', page)
         deeds = re.findall(r'\bdeed\("(\w+)"', page)
         self.assertEqual(sorted(set(deeds)), ["bind", "forge", "loom"])
