@@ -47,7 +47,7 @@ At its setup, the box isn't online yet, so it can't use any of this. There it us
 
 ## What it needs
 
-- A Mac (or Linux computer) that's always on: here, the Mac that runs Cubaintel.com.
+- A Mac (or Linux computer) that's always on.
 - Python 3.8 or newer and the `openssl` command. A Mac with Apple's Command Line Tools has both
   (`xcode-select --install`). Nothing else to install.
 - The `edgeventure.uk` zone in Cloudflare, and the Cloudflare tunnel already on that Mac.
